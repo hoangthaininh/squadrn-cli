@@ -23,8 +23,8 @@ func TestCatalog_StyleRules(t *testing.T) {
 		}
 		checkCommon(t, c+" why", e.why, -1)
 		checkSentence(t, c+" why", e.why)
-		checkCommon(t, c+" run", e.run, len("  Run: "))
-		checkRun(t, c+" run", e.run)
+		checkCommon(t, c+" run", e.run+e.note, len("  Run: "))
+		checkRun(t, c, e.run, e.note)
 	}
 	for k, tx := range texts {
 		for _, p := range tx.parts {
@@ -127,15 +127,18 @@ func checkStartUpper(t *testing.T, where, s string) {
 	}
 }
 
-// checkRun: a command (lowercase first word, no trailing period) or, when no command fixes
-// the problem, an explanation sentence.
-func checkRun(t *testing.T, where, s string) {
+// checkRun: a command (lowercase first word, no trailing period) with an optional note that
+// continues it, or, when no command fixes the problem, an explanation sentence.
+func checkRun(t *testing.T, where, run, note string) {
 	t.Helper()
-	if unicode.IsUpper(rune(s[0])) {
-		checkSentence(t, where, s)
+	if run == "" {
+		checkSentence(t, where+" explanation", note)
 		return
 	}
-	if strings.HasSuffix(s, ".") {
-		t.Errorf("%s: a command has no trailing period (%q)", where, s)
+	if unicode.IsUpper(rune(run[0])) || strings.HasSuffix(run, ".") || strings.HasSuffix(run, ",") {
+		t.Errorf("%s: a command starts lowercase and has no trailing punctuation (%q)", where, run)
+	}
+	if note != "" && (note[0] != ' ' && note[0] != ',' || strings.HasSuffix(note, ".")) {
+		t.Errorf("%s: a note continues the command and has no trailing period (%q)", where, note)
 	}
 }

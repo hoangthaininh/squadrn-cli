@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -50,7 +51,7 @@ type manifestFormat struct {
 func LoadManifest(stateDir string) (*Manifest, error) {
 	m := &Manifest{dir: stateDir}
 	path := filepath.Join(stateDir, manifestFile)
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // the manifest lives in squadrn's own state directory
 	if errors.Is(err, fs.ErrNotExist) {
 		return m, nil
 	}
@@ -61,10 +62,14 @@ func LoadManifest(stateDir string) (*Manifest, error) {
 	if err := decodeStrict(b, &mf); err != nil || mf.Schema != stateSchema {
 		return nil, invalid(path)
 	}
+	seen := make(map[[2]string]bool, len(mf.Entries))
 	for _, e := range mf.Entries {
-		if !filepath.IsAbs(e.Path) || (e.Action != EntryCreated && e.Action != EntryModified) {
+		key := [2]string{e.Path, e.JSONKey}
+		if !filepath.IsAbs(e.Path) || (e.Action != EntryCreated && e.Action != EntryModified) ||
+			!validHash(e.Before) || !validHash(e.After) || seen[key] {
 			return nil, invalid(path)
 		}
+		seen[key] = true
 	}
 	m.Entries = mf.Entries
 	return m, nil
@@ -79,11 +84,15 @@ func (m *Manifest) Save() error {
 		}
 		return strings.Compare(a.JSONKey, b.JSONKey)
 	})
-	b, err := json.MarshalIndent(manifestFormat{Schema: stateSchema, Entries: m.Entries}, "", "  ")
+	entries := m.Entries
+	if entries == nil {
+		entries = []Entry{} // one spelling for an empty manifest
+	}
+	b, err := json.MarshalIndent(manifestFormat{Schema: stateSchema, Entries: entries}, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(m.dir, dirMode); err != nil {
+	if err := mkdirAll(m.dir, dirMode); err != nil {
 		return err
 	}
 	return WriteAtomic(filepath.Join(m.dir, manifestFile), append(b, '\n'), privateMode)
@@ -125,7 +134,7 @@ func hashOf(b []byte) string {
 
 // hashFile returns the hash of the file at path, or "" when it does not exist.
 func hashFile(path string) (string, error) {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // path is a file named in squadrn's own plan or journal
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
@@ -135,10 +144,30 @@ func hashFile(path string) (string, error) {
 	return hashOf(b), nil
 }
 
+// decodeStrict decodes exactly one JSON value with no unknown fields and nothing after it.
 func decodeStrict(b []byte, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
-	return dec.Decode(v)
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("data after the JSON value")
+	}
+	return nil
+}
+
+// validHash accepts "" (no file) or "sha256:" and 64 lowercase hex digits.
+func validHash(h string) bool {
+	if h == "" {
+		return true
+	}
+	hexPart, ok := strings.CutPrefix(h, "sha256:")
+	if !ok || len(hexPart) != sha256.Size*2 {
+		return false
+	}
+	_, err := hex.DecodeString(hexPart)
+	return err == nil && strings.ToLower(hexPart) == hexPart
 }
 
 func invalid(path string) error {

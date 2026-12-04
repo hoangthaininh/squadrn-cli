@@ -9,17 +9,28 @@ cmp stderr unknown.txt
 ! stdout .
 cmp stderr flag.txt
 
-# A command that takes no arguments points at its own help.
+# A command that takes no arguments rejects one and points at its own help.
 ! exec sqd version extra
 ! stdout .
-stderr '^error: unknown command "extra"$'
-stderr '^  Run: sqd version --help$'
+cmp stderr argument.txt
+
+# Without a near name, the reason points at the list of commands.
+! exec sqd zzzzzz
+cmp stderr nomatch.txt
 
 -- unknown.txt --
 error: unknown command "vrsion"
   Did you mean "version"?
   Run: sqd --help
 -- flag.txt --
-error: unknown flag: --nope
+error: unknown flag --nope
   Check the flags for this command.
+  Run: sqd --help
+-- argument.txt --
+error: unexpected argument "extra"
+  Check the arguments this command takes.
+  Run: sqd version --help
+-- nomatch.txt --
+error: unknown command "zzzzzz"
+  Check the list of commands in the help.
   Run: sqd --help

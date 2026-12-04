@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -134,6 +135,10 @@ func TestRecover_RejectsInvalidSteps(t *testing.T) {
 		"relative path":  `{"schema_version": 1, "steps": [{"action": "create", "path": "rel"}]}`,
 		"unknown action": `{"schema_version": 1, "steps": [{"action": "move", "path": "/x"}]}`,
 		"newer schema":   `{"schema_version": 2, "steps": []}`,
+		"unclean path":   `{"schema_version": 1, "steps": [{"action": "create", "path": "/x/../y"}]}`,
+		"bad hash":       `{"schema_version": 1, "steps": [{"action": "create", "path": "/x", "after": "sha256:zz"}]}`,
+		"backup outside": `{"schema_version": 1, "steps": [{"action": "modify", "path": "/x", "backup": "/etc/x"}]}`,
+		"trailing data":  `{"schema_version": 1, "steps": []}]`,
 	}
 	for name, content := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -202,5 +207,288 @@ func TestApply_RefusesSymlinkTargets(t *testing.T) {
 	}
 	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		t.Fatal("the symlink was replaced")
+	}
+}
+
+// An ordinary write failure halfway through Apply must not leave a journal that blocks every
+// later command: what was written is recorded, the rest is left undone, the journal is gone.
+func TestApply_WriteFailureRecordsProgressAndRemovesJournal(t *testing.T) {
+	f := newFixture(t)
+	m, _ := LoadManifest(f.stateDir)
+	blockedDir := filepath.Join(f.home, "blocked")
+	pl := Plan{
+		{Action: ActionModify, Path: f.keep, Content: []byte("keep-new"), Mode: 0o600},
+		{Action: ActionCreate, Path: filepath.Join(blockedDir, "x.md"), Content: []byte("x")},
+		{Action: ActionCreate, Path: f.fresh, Content: []byte("fresh-new")},
+	}
+	// After the first write, a regular file takes the place of the second one's directory.
+	err := pl.apply(m, ApplyOptions{Stamp: stamp}, func(s string) error {
+		if s == "write:"+f.keep {
+			return os.WriteFile(blockedDir, []byte("x"), 0o600)
+		}
+		return nil
+	})
+	if err == nil {
+		t.Fatal("Apply succeeded with an unwritable path")
+	}
+
+	if _, err := os.Stat(filepath.Join(f.stateDir, journalFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("journal left behind after an ordinary failure")
+	}
+	reloaded, _ := LoadManifest(f.stateDir)
+	if e := reloaded.entry(f.keep); e.After != hashOf([]byte("keep-new")) || content(t, e.Backup) != "keep-old" {
+		t.Fatalf("written file not recorded: %+v", e)
+	}
+	if content(t, f.fresh) != "" || reloaded.entry(f.fresh).Path != "" {
+		t.Fatal("Apply went on after the failure")
+	}
+	if err := (Plan{{Action: ActionCreate, Path: f.fresh, Content: []byte("y")}}).Apply(reloaded, ApplyOptions{Stamp: stamp.Add(time.Second)}); err != nil {
+		t.Fatalf("next Apply blocked: %v", err)
+	}
+}
+
+// A file the user saved after the plan was made is neither backed up wrongly nor overwritten.
+func TestApply_StopsWhenAFileChangedSinceThePlan(t *testing.T) {
+	f := newFixture(t)
+	m, _ := LoadManifest(f.stateDir)
+	err := f.plan().apply(m, ApplyOptions{Stamp: stamp}, func(s string) error {
+		if s == "journal" {
+			return os.WriteFile(f.keep, []byte("saved meanwhile"), 0o600)
+		}
+		return nil
+	})
+
+	if err == nil || !strings.Contains(err.Error(), "changed while squadrn was applying") {
+		t.Fatalf("apply() = %v, want a changed-file error", err)
+	}
+	if content(t, f.keep) != "saved meanwhile" {
+		t.Fatal("the user's save was overwritten")
+	}
+	if _, err := os.Stat(filepath.Join(f.stateDir, journalFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("journal left behind")
+	}
+}
+
+// A step that cannot be finished is reported, the others are finished, and the journal is
+// removed, so the next command is not blocked forever.
+func TestRecover_StepErrorDoesNotBlockLaterRuns(t *testing.T) {
+	f := newFixture(t)
+	m, _ := LoadManifest(f.stateDir)
+	crash := errors.New("crash")
+	_ = f.plan().apply(m, ApplyOptions{Stamp: stamp}, func(s string) error {
+		if s == "journal" {
+			return crash
+		}
+		return nil
+	})
+	// The directory of fresh.md becomes a regular file, so its write fails.
+	if err := os.WriteFile(filepath.Join(f.home, "new"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := Recover(f.stateDir, m)
+
+	if err == nil || !strings.Contains(err.Error(), f.fresh) {
+		t.Fatalf("Recover() error = %v, want one naming %s", err, f.fresh)
+	}
+	if report.Finished != 2 || content(t, f.keep) != "keep-new" || content(t, f.gone) != "" {
+		t.Fatalf("other steps not finished: %+v", report)
+	}
+	if _, err := os.Stat(filepath.Join(f.stateDir, journalFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("journal left behind")
+	}
+	if _, err := Recover(f.stateDir, m); err != nil {
+		t.Fatalf("second Recover: %v", err)
+	}
+}
+
+// A user edit after the backup was made keeps the backup in the manifest for uninstall.
+func TestRecover_ConflictAfterBackupKeepsTheBackup(t *testing.T) {
+	f := newFixture(t)
+	m, _ := LoadManifest(f.stateDir)
+	crash := errors.New("crash")
+	_ = f.plan().apply(m, ApplyOptions{Stamp: stamp}, func(s string) error {
+		if s == "backup:"+f.keep {
+			return crash
+		}
+		return nil
+	})
+	if err := os.WriteFile(f.keep, []byte("user edit"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := Recover(f.stateDir, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e := m.entry(f.keep)
+	if len(report.Conflicts) != 1 || e.Action != EntryModified || content(t, e.Backup) != "keep-old" || e.Before != hashOf([]byte("keep-old")) {
+		t.Fatalf("report = %+v, entry = %+v", report, e)
+	}
+	if content(t, f.keep) != "user edit" {
+		t.Fatal("Recover overwrote the user's edit")
+	}
+}
+
+func TestRecover_AppliesModeOnlyChange(t *testing.T) {
+	f := newFixture(t)
+	m, _ := LoadManifest(f.stateDir)
+	crash := errors.New("crash")
+	_ = (Plan{{Action: ActionModify, Path: f.keep, Content: []byte("keep-old"), Mode: 0o640}}).apply(m, ApplyOptions{Stamp: stamp}, func(s string) error {
+		if s == "journal" {
+			return crash
+		}
+		return nil
+	})
+
+	if _, err := Recover(f.stateDir, m); err != nil {
+		t.Fatal(err)
+	}
+
+	if mode := stat(t, f.keep).Mode().Perm(); mode != 0o640 {
+		t.Fatalf("mode = %v, want 0640", mode)
+	}
+}
+
+func TestRecover_RemovesLeftoverTempFiles(t *testing.T) {
+	f := newFixture(t)
+	m, _ := LoadManifest(f.stateDir)
+	_ = f.plan().apply(m, ApplyOptions{Stamp: stamp}, func(s string) error {
+		if s == "journal" {
+			return errors.New("crash")
+		}
+		return nil
+	})
+	leftover := filepath.Join(f.home, tempPrefix+"123")
+	if err := os.WriteFile(leftover, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Recover(f.stateDir, m); err != nil {
+		t.Fatal(err)
+	}
+
+	assertNoTempFiles(t, f.home)
+}
+
+func TestRecover_TreatsNonRegularPathAsConflict(t *testing.T) {
+	f := newFixture(t)
+	m, _ := LoadManifest(f.stateDir)
+	_ = f.plan().apply(m, ApplyOptions{Stamp: stamp}, func(s string) error {
+		if s == "journal" {
+			return errors.New("crash")
+		}
+		return nil
+	})
+	if err := os.Remove(f.keep); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(f.keep, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := Recover(f.stateDir, m)
+
+	if err != nil || len(report.Conflicts) != 1 || report.Conflicts[0] != f.keep {
+		t.Fatalf("Recover() = %+v, %v", report, err)
+	}
+}
+
+func TestLock_ReleaseTwiceIsHarmless(t *testing.T) {
+	dir := t.TempDir()
+	releaseA, err := Lock(dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseA()
+	releaseB, err := Lock(dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseB()
+
+	releaseA() // must not unlock B, which may reuse A's descriptor
+
+	if _, err := Lock(dir, 0); err == nil {
+		t.Fatal("a third Lock succeeded while B holds the lock")
+	}
+}
+
+func TestLock_MakesExistingStateDirPrivate(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	if err := os.Mkdir(dir, 0o755); err != nil { //nolint:gosec // the test needs a group-readable directory to check it is made private
+		t.Fatal(err)
+	}
+
+	release, err := Lock(dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+
+	if mode := stat(t, dir).Mode().Perm(); mode != 0o700 {
+		t.Fatalf("state dir mode = %v, want 0700", mode)
+	}
+}
+
+// A crash before the backup of a mode-only change still leaves the backup the manifest names.
+func TestRecover_ModeOnlyChangeTakesItsBackup(t *testing.T) {
+	f := newFixture(t)
+	m, _ := LoadManifest(f.stateDir)
+	_ = (Plan{{Action: ActionModify, Path: f.keep, Content: []byte("keep-old"), Mode: 0o640}}).apply(m, ApplyOptions{Stamp: stamp}, func(s string) error {
+		if s == "journal" {
+			return errors.New("crash")
+		}
+		return nil
+	})
+
+	if _, err := Recover(f.stateDir, m); err != nil {
+		t.Fatal(err)
+	}
+
+	if e := m.entry(f.keep); e.Backup == "" || content(t, e.Backup) != "keep-old" {
+		t.Fatalf("entry = %+v, want a backup on disk", e)
+	}
+}
+
+// A file that already holds the planned content when Apply finds it changed is not recorded
+// with a backup that was never taken.
+func TestApply_ChangedFileIsNotRecordedWithoutItsBackup(t *testing.T) {
+	f := newFixture(t)
+	m, _ := LoadManifest(f.stateDir)
+	err := f.plan().apply(m, ApplyOptions{Stamp: stamp}, func(s string) error {
+		if s == "journal" {
+			return os.WriteFile(f.keep, []byte("keep-new"), 0o600)
+		}
+		return nil
+	})
+
+	if err == nil {
+		t.Fatal("apply() succeeded although the file changed")
+	}
+	if e := m.entry(f.keep); e.Path != "" {
+		t.Fatalf("entry = %+v, want none", e)
+	}
+}
+
+func TestRemoveTemps_TakesTheDirectoryLiterally(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "[wip]")
+	other := filepath.Join(root, "w")
+	for _, d := range []string{dir, other} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d, tempPrefix+"1"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	removeTemps(dir)
+
+	assertNoTempFiles(t, dir)
+	if content(t, filepath.Join(other, tempPrefix+"1")) != "" || stat(t, filepath.Join(other, tempPrefix+"1")) == nil {
+		t.Fatal("removeTemps touched another directory")
 	}
 }

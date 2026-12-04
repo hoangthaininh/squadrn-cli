@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -14,12 +15,17 @@ const lockPoll = 50 * time.Millisecond
 
 // Lock takes the exclusive lock of stateDir, waiting up to wait for another holder to
 // finish; after that it returns state.locked. The kernel drops the lock when the process
-// exits, so a crashed command never leaves it behind.
+// exits, so a crashed command never leaves it behind. The caller must keep release and call
+// it (defer release()); calling it again does nothing. The state dir is made private (0700),
+// as it holds backups of the user's configuration.
 func Lock(stateDir string, wait time.Duration) (release func(), err error) {
-	if err := os.MkdirAll(stateDir, dirMode); err != nil {
+	if err := mkdirAll(stateDir, dirMode); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(stateDir, lockFile), os.O_RDWR|os.O_CREATE, privateMode)
+	if err := os.Chmod(stateDir, dirMode); err != nil { //nolint:gosec // stateDir is squadrn's own state directory
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(stateDir, lockFile), os.O_RDWR|os.O_CREATE, privateMode) //nolint:gosec // stateDir is squadrn's own state directory
 	if err != nil {
 		return nil, err
 	}
@@ -29,10 +35,11 @@ func Lock(stateDir string, wait time.Duration) (release func(), err error) {
 		err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB)
 		switch {
 		case err == nil:
-			return func() {
+			// Once: a second call must not unlock whatever file now has the same descriptor.
+			return sync.OnceFunc(func() {
 				_ = syscall.Flock(fd, syscall.LOCK_UN)
 				_ = f.Close()
-			}, nil
+			}), nil
 		case errors.Is(err, syscall.EINTR):
 			continue
 		case !errors.Is(err, syscall.EWOULDBLOCK):

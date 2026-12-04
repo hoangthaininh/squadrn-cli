@@ -21,8 +21,8 @@ func TestLoadManifest_MissingIsEmpty(t *testing.T) {
 
 // INV-4: the same entries save to the same bytes, whatever order they were recorded in.
 func TestManifest_SaveIsDeterministic(t *testing.T) {
-	a := Entry{Path: "/b", Action: EntryCreated, After: "sha256:2"}
-	b := Entry{Path: "/a", Action: EntryModified, Before: "sha256:0", After: "sha256:1", Backup: "/s/backups/x/a"}
+	a := Entry{Path: "/b", Action: EntryCreated, After: hashOf([]byte("2"))}
+	b := Entry{Path: "/a", Action: EntryModified, Before: hashOf([]byte("0")), After: hashOf([]byte("1")), Backup: "/s/backups/x/a"}
 	dir1, dir2 := t.TempDir(), t.TempDir()
 	m1 := &Manifest{dir: dir1, Entries: []Entry{a, b}}
 	m2 := &Manifest{dir: dir2, Entries: []Entry{b, a}}
@@ -56,6 +56,10 @@ func TestLoadManifest_UnreadableIsStateInvalid(t *testing.T) {
 		"not JSON":       "{",
 		"newer schema":   `{"schema_version": 99, "entries": []}`,
 		"unknown action": `{"schema_version": 1, "entries": [{"path": "/a", "action": "moved"}]}`,
+		"relative path":  `{"schema_version": 1, "entries": [{"path": "a", "action": "created"}]}`,
+		"bad hash":       `{"schema_version": 1, "entries": [{"path": "/a", "action": "created", "after": "md5:00"}]}`,
+		"duplicate path": `{"schema_version": 1, "entries": [{"path": "/a", "action": "created"}, {"path": "/a", "action": "created"}]}`,
+		"trailing data":  `{"schema_version": 1, "entries": []} {`,
 	}
 	for name, content := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -71,5 +75,18 @@ func TestLoadManifest_UnreadableIsStateInvalid(t *testing.T) {
 				t.Fatalf("LoadManifest() error = %v, want state.invalid", err)
 			}
 		})
+	}
+}
+
+// INV-4: an empty manifest has one spelling, however it became empty.
+func TestManifest_EmptySavesAsEmptyList(t *testing.T) {
+	for _, entries := range [][]Entry{nil, {}} {
+		dir := t.TempDir()
+		if err := (&Manifest{dir: dir, Entries: entries}).Save(); err != nil {
+			t.Fatal(err)
+		}
+		if got := readString(t, filepath.Join(dir, manifestFile)); got != "{\n  \"schema_version\": 1,\n  \"entries\": []\n}\n" {
+			t.Fatalf("manifest = %q", got)
+		}
 	}
 }

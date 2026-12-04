@@ -8,8 +8,10 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request replaces its older run; each push to main has its own group,
+# so no commit on main is left without a result.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:

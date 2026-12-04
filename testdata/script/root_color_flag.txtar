@@ -25,8 +25,18 @@ stderr '\x1b\[31merror:'
 # A bad --color value is a usage error on the command it was given to, even with --help.
 ! exec sqd --color sometimes version
 ! stdout .
-stderr '^error: invalid argument "sometimes" for "--color" flag: use auto, always or never$'
-stderr '^  Run: sqd version --help$'
+cmp stderr bad_color.txt
 ! exec sqd --help --color sometimes
 ! stdout .
-stderr '^error: invalid argument "sometimes"'
+stderr '^error: invalid value "sometimes" for --color$'
+
+# The last of --color and --no-color wins.
+! exec sqd --no-color --color always vrsion
+stderr '\x1b\[31merror:'
+! exec sqd --color always --no-color vrsion
+! stderr '\x1b'
+
+-- bad_color.txt --
+error: invalid value "sometimes" for --color
+  Use auto, always or never.
+  Run: sqd version --help

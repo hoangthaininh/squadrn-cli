@@ -5,8 +5,19 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 )
+
+// tempPrefix names WriteAtomic's temporary files. It is short so a target name near the file
+// system's limit still fits, and fixed so Recover can remove files a killed run left behind.
+const tempPrefix = ".sqd-tmp-"
+
+var writes atomic.Int64
+
+// Writes counts the files this process has replaced or removed through the package, so a
+// caller can tell whether anything changed since an earlier count.
+func Writes() int64 { return writes.Load() }
 
 // WriteAtomic replaces path with data: it writes a temporary file in the same directory,
 // sets mode exactly (ignoring the umask), fsyncs the file, renames it over path and fsyncs
@@ -14,7 +25,7 @@ import (
 // symlink, the link itself is replaced.
 func WriteAtomic(path string, data []byte, mode fs.FileMode) (err error) {
 	dir := filepath.Dir(path)
-	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	f, err := os.CreateTemp(dir, tempPrefix+"*")
 	if err != nil {
 		return err
 	}
@@ -41,13 +52,39 @@ func WriteAtomic(path string, data []byte, mode fs.FileMode) (err error) {
 	if err = os.Rename(tmp, path); err != nil {
 		return err
 	}
+	writes.Add(1)
 	return syncDir(dir)
+}
+
+// mkdirAll creates dir and any missing parents with mode, fsyncing the parent of each
+// directory it creates: a file synced inside a new directory is lost in a power cut unless
+// the directory's own entry is durable too.
+func mkdirAll(dir string, mode fs.FileMode) error {
+	if fi, err := os.Stat(dir); err == nil { //nolint:gosec // dir comes from squadrn's own plan, never from untrusted input
+		if !fi.IsDir() {
+			return &fs.PathError{Op: "mkdir", Path: dir, Err: syscall.ENOTDIR}
+		}
+		return nil
+	}
+	parent := filepath.Dir(dir)
+	if parent != dir {
+		if err := mkdirAll(parent, mode); err != nil {
+			return err
+		}
+	}
+	if err := os.Mkdir(dir, mode); err != nil { //nolint:gosec // dir comes from squadrn's own plan, never from untrusted input
+		if errors.Is(err, fs.ErrExist) {
+			return nil
+		}
+		return err
+	}
+	return syncDir(parent)
 }
 
 // syncDir makes a rename or removal in dir durable. File systems that cannot sync a
 // directory report EINVAL or ENOTSUP; the rename is still atomic there.
 func syncDir(dir string) error {
-	d, err := os.Open(dir)
+	d, err := os.Open(dir) //nolint:gosec // dir is the parent of a path squadrn just wrote
 	if err != nil {
 		return err
 	}

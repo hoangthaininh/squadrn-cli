@@ -1,1 +1,5 @@
 dist/
+# scripts/verify-assumptions.sh output and coverage profiles
+verification-*.md
+*.out
+coverage.*

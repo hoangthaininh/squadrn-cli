@@ -243,3 +243,40 @@ func readFile(t *testing.T, f *os.File) string {
 	}
 	return string(b)
 }
+
+func TestError_ColorsOnlyTheCommandOfTheRunLine(t *testing.T) {
+	h := newHarness(t, Options{Color: "always"}, false)
+
+	h.p.Error(msg.New("agent.version_untested", map[string]string{"agent": "claude", "version": "9", "min": "1", "max": "2"}))
+
+	if want := "\x1b[36msqd sync --force\x1b[0m after reading the squadrn release notes\n"; !strings.HasSuffix(h.stderr(t), want) {
+		t.Fatalf("stderr = %q, want suffix %q", h.stderr(t), want)
+	}
+}
+
+// Values from profiles and file systems cannot forge lines or send terminal escapes.
+func TestOutput_EscapesControlCharacters(t *testing.T) {
+	h := newHarness(t, Options{}, false)
+	evil := "x\nerror: fake\x1b[2J"
+
+	h.p.Error(msg.New("account.exists", map[string]string{"name": evil}))
+	h.p.Status("ok", evil, evil)
+	h.p.Plan(state.Plan{{Action: state.ActionCreate, Path: "/" + evil, JSONKey: evil, Account: evil}})
+
+	for _, out := range []string{h.stderr(t), h.stdout(t)} {
+		if strings.Contains(out, "\x1b") || strings.Contains(out, "\nerror: fake") {
+			t.Fatalf("raw control characters in output:\n%q", out)
+		}
+	}
+	if !strings.Contains(h.stdout(t), `/x\nerror: fake\x1b[2J  (x\nerror: fake\x1b[2J)`) {
+		t.Fatalf("stdout = %q", h.stdout(t))
+	}
+}
+
+func TestWrap_CountsRunesNotBytes(t *testing.T) {
+	got := wrap("ééééé ééééé", 11)
+
+	if len(got) != 1 {
+		t.Fatalf("wrap() = %q, want one line of 11 runes", got)
+	}
+}

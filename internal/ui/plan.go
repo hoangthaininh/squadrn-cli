@@ -49,7 +49,7 @@ func (p *Printer) Plan(pl state.Plan) {
 		sym := symbols[c.Action]
 		b.WriteString("  " + paint(p.outColor, sym.style, sym.mark) + " " + p.display(c.Path))
 		if c.JSONKey != "" {
-			b.WriteString("  (" + c.JSONKey + ")")
+			b.WriteString("  (" + msg.Escape(c.JSONKey) + ")")
 		}
 		b.WriteString("\n")
 		counts[c.Action]++

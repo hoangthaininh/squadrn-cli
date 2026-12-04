@@ -30,15 +30,31 @@ func ExitCode(code string) int {
 // Render returns the three lines of an error: what happened, why, and what to run next.
 // An unknown code renders as internal.unexpected, naming the code.
 func Render(e *Error) (what, why, run string) {
-	c, ok := codes[e.Code]
-	args := e.Args
-	if !ok {
-		c = codes["internal.unexpected"]
-		args = map[string]string{"summary": e.Code}
-	}
+	c, args := lookup(e)
 	why = fill(c.why, args)
-	if e.Code == "usage.invalid" && args["suggestion"] != "" {
-		why = Text("usage.suggestion", map[string]string{"suggestion": args["suggestion"]})
+	if e.Code == "usage.invalid" {
+		// The reason depends on what was wrong: a suggestion, or a sentence from Text.
+		switch {
+		case args["suggestion"] != "":
+			why = Text("usage.suggestion", map[string]string{"suggestion": args["suggestion"]})
+		case args["why"] != "":
+			why = args["why"]
+		}
 	}
-	return c.what.format(args), why, fill(c.run, args)
+	command, note := RunParts(e)
+	return c.what.format(args), why, command + note
+}
+
+// RunParts splits the Run: entry of e into the command and the prose after it. command is
+// empty when no command fixes the problem; note is then the explanation to print instead.
+func RunParts(e *Error) (command, note string) {
+	c, args := lookup(e)
+	return fill(c.run, args), fill(c.note, args)
+}
+
+func lookup(e *Error) (code, map[string]string) {
+	if c, ok := codes[e.Code]; ok {
+		return c, e.Args
+	}
+	return codes["internal.unexpected"], map[string]string{"summary": e.Code}
 }

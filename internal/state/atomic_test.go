@@ -3,6 +3,7 @@ package state
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -32,14 +33,14 @@ func TestWriteAtomic_FailureLeavesTargetAndNoTempFile(t *testing.T) {
 	if err := os.Mkdir(target, 0o700); err != nil {
 		t.Fatal(err)
 	}
-
-	if err := WriteAtomic(target, []byte("x"), 0o600); err == nil {
-		t.Fatal("WriteAtomic over a non-empty-able directory succeeded")
-	}
 	if err := os.WriteFile(filepath.Join(target, "keep"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !stat(t, target).IsDir() {
+
+	if err := WriteAtomic(target, []byte("x"), 0o600); err == nil {
+		t.Fatal("WriteAtomic over a non-empty directory succeeded")
+	}
+	if !stat(t, target).IsDir() || content(t, filepath.Join(target, "keep")) != "" {
 		t.Fatal("target directory was replaced")
 	}
 	assertNoTempFiles(t, dir)
@@ -94,11 +95,57 @@ func stat(t *testing.T, path string) os.FileInfo {
 
 func assertNoTempFiles(t *testing.T, dir string) {
 	t.Helper()
-	matches, err := filepath.Glob(filepath.Join(dir, ".*.tmp-*"))
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(matches) > 0 {
-		t.Fatalf("temporary files left behind: %v", matches)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), tempPrefix) {
+			t.Fatalf("temporary file left behind: %s", filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
+// A target name near NAME_MAX still fits: the temporary name does not grow with it.
+func TestWriteAtomic_LongName(t *testing.T) {
+	path := filepath.Join(t.TempDir(), strings.Repeat("n", 250))
+
+	if err := WriteAtomic(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWriteAtomic_CountsWrites(t *testing.T) {
+	before := Writes()
+
+	if err := WriteAtomic(filepath.Join(t.TempDir(), "f"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if Writes() != before+1 {
+		t.Fatalf("Writes() = %d, want %d", Writes(), before+1)
+	}
+}
+
+func TestMkdirAll_CreatesEachLevelAndRejectsAFile(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "a", "b", "c")
+
+	if err := mkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := mkdirAll(dir, 0o700); err != nil {
+		t.Fatalf("second mkdirAll: %v", err)
+	}
+	for _, d := range []string{filepath.Join(root, "a"), filepath.Join(root, "a", "b"), dir} {
+		if fi := stat(t, d); !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+			t.Fatalf("%s: mode %v", d, fi.Mode())
+		}
+	}
+	if err := mkdirAll(filepath.Join(aFile(t), "sub"), 0o700); err == nil {
+		t.Fatal("mkdirAll under a regular file succeeded")
+	}
+	if err := mkdirAll(aFile(t), 0o700); err == nil {
+		t.Fatal("mkdirAll over a regular file succeeded")
 	}
 }

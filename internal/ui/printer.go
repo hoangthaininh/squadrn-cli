@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/term"
 
@@ -83,7 +84,7 @@ func (p *Printer) Status(level, area, message string) {
 	if s, ok := levelStyles[level]; ok {
 		label = paint(p.outColor, s, label)
 	}
-	_, _ = fmt.Fprintf(p.out, "  %s %-7s %s\n", label, area, message)
+	_, _ = fmt.Fprintf(p.out, "  %s %-7s %s\n", label, msg.Escape(area), msg.Escape(message))
 }
 
 var levelStyles = map[string]style{"ok": green, "warn": yellow, "fail": red, "skip": dim}
@@ -97,19 +98,21 @@ func (p *Printer) Error(err error) {
 		_ = p.JSON(p.opts.Command, nil, []*msg.Error{e})
 		return
 	}
-	what, why, run := msg.Render(e)
+	what, why, _ := msg.Render(e)
+	command, note := msg.RunParts(e)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s\n", paint(p.errColor, red, msg.Text("error.label", nil)), what)
 	for _, line := range wrap(why, p.width-2) {
 		fmt.Fprintf(&b, "  %s\n", line)
 	}
-	if isExplanation(run) {
-		for _, line := range wrap(run, p.width-2) {
+	if command == "" {
+		for _, line := range wrap(note, p.width-2) {
 			fmt.Fprintf(&b, "  %s\n", line)
 		}
 	} else {
-		label, rest := split(msg.Text("hint.run", map[string]string{"command": cut}))
-		fmt.Fprintf(&b, "  %s %s%s\n", paint(p.errColor, dim, label), paint(p.errColor, cyan, run), rest)
+		// Only the command is colored, so what looks runnable can be copied and run.
+		label := strings.TrimSpace(msg.Text("hint.run", map[string]string{"command": ""}))
+		fmt.Fprintf(&b, "  %s %s%s\n", paint(p.errColor, dim, label), paint(p.errColor, cyan, command), note)
 	}
 	_, _ = p.err.WriteString(b.String())
 }
@@ -122,20 +125,8 @@ func asMsg(err error) *msg.Error {
 	return msg.New("internal.unexpected", map[string]string{"summary": err.Error()})
 }
 
-// isExplanation tells a Run: entry that is a sentence from one that is a command.
-func isExplanation(run string) bool {
-	return run != "" && run[0] >= 'A' && run[0] <= 'Z'
-}
-
-// cut marks where a value goes in a labeled message, so the label can be styled on its own.
-const cut = "\x00"
-
-func split(s string) (label, rest string) {
-	label, rest, _ = strings.Cut(s, cut)
-	return strings.TrimSpace(label), rest
-}
-
-// wrap breaks s at spaces so no line exceeds width; a word longer than width stays whole.
+// wrap breaks s at spaces so no line exceeds width, counted in runes; a word longer than
+// width stays whole.
 func wrap(s string, width int) []string {
 	var lines []string
 	line := ""
@@ -143,7 +134,7 @@ func wrap(s string, width int) []string {
 		switch {
 		case line == "":
 			line = word
-		case len(line)+1+len(word) <= width:
+		case utf8.RuneCountInString(line)+1+utf8.RuneCountInString(word) <= width:
 			line += " " + word
 		default:
 			lines = append(lines, line)
@@ -154,7 +145,7 @@ func wrap(s string, width int) []string {
 }
 
 func (p *Printer) display(path string) string {
-	return xdg.Abbreviate(path, p.opts.Home)
+	return msg.Escape(xdg.Abbreviate(path, p.opts.Home))
 }
 
 func isTerminal(f *os.File) bool {

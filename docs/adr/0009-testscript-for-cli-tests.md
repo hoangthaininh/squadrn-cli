@@ -9,7 +9,7 @@ credentials.
 
 ## Decision
 
-Add `github.com/rogpeppe/go-internal` v1.15.0, imported only from `_test.go` files. It brings
+Add `github.com/rogpeppe/go-internal`, imported only from `_test.go` files. It brings
 `golang.org/x/sys` and `golang.org/x/tools` as indirect requirements.
 
 Writing our own scenario runner was rejected: it would duplicate a maintained tool used by the
@@ -18,7 +18,7 @@ Go project itself, and the spec's scenario list already assumes the testscript f
 ## Consequences
 
 - The module is never linked into the release binary; `go version -m` on a release build
-  lists only cobra and pflag.
+  does not list it.
 - `go.mod` and `go.sum` list it, so Dependabot and `govulncheck` cover it.
 - The spec's dependency table should gain a test-only row for it.
 

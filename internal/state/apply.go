@@ -32,7 +32,9 @@ type journal struct {
 // before and target hashes, backs up and writes each file atomically, saves the manifest and
 // then removes the journal. The caller holds the lock and has run Recover. With DryRun it
 // only validates. Each path appears once; JSON keys, symlinks and paths that are symlinks are
-// not supported yet.
+// not supported yet. If a write fails, or a file changed since the plan was made, Apply stops
+// there: the changes already made stay recorded in the manifest, the rest are left undone,
+// and the journal is removed, so the next command is not blocked by it.
 func (pl Plan) Apply(m *Manifest, opts ApplyOptions) error {
 	return pl.apply(m, opts, func(string) error { return nil })
 }
@@ -48,7 +50,7 @@ func (pl Plan) apply(m *Manifest, opts ApplyOptions, crashPoint func(string) err
 	if _, err := os.Lstat(journalPath); err == nil {
 		return fmt.Errorf("%s is left from an interrupted run; recover it first", journalPath)
 	}
-	if err := os.MkdirAll(m.dir, dirMode); err != nil {
+	if err := mkdirAll(m.dir, dirMode); err != nil {
 		return err
 	}
 	b, err := json.Marshal(journal{Schema: stateSchema, Steps: steps})
@@ -62,16 +64,19 @@ func (pl Plan) apply(m *Manifest, opts ApplyOptions, crashPoint func(string) err
 		return err
 	}
 	for _, s := range steps {
+		if err := s.unchanged(); err != nil {
+			return m.stop(s, false, err)
+		}
 		if s.Backup != "" {
 			if err := s.backup(true); err != nil {
-				return err
+				return m.stop(s, false, err)
 			}
 			if err := crashPoint("backup:" + s.Path); err != nil {
 				return err
 			}
 		}
 		if err := s.write(); err != nil {
-			return err
+			return m.stop(s, true, err)
 		}
 		if err := crashPoint("write:" + s.Path); err != nil {
 			return err
@@ -85,6 +90,35 @@ func (pl Plan) apply(m *Manifest, opts ApplyOptions, crashPoint func(string) err
 		return err
 	}
 	return removeJournal(m.dir)
+}
+
+// stop ends an Apply that failed at step s with cause: when s was being written, it records
+// s too if the write landed before the error. Then it saves the manifest and removes the
+// journal. If the manifest cannot be saved, the journal stays for Recover to finish.
+func (m *Manifest) stop(s step, writing bool, cause error) error {
+	if current, err := hashFile(s.Path); writing && err == nil && current == s.After && s.After != s.Before {
+		m.record(s)
+	}
+	if err := m.Save(); err != nil {
+		return errors.Join(cause, err)
+	}
+	if err := removeJournal(m.dir); err != nil {
+		return errors.Join(cause, err)
+	}
+	return cause
+}
+
+// unchanged checks that the file still holds the content the plan was made from, so a save
+// by the user's editor during the run is not backed up wrongly or overwritten.
+func (s step) unchanged() error {
+	current, err := hashFile(s.Path)
+	if err != nil {
+		return err
+	}
+	if current != s.Before {
+		return fmt.Errorf("%s changed while squadrn was applying the plan; run the command again", s.Path)
+	}
+	return nil
 }
 
 // steps validates the plan and turns it into journal steps with hashes and backup paths.
@@ -148,7 +182,7 @@ func (s step) backup(overwrite bool) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(s.Backup), dirMode); err != nil {
+	if err := mkdirAll(filepath.Dir(s.Backup), dirMode); err != nil {
 		return err
 	}
 	return WriteAtomic(s.Backup, b, fi.Mode().Perm())
@@ -163,9 +197,10 @@ func (s step) write() error {
 		if err != nil {
 			return err
 		}
+		writes.Add(1)
 		return syncDir(filepath.Dir(s.Path))
 	}
-	if err := os.MkdirAll(filepath.Dir(s.Path), dirMode); err != nil {
+	if err := mkdirAll(filepath.Dir(s.Path), dirMode); err != nil {
 		return err
 	}
 	return WriteAtomic(s.Path, s.Content, s.Mode)

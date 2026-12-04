@@ -91,7 +91,7 @@ func checkCall(t *testing.T, pos, name string, call *ast.CallExpr) {
 			t.Errorf("%s: unknown error code %q", pos, key)
 			return
 		}
-		templates = append(e.what.forms(), e.why, e.run)
+		templates = append(e.what.forms(), e.why, e.run, e.note)
 	} else {
 		tx, ok := texts[key]
 		if !ok {
