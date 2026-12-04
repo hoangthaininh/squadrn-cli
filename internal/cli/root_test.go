@@ -31,7 +31,7 @@ func TestExecute_MapsOutcomesToExitCodes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			stdout, stderr := tempFile(t, "stdout"), tempFile(t, "stderr")
 
-			code := Execute(tt.args, stdout, stderr)
+			code := Execute(tt.args, nil, stdout, stderr, noEnv)
 
 			if code != tt.wantCode {
 				t.Errorf("Execute() = %d, want %d", code, tt.wantCode)
@@ -49,7 +49,7 @@ func TestExecute_MapsOutcomesToExitCodes(t *testing.T) {
 func TestExecute_RejectsCobraCompletionCommand(t *testing.T) {
 	stdout, stderr := tempFile(t, "stdout"), tempFile(t, "stderr")
 
-	code := Execute([]string{"completion", "fish"}, stdout, stderr)
+	code := Execute([]string{"completion", "fish"}, nil, stdout, stderr, noEnv)
 
 	if code != exitUsage {
 		t.Fatalf("Execute(completion) = %d, want %d: completion lands in a later milestone", code, exitUsage)
@@ -62,7 +62,7 @@ func TestExecute_WriteFailureExitsWithError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	code := Execute([]string{"version"}, stdout, stderr)
+	code := Execute([]string{"version"}, nil, stdout, stderr, noEnv)
 
 	if code != exitError {
 		t.Fatalf("Execute(version) with a closed stdout = %d, want %d", code, exitError)
@@ -71,6 +71,10 @@ func TestExecute_WriteFailureExitsWithError(t *testing.T) {
 		t.Fatalf("stderr = %q, want an error line", errOut)
 	}
 }
+
+const exitUsage = 2
+
+func noEnv(string) string { return "" }
 
 func tempFile(t *testing.T, name string) *os.File {
 	t.Helper()

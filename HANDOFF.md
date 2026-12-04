@@ -1,58 +1,57 @@
-# Handoff: M0 repository skeleton
+# Handoff: M1 foundation
 
 ## Goal
-Milestone M0 of docs/spec.md: go.mod, cmd/squadrn, cobra root, `sqd version`, Makefile,
-.golangci.yml, ci.yml, testscript skeleton, LICENSE, README skeleton, verify script kept verbatim.
-Acceptance: `make check` green on CI on four platforms; `sqd version` prints the ldflags version.
+Milestone M1 of docs/spec.md: `xdg` with path canonicalization; `msg` with the full error
+catalog and messages; `ui` with three output modes, color order, `Confirm`, `ConfirmTyped`,
+`Plan`, `JSON`; `state` with `WriteAtomic`, `Manifest`, `Lock` and the intent journal (INV-7).
+Acceptance: table test of `ColorEnabled` over five conditions; style test over every string;
+two processes contending for the lock, one gets `state.locked`.
 
 ## Allowed files
-CLAUDE.md, HANDOFF.md, go.mod, go.sum, Makefile, .golangci.yml, .goreleaser.yaml, .gitignore,
-LICENSE, README.md, cmd/squadrn/*, internal/cli/{root,version}{,_test}.go, testdata/script/*,
-.github/workflows/ci.yml, .github/dependabot.yml, .claude/settings.json,
-docs/adr/0009-testscript-for-cli-tests.md.
+internal/{xdg,msg,ui,state}/*, internal/cli/{root,help,version}{,_test}.go, cmd/squadrn/main.go,
+testdata/script/*, go.mod, go.sum, .golangci.yml, docs/spec.md, docs/adr/0010-*.md, HANDOFF.md.
 
 ## Decisions and reasons
-- Module `github.com/hoangthaininh/squadrn-cli` (owner given by the project owner).
-- `go 1.27.0` + `toolchain go1.27.4`: equal values make `go mod tidy` drop the toolchain line.
-- go-internal (testscript) added as a test-only dependency: ADR 0009.
-- Minimal .goreleaser.yaml (builds and ldflags only) now, because `make build` and the CI snapshot
-  need it in M0; archives, signing, SBOM, release, tap stay in M10.
-- `sqd version` prints only `version.line`; tested agent range, update command and `--json` need
-  compat (no milestone owns it yet), install-method detection and ui.JSON (M1).
-- `version.line` and `error:` output are constants in internal/cli until internal/msg exists (M1).
-- Without ldflags, version falls back to Go build info (module version, vcs.revision, vcs.time).
-- Root command has RunE plus an Args check because cobra tests Runnable() before ValidateArgs;
-  usage errors exit 2 and suggest the nearest command. Cobra's default completion is disabled.
-- Own `help` command: cobra's prints the root help and exits 0 for an unknown topic.
-- govulncheck runs via `go run ...@v1.10.0`, keeping it out of go.mod.
-- `make verify` uses bash, not sh: the script requires bash. Targets docs and eval wait for M12/M7.
-- CI: actions pinned to full SHAs, Dependabot for gomod and actions, Fedora 44 in a container
-  with gcc for -race, runners macos-15-intel, macos-15, ubuntu-24.04.
-- gosec G204/G304 excluded only in _test.go (tests run built binaries and use t.TempDir()).
-- Git conventions (branch and commit format, no milestone ids, no AI attribution) live in a
-  `## Git` section of CLAUDE.md, as spec "CLAUDE.md và rules" asks; `.claude/settings.json` sets
-  `attribution` to empty strings per code.claude.com settings-reference (works on older versions).
+- ADR 0010 (approved): `state.invalid`, `plan.machine`, `apply.recovery_conflict`; prompts need
+  stdin and stderr terminals; `SQUADRN_HOME` layout; only `--color`/`--no-color` now; help layout.
+- Journal stores each change's new content: `Recover` has no plan, so hashes alone cannot finish.
+- Manifest saved once per Apply, before the journal is removed; the journal rebuilds entries.
+- Apply backs up only content squadrn did not write; rejects a path named twice and paths that
+  are symlinks (hashes follow links, rename would replace them) until M6 decides.
+- Go's `File.Sync` uses `F_FULLFSYNC` on darwin; directory sync ignores EINVAL/ENOTSUP.
+- `usage.invalid` shows `Did you mean "{x}"?` as its reason when there is a suggestion, as the
+  spec's help example does; empty `{command}` renders `sqd --help`.
+- `ExitCode("secret.unresolved")` is 1; `secret check` returns 3 itself in M4.
+- A Run: entry starting uppercase is an explanation, printed without `Run:`; why lines wrap at
+  min(terminal, 100) columns, so the 100-column style rule exempts them.
+- Extra catalog keys: help text, `error:` label, `[y/N]`/`[Y/n]`, `usage.*` details.
+- `--color` is a pflag value type, so a bad value fails even with `--help`.
+- `Canonical` follows dangling symlinks (unmounted volumes) with an ELOOP bound.
+- `--yes` answers `ConfirmTyped` too, so the `Run: sqd {command} --yes` hint always works
+  (approved, ADR 0010 item 7).
+- gosec G304/G703 excluded for internal/state only; G702 for tests (they re-run the test binary).
 
 ## Done and not done
-Done: every M0 scope item; CLAUDE.md is the spec template plus the `## Git` section.
-Not done: nothing in M0 scope.
+Done: every M1 scope item; review fixes for duplicate paths, symlink targets, dangling links,
+`--help --color bogus`, the hard-coded usage line.
+Not done (by scope): JSON key merge, symlink changes and Apply ordering (M6); recording parent
+directories Apply creates (needed for INV-5, M6/M10); `--json`, `-q`, `-v`, `--yes`, `--dry-run`.
 
 ## Verification
-- CI (ci.yml): check passes on fedora, ubuntu, macos-amd64 and macos-arm64; the smoke step runs
-  the GoReleaser binary and matches `squadrn <version> (<40-hex commit>, built <date>)`.
-- `make check` (darwin/amd64): `0 issues.`, `No vulnerabilities found.`, both packages `ok`.
-- Fedora 44 container, go1.27.4: gofmt-ok, vet-ok, `No vulnerabilities found.`, tests `ok`
-  (golangci-lint not run there).
-- `TestVersion_PrintsLdflagsValues` passes: builds with -X flags, expects
-  `squadrn 1.2.3 (abc1234, built 2026-12-04T10:00:00Z)`.
-- `make build`: four binaries (darwin and linux, amd64 and arm64); the native one prints
-  `squadrn 0.0.0-SNAPSHOT-<short sha> (<sha>, built <commit date>)`.
-- `goreleaser check`: valid; `actionlint`: 0 errors.
-- `go version -m` on the release build lists only cobra and pflag.
+- `make check` (darwin/amd64): `0 issues.`, `No vulnerabilities found.`, all six packages `ok`.
+- Coverage: xdg 95.8%, state 87.7% (both need 85%), msg 94.8%, ui 97.3%, cli 93.1%.
+- `TestColorEnabled_DecisionOrder` (13 rows), `TestCatalog_StyleRules`,
+  `TestLock_SecondProcessGetsStateLocked` (re-execs the test binary as the holder).
+- `TestApply_INV7_CrashAtEachStep` stops after each of 7 durable steps; every file is old or
+  new, then `Recover` finishes; `TestRecover_INV7_KeepsUserEditAndReportsIt`.
+- `TestCallSites_SupplyEveryPlaceholder` parses every msg.New/msg.Text call in the module.
+- Fedora 44 container as root (go1.27.4): `go test -race -count=1 ./...` all six `ok`.
+- `FuzzCanonicalPath` ran 15 s locally with no failure (fuzz.yml arrives in M2).
 
 ## Risks for review
-- docs/spec.md now carries the M0 findings (dependency row, compat in M5, `make verify`,
-  .goreleaser.yaml split, Git rules, CLAUDE.md template). Mirror these edits into the source
-  document before the next export, or the export overwrites them.
-- `go install` builds show a pseudo-version with `+dirty` and a `-dirty` commit when the tree
-  is modified; intended, but visible.
+- Non-msg errors (permission denied, disk full) render as `internal.unexpected`, which tells the
+  user to file a bug; a catalog code for I/O failures would need an ADR.
+- A user edit to a squadrn-created file that a later plan deletes is backed up on disk but not
+  referenced in the manifest; M6's planner must not overwrite user edits.
+- macOS comparison folds case even on case-sensitive APFS volumes (spec rule kept).
+- `dependency.missing` suggests `open {install_url}`, which is macOS-only.

@@ -3,6 +3,14 @@ package cli
 import (
 	"runtime/debug"
 	"testing"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+)
+
+var (
+	defaultVersion = msg.Text("version.dev", nil)
+	defaultCommit  = msg.Text("version.unknown", nil)
+	defaultBuiltAt = msg.Text("version.unknown", nil)
 )
 
 func TestResolveBuild_LdflagsWin(t *testing.T) {

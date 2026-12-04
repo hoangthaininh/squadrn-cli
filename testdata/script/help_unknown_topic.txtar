@@ -9,4 +9,5 @@ cmp stdout want.txt
 ! exec sqd help vrsion
 ! stdout .
 stderr '^error: unknown command "vrsion"$'
-stderr 'Did you mean "version"\?'
+stderr '^  Did you mean "version"\?$'
+stderr '^  Run: sqd --help$'

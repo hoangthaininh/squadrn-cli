@@ -1,10 +1,25 @@
-# An unknown command fails on stderr, suggests the nearest name and prints nothing on stdout.
+# An unknown command fails in three parts on stderr, suggests the nearest name, prints nothing
+# on stdout and exits 2.
 ! exec sqd vrsion
 ! stdout .
-stderr '^error: unknown command "vrsion"$'
-stderr 'Did you mean "version"\?'
+cmp stderr unknown.txt
 
 # An unknown flag fails the same way.
 ! exec sqd --nope
 ! stdout .
-stderr 'unknown flag: --nope'
+cmp stderr flag.txt
+
+# A command that takes no arguments points at its own help.
+! exec sqd version extra
+! stdout .
+stderr '^error: unknown command "extra"$'
+stderr '^  Run: sqd version --help$'
+
+-- unknown.txt --
+error: unknown command "vrsion"
+  Did you mean "version"?
+  Run: sqd --help
+-- flag.txt --
+error: unknown flag: --nope
+  Check the flags for this command.
+  Run: sqd --help

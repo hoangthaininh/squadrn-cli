@@ -301,6 +301,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0007 | Hồ sơ chỉ chứa dữ liệu; plugin dùng chung phân phối qua marketplace chính thức của Claude Code |
 | 0008 | Hồ sơ là khai báo, `sync` hội tụ máy về hồ sơ; không có lệnh xóa bảng trong TOML |
 | 0009 | Dùng testscript (`github.com/rogpeppe/go-internal`) cho test CLI đầu cuối, chỉ trong test (đã có từ M0) |
+| 0010 | Lấp chỗ trống của nền tảng: mã `state.invalid`, `plan.machine`, `apply.recovery_conflict`, chỉ hỏi khi stdin và stderr là terminal, bố cục `SQUADRN_HOME`, cờ toàn cục đến cùng lệnh đầu tiên dùng nó, khuôn trợ giúp, `--yes` trả lời cả xác nhận gõ tay (M1) |
 
 ### Hợp đồng mã nguồn
 
@@ -408,6 +409,18 @@ func (m *Manifest) Save() error
 func Lock(stateDir string, wait time.Duration) (release func(), err error) // hết giờ: msg "state.locked"
 func WriteAtomic(path string, data []byte, mode fs.FileMode) error // fsync file và thư mục cha
 func Recover(stateDir string, m *Manifest) (RecoveryReport, error) // đối chiếu journal.json còn sót (INV-7)
+
+type Manifest struct{ Entries []Entry } // cùng thư mục state đã nạp
+type Entry struct {
+    Path, JSONKey string
+    Action        EntryAction // "created" | "modified"
+    Before, After string      // "sha256:<hex>"; rỗng: file không tồn tại
+    Backup        string      // bản sao nội dung Before
+}
+type RecoveryReport struct {
+    Finished  int      // thay đổi đã ở trạng thái đích và ghi vào manifest
+    Conflicts []string // file người dùng đã sửa giữa chừng, giữ nguyên
+}
 ```
 
 ```go
@@ -464,6 +477,14 @@ func Run(ctx context.Context, name string, in Input, ws *profile.Workspace) Resu
 ```
 
 ```go
+// internal/xdg
+type Dirs struct{ Config, Data, State string } // đã nối tên ứng dụng: ~/.config/squadrn ...
+func DirsFor(home string, getenv func(string) string) Dirs
+func Expand(path, home string) string     // "~" và "~/" ở đầu
+func Abbreviate(path, home string) string // hiển thị đường dẫn dưới home bằng "~"
+func Canonical(path string) (string, error) // tuyệt đối, đã giải liên kết; phần đuôi chưa tồn tại giữ nguyên
+func Contains(root, path string) bool       // theo ranh giới thư mục; không phân biệt hoa thường trên macOS
+
 // internal/msg
 type Error struct {
     Code string            // "<miền>.<lý-do>", theo Danh mục mã lỗi
@@ -473,9 +494,19 @@ func New(code string, args map[string]string) *Error
 func (e *Error) Error() string
 func ExitCode(code string) int
 func Render(e *Error) (what, why, run string)
+func Text(key string, args map[string]string) string // chuỗi thường; dạng số ít khi đối số đếm bằng 1
 
 // internal/ui
 type Printer struct{ /* chế độ, màu, luồng ra */ }
+type Options struct {
+    Stdin                     *os.File
+    Color                     string // auto | always | never
+    JSON, Quiet, Verbose, Yes bool
+    Command                   string // đường lệnh sau "sqd", cho dòng Run: và JSON
+    Home                      string // hiển thị bằng ~
+    Getenv                    func(string) string
+}
+var ErrCancelled error // Ctrl+C hoặc hết đầu vào khi đang hỏi; lệnh thoát 130
 func New(stdout, stderr *os.File, opts Options) *Printer
 func (p *Printer) Status(level, area, message string)
 func (p *Printer) Plan(pl state.Plan)
@@ -802,7 +833,7 @@ Khi cùng một thiết lập được đặt ở nhiều nơi, nơi đứng tr�
 
 | Biến môi trường | Tác dụng |
 | --- | --- |
-| `SQUADRN_HOME` | Gom cả ba thư mục config, data, state về một gốc; dùng cho test và cài đặt di động |
+| `SQUADRN_HOME` | Gom cả ba thư mục về một gốc: `<gốc>/config`, `<gốc>/data`, `<gốc>/state`; giá trị tương đối bị bỏ qua, như `XDG_*_HOME`; dùng cho test và cài đặt di động |
 | `SQUADRN_PROFILE_DIR` | Dùng hồ sơ ở đường dẫn khác `~/.config/squadrn/profile` |
 | `SQUADRN_LOG_LEVEL` | `debug`, `info`, `warn` (mặc định), `error` |
 | `SQUADRN_DISABLE` | `1`: shim chạy thẳng binary thật, không đổi gì; lối thoát khi cần dùng account mặc định |
@@ -865,12 +896,12 @@ Mục này đặc tả những tính chất hệ thống phải giữ ở mọi 
 
 `Apply` dùng nhật ký ý định (write-ahead log) thay vì chỉ dựa vào thứ tự ghi:
 
-1. Trước khi ghi file đầu tiên, ghi `~/.local/state/squadrn/journal.json` liệt kê mọi thay đổi trong kế hoạch, mỗi thay đổi kèm hash trước và hash đích.
-2. Với mỗi file: ghi file tạm trong cùng thư mục, `fsync` file, đổi tên đè lên đích, `fsync` thư mục cha, rồi cập nhật manifest.
+1. Trước khi ghi file đầu tiên, ghi `~/.local/state/squadrn/journal.json` liệt kê mọi thay đổi trong kế hoạch, mỗi thay đổi kèm hash trước, hash đích và nội dung mới, để lần sau áp tiếp được mà không cần kế hoạch.
+2. Với mỗi file: sao lưu nội dung không do squadrn ghi, ghi file tạm trong cùng thư mục, `fsync` file, đổi tên đè lên đích, `fsync` thư mục cha. Manifest được lưu một lần sau file cuối, trước khi xóa journal; journal đủ để dựng lại các mục nếu sập trước đó.
 3. Xong toàn bộ thì xóa journal.
 4. Mọi lệnh ghi, trước khi làm gì khác, kiểm journal còn sót lại: mục có hash hiện tại bằng hash đích được ghi vào manifest; bằng hash trước là chưa áp, lần này áp tiếp; khác cả hai nghĩa là người dùng đã sửa giữa chừng, nên giữ nguyên và cảnh báo.
 
-Trên macOS, `fsync` không bảo đảm dữ liệu đã xuống đĩa vật lý khi mất điện, nhưng tính nguyên tử của `rename` vẫn giữ; INV-7 vì vậy đúng với trường hợp thường gặp là tiến trình bị ngắt.
+Trên macOS, `fsync(2)` không bảo đảm dữ liệu đã xuống đĩa vật lý khi mất điện; `File.Sync` của Go dùng `F_FULLFSYNC` nên có bảo đảm đó. Hệ thống file không đồng bộ được thư mục (`EINVAL`, `ENOTSUP`) vẫn giữ tính nguyên tử của `rename`.
 
 ### Shim: chống đệ quy và trình quản lý phiên bản
 
@@ -977,7 +1008,7 @@ Output viết cho người đọc trước, cho máy khi được yêu cầu; im
 
 | Chế độ | Kích hoạt | Hành vi |
 | --- | --- | --- |
-| Người dùng, có terminal | stdout là terminal | Màu, dòng tiến trình trên stderr, hỏi xác nhận |
+| Người dùng, có terminal | stdout là terminal | Màu, dòng tiến trình trên stderr, hỏi xác nhận (khi stdin và stderr là terminal) |
 | Người dùng, không terminal | Pipe, file, CI | Không màu, không dòng tiến trình, không hỏi (thiếu `--yes` thì mã 2); nhãn chữ giữ nguyên |
 | Máy | `--json` | Đúng một đối tượng JSON trên stdout; không tiến trình, không cảnh báo dạng chữ; lỗi cũng nằm trong cùng đối tượng đó, stderr để trống |
 
@@ -1076,8 +1107,8 @@ Các số phiên bản trong mẫu chỉ minh họa định dạng.
 
 - **Định dạng:** `? <câu hỏi> [y/N]`; chữ hoa là lựa chọn khi nhấn Enter.
 - **Mặc định an toàn:** hành động sửa file của người dùng (thêm hook vào file cấu hình shell, nối bảng vào hồ sơ, xóa) mặc định là không; hành động chỉ xem hoặc tiếp tục mà không phá gì mặc định là có.
-- **Xóa dữ liệu không lấy lại được**, như `account purge`, không chấp nhận Enter hay `y`: người dùng phải gõ đủ tên account, vì thư mục đó chứa đăng nhập và lịch sử phiên.
-- **Không terminal:** không bao giờ hỏi; thiếu `--yes` thì dừng với mã 2 và nói đúng cờ cần thêm.
+- **Xóa dữ liệu không lấy lại được**, như `account purge`, không chấp nhận Enter hay `y`: người dùng phải gõ đủ tên account, vì thư mục đó chứa đăng nhập và lịch sử phiên. `--yes` vẫn trả lời câu hỏi này, để dòng `Run:` của `usage.confirmation_required` luôn đúng và script dùng được (ADR-0010).
+- **Không terminal:** chỉ hỏi khi cả stdin (nơi đọc câu trả lời) lẫn stderr (nơi in câu hỏi) là terminal; ngược lại, hoặc với `--json`, không bao giờ hỏi: thiếu `--yes` thì dừng với mã 2 và nói đúng cờ cần thêm.
 - **Ctrl+C khi đang hỏi:** hủy với mã 130 và in `Cancelled; nothing was changed.` nếu chưa ghi gì.
 
 ### Tiến trình
@@ -1169,6 +1200,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `secret.unresolved` | 3 hoặc 1 | Tham chiếu không giải được; 3 khi `secret check`, 1 khi lệnh cần bí mật đó |
 | `agent.version_untested` | 1 | Phiên bản agent ngoài khoảng kiểm thử khi `sync` (với `doctor` chỉ là cảnh báo) |
 | `state.locked` | 1 | Một lệnh ghi khác đang chạy |
+| `state.invalid` | 1 | `manifest.json` hoặc `journal.json` hỏng hoặc thuộc schema mới hơn |
 | `state.core_missing` | 1 | Shim không giải nén được plugin cho phiên bản đang chạy |
 | `internal.unexpected` | 1 | Lỗi không lường trước; thông báo kèm cách gửi báo lỗi với `sqd doctor --json` |
 | `auth.identity_mismatch` | 3 | Email đăng nhập khác identity trong hồ sơ |
@@ -1195,6 +1227,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `secret.unresolved` | `secret {ref} could not be resolved` | The {backend} backend returned an error; no value was printed. | `{check_command}` |
 | `agent.version_untested` | `{agent} {version} is outside the tested range {min} to {max}` | Behavior squadrn relies on may have changed in this version. | `sqd sync --force` after reading the squadrn release notes |
 | `state.locked` | `another squadrn command is changing this machine` | Only one command that writes files can run at a time. | *Wait for it to finish, then run the command again.* |
+| `state.invalid` | `{file} is not valid squadrn state` | squadrn could not read it, so nothing was changed. | `sqd doctor` |
 | `state.core_missing` | `plugin files for squadrn {version} could not be written` | The shim tried to unpack them for this version and failed. | `sqd sync` |
 | `internal.unexpected` | `unexpected error: {summary}` | This is a bug in squadrn. | `sqd doctor --json`, then attach the output to a GitHub issue |
 | `auth.identity_mismatch` | `{account} is signed in as {actual}, profile expects {expected}` | The account may have been signed in with the wrong browser session. | `sqd account login {account}` |
@@ -1209,12 +1242,14 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | Khóa | Chuỗi | Dùng ở |
 | --- | --- | --- |
 | `plan.header` | `Plan for account {account}` | Tiêu đề nhóm thay đổi của một account |
+| `plan.machine` | `Plan for this machine` | Tiêu đề nhóm thay đổi không thuộc account nào, như shim |
 | `plan.summary` | `{create} to create, {modify} to modify, {delete} to delete` | Dòng tóm tắt sau kế hoạch |
 | `plan.confirm` | `Apply these changes?` | Câu hỏi trước khi áp |
 | `apply.done` | `Applied {count} changes.` | Sau khi áp xong |
 | `apply.nothing` | `Nothing to change.` | Lệnh ghi không có gì để làm |
 | `apply.dry_run` | `Dry run: nothing was changed.` | Cuối output của `--dry-run` |
 | `apply.recovered` | `Finished {count} changes left by an interrupted run.` | Sau khi `Recover` hoàn tất journal còn sót |
+| `apply.recovery_conflict` | `{path} changed during an interrupted run; left as is` | Cảnh báo cho mỗi file người dùng sửa giữa lần chạy bị ngắt và lần này |
 | `cancelled` | `Cancelled; nothing was changed.` | Ctrl+C trước khi ghi |
 | `hint.next` | `Next: {command}` | Bước tiếp theo khi không có lỗi |
 | `hint.run` | `Run: {command}` | Lệnh sửa sau lỗi hoặc cảnh báo |
@@ -1229,7 +1264,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài |
 
-Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng.
+Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.color_choices`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng, như mẫu ở mục Trợ giúp), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ).
 
 ## Luồng lệnh chi tiết
 
