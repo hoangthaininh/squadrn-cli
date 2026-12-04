@@ -51,9 +51,8 @@ Not done: nothing in M0 scope.
 - `go version -m` on the release build lists only cobra and pflag.
 
 ## Risks for review
-- Spec updates needed: test-only row for go-internal in "Phụ thuộc"; compat has no milestone;
-  `make verify` command; .goreleaser.yaml split between M0 and M10; verify script comments are
-  Vietnamese while docs are English-only; CLAUDE.md template needs the `## Git` section, and
-  "Nhịp làm việc" must name branches like `feat/profile`, not `feat/m2-profile`.
+- docs/spec.md now carries the M0 findings (dependency row, compat in M5, `make verify`,
+  .goreleaser.yaml split, Git rules, CLAUDE.md template). Mirror these edits into the source
+  document before the next export, or the export overwrites them.
 - `go install` builds show a pseudo-version with `+dirty` and a `-dirty` commit when the tree
   is modified; intended, but visible.
