@@ -220,7 +220,6 @@ squadrn-cli/
     main.go  docs.toml
   schema/squadrn.schema.json    # JSON Schema của hồ sơ, sinh từ kiểu Go
   testdata/script/              # test CLI đầu cuối, mỗi kịch bản một file .txtar
-  testdata/fuzz/                # corpus cho các fuzz target
   docs/
     adr/                        # ghi chú quyết định, 0001-write-in-go.md, ...
     reference/                  # tham chiếu lệnh, sinh từ cobra
@@ -305,6 +304,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0010 | Lấp chỗ trống của nền tảng: mã `state.invalid`, `plan.machine`, `apply.recovery_conflict`, chỉ hỏi khi stdin và stderr là terminal, bố cục `SQUADRN_HOME`, cờ toàn cục đến cùng lệnh đầu tiên dùng nó, khuôn trợ giúp, `--yes` trả lời cả xác nhận gõ tay (M1) |
 | 0011 | Làm cứng nền tảng: thoát ký tự điều khiển trong output, lỗi cú pháp qua catalog, `--quiet` không hỏi khi thiếu `--yes`, cờ màu đứng sau thắng, mã `state.no_home`, chỉ in `Cancelled; nothing was changed.` khi đúng là chưa ghi gì; so khớp đường dẫn chưa chuẩn hóa Unicode là giới hạn đã biết |
 | 0012 | Mã `state.io_failed` và `state.file_changed` thay `internal.unexpected` cho lỗi hệ thống khi đọc ghi file và cho file bị lưu giữa lúc `Apply` |
+| 0013 | Thông điệp vấn đề của hồ sơ (`profile.problem.*`) và cách hiểu các quy tắc kiểm: luật Pro áp cho mọi bậc, quy tắc MCP mở, tên miền `*.`, bảng bậc đủ ba bậc, `AppendTable` kiểm trước khi ghi (M2) |
 
 ### Hợp đồng mã nguồn
 
@@ -377,8 +377,10 @@ func Load(path, home string) (*Profile, error)
 func (p *Profile) WorkspaceFor(dir string) (Workspace, bool)
 func (p *Profile) Model(a Account, t Tier) (string, bool)
 
-// AppendTable nối bảng vào cuối file, giữ nguyên phần còn lại của file,
-// sao lưu trước và hoàn tác khi hồ sơ sau khi sửa không hợp lệ.
+// AppendTable nối bảng vào cuối file, giữ nguyên từng byte phần còn lại của file.
+// Nội dung mới được kiểm trước khi ghi: nếu không hợp lệ thì trả *ValidationError
+// và file không bị đụng tới; file bị lưu trong lúc kiểm là "state.file_changed".
+// Hồ sơ là liên kết thì ghi vào file đích; việc ghi là nguyên tử (ADR-0013).
 func AppendTable(path, table string) error
 // Không có RemoveTable: hồ sơ là khai báo (ADR-0008).
 
@@ -484,7 +486,7 @@ func Run(ctx context.Context, name string, in Input, ws *profile.Workspace) Resu
 ```go
 // internal/xdg
 type Dirs struct{ Config, Data, State string } // đã nối tên ứng dụng: ~/.config/squadrn ...
-func Home(getenv func(string) string) (string, error) // $HOME tuyệt đối; nếu không: msg "state.no_home"
+func Home(getenv func(string) string) (string, error) // $HOME tuyệt đối; nếu không: ErrNoHome, người gọi báo "state.no_home"
 func DirsFor(home string, getenv func(string) string) Dirs
 func Expand(path, home string) string     // "~" và "~/" ở đầu
 func Abbreviate(path, home string) string // hiển thị đường dẫn dưới home bằng "~"
@@ -686,6 +688,11 @@ fast = "haiku"
 balanced = "sonnet"
 deep = "best"
 
+[tier.claude.api]                  # gói của acme-claude-ci
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+
 [tier.codex]
 fast = "gpt-6-luna"
 balanced = "gpt-6.2-sol"
@@ -701,8 +708,8 @@ Quy tắc kiểm khi nạp hồ sơ:
 - Khóa `claude` và `codex` của workspace trỏ tới account có thật và đúng agent. Agent không có khóa trong workspace thì không được phép ở đó: shim và `sqd run` dừng với mã 5.
 - Workspace được phép lồng nhau; một thư mục thuộc workspace có thư mục là tiền tố dài nhất của nó, so theo ranh giới đường dẫn đã chuẩn hóa (nên `~/work/acme` và `~/work/acme-old` là hai thư mục khác nhau). Hai workspace không được có cùng thư mục. Nhờ vậy người để mọi dự án trong `~/code` vẫn gắn được riêng một thư mục khách hàng bên trong. Khóa `identity` của account, nếu có, là email mà `claude auth status` phải trả về: `account login` kiểm ngay sau khi đăng nhập, `doctor` kiểm mỗi lần chạy, để một lần đăng nhập nhầm phiên trình duyệt bị phát hiện thay vì âm thầm gắn sai danh tính.
 - Mỗi gói của account Claude phải có bảng `tier.claude.<gói>` tương ứng. `agent.effort` là một trong `low`, `medium`, `high`, `xhigh`, `max`; `agent.model` và `agent.advisor` là bí danh hoặc tên model mà `internal/compat/agents.toml` biết; `identity` là một địa chỉ email; `client` là chuỗi tự do. `auth = "wif"` chỉ hợp lệ với `plan = "api"` và không có `secret`.
-- `deep` của gói Pro không được trỏ tới Opus, vì Opus không khả dụng với gói Pro ([bản đồ docs, mục lỗi](https://code.claude.com/docs/en/errors)).
-- `agent.toolchains` chỉ nhận `pnpm`, `npm`, `yarn`, `bun`, `go`, `uv`; `agent.tier` là `fast`, `balanced` hoặc `deep`; `agent.domains` là tên miền trần, không có giao thức hay đường dẫn; `agent.allow` phải đúng cú pháp quy tắc quyền của Claude Code (`Tool` hoặc `Tool(mẫu)`) và không được là quy tắc mở toàn bộ như `Bash` hay `Bash(*)`.
+- Không bậc nào của gói Pro, và không `agent.model` hay `agent.advisor` nào của workspace dùng account Pro, được trỏ tới Opus (`opus`, `opusplan`, `best`, hay tên đầy đủ có phần `opus` như `claude-opus-5-5`), vì Opus không khả dụng với gói Pro ([bản đồ docs, mục lỗi](https://code.claude.com/docs/en/errors)).
+- `agent.toolchains` chỉ nhận `pnpm`, `npm`, `yarn`, `bun`, `go`, `uv`; `agent.tier` là `fast`, `balanced` hoặc `deep`; `agent.domains` là tên miền trần, không có giao thức hay đường dẫn; `agent.allow` phải đúng cú pháp quy tắc quyền của Claude Code (`Tool` hoặc `Tool(mẫu)`) và không được là quy tắc mở toàn bộ như `Bash`, `Bash(*)`, `Read(**)`, `Edit(//**)` hay `WebFetch(domain:*)` (ADR-0013).
 - `gate.timeout` không vượt 180 giây, là timeout của hook Stop trong plugin lõi.
 
 ### Cấu hình agent theo workspace
@@ -932,7 +939,7 @@ Nhiều người cài Claude Code hay Codex qua trình quản lý phiên bản n
 
 Giá trị đến từ người dùng, hồ sơ kéo về từ remote hay hệ thống file (tên account, đường dẫn, tham chiếu bí mật, đối số dòng lệnh) không bao giờ được in thô ra terminal: `msg` thay ký tự điều khiển C0 và C1, DEL, UTF-8 hỏng và ký tự đổi chiều văn bản (U+202A đến U+202E, U+2066 đến U+2069) bằng dạng thoát nhìn thấy được (`\n`, `\x1b`, `\u202e`), để một giá trị không thể xóa màn hình, đổi tiêu đề cửa sổ hay giả thêm một dòng `error:` (ADR-0011).
 
-Kiểm bằng fuzz của thư viện chuẩn (`go test -fuzz`): `FuzzGuardBash`, `FuzzHookInput`, `FuzzProfileLoad`, `FuzzCanonicalPath`, `FuzzEscape`. Corpus nằm trong `testdata/fuzz/`; CI chạy mỗi target 60 giây hằng đêm, và mọi đầu vào gây lỗi được thêm vào corpus.
+Kiểm bằng fuzz của thư viện chuẩn (`go test -fuzz`): `FuzzGuardBash`, `FuzzHookInput`, `FuzzProfileLoad`, `FuzzCanonicalPath`, `FuzzEscape`. Corpus nằm trong `testdata/fuzz/<Target>/` của gói chứa target, chỗ `go test` tự đọc; CI chạy mỗi target 60 giây hằng đêm, và mọi đầu vào gây lỗi được thêm vào corpus.
 
 ### Ngân sách hiệu năng
 
@@ -1284,7 +1291,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài |
 
-Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.color_choices`, `usage.bool_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), động từ và tên luồng của `state.io_failed` (`io.read`, `io.write`, `io.delete`, `io.create`, `io.lock`, `io.chmod`, `io.stdout`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ).
+Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.color_choices`, `usage.bool_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), động từ và tên luồng của `state.io_failed` (`io.read`, `io.write`, `io.delete`, `io.create`, `io.lock`, `io.chmod`, `io.stdout`), câu mô tả từng vấn đề của `profile.invalid` (`profile.problem.*`, ADR-0013), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ).
 
 ## Luồng lệnh chi tiết
 
@@ -1943,7 +1950,7 @@ Quy tắc của `guard-bash` được kiểm bằng test dạng bảng trong `in
 | File | Kích hoạt | Việc |
 | --- | --- | --- |
 | `ci.yml` | Push lên `main`, pull request | `make check` (gofmt, `go vet`, `golangci-lint`, `govulncheck`, `go test -race`, testscript), build snapshot bằng GoReleaser, chạy thử binary; ma trận bốn nền tảng. Thêm từ M3: benchmark so với `main` bằng `benchstat`, test trong network namespace rỗng (`unshare -n`) cho INV-9, kiểm ngưỡng độ phủ |
-| `fuzz.yml` | Hằng đêm, chạy tay | Mỗi fuzz target chạy 60 giây; đầu vào gây lỗi được thêm vào `testdata/fuzz/` (từ M2) |
+| `fuzz.yml` | Hằng đêm, chạy tay | Mỗi fuzz target chạy 60 giây; đầu vào gây lỗi được giữ làm artifact để thêm vào `testdata/fuzz/` của gói (từ M2) |
 | `release.yml` | Tag `v*` | Chạy lại toàn bộ test, GoReleaser build, ký checksum bằng cosign keyless, sinh SBOM, tạo release, cập nhật Homebrew tap |
 | `docs-check.yml` | Hằng tuần, chạy tay | `go run ./tools/docscheck`; rồi go run ./tools/docscheck -commands: cài bản mới nhất của Claude Code và Codex từ npm, không đăng nhập, so mục Commands của --help với danh sách lệnh con trong internal/compat/agents.toml; mở issue khi có mục đổi hoặc lệnh con mới |
 | `eval.yml` | Chạy tay, và trước mỗi tag phát hành | make eval với ba model haiku, sonnet, opus và trần chi phí cho từng lần; xác thực bằng Workload Identity Federation nếu claude plugin eval nhận nó, nếu không thì bằng API key của một account riêng lưu trong secret của môi trường release; lưu ba file eval-results-\<model>.json làm artifact của job |

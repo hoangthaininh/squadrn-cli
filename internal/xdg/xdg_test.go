@@ -4,8 +4,6 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
-
-	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
 func env(m map[string]string) func(string) string {
@@ -106,10 +104,8 @@ func TestDirsFor_UsesFilepathJoin(t *testing.T) {
 
 func TestHome_RequiresAnAbsolutePath(t *testing.T) {
 	for _, bad := range []string{"", "rel/home", "."} {
-		_, err := Home(env(map[string]string{"HOME": bad}))
-		var e *msg.Error
-		if !errors.As(err, &e) || e.Code != "state.no_home" {
-			t.Errorf("Home(%q) error = %v, want state.no_home", bad, err)
+		if _, err := Home(env(map[string]string{"HOME": bad})); !errors.Is(err, ErrNoHome) {
+			t.Errorf("Home(%q) error = %v, want ErrNoHome", bad, err)
 		}
 	}
 	if got, err := Home(env(map[string]string{"HOME": "/home/you/"})); err != nil || got != "/home/you" {
