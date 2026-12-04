@@ -1,81 +1,83 @@
-# Handoff: foundation hardening (after M1)
+# Handoff: profile (M2)
 
 ## Goal
-Fix what a review of M0 and M1 found before M2 starts: crash safety and durability in
-`state`, unsafe or inconsistent output in `msg`/`ui`/`cli`, home and symlink edge cases in
-`xdg`, and CI/lint hygiene. Next milestone: M2 (profile).
+`internal/profile`: load `squadrn.toml`, check every rule of "Hồ sơ: squadrn.toml" and report
+all problems at once, pick the workspace of a directory (INV-2), map a tier to a model, and
+append a table without touching the rest of the file. Next milestone: M3.
 
 ## Allowed files
-internal/{state,xdg,msg,ui,cli}/*, testdata/script/*, Makefile, .github/workflows/ci.yml,
-.golangci.yml, .gitignore, go.mod, docs/spec.md, docs/adr/0009-*.md, docs/adr/0011-*.md,
-HANDOFF.md.
+internal/{profile,secret}/*, internal/msg/catalog.go, internal/xdg/xdg.go and its test,
+.github/workflows/fuzz.yml, go.mod, go.sum, docs/spec.md, docs/adr/0013-*.md, HANDOFF.md.
 
 ## Decisions and reasons
-Approved (ADR 0011): escape control characters in every message value and in printed areas,
-paths and JSON keys; usage errors from the catalog (`unknown flag`, `unexpected argument`,
-...), with a reason fitting the error and no suggestion equal to the argument; `--quiet`
-without `--yes` never asks; `confirmation needed but {reason}`; last of `--color`/`--no-color`
-wins; `state.no_home`; `cancelled` only when nothing was written; Unicode normalization of
-paths is a known limit.
-
-Approved (ADR 0012, follow-up PR): file system failures are `state.io_failed` and a file saved
-mid-Apply is `state.file_changed`, through `state.IOError`; both used to render as
-`internal.unexpected`. The why line was made neutral ("recorded any changes it had already
-made") after review, so it also fits reads and a closed stdout.
+Decided under the owner's delegation (ADR 0013, observable): problem sentences in
+`profile.problem.*`; parser reason kept for syntax errors, own sentence for type errors;
+unknown keys are problems; secret values never echoed; Pro may not name Opus in any tier
+nor in `agent.model`/`advisor` of a workspace on a Pro account; open rules include
+wildcard-and-root specifiers and `domain:*`; domains of one or more labels, optionally `*.`;
+every tier table needs all three tiers; `AppendTable` validates before writing, writes
+through a symlink and refuses a file saved meanwhile (`state.file_changed`); an
+unresolvable directory is compared as written; `secret_backend` defaults per platform.
 
 Decided and recorded (no observable change):
-- Apply stops at an ordinary failure (or a file changed since the plan): what was written is
-  recorded, the rest left undone, the journal removed. Recover finishes every step it can,
-  returns the errors of the others and still removes the journal. A conflict on a step whose
-  backup exists still records the entry, so uninstall can restore the original.
-- Directories created by state are fsynced into their parents (`mkdirAll`); Lock chmods the
-  state dir to 0700; `release` is idempotent (`sync.OnceFunc`).
-- Temp files are `.sqd-tmp-*` (short; Recover removes leftovers next to journal paths).
-- Recover validates like Apply: clean absolute paths, hash format, backups under
-  `<state>/backups/`; links or directories at a step path are conflicts; a mode-only change
-  is re-applied. Manifest and journal reject trailing data; manifest rejects bad hashes and
-  duplicate entries; an empty manifest always saves `"entries": []`.
-- `Canonical` resolves a relative dangling link from the link's real directory.
-- One Printer per run, owned by `app`; the help function reports write errors.
-- Catalog `run` holds only the command and `note` the prose after it (or the explanation);
-  `msg.RunParts` exposes the split and only the command is colored.
-- `state.Writes()` counts files replaced or removed, so `cli` knows whether anything changed.
-- `a.command` comes from `ExecuteC`, so errors raised before run hooks name their command;
-  `cobra.EnableTraverseRunHooks` keeps root's hook running under subcommand hooks. Flag
-  errors of an unknown kind are still `usage.invalid` (`usage.flag_error`).
-- Code review fixes: mode-only changes take their backup in Recover; a failed `unchanged`
-  check never records the step; temp cleanup reads the directory instead of globbing it;
-  multibyte shorthands are named correctly; CI groups pushes to main by commit.
-- `go mod tidy -diff` in `make check`; pflag is a direct requirement. CI cancels superseded
-  runs only for pull requests. gosec exclusions for `internal/state/` became line-level
-  `//nolint:gosec` with reasons; G702 stays excluded in tests (lock_test re-execs the binary).
-- Spec fixed: `sync` saves the manifest once (line in "Các lệnh còn lại").
+- New dependency `github.com/pelletier/go-toml/v2` (named by the spec), decoded with
+  `DisallowUnknownFields`, so unknown keys come with their position and decoding goes on.
+- `xdg` imports no internal package, as the spec's dependency rule says: `Home` returns the
+  sentinel `xdg.ErrNoHome` and callers report `state.no_home`. Spec contract updated.
+- `secret.Ref` and `Ref.Valid` only; resolving waits for M4.
+- Canonical workspace directories are computed once in `Load` (unexported), so
+  `WorkspaceFor` does no symlink resolution per workspace; ties on equal length (only possible
+  for the same directory, which validation rejects) break by name.
+- Problem paths are escaped where they are built (`validator.add`, unknown keys, type
+  errors), so a printer cannot forget; the fuzz target asserts no control character.
+- `AppendTable` reads content and mode from one open file and re-reads before the rename;
+  a test-only hook (`afterValidate`) simulates the concurrent save. A save landing between
+  the re-read and the rename is still lost: the window is microseconds, not the seconds
+  validation takes.
+- `WorkspaceFor` falls back to resolving `Workspace.Dir` for a Profile not built by `Load`.
+- Defaults: a Codex account's `plan` and a workspace's
+  `policy` and `client` are free text; a workspace with no agent keys is valid.
+- The toolchain list is fixed in code and `agent.model` is checked by shape only, until
+  `internal/compat` exists (M5).
+- Spec fixed: the sample gains `[tier.claude.api]` (its `acme-claude-ci` account uses plan
+  `api`); the fuzz corpus lives in each package's `testdata/fuzz/<Target>/`, where `go test`
+  reads it; `AppendTable`'s contract comment says validate-before-write.
+- `TestLoad_SpecSampleIsValid` parses the sample straight from docs/spec.md, so the two
+  cannot drift.
+- fuzz.yml: nightly and manual, one job per target, 60 s each, `-fuzzminimizetime 5s`
+  (minimizing at the default 60 s per new input ate the whole budget locally), failing input
+  uploaded as an artifact.
 
 ## Done and not done
-Done: every finding the review marked high or medium, plus the low ones listed above.
-Not done (later): Printer writes still ignore errors (ADR 0012 item 4); Printer primitives for tables, `Next:` hints, warnings, verbose lines and
-the progress line, with a write mutex (before M3); the full `--json` path (flag errors in the
-envelope, one envelope per run) arrives with the `--json` flag; recording parent directories
-Apply creates (INV-5, M6/M10); stronger lint sets and Dependabot grouping (optional).
+Done: every M2 deliverable and acceptance item.
+Not done (later): printing problems under `profile.invalid` (M9, with
+`sqd profile check`); model names against `agents.toml` (M5); JSON Schema generation
+(`schema/squadrn.schema.json`, its own milestone). Still open from foundation hardening:
+Printer write errors and primitives (before M3), the `go test -cover ./cmd/...` flake.
 
 ## Verification
-- `make check` (darwin/amd64): `0 issues.`, `No vulnerabilities found.`, all six packages `ok`.
-- Coverage: xdg 94.9%, state 87.8% (both need 85%), msg 96.4%, ui 97.4%, cli 97.4%.
-- New tests: `TestApply_WriteFailureRecordsProgressAndRemovesJournal`,
-  `TestApply_StopsWhenAFileChangedSinceThePlan`, `TestRecover_StepErrorDoesNotBlockLaterRuns`,
-  `TestRecover_ConflictAfterBackupKeepsTheBackup`, `TestRecover_AppliesModeOnlyChange`,
-  `TestLock_ReleaseTwiceIsHarmless`, `TestCanonical_RelativeDanglingLinkStartsFromItsRealDirectory`,
-  `TestRender_EscapesControlCharactersInValues`, `FuzzEscape`, `TestConfirm_RefusalNamesTheReason`,
-  `TestExecute_LastColorFlagWins`, `TestExit_CancelledSaysNothingChangedOnlyWhenTrue`.
-- `FuzzEscape` and `FuzzCanonicalPath` ran 15 s each locally with no failure.
+- `go test -cover ./internal/profile/`: 97.6% (needs 85%); secret 100%.
+- Accept and reject tests for every rule: `TestValidate_Rules` (90 cases), plus
+  `TestValidate_SecretValueIsNotEchoed`, `_RepeatedProblemsAreReportedOnce`, `_Dir`,
+  `_SameDirFoldsCaseOnDarwin`, `_UnknownAgentIsReportedOnce`, `TestLoad_TypeErrors`,
+  `TestLoad_EscapesProblemPaths`.
+- Review: two independent reviewers, a spec trace and /code-review; every confirmed finding
+  is fixed above or listed under risks.
+- `WorkspaceFor`: nested longest prefix, `acme` vs `acme-old`, symlink, case on darwin,
+  20 shuffled table orders (INV-2), outside every workspace.
+- `AppendTable`: comments kept byte for byte, separator cases, invalid result leaves the file
+  and directory untouched, mode kept, symlink kept, file saved meanwhile, missing file,
+  unreadable file, relative HOME.
+- `FuzzProfileLoad` ran 30 s, and 20 s without minimizing (1.17 M execs), with no failure.
 
 ## Risks for review
-- `go test -cover ./cmd/...` flakes about one run in four (also on main): children of the
-  testscript binary race writing coverage metadata. `make check` does not use `-cover`; fix
-  before M3 adds coverage thresholds to CI.
-- macOS comparison folds case with `strings.ToLower`, also on case-sensitive APFS, and does
-  not normalize Unicode (ADR 0011).
-- `dependency.missing` suggests `open {install_url}`, which is macOS-only.
-- Recover records a step it cannot read (except a delete) and reports the error; if the write
-  had not landed, the entry claims squadrn wrote it, and its differing hash later reads as a
-  user edit.
+- A Codex account with `auth = "wif"` and `plan = "api"` is accepted: the spec's rule holds
+  literally, but whether Codex has workload identity at all is unchecked (M7, with Codex docs).
+- `AppendTable` keeps CRLF content as is but appends with LF; `AppendTable` takes HOME from
+  the environment, as the spec signature `(path, table)` leaves no room for `home`.
+- ADR 0013 holds observable rule choices made under the owner's delegation ("tự quyết");
+  the owner should confirm them at PR review.
+- The Pro rule rests on the docs' statement that Opus is not available with Pro; the spec's
+  open question (log in to a Pro account, read /model) is still unanswered.
+- Foundation risks from the previous handoff still stand: case folding on case-sensitive
+  APFS, `open {install_url}` being macOS-only, Recover recording an unreadable step.

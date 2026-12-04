@@ -1,0 +1,90 @@
+# The sample profile of docs/spec.md, with English comments only.
+schema = 1
+
+[defaults]
+secret_backend = "pass"            # pass | keychain | onepassword | env
+
+[account.acme-claude]              # Team account issued by Acme
+agent    = "claude"
+plan     = "team"
+auth     = "subscription"
+identity = "dev@acme.com"
+
+[account.personal-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+
+[account.acme-claude-ci]
+agent = "claude"
+plan  = "api"
+auth  = "wif"
+
+[account.acme-codex]
+agent = "codex"
+auth  = "subscription"
+
+[account.acme-codex-ci]
+agent  = "codex"
+auth   = "api-key"
+secret = "pass:openai/acme-ci"
+
+[workspace.acme]
+dir    = "~/work/acme"
+client = "acme"
+claude = "acme-claude"
+codex  = "acme-codex"
+policy = "policies/acme.md"
+
+[workspace.acme.agent]
+toolchains = ["pnpm", "go"]
+model      = "sonnet"
+advisor    = "opus"
+effort     = "high"
+allow      = ["Bash(pnpm db:status *)"]
+domains    = ["github.com", "binaries.prisma.sh"]
+
+[workspace.acme.gate]
+command = "pnpm -F api typecheck"
+timeout = "90s"
+
+[workspace.personal]
+dir    = "~/code"
+claude = "personal-claude"
+
+[workspace.personal.agent]
+toolchains    = ["bun"]
+tier          = "balanced"
+code_mode     = true
+cross_session = true
+
+[workspace.globex]
+dir    = "~/code/globex"
+client = "globex"
+claude = "personal-claude"
+policy = "policies/globex.md"
+
+[tier.claude.pro]
+fast = "haiku"
+balanced = "sonnet"
+deep = "sonnet"
+
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "best"
+
+[tier.claude.team]
+fast = "haiku"
+balanced = "sonnet"
+deep = "best"
+
+[tier.claude.api]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+
+[tier.codex]
+fast = "gpt-6-luna"
+balanced = "gpt-6.2-sol"
+deep = "gpt-6.2-sol"

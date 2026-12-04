@@ -2,11 +2,10 @@
 package xdg
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
 const appName = "squadrn"
@@ -18,13 +17,17 @@ type Dirs struct {
 	State  string // ~/.local/state/squadrn
 }
 
-// Home returns $HOME, cleaned. An empty or relative value is state.no_home: every squadrn
-// path is built from it, and a relative one would put the lock, the manifest and backups
-// under the current directory, which may be a user's repository.
+// ErrNoHome means $HOME is empty or relative; callers report it as state.no_home. xdg uses
+// no other internal package, so it cannot build that error itself.
+var ErrNoHome = errors.New("HOME is not an absolute path")
+
+// Home returns $HOME, cleaned. An empty or relative value is ErrNoHome: every squadrn path
+// is built from it, and a relative one would put the lock, the manifest and backups under
+// the current directory, which may be a user's repository.
 func Home(getenv func(string) string) (string, error) {
 	home := getenv("HOME")
 	if !filepath.IsAbs(home) {
-		return "", msg.New("state.no_home", nil)
+		return "", ErrNoHome
 	}
 	return filepath.Clean(home), nil
 }
