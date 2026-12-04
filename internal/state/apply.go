@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
 const stampLayout = "2006-01-02T15-04-05.000Z"
@@ -116,7 +118,7 @@ func (s step) unchanged() error {
 		return err
 	}
 	if current != s.Before {
-		return fmt.Errorf("%s changed while squadrn was applying the plan; run the command again", s.Path)
+		return msg.New("state.file_changed", map[string]string{"path": s.Path})
 	}
 	return nil
 }
@@ -176,11 +178,11 @@ func (s step) backup(overwrite bool) error {
 	}
 	b, err := os.ReadFile(s.Path)
 	if err != nil {
-		return err
+		return readErr(s.Path, err)
 	}
 	fi, err := os.Stat(s.Path)
 	if err != nil {
-		return err
+		return readErr(s.Path, err)
 	}
 	if err := mkdirAll(filepath.Dir(s.Backup), dirMode); err != nil {
 		return err
@@ -195,7 +197,7 @@ func (s step) write() error {
 			return nil // already absent: nothing to make durable
 		}
 		if err != nil {
-			return err
+			return deleteErr(s.Path, err)
 		}
 		writes.Add(1)
 		return syncDir(filepath.Dir(s.Path))
@@ -207,8 +209,9 @@ func (s step) write() error {
 }
 
 func removeJournal(stateDir string) error {
-	if err := os.Remove(filepath.Join(stateDir, journalFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	path := filepath.Join(stateDir, journalFile)
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return deleteErr(path, err)
 	}
 	return syncDir(stateDir)
 }

@@ -85,8 +85,11 @@ func TestExecute_WriteFailureExitsWithError(t *testing.T) {
 	if code != exitError {
 		t.Fatalf("Execute(version) with a closed stdout = %d, want %d", code, exitError)
 	}
-	if errOut := readFile(t, stderr); !strings.HasPrefix(errOut, "error: ") {
-		t.Fatalf("stderr = %q, want an error line", errOut)
+	want := "error: could not write standard output: file already closed\n" +
+		"  squadrn stopped there and recorded any changes it had already made.\n" +
+		"  Fix the cause above, then run the command again.\n"
+	if errOut := readFile(t, stderr); errOut != want {
+		t.Fatalf("stderr = %q, want %q", errOut, want)
 	}
 }
 

@@ -2,7 +2,6 @@ package state
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -29,7 +28,7 @@ func Recover(stateDir string, m *Manifest) (RecoveryReport, error) {
 		return report, nil
 	}
 	if err != nil {
-		return report, err
+		return report, readErr(path, err)
 	}
 	var j journal
 	if err := decodeStrict(b, &j); err != nil || j.Schema != stateSchema {
@@ -47,7 +46,7 @@ func Recover(stateDir string, m *Manifest) (RecoveryReport, error) {
 	var errs []error
 	for _, s := range j.Steps {
 		if err := m.recoverStep(s, &report); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", s.Path, err))
+			errs = append(errs, err) // each names its path
 		}
 		removeTemps(filepath.Dir(s.Path))
 	}

@@ -84,7 +84,7 @@ func (a *app) renderHelp(cmd *cobra.Command, _ []string) {
 	b.WriteString("\n" + msg.Text("help.docs", map[string]string{"url": url}) + "\n")
 
 	if _, err := io.WriteString(cmd.OutOrStdout(), b.String()); err != nil && a.helpErr == nil {
-		a.helpErr = err
+		a.helpErr = stdoutErr(err)
 	}
 }
 

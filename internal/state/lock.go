@@ -23,11 +23,12 @@ func Lock(stateDir string, wait time.Duration) (release func(), err error) {
 		return nil, err
 	}
 	if err := os.Chmod(stateDir, dirMode); err != nil { //nolint:gosec // stateDir is squadrn's own state directory
-		return nil, err
+		return nil, IOError(msg.Text("io.chmod", nil), stateDir, err)
 	}
-	f, err := os.OpenFile(filepath.Join(stateDir, lockFile), os.O_RDWR|os.O_CREATE, privateMode) //nolint:gosec // stateDir is squadrn's own state directory
+	path := filepath.Join(stateDir, lockFile)
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, privateMode) //nolint:gosec // stateDir is squadrn's own state directory
 	if err != nil {
-		return nil, err
+		return nil, createErr(path, err)
 	}
 	fd := int(f.Fd())
 	deadline := time.Now().Add(wait)
@@ -44,7 +45,7 @@ func Lock(stateDir string, wait time.Duration) (release func(), err error) {
 			continue
 		case !errors.Is(err, syscall.EWOULDBLOCK):
 			_ = f.Close()
-			return nil, err
+			return nil, IOError(msg.Text("io.lock", nil), path, err)
 		}
 		left := time.Until(deadline)
 		if left <= 0 {

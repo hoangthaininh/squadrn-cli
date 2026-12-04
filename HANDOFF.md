@@ -18,6 +18,11 @@ without `--yes` never asks; `confirmation needed but {reason}`; last of `--color
 wins; `state.no_home`; `cancelled` only when nothing was written; Unicode normalization of
 paths is a known limit.
 
+Approved (ADR 0012, follow-up PR): file system failures are `state.io_failed` and a file saved
+mid-Apply is `state.file_changed`, through `state.IOError`; both used to render as
+`internal.unexpected`. The why line was made neutral ("recorded any changes it had already
+made") after review, so it also fits reads and a closed stdout.
+
 Decided and recorded (no observable change):
 - Apply stops at an ordinary failure (or a file changed since the plan): what was written is
   recorded, the rest left undone, the journal removed. Recover finishes every step it can,
@@ -48,7 +53,7 @@ Decided and recorded (no observable change):
 
 ## Done and not done
 Done: every finding the review marked high or medium, plus the low ones listed above.
-Not done (later): Printer primitives for tables, `Next:` hints, warnings, verbose lines and
+Not done (later): Printer writes still ignore errors (ADR 0012 item 4); Printer primitives for tables, `Next:` hints, warnings, verbose lines and
 the progress line, with a write mutex (before M3); the full `--json` path (flag errors in the
 envelope, one envelope per run) arrives with the `--json` flag; recording parent directories
 Apply creates (INV-5, M6/M10); stronger lint sets and Dependabot grouping (optional).
@@ -65,9 +70,6 @@ Apply creates (INV-5, M6/M10); stronger lint sets and Dependabot grouping (optio
 - `FuzzEscape` and `FuzzCanonicalPath` ran 15 s each locally with no failure.
 
 ## Risks for review
-- Non-msg errors (permission denied, disk full, a file changed mid-run) still render as
-  `internal.unexpected`, which tells the user to file a bug; a catalog code for I/O failures
-  needs an ADR.
 - `go test -cover ./cmd/...` flakes about one run in four (also on main): children of the
   testscript binary race writing coverage metadata. `make check` does not use `-cover`; fix
   before M3 adds coverage thresholds to CI.
@@ -77,5 +79,3 @@ Apply creates (INV-5, M6/M10); stronger lint sets and Dependabot grouping (optio
 - Recover records a step it cannot read (except a delete) and reports the error; if the write
   had not landed, the entry claims squadrn wrote it, and its differing hash later reads as a
   user edit.
-- The "changed while squadrn was applying the plan" error is plain text in `state` with no
-  catalog code (the same gap as the first risk); a code needs an ADR.

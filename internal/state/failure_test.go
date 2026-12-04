@@ -98,17 +98,74 @@ func TestLock_FailsWhenStateDirIsAFile(t *testing.T) {
 	}
 }
 
-func TestLoadManifest_ReadErrorIsReturned(t *testing.T) {
+// I/O failures are state.io_failed naming the action, the file and the system's reason,
+// not an internal error that tells the user to file a bug.
+func TestLoadManifest_ReadErrorIsIOFailed(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, manifestFile), 0o700); err != nil {
+	path := filepath.Join(dir, manifestFile)
+	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
 
 	_, err := LoadManifest(dir)
 
+	assertIOFailed(t, err, "could not read "+path+": is a directory")
+}
+
+// A failure while writing (here: the backup directory cannot be created) is state.io_failed.
+func TestApply_UnwritablePathIsIOFailed(t *testing.T) {
+	f := newFixture(t)
+	m, _ := LoadManifest(f.stateDir)
+	backups := filepath.Join(f.stateDir, backupsDir)
+	pl := Plan{{Action: ActionModify, Path: f.keep, Content: []byte("keep-new")}}
+
+	err := pl.apply(m, ApplyOptions{Stamp: stamp}, func(s string) error {
+		if s == "journal" {
+			return os.WriteFile(backups, []byte("x"), 0o600)
+		}
+		return nil
+	})
+
+	assertIOFailed(t, err, "could not create "+backups+": not a directory")
+	if content(t, f.keep) != "keep-old" {
+		t.Fatal("the file was written although its backup failed")
+	}
+}
+
+func TestApply_ChangedFileIsFileChanged(t *testing.T) {
+	f := newFixture(t)
+	m, _ := LoadManifest(f.stateDir)
+
+	err := f.plan().apply(m, ApplyOptions{Stamp: stamp}, func(s string) error {
+		if s == "journal" {
+			return os.WriteFile(f.keep, []byte("saved meanwhile"), 0o600)
+		}
+		return nil
+	})
+
 	var me *msg.Error
-	if err == nil || errors.As(err, &me) {
-		t.Fatalf("LoadManifest() = %v, want the read error itself", err)
+	if !errors.As(err, &me) || me.Code != "state.file_changed" || me.Args["path"] != f.keep {
+		t.Fatalf("apply() = %v, want state.file_changed for %s", err, f.keep)
+	}
+}
+
+func TestIOError_KeepsCodedErrorsAndNil(t *testing.T) {
+	coded := msg.New("state.locked", nil)
+	if got := IOError("write", "/x", coded); !errors.Is(got, coded) || IOError("write", "/x", nil) != nil {
+		t.Fatal("IOError changed an error that already has a code, or wrapped nil")
+	}
+	err := IOError("write", "/x", errors.New("odd failure"))
+	assertIOFailed(t, err, "could not write /x: odd failure")
+}
+
+func assertIOFailed(t *testing.T, err error, want string) {
+	t.Helper()
+	var me *msg.Error
+	if !errors.As(err, &me) || me.Code != "state.io_failed" {
+		t.Fatalf("error = %v, want state.io_failed", err)
+	}
+	if want != "" && me.Error() != want {
+		t.Fatalf("message = %q, want %q", me.Error(), want)
 	}
 }
 
@@ -165,9 +222,9 @@ func TestRecover_ReadErrorIsReturned(t *testing.T) {
 	}
 	m, _ := LoadManifest(dir)
 
-	if _, err := Recover(dir, m); err == nil {
-		t.Fatal("Recover ignored an unreadable journal")
-	}
+	_, err := Recover(dir, m)
+
+	assertIOFailed(t, err, "could not read "+filepath.Join(dir, journalFile)+": is a directory")
 }
 
 func TestSyncDir_MissingDirFails(t *testing.T) {
@@ -258,7 +315,7 @@ func TestApply_StopsWhenAFileChangedSinceThePlan(t *testing.T) {
 		return nil
 	})
 
-	if err == nil || !strings.Contains(err.Error(), "changed while squadrn was applying") {
+	if err == nil || !strings.Contains(err.Error(), "changed while squadrn was applying the plan") {
 		t.Fatalf("apply() = %v, want a changed-file error", err)
 	}
 	if content(t, f.keep) != "saved meanwhile" {

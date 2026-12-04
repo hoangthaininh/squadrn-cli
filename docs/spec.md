@@ -304,6 +304,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0009 | Dùng testscript (`github.com/rogpeppe/go-internal`) cho test CLI đầu cuối, chỉ trong test (đã có từ M0) |
 | 0010 | Lấp chỗ trống của nền tảng: mã `state.invalid`, `plan.machine`, `apply.recovery_conflict`, chỉ hỏi khi stdin và stderr là terminal, bố cục `SQUADRN_HOME`, cờ toàn cục đến cùng lệnh đầu tiên dùng nó, khuôn trợ giúp, `--yes` trả lời cả xác nhận gõ tay (M1) |
 | 0011 | Làm cứng nền tảng: thoát ký tự điều khiển trong output, lỗi cú pháp qua catalog, `--quiet` không hỏi khi thiếu `--yes`, cờ màu đứng sau thắng, mã `state.no_home`, chỉ in `Cancelled; nothing was changed.` khi đúng là chưa ghi gì; so khớp đường dẫn chưa chuẩn hóa Unicode là giới hạn đã biết |
+| 0012 | Mã `state.io_failed` và `state.file_changed` thay `internal.unexpected` cho lỗi hệ thống khi đọc ghi file và cho file bị lưu giữa lúc `Apply` |
 
 ### Hợp đồng mã nguồn
 
@@ -411,6 +412,7 @@ func (m *Manifest) Save() error
 func Lock(stateDir string, wait time.Duration) (release func(), err error) // hết giờ: msg "state.locked"
 func WriteAtomic(path string, data []byte, mode fs.FileMode) error // fsync file và thư mục cha
 func Writes() int64 // số file tiến trình này đã thay hay xóa; để biết đã ghi gì chưa
+func IOError(action, path string, err error) error // lỗi hệ thống thành msg "state.io_failed"; lỗi đã có mã giữ nguyên
 func Recover(stateDir string, m *Manifest) (RecoveryReport, error) // đối chiếu journal.json còn sót (INV-7)
 
 type Manifest struct{ Entries []Entry } // cùng thư mục state đã nạp
@@ -907,7 +909,7 @@ Mục này đặc tả những tính chất hệ thống phải giữ ở mọi 
 2. Với mỗi file: sao lưu nội dung không do squadrn ghi, ghi file tạm trong cùng thư mục, `fsync` file, đổi tên đè lên đích, `fsync` thư mục cha. Manifest được lưu một lần sau file cuối, trước khi xóa journal; journal đủ để dựng lại các mục nếu sập trước đó.
 3. Xong toàn bộ thì xóa journal.
 4. Mọi lệnh ghi, trước khi làm gì khác, kiểm journal còn sót lại: mục có hash hiện tại bằng hash đích được ghi vào manifest; bằng hash trước là chưa áp, lần này áp tiếp; khác cả hai nghĩa là người dùng đã sửa giữa chừng, nên giữ nguyên và cảnh báo. Nếu bản sao lưu của mục đó đã có trên đĩa, mục vẫn được ghi vào manifest để `self uninstall` khôi phục được bản gốc.
-5. Lỗi thường giữa chừng (hết chỗ, không có quyền), khác với sập: `Apply` dừng ở file lỗi, ghi vào manifest các file đã áp, bỏ phần còn lại và xóa journal, rồi báo lỗi. Trước khi sao lưu và ghi mỗi file, `Apply` kiểm lại hash; file đã khác hash trước (người dùng vừa lưu) cũng dừng như vậy. Khi kiểm journal, mục không đọc hay ghi được thì giữ nguyên và báo lỗi, các mục khác vẫn hoàn tất và journal vẫn bị xóa: một file hỏng không chặn mọi lệnh sau.
+5. Lỗi thường giữa chừng (hết chỗ, không có quyền), khác với sập: `Apply` dừng ở file lỗi, ghi vào manifest các file đã áp, bỏ phần còn lại và xóa journal, rồi báo `state.io_failed`. Trước khi sao lưu và ghi mỗi file, `Apply` kiểm lại hash; file đã khác hash trước (người dùng vừa lưu) cũng dừng như vậy, với `state.file_changed`. Khi kiểm journal, mục không đọc hay ghi được thì giữ nguyên và báo lỗi, các mục khác vẫn hoàn tất và journal vẫn bị xóa: một file hỏng không chặn mọi lệnh sau.
 
 Thư mục `Apply` tạo mới được `fsync` vào thư mục cha của nó, để bản sao lưu nằm trong thư mục mới không mất khi mất điện. File tạm có tên `.sqd-tmp-*` (ngắn, để tên đích gần giới hạn độ dài vẫn ghi được); khi kiểm journal, file tạm còn sót cạnh các file trong journal được xóa. Lần lấy khóa đặt quyền thư mục state về 0700, vì nó chứa bản sao lưu cấu hình của người dùng.
 
@@ -1214,6 +1216,8 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `state.locked` | 1 | Một lệnh ghi khác đang chạy |
 | `state.invalid` | 1 | `manifest.json` hoặc `journal.json` hỏng hoặc thuộc schema mới hơn |
 | `state.no_home` | 1 | `HOME` rỗng hoặc không phải đường dẫn tuyệt đối (ADR-0011) |
+| `state.io_failed` | 1 | Đọc, ghi, xóa, tạo thư mục hay lấy khóa thất bại do hệ thống (không có quyền, hết chỗ, stdout đã đóng) (ADR-0012) |
+| `state.file_changed` | 1 | File bị lưu sau khi lập kế hoạch, trong lúc `Apply` đang chạy (ADR-0012) |
 | `state.core_missing` | 1 | Shim không giải nén được plugin cho phiên bản đang chạy |
 | `internal.unexpected` | 1 | Lỗi không lường trước; thông báo kèm cách gửi báo lỗi với `sqd doctor --json` |
 | `auth.identity_mismatch` | 3 | Email đăng nhập khác identity trong hồ sơ |
@@ -1242,6 +1246,8 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `state.locked` | `another squadrn command is changing this machine` | Only one command that writes files can run at a time. | *Wait for it to finish, then run the command again.* |
 | `state.invalid` | `{file} is not valid squadrn state` | squadrn could not read it, so nothing was changed. | `sqd doctor` |
 | `state.no_home` | `the HOME variable is not an absolute path` | squadrn keeps its files under your home directory and will not guess another place. | *Set HOME to your home directory, then run the command again.* |
+| `state.io_failed` | `could not {action} {path}: {reason}` | squadrn stopped there and recorded any changes it had already made. | *Fix the cause above, then run the command again.* |
+| `state.file_changed` | `{path} changed while squadrn was applying the plan` | It was saved after the plan was made, so squadrn left it as it is. | *Run the command again to plan from the current content.* |
 | `state.core_missing` | `plugin files for squadrn {version} could not be written` | The shim tried to unpack them for this version and failed. | `sqd sync` |
 | `internal.unexpected` | `unexpected error: {summary}` | This is a bug in squadrn. | `sqd doctor --json`, then attach the output to a GitHub issue |
 | `auth.identity_mismatch` | `{account} is signed in as {actual}, profile expects {expected}` | The account may have been signed in with the wrong browser session. | `sqd account login {account}` |
@@ -1278,7 +1284,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài |
 
-Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.color_choices`, `usage.bool_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ).
+Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.color_choices`, `usage.bool_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), động từ và tên luồng của `state.io_failed` (`io.read`, `io.write`, `io.delete`, `io.create`, `io.lock`, `io.chmod`, `io.stdout`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ).
 
 ## Luồng lệnh chi tiết
 
