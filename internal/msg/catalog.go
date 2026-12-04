@@ -1,0 +1,160 @@
+package msg
+
+// The tables below copy "Danh mục mã lỗi", "Chuỗi thông điệp" and "Chuỗi thông điệp thường"
+// from docs/spec.md; they are the only source of user-visible text. A Run: entry that starts
+// with an uppercase letter is an explanation, printed without the "Run:" label.
+
+type kind int
+
+const (
+	kindSentence kind = iota // starts uppercase, ends with a period
+	kindPrompt               // a question or prompt, ends with ? or :
+	kindLabel                // a heading, summary or hint, no trailing period
+	kindDetail               // reads like an error's first line: lowercase, no trailing period
+	kindValue                // one token without spaces: a label, a default value, a URL
+	kindExamples             // help examples, one "<command>  <description>" per line
+)
+
+type code struct {
+	exit int
+	what phrase
+	why  string
+	run  string
+}
+
+var codes = map[string]code{
+	"usage.invalid": {2, p("{detail}"),
+		"Check the flags for this command.",
+		"sqd {command} --help"},
+	"usage.confirmation_required": {2, p("confirmation needed but no terminal is attached"),
+		"Changes to your files need an explicit yes.",
+		"sqd {command} --yes"},
+	"dependency.missing": {4, p("{name} is not installed"),
+		"squadrn needs {name} to {purpose}.",
+		"open {install_url}"},
+	"profile.not_found": {1, p("no profile found at {path}"),
+		"squadrn needs a profile that maps workspaces to accounts.",
+		"sqd init --template"},
+	"profile.invalid": {1, plural("count", "profile has {count} problem", "profile has {count} problems"),
+		"Fix each problem listed above, then run the command again.",
+		"The fix is an edit to squadrn.toml."},
+	"profile.dirty": {1, p("profile has uncommitted changes"),
+		"Pulling now could mix your edits with incoming ones.",
+		"git -C {dir} status"},
+	"profile.history_rewritten": {1, p("profile history was rewritten upstream"),
+		"This can mean the repository was tampered with; nothing was changed.",
+		"Check with the profile's owner before trusting it again."},
+	"workspace.not_found": {1, p("no workspace contains {dir}"),
+		"Each workspace owns one directory tree; this directory is outside all of them.",
+		"sqd workspace list"},
+	"workspace.agent_not_allowed": {5, p(`{agent} is not configured for workspace "{workspace}"`),
+		"Each workspace lists the agents it may use. To run it anyway with your default account, set SQUADRN_DISABLE=1.",
+		"sqd workspace show {workspace}"},
+	"account.exists": {1, p(`account "{name}" already exists`),
+		"Account names must be unique in the profile.",
+		"sqd account list"},
+	"account.in_profile": {1, p(`account "{name}" is still in the profile`),
+		"Remove it from squadrn.toml and run sqd sync before purging its directory.",
+		"sqd profile path"},
+	"auth.mismatch": {3, p("{account} is signed in with {actual}, profile says {expected}"),
+		"The two methods bill and handle data differently.",
+		"sqd account login {account}"},
+	// Exit 1 when a command needs the secret; sqd secret check reports problems with exit 3.
+	"secret.unresolved": {1, p("secret {ref} could not be resolved"),
+		"The {backend} backend returned an error; no value was printed.",
+		"{check_command}"},
+	"agent.version_untested": {1, p("{agent} {version} is outside the tested range {min} to {max}"),
+		"Behavior squadrn relies on may have changed in this version.",
+		"sqd sync --force after reading the squadrn release notes"},
+	"state.locked": {1, p("another squadrn command is changing this machine"),
+		"Only one command that writes files can run at a time.",
+		"Wait for it to finish, then run the command again."},
+	"state.invalid": {1, p("{file} is not valid squadrn state"),
+		"squadrn could not read it, so nothing was changed.",
+		"sqd doctor"},
+	"state.core_missing": {1, p("plugin files for squadrn {version} could not be written"),
+		"The shim tried to unpack them for this version and failed.",
+		"sqd sync"},
+	"internal.unexpected": {1, p("unexpected error: {summary}"),
+		"This is a bug in squadrn.",
+		"sqd doctor --json, then attach the output to a GitHub issue"},
+	"auth.identity_mismatch": {3, p("{account} is signed in as {actual}, profile expects {expected}"),
+		"The account may have been signed in with the wrong browser session.",
+		"sqd account login {account}"},
+	"launch.wrong_workspace": {1, p(`{dir} belongs to workspace "{target}", this session runs for "{current}"`),
+		"A session keeps the account and settings of the workspace it started in.",
+		"cd {dir} && claude"},
+}
+
+type text struct {
+	kind     kind
+	parts    []phrase // joined with ", "
+	dropZero bool     // leave out a part whose count is 0
+}
+
+var texts = map[string]text{
+	"plan.header":             {kind: kindLabel, parts: ps("Plan for account {account}")},
+	"plan.machine":            {kind: kindLabel, parts: ps("Plan for this machine")},
+	"plan.summary":            {kind: kindLabel, parts: ps("{create} to create", "{modify} to modify", "{delete} to delete"), dropZero: true},
+	"plan.confirm":            {kind: kindPrompt, parts: ps("Apply these changes?")},
+	"apply.done":              {kind: kindSentence, parts: []phrase{plural("count", "Applied {count} change.", "Applied {count} changes.")}},
+	"apply.nothing":           {kind: kindSentence, parts: ps("Nothing to change.")},
+	"apply.dry_run":           {kind: kindSentence, parts: ps("Dry run: nothing was changed.")},
+	"apply.recovered":         {kind: kindSentence, parts: []phrase{plural("count", "Finished {count} change left by an interrupted run.", "Finished {count} changes left by an interrupted run.")}},
+	"apply.recovery_conflict": {kind: kindDetail, parts: ps("{path} changed during an interrupted run; left as is")},
+	"cancelled":               {kind: kindSentence, parts: ps("Cancelled; nothing was changed.")},
+	"hint.next":               {kind: kindLabel, parts: ps("Next: {command}")},
+	"hint.run":                {kind: kindLabel, parts: ps("Run: {command}")},
+	"doctor.summary": {kind: kindLabel, parts: []phrase{
+		plural("fail", "{fail} failure", "{fail} failures"),
+		plural("warn", "{warn} warning", "{warn} warnings"),
+	}},
+	"doctor.clean":      {kind: kindSentence, parts: ps("All checks passed.")},
+	"init.path_confirm": {kind: kindPrompt, parts: ps("Add this line to {file}?")},
+	"init.new_shell":    {kind: kindSentence, parts: ps("Open a new shell to start using the shims.")},
+	"login.done":        {kind: kindSentence, parts: ps("{account} is signed in with {method}.")},
+	"purge.confirm":     {kind: kindPrompt, parts: ps(`Type "{account}" to delete {dir}:`)},
+	"profile.confirm":   {kind: kindPrompt, parts: []phrase{plural("count", "Apply {count} new profile commit from {remote}?", "Apply {count} new profile commits from {remote}?")}},
+	"profile.current":   {kind: kindSentence, parts: ps("Profile is up to date.")},
+	"version.line":      {kind: kindLabel, parts: ps("squadrn {version} ({commit}, built {date})")},
+	"version.update":    {kind: kindLabel, parts: ps("Update with: {command}")},
+	"version.dev":       {kind: kindValue, parts: ps("dev")},
+	"version.unknown":   {kind: kindValue, parts: ps("unknown")},
+
+	"error.label":         {kind: kindValue, parts: ps("error:")},
+	"confirm.choices":     {kind: kindValue, parts: ps("[y/N]")},
+	"confirm.choices_yes": {kind: kindValue, parts: ps("[Y/n]")},
+
+	"usage.suggestion":      {kind: kindPrompt, parts: ps(`Did you mean "{suggestion}"?`)},
+	"usage.unknown_command": {kind: kindDetail, parts: ps(`unknown command "{name}"`)},
+	"usage.color_choices":   {kind: kindDetail, parts: ps("use auto, always or never")},
+
+	"help.usage":            {kind: kindLabel, parts: ps("Usage:")},
+	"help.usage_line":       {kind: kindLabel, parts: ps("{command} <command> [flags]")},
+	"help.examples":         {kind: kindLabel, parts: ps("Examples:")},
+	"help.commands":         {kind: kindLabel, parts: ps("Commands:")},
+	"help.flags":            {kind: kindLabel, parts: ps("Flags:")},
+	"help.docs":             {kind: kindLabel, parts: ps("Docs: {url}")},
+	"help.docs_url":         {kind: kindValue, parts: ps("https://github.com/hoangthaininh/squadrn-cli")},
+	"help.flag.help":        {kind: kindLabel, parts: ps("Show help for this command")},
+	"help.flag.color":       {kind: kindLabel, parts: ps("When to use color: auto, always or never")},
+	"help.flag.no_color":    {kind: kindLabel, parts: ps("Same as --color never")},
+	"help.root.short":       {kind: kindSentence, parts: ps("Bind project directories to Claude Code and Codex accounts.")},
+	"help.root.examples":    {kind: kindExamples, parts: ps("sqd version       Print the installed version\nsqd help version  Show help for one command")},
+	"help.version.short":    {kind: kindSentence, parts: ps("Print the squadrn version.")},
+	"help.version.examples": {kind: kindExamples, parts: ps("sqd version      Print the installed version\nsquadrn version  Same, with the full command name")},
+	"help.help.short":       {kind: kindSentence, parts: ps("Show help for a command.")},
+	"help.help.examples":    {kind: kindExamples, parts: ps("sqd help          List all commands\nsqd help version  Show help for one command")},
+}
+
+func p(s string) phrase { return phrase{other: s} }
+
+func ps(ss ...string) []phrase {
+	out := make([]phrase, len(ss))
+	for i, s := range ss {
+		out[i] = p(s)
+	}
+	return out
+}
+
+func plural(count, one, other string) phrase { return phrase{count: count, one: one, other: other} }

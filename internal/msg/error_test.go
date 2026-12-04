@@ -1,0 +1,122 @@
+package msg
+
+import (
+	"errors"
+	"maps"
+	"slices"
+	"testing"
+)
+
+// The catalog in docs/spec.md, "Danh mục mã lỗi": every code with its exit code, plus
+// state.invalid (ADR 0010).
+var specCodes = map[string]int{
+	"usage.invalid":               2,
+	"usage.confirmation_required": 2,
+	"dependency.missing":          4,
+	"profile.not_found":           1,
+	"profile.invalid":             1,
+	"profile.dirty":               1,
+	"profile.history_rewritten":   1,
+	"workspace.not_found":         1,
+	"workspace.agent_not_allowed": 5,
+	"account.exists":              1,
+	"account.in_profile":          1,
+	"auth.mismatch":               3,
+	"secret.unresolved":           1,
+	"agent.version_untested":      1,
+	"state.locked":                1,
+	"state.invalid":               1,
+	"state.core_missing":          1,
+	"internal.unexpected":         1,
+	"auth.identity_mismatch":      3,
+	"launch.wrong_workspace":      1,
+}
+
+func TestCatalog_CodesMatchSpec(t *testing.T) {
+	got := slices.Sorted(maps.Keys(codes))
+	want := slices.Sorted(maps.Keys(specCodes))
+	if !slices.Equal(got, want) {
+		t.Fatalf("catalog codes = %v\nwant %v", got, want)
+	}
+	for c, exit := range specCodes {
+		if ExitCode(c) != exit {
+			t.Errorf("ExitCode(%q) = %d, want %d", c, ExitCode(c), exit)
+		}
+	}
+}
+
+func TestCatalog_EveryCodeHasThreeParts(t *testing.T) {
+	for c, e := range codes {
+		if e.what.other == "" || e.why == "" || e.run == "" {
+			t.Errorf("%s: what, why and run must all be set", c)
+		}
+	}
+}
+
+func TestExitCode_UnknownCodeIsRuntimeError(t *testing.T) {
+	if got := ExitCode("no.such_code"); got != 1 {
+		t.Fatalf("ExitCode(unknown) = %d, want 1", got)
+	}
+}
+
+func TestRender_FillsPlaceholders(t *testing.T) {
+	e := New("auth.mismatch", map[string]string{"account": "acme-claude", "actual": "an API key", "expected": "subscription"})
+
+	what, why, run := Render(e)
+
+	if what != "acme-claude is signed in with an API key, profile says subscription" {
+		t.Errorf("what = %q", what)
+	}
+	if why != "The two methods bill and handle data differently." {
+		t.Errorf("why = %q", why)
+	}
+	if run != "sqd account login acme-claude" {
+		t.Errorf("run = %q", run)
+	}
+	if e.Error() != what {
+		t.Errorf("Error() = %q, want the first line %q", e.Error(), what)
+	}
+}
+
+func TestRender_EmptyCommandCollapsesSpace(t *testing.T) {
+	_, _, run := Render(New("usage.invalid", map[string]string{"detail": "unknown flag: --nope", "command": ""}))
+
+	if run != "sqd --help" {
+		t.Fatalf("run = %q, want %q", run, "sqd --help")
+	}
+}
+
+func TestRender_SuggestionReplacesWhy(t *testing.T) {
+	e := New("usage.invalid", map[string]string{"detail": `unknown command "wokspace"`, "command": "", "suggestion": "workspace"})
+
+	what, why, run := Render(e)
+
+	if what != `unknown command "wokspace"` || why != `Did you mean "workspace"?` || run != "sqd --help" {
+		t.Fatalf("Render() = %q, %q, %q", what, why, run)
+	}
+}
+
+func TestRender_PluralFollowsCount(t *testing.T) {
+	one, _, _ := Render(New("profile.invalid", map[string]string{"count": "1"}))
+	many, _, _ := Render(New("profile.invalid", map[string]string{"count": "3"}))
+
+	if one != "profile has 1 problem" || many != "profile has 3 problems" {
+		t.Fatalf("Render() = %q and %q", one, many)
+	}
+}
+
+func TestRender_UnknownCodeBecomesInternalError(t *testing.T) {
+	what, why, _ := Render(&Error{Code: "no.such_code"})
+
+	if what != "unexpected error: no.such_code" || why != "This is a bug in squadrn." {
+		t.Fatalf("Render(unknown) = %q, %q", what, why)
+	}
+}
+
+func TestError_WorksWithErrorsAs(t *testing.T) {
+	var err error = New("state.locked", nil)
+	var target *Error
+	if !errors.As(err, &target) || target.Code != "state.locked" {
+		t.Fatalf("errors.As did not find the *Error")
+	}
+}

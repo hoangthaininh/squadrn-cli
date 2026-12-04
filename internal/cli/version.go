@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
 // Set at build time with -ldflags "-X github.com/hoangthaininh/squadrn-cli/internal/cli.version=...".
@@ -15,15 +17,6 @@ var (
 	builtAt string
 )
 
-const (
-	defaultVersion = "dev"
-	defaultCommit  = "unknown"
-	defaultBuiltAt = "unknown"
-
-	// Catalog key version.line; moves to internal/msg with the message catalog.
-	versionLine = "squadrn %s (%s, built %s)"
-)
-
 type build struct {
 	version string
 	commit  string
@@ -31,12 +24,13 @@ type build struct {
 }
 
 func (b build) line() string {
-	return fmt.Sprintf(versionLine, b.version, b.commit, b.builtAt)
+	return msg.Text("version.line", map[string]string{"version": b.version, "commit": b.commit, "date": b.builtAt})
 }
 
 // resolveBuild prefers ldflags values, then module and VCS data stamped by the go command.
 func resolveBuild(ld build, info *debug.BuildInfo, ok bool) build {
-	b := build{version: defaultVersion, commit: defaultCommit, builtAt: defaultBuiltAt}
+	unknown := msg.Text("version.unknown", nil)
+	b := build{version: msg.Text("version.dev", nil), commit: unknown, builtAt: unknown}
 	if ok && info != nil {
 		if v := info.Main.Version; v != "" && v != "(devel)" {
 			b.version = strings.TrimPrefix(v, "v")
@@ -73,9 +67,10 @@ func resolveBuild(ld build, info *debug.BuildInfo, ok bool) build {
 
 func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "version",
-		Short: "Print the squadrn version",
-		Args:  noArgs,
+		Use:     "version",
+		Short:   msg.Text("help.version.short", nil),
+		Example: msg.Text("help.version.examples", nil),
+		Args:    unknownCommand,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			info, ok := debug.ReadBuildInfo()
 			b := resolveBuild(build{version: version, commit: commit, builtAt: builtAt}, info, ok)

@@ -1,0 +1,47 @@
+# Every --help follows one layout: description, Usage, Examples before Flags, and a docs link.
+exec sqd --help
+cmp stdout root.txt
+! stderr .
+
+# No arguments prints the same help.
+exec sqd
+cmp stdout root.txt
+
+exec sqd version --help
+cmp stdout version.txt
+
+-- root.txt --
+Bind project directories to Claude Code and Codex accounts.
+
+Usage:
+  sqd <command> [flags]
+
+Examples:
+  sqd version       Print the installed version
+  sqd help version  Show help for one command
+
+Commands:
+  version  Print the squadrn version
+
+Flags:
+      --color when   When to use color: auto, always or never (default auto)
+  -h, --help         Show help for this command
+      --no-color     Same as --color never
+
+Docs: https://github.com/hoangthaininh/squadrn-cli
+-- version.txt --
+Print the squadrn version.
+
+Usage:
+  sqd version [flags]
+
+Examples:
+  sqd version      Print the installed version
+  squadrn version  Same, with the full command name
+
+Flags:
+      --color when   When to use color: auto, always or never (default auto)
+  -h, --help         Show help for this command
+      --no-color     Same as --color never
+
+Docs: https://github.com/hoangthaininh/squadrn-cli#version

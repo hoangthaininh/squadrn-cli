@@ -1,0 +1,104 @@
+package state
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestWriteAtomic_WritesContentAndExactMode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// 0666 would become 0644 under the usual umask if the mode were left to open(2).
+	if err := WriteAtomic(path, []byte("new"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := readString(t, path); got != "new" {
+		t.Fatalf("content = %q, want new", got)
+	}
+	if mode := stat(t, path).Mode().Perm(); mode != 0o666 {
+		t.Fatalf("mode = %v, want 0666", mode)
+	}
+	assertNoTempFiles(t, filepath.Dir(path))
+}
+
+func TestWriteAtomic_FailureLeavesTargetAndNoTempFile(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WriteAtomic(target, []byte("x"), 0o600); err == nil {
+		t.Fatal("WriteAtomic over a non-empty-able directory succeeded")
+	}
+	if err := os.WriteFile(filepath.Join(target, "keep"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !stat(t, target).IsDir() {
+		t.Fatal("target directory was replaced")
+	}
+	assertNoTempFiles(t, dir)
+}
+
+func TestWriteAtomic_MissingDirectoryFails(t *testing.T) {
+	if err := WriteAtomic(filepath.Join(t.TempDir(), "no", "file"), nil, 0o600); err == nil {
+		t.Fatal("WriteAtomic into a missing directory succeeded")
+	}
+}
+
+func TestWriteAtomic_ReplacesSymlinkItself(t *testing.T) {
+	dir := t.TempDir()
+	realPath := filepath.Join(dir, "real")
+	link := filepath.Join(dir, "link")
+	if err := os.WriteFile(realPath, []byte("real"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realPath, link); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WriteAtomic(link, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if readString(t, realPath) != "real" {
+		t.Fatal("the symlink target was written; WriteAtomic must replace the path itself")
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink != 0 {
+		t.Fatalf("link is still a symlink (%v)", err)
+	}
+}
+
+func readString(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func stat(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fi
+}
+
+func assertNoTempFiles(t *testing.T, dir string) {
+	t.Helper()
+	matches, err := filepath.Glob(filepath.Join(dir, ".*.tmp-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) > 0 {
+		t.Fatalf("temporary files left behind: %v", matches)
+	}
+}

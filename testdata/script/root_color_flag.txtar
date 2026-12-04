@@ -1,0 +1,32 @@
+# A file gets no color by default.
+env NO_COLOR= CLICOLOR_FORCE= TERM=xterm
+! exec sqd vrsion
+! stderr '\x1b'
+
+# --color always colors labels even for a file; the text stays readable without color.
+! exec sqd --color always vrsion
+stderr '^\x1b\[31merror:\x1b\[0m unknown command "vrsion"$'
+stderr '^  \x1b\[2mRun:\x1b\[0m \x1b\[36msqd --help\x1b\[0m$'
+
+# CLICOLOR_FORCE turns color on; --color never and --no-color beat it.
+env CLICOLOR_FORCE=1
+! exec sqd vrsion
+stderr '\x1b\[31merror:'
+! exec sqd --color never vrsion
+! stderr '\x1b'
+! exec sqd --no-color vrsion
+! stderr '\x1b'
+
+# NO_COLOR alone does nothing for a file and is outranked by --color always.
+env CLICOLOR_FORCE= NO_COLOR=1
+! exec sqd --color always vrsion
+stderr '\x1b\[31merror:'
+
+# A bad --color value is a usage error on the command it was given to, even with --help.
+! exec sqd --color sometimes version
+! stdout .
+stderr '^error: invalid argument "sometimes" for "--color" flag: use auto, always or never$'
+stderr '^  Run: sqd version --help$'
+! exec sqd --help --color sometimes
+! stdout .
+stderr '^error: invalid argument "sometimes"'

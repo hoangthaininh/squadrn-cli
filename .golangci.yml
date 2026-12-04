@@ -46,4 +46,8 @@ linters:
       # Tests build and run binaries and write files under t.TempDir() by design.
       - path: _test\.go$
         linters: [gosec]
-        text: "G204|G304"
+        text: "G204|G304|G702"
+      # state exists to read and write the absolute paths that squadrn's own plans name.
+      - path: internal/state/
+        linters: [gosec]
+        text: "G304|G703"
