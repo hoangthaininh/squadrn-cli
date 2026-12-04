@@ -57,8 +57,8 @@ Các quyết định dưới đây được chốt theo đề xuất để việ
 | Hỗ trợ | GitHub Issues và Discussions, theo khả năng; lỗ hổng bảo mật báo riêng qua GitHub Security Advisories | Không để lỗ hổng bị công bố trước khi có bản sửa |
 | Review bảo mật | Một người review bảo mật thật, ngoài các agent, đọc mã shim, launcher, phần bỏ đặt biến xác thực, phần sync ghi settings, trình cài và hook trước khi gắn tag v0.2.0; phát hiện mức cao phải sửa xong trước tag (đã chốt 2026-12-02) | Shim và launcher chạy trước mọi phiên agent và quyết định phiên chạy bằng danh tính nào; tác giả và agent review dễ có chung điểm mù |
 | Ngôn ngữ tài liệu | Chỉ tiếng Anh, cho mã, thông báo và tài liệu (đã chốt 2026-12-02) | Người dùng công khai; một bản duy nhất nên không có bản dịch phải giữ khớp |
-| Phiên bản Go | Bản ổn định mới nhất lúc khởi tạo repo, ghi bằng `go` và `toolchain` trong `go.mod`; CI đọc phiên bản từ `go.mod` | Một nguồn phiên bản duy nhất |
-| Module path | `github.com/<owner>/squadrn-cli`, thay `<owner>` khi tạo repo | Khớp tên repo |
+| Phiên bản Go | Bản ổn định mới nhất lúc khởi tạo repo, ghi bằng `go` và `toolchain` trong `go.mod`; CI đọc phiên bản từ `go.mod`. Repo khởi tạo với `go 1.27.0` và `toolchain go1.27.4`: hai giá trị phải khác nhau, vì khi bằng nhau `go mod tidy` xóa dòng `toolchain` | Một nguồn phiên bản duy nhất |
+| Module path | `github.com/hoangthaininh/squadrn-cli` (đã chốt 2026-12-04) | Khớp tên repo |
 | Thỏa thuận AI với khách hàng | Ghi trong `policy` của workspace, trong hồ sơ riêng | Dữ liệu của từng người dùng, không thuộc lõi |
 
 ## Mục tiêu và tiêu chí thành công
@@ -184,9 +184,10 @@ Go thắng ở chỗ quan trọng nhất với công cụ này: binary nhỏ, kh
 | Lệnh con, trợ giúp, shell completion | `github.com/spf13/cobra` | Chuẩn của `gh` và `kubectl`, sinh completion cho bash và zsh |
 | Phân tích lệnh shell cho `guard-bash` | `mvdan.cc/sh/v3/syntax` | Bộ phân tích shell của `shfmt`; bắt được lệnh lồng trong đường ống và subshell mà biểu thức chính quy bỏ sót |
 | Phát hiện terminal | `golang.org/x/term` | Thư viện phụ chính thức của Go |
+| Test CLI đầu cuối (chỉ trong test) | `github.com/rogpeppe/go-internal` (testscript) | Chỉ import từ file `_test.go`, không vào binary phát hành (ADR-0009) |
 | Mọi thứ khác | Thư viện chuẩn | `os/exec`, `crypto/sha256`, `embed`, `io/fs`, `text/template` |
 
-Quy tắc: mỗi phụ thuộc mới cần một dòng lý do trong ghi chú quyết định; CI chạy `govulncheck` ở mọi commit.
+Quy tắc: mỗi phụ thuộc mới cần một dòng lý do trong ghi chú quyết định; CI chạy `govulncheck` ở mọi commit. Công cụ phát triển chạy bằng `go run <module>@<phiên-bản>` ghim cố định, như `govulncheck`, không phải phụ thuộc của module và không nằm trong `go.mod`.
 
 ### Cấu trúc mã
 
@@ -220,13 +221,16 @@ squadrn-cli/
   testdata/script/              # test CLI đầu cuối, mỗi kịch bản một file .txtar
   testdata/fuzz/                # corpus cho các fuzz target
   docs/
-    adr/                        # ghi chú quyết định, 0001-viet-bang-go.md, ...
+    adr/                        # ghi chú quyết định, 0001-write-in-go.md, ...
     reference/                  # tham chiếu lệnh, sinh từ cobra
     verification.md             # kết quả kiểm chứng trên máy thật, theo phiên bản agent
-  .github/workflows/            # ci.yml, release.yml, docs-check.yml, eval.yml
+  .github/workflows/            # ci.yml, release.yml, docs-check.yml, eval.yml, fuzz.yml
+  .github/dependabot.yml        # cập nhật module Go và GitHub Actions hằng tuần
+  .claude/settings.json         # cấu hình Claude Code dùng chung cho người đóng góp: tắt attribution
   scripts/verify-assumptions.sh # kiểm giả định trên máy thật, ghi kết quả vào docs/verification.md
   install.sh  Makefile  .goreleaser.yaml  .golangci.yml  go.mod  go.sum
   README.md  SECURITY.md  CONTRIBUTING.md  CHANGELOG.md  LICENSE
+  CLAUDE.md  HANDOFF.md         # chỉ dẫn cho agent; bàn giao giữa các phiên
 ```
 
 Hai ràng buộc của `go:embed` quyết định vị trí file nhúng: mẫu nhúng không được đi lên thư mục cha, nên plugin và dữ liệu tương thích phải nằm bên trong package nhúng chúng; và file hoặc thư mục bắt đầu bằng dấu chấm bị bỏ qua nếu không có tiền tố `all:`. Chỉ thị nhúng vì vậy liệt kê rõ `all:plugins/squadrn-core/.claude-plugin`, `plugins/squadrn-core/hooks`, `plugins/squadrn-core/skills`, và cố ý không gồm `evals/` (mục Đánh giá cấu hình agent). Hai test `TestAssets_IncludesPluginManifest` và `TestAssets_ExcludesEvals` kiểm điều này ở mọi commit.
@@ -263,7 +267,7 @@ Một tên chỉ có một nghĩa trong toàn dự án: cùng một khái niệm
 | --- | --- | --- | --- |
 | Package | Một từ, chữ thường, số ít, không gạch dưới, không chung chung | `profile`, `secret`, `docscheck`, `onepassword` | `utils`, `common`, `helpers`, `paths` |
 | File Go | snake\_case theo khái niệm; test đặt cạnh file | `envrc.go`, `envrc_test.go` | `Envrc.go`, `envrcUtils.go` |
-| File lệnh trong `cli` | Một file một lệnh, tên theo đường lệnh | `account_login.go`, `self_update.go` | `commands.go` chứa mọi lệnh |
+| File lệnh trong `cli` | Một file một lệnh, tên theo đường lệnh | `account_login.go`, `self_uninstall.go` | `commands.go` chứa mọi lệnh |
 | Kiểu | PascalCase, danh từ; không lặp tên package khi tránh được | `agent.Adapter`, `state.Change`, `secret.Ref`, `secret.Value` | `agent.AgentAdapter` |
 | Interface | Đặt theo hành vi; một phương thức thì đuôi `-er` | `Adapter`, `Resolver` | `IAdapter`, `AdapterInterface` |
 | Hàm và phương thức | Động từ cho hành động, danh từ cho truy vấn; không tiền tố `Get` | `Plan`, `Apply`, `Resolve`, `WorkspaceFor(dir)` | `GetWorkspace`, `DoSync` |
@@ -278,13 +282,13 @@ Một tên chỉ có một nghĩa trong toàn dự án: cùng một khái niệm
 | Account | `<chủ-sở-hữu>-<agent>[-<làn>]` | `acme-claude`, `acme-codex-ci`, `personal-claude` | `claude-max` (gắn gói vào tên) |
 | Hook | `<vai-trò>-<đối-tượng>`; vai trò là `guard`, `gate` hoặc `format` | `guard-bash`, `gate-typecheck` | `stop-typecheck` (tên sự kiện thay vai trò) |
 | Test | `TestX_Hành-vi` mô tả kết quả; kịch bản `<lệnh>_<tình-huống>.txtar` | `TestWorkspaceFor_NestedRejected`, `sync_idempotent.txtar` | `TestSync2` |
-| Nhánh, commit, tag | Conventional Commits; nhánh `feat/...`, `fix/...`; tag `vX.Y.Z` | `feat(sync): render hooks with absolute path` | `update stuff` |
+| Nhánh, commit, tag, PR | Conventional Commits; nhánh `<type>/<chủ-đề>` như `feat/...`, `fix/...`; tag `vX.Y.Z`; tiêu đề PR theo Conventional Commits và merge bằng squash; không mã mốc trong tên nhánh, commit hay PR; không dòng attribution AI | `feat(sync): render hooks with absolute path`, nhánh `feat/profile` | `update stuff`, `feat/m2-profile`, `feat: add profile (M2)` |
 
 Tên account không chứa tên gói, vì gói có thể đổi (Pro lên Max) trong khi đường dẫn thư mục, lịch sử phiên và các workspace trỏ tới account thì không nên đổi theo.
 
 ### Ghi chú quyết định (ADR)
 
-Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-ten-quyet-dinh.md`, gồm bốn phần: bối cảnh, quyết định, hệ quả, trạng thái. Sáu ADR đầu tiên ghi lại các quyết định đã chốt trong đặc tả này:
+Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-decision-name.md` bằng tiếng Anh, gồm bốn phần: bối cảnh, quyết định, hệ quả, trạng thái. Tám ADR đầu (0001 đến 0008) ghi lại các quyết định đã chốt trong đặc tả này và được viết ở M12; từ 0009 là quyết định phát sinh khi build:
 
 | Số | Quyết định |
 | --- | --- |
@@ -296,6 +300,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0006 | Mọi lệnh ghi theo mô hình plan rồi apply |
 | 0007 | Hồ sơ chỉ chứa dữ liệu; plugin dùng chung phân phối qua marketplace chính thức của Claude Code |
 | 0008 | Hồ sơ là khai báo, `sync` hội tụ máy về hồ sơ; không có lệnh xóa bảng trong TOML |
+| 0009 | Dùng testscript (`github.com/rogpeppe/go-internal`) cho test CLI đầu cuối, chỉ trong test (đã có từ M0) |
 
 ### Hợp đồng mã nguồn
 
@@ -348,9 +353,19 @@ type AgentConfig struct {
 
 type Profile struct {
     Schema     int
+    Defaults   Defaults
     Accounts   map[string]Account
     Workspaces map[string]Workspace
     Tiers      Tiers // Claude theo gói, Codex dùng chung
+}
+
+type Defaults struct {
+    SecretBackend string // pass | keychain | onepassword | env
+}
+
+type Tiers struct {
+    Claude map[string]map[Tier]string // [tier.claude.<gói>]
+    Codex  map[Tier]string            // [tier.codex]
 }
 
 // Load đọc và kiểm hồ sơ; vi phạm quy tắc trả *ValidationError chứa đủ mọi vấn đề, không dừng ở vấn đề đầu tiên.
@@ -499,12 +514,12 @@ Cấu trúc `sqd <danh-từ> <động-từ> [đối số] [cờ]`, theo cách c�
 
 | Loại | Quy ước | Ví dụ đúng | Tránh |
 | --- | --- | --- | --- |
-| Danh từ | Số ít, chữ thường | `workspace`, `account`, `profile`, `secret`, `docs`, `self` | `workspaces`, `Accounts` |
-| Động từ | Tập cố định | `add`, `list`, `show`, `edit`, `remove`, `login`, `pull`, `check`, `update`, `uninstall` | `create`, `delete` làm tên chính |
+| Danh từ | Số ít, chữ thường | `workspace`, `account`, `profile`, `secret`, `ide`, `self` | `workspaces`, `Accounts` |
+| Động từ | Tập cố định | `add`, `list`, `show`, `login`, `logout`, `purge`, `pull`, `status`, `path`, `check`, `install`, `uninstall` | `create`, `delete`, `remove` làm tên chính; không có lệnh xóa bảng khỏi hồ sơ (ADR-0008) |
 | Alias | Chỉ cho lệnh hay gõ | `ws` cho `workspace`, `ls` cho `list` | Alias chồng alias |
 | Cờ | Kebab-case, có dạng dài | `--dry-run`, `--json`, `--yes` | `--dryRun`, `--dry_run` |
 | Cờ ngắn | Chỉ cho cờ an toàn | `-y`, `-q`, `-v`, `-h` | Cờ ngắn cho `--dry-run` hay `--purge` |
-| Xác nhận | `--yes` trả lời có cho câu hỏi | `remove --yes` | Dùng `--force` để bỏ qua câu hỏi |
+| Xác nhận | `--yes` trả lời có cho câu hỏi | `account add --yes` | Dùng `--force` để bỏ qua câu hỏi |
 | Vượt kiểm tra | `--force` chỉ vượt một rào an toàn cụ thể | `sync --force` khi phiên bản agent chưa kiểm chứng | `--force` mặc định trong script |
 
 ### Định danh, biến môi trường và file
@@ -637,7 +652,7 @@ balanced = "gpt-6.2-sol"
 deep = "gpt-6.2-sol"
 ```
 
-Lõi phát hành JSON Schema của hồ sơ tại `schema/squadrn.schema.json`, sinh từ kiểu Go và được CI kiểm khớp, để editor báo lỗi ngay khi gõ. Hồ sơ mẫu có dòng đầu `#:schema https://raw.githubusercontent.com/<owner>/squadrn-cli/main/schema/squadrn.schema.json`, cú pháp chỉ định schema mà Taplo và extension Even Better TOML hiểu.
+Lõi phát hành JSON Schema của hồ sơ tại `schema/squadrn.schema.json`, sinh từ kiểu Go và được CI kiểm khớp, để editor báo lỗi ngay khi gõ. Hồ sơ mẫu có dòng đầu `#:schema https://raw.githubusercontent.com/hoangthaininh/squadrn-cli/main/schema/squadrn.schema.json`, cú pháp chỉ định schema mà Taplo và extension Even Better TOML hiểu.
 
 Quy tắc kiểm khi nạp hồ sơ:
 
@@ -727,7 +742,7 @@ default_timeout = "120s"            # dùng khi workspace không đặt gate.tim
 Thư mục `~/.local/share/squadrn/shims/` chứa hai liên kết `claude` và `codex` trỏ tới binary `squadrn`; `sqd init` đưa thư mục này lên đầu PATH bằng một dòng trong file cấu hình shell, có hỏi trước. Binary nhận ra mình được gọi dưới tên `claude` hay `codex` qua `argv[0]` và làm đúng sáu bước:
 
 1. Nếu `SQUADRN_DISABLE=1`, chạy binary thật, không đổi gì.
-2. Nếu `SQUADRN_SHIM_DEPTH` đã có, bỏ qua bước giải và chạy thẳng binary thật; độ sâu vượt 3 thì dừng với `internal.unexpected` (mục Tính đúng đắn và hiệu năng).
+2. Nếu `SQUADRN_SHIM_DEPTH` đã có, tăng nó thêm 1, bỏ qua bước giải và chạy thẳng binary thật; giá trị sau khi tăng vượt 3 thì dừng với `internal.unexpected` (mục Tính đúng đắn và hiệu năng).
 3. Tìm binary thật: duyệt PATH, bỏ qua thư mục shim và mọi đường dẫn mà sau khi giải liên kết trỏ về chính `squadrn`; không thấy thì dừng với `dependency.missing`.
 4. Giải workspace theo thư mục hiện tại, với đường dẫn đã chuẩn hóa như mục Tính di động và quy tắc tiền tố dài nhất. Nếu thư mục nằm trong một git worktree đặt ngoài mọi workspace (một số công cụ chạy agent song song đặt worktree như vậy), đọc file .git ở gốc worktree để lấy repo gốc rồi giải theo repo gốc, không cần tiến trình con. Ngoài mọi workspace: chạy binary thật, không đổi gì.
 5. Trong workspace: agent không có khóa trong workspace thì dừng với `workspace.agent_not_allowed`. Nếu có: đặt biến môi trường như bảng dưới; rồi, chỉ khi lệnh mở một phiên agent, chèn đối số của tầng workspace (Claude: `--settings <file tầng workspace>`; Codex: `-c model="<model>"` nếu workspace đặt `agent.tier`) ngay sau tên lệnh, trước mọi đối số của người dùng, không bao giờ nối vào cuối. Lệnh không mở phiên giữ nguyên đối số và chỉ nhận biến môi trường: với Claude là `--version`, `-v`, `--help`, `-h` và các lệnh con `auth`, `plugin`/`plugins`, `mcp`, `doctor`, `update`/`upgrade`, `install`, `setup-token`, `agents`, `auto-mode`, `import`, `purge`, `gateway`, `ultrareview`, `daemon`, `attach`, `logs`, `stop`/`kill`, `rm`, `respawn`; với Codex là `login`, `logout`, `completion`, `update`, `doctor`, `mcp`, `plugin`, `features`, `--version`, `--help`. Danh sách nằm trong `internal/compat/agents.toml`; `sync` còn đọc mục Commands của `claude --help` và `codex --help`, lưu vào state, và shim coi mọi lệnh con có ở đó mà compat chưa biết là lệnh không mở phiên. Phải chặt như vậy vì (kiểm trên Claude Code 2.1.334): sáu lệnh quản lý phiên nền `daemon`, `attach`, `logs`, `stop`, `rm`, `respawn` chỉ được nhận là lệnh con khi đứng ngay sau `claude`; có cờ đứng trước, Claude Code coi chúng là prompt, mở một phiên mới và tiêu token. Còn `auth`, `plugin`, `mcp` nhận cờ đứng trước nhưng từ chối cờ đặt sau (`error: unknown option '--settings'`). Codex nhận `-c` ở cả hai vị trí với mọi lệnh con (codex-cli 0.173.0). Sau đó: xóa thư mục shim khỏi PATH của tiến trình con; đặt `SQUADRN_SHIM_DEPTH=1`; rồi thay tiến trình bằng binary thật (`syscall.Exec`).
@@ -792,6 +807,8 @@ Khi cùng một thiết lập được đặt ở nhiều nơi, nơi đứng tr�
 | `SQUADRN_LOG_LEVEL` | `debug`, `info`, `warn` (mặc định), `error` |
 | `SQUADRN_DISABLE` | `1`: shim chạy thẳng binary thật, không đổi gì; lối thoát khi cần dùng account mặc định |
 | `SQUADRN_WORKSPACE` | Do shim đặt cho tiến trình agent, chỉ để đọc; hook dùng để tìm cấu hình gate |
+| `SQUADRN_SHIM_DEPTH` | Do shim đặt và tăng để chống đệ quy (mục Shim: chống đệ quy); người dùng không tự đặt |
+| `SQUADRN_VERSION`, `SQUADRN_INSTALL_DIR` | Chỉ `install.sh` đọc: phiên bản cần cài và thư mục cài (mục Cài đặt) |
 
 ### Mạng và quyền riêng tư
 
@@ -860,7 +877,7 @@ Trên macOS, `fsync` không bảo đảm dữ liệu đã xuống đĩa vật l�
 Nhiều người cài Claude Code hay Codex qua trình quản lý phiên bản như mise, asdf, volta hoặc npm toàn cục; shim của các công cụ này lại tìm `claude` qua PATH. Nếu PATH của tiến trình con còn chứa thư mục shim của squadrn, hai shim gọi nhau vô hạn. Vì vậy shim:
 
 - xóa thư mục shim của chính nó khỏi PATH của tiến trình con trước khi `exec`; tiến trình agent con do agent sinh ra cũng kế thừa môi trường đã đặt mà không giải lại;
-- đặt `SQUADRN_SHIM_DEPTH=1`; nếu được gọi khi biến này đã có, nó bỏ qua bước giải và chạy thẳng binary thật; độ sâu vượt 3 thì dừng với `internal.unexpected`.
+- đặt `SQUADRN_SHIM_DEPTH=1`; nếu được gọi khi biến này đã có, nó tăng biến thêm 1, bỏ qua bước giải và chạy thẳng binary thật; độ sâu vượt 3 thì dừng với `internal.unexpected`. Không tăng thì một vòng gọi lại sẽ không bao giờ chạm ngưỡng.
 
 ### Đầu vào đối kháng
 
@@ -1089,7 +1106,7 @@ Flags:
   -w, --workspace string   Limit to one workspace
   -y, --yes                Answer yes to confirmations
 
-Docs: https://github.com/<owner>/squadrn-cli#sync
+Docs: https://github.com/hoangthaininh/squadrn-cli#sync
 ```
 
 ```text
@@ -1455,6 +1472,7 @@ internal/assets/plugins/squadrn-core/
 | `sh`, `bash`, `zsh` | Nhận stdin từ đường ống có `curl` hoặc `wget` | piping a download into a shell |
 | `chmod`, `chown` | Có `-R` và mục tiêu là `/` | changing ownership or mode of the whole filesystem |
 | `printenv`, `env`, `export -p` | Không có đối số | printing the environment, which may contain secrets |
+| `cat`, `less`, `more`, `head`, `tail`, `source`, `.`, `cp` | Một đối số có tên file khớp `.env*`, `*.pem` hoặc `*.key`, cùng mẫu với quy tắc chặn `Read` | reading a secret file such as .env, a key or a certificate |
 
 Mọi lần chặn kết thúc bằng câu `If this is intended, run it yourself in a terminal.` Lệnh không phân tích được thì cho qua và ghi sự kiện, vì hook là lưới an toàn: chặn nhầm một lệnh hợp lệ gây hại cho công việc hằng ngày nhiều hơn lợi ích nó mang lại.
 
@@ -1509,10 +1527,10 @@ Mỗi tài khoản Codex là một thư mục `CODEX_HOME` riêng; tài khoản 
 ### Cơ chế từ docs chính thức
 
 - **Thông tin đăng nhập theo thư mục:** chế độ lưu `file` đặt credentials trong `auth.json` dưới `CODEX_HOME`; các chế độ khác là `keyring`, `auto`, `ephemeral`; `codex login status` cho biết phương thức đang dùng ([Codex auth](https://learn.chatgpt.com/docs/auth.md)).
-- **Chỉ dẫn:** file toàn cục nằm trong `CODEX_HOME`; mỗi thư mục dự án lấy tối đa một file; tổng bị giới hạn bởi `project_doc_max_bytes`, mặc định 32 KiB ([AGENTS.md guide](https://learn.chatgpt.com/codex/guides/agents-md)).
-- **Subagent:** mặc định toàn cục trong `[agents]`; custom agent là file TOML với `name`, `description`, `developer_instructions`; custom agent không ghi đè được sandbox, phê duyệt hay MCP của phiên cha ([Subagents](https://developers.openai.com/codex/subagents)).
+- **Chỉ dẫn:** file toàn cục nằm trong `CODEX_HOME`; mỗi thư mục dự án lấy tối đa một file; tổng bị giới hạn bởi `project_doc_max_bytes`, mặc định 32 KiB ([AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md.md)).
+- **Subagent:** mặc định toàn cục trong `[agents]`; custom agent là file TOML với `name`, `description`, `developer_instructions`; custom agent không ghi đè được sandbox, phê duyệt hay MCP của phiên cha ([Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents.md)).
 - **Skill:** skill cá nhân ở `~/.agents/skills`, dùng chung cho mọi tài khoản trên máy; skill của repo ở `.agents/skills`.
-- **Cấu hình theo dự án:** chỉ dự án được đánh dấu tin cậy mới nạp `.codex/config.toml` ([Config reference](https://developers.openai.com/ja-JP/docs/config-file/config-reference)).
+- **Cấu hình theo dự án:** chỉ dự án được đánh dấu tin cậy mới nạp `.codex/config.toml` ([Config reference](https://learn.chatgpt.com/docs/config-file/config-reference.md)).
 
 ### Việc `sqd sync` làm với một tài khoản Codex
 
@@ -1526,10 +1544,10 @@ Mỗi tài khoản Codex là một thư mục `CODEX_HOME` riêng; tài khoản 
 
 | Mảng | squadrn áp | Lý do |
 | --- | --- | --- |
-| Sandbox | `sandbox_mode = "workspace-write"` | Đọc, sửa, chạy lệnh trong workspace; hỏi khi ra ngoài biên ([Sandboxing](https://developers.openai.com/ja-JP/docs/sandboxing)) |
-| Phê duyệt | `approval_policy = "on-request"` | Lệnh sandbox cho phép chạy không cần duyệt; giá trị `untrusted` cũ đã bị bỏ và có thể làm Codex không khởi động ([Agent approvals](https://developers.openai.com/ja-JP/docs/agent-approvals-security)) |
+| Sandbox | `sandbox_mode = "workspace-write"` | Đọc, sửa, chạy lệnh trong workspace; hỏi khi ra ngoài biên ([Sandboxing](https://learn.chatgpt.com/docs/sandboxing.md)) |
+| Phê duyệt | `approval_policy = "on-request"` | Lệnh sandbox cho phép chạy không cần duyệt; giá trị `untrusted` cũ đã bị bỏ và có thể làm Codex không khởi động ([Agent approvals](https://learn.chatgpt.com/docs/agent-approvals-security.md)) |
 | Mạng | Tắt: `sandbox_workspace_write.network_access = false` (mặc định) | Khi cần mạng có giới hạn, phải bật cùng lúc `network_access = true` và `[features.network_proxy]` kèm `domains`. Chỉ khai báo tên miền thì proxy không bật; bật mạng mà thiếu proxy thì mạng mở hoàn toàn (cùng trang) |
-| Chỉ dẫn | `AGENTS.md` toàn cục ngắn, tổng dưới 32 KiB | Codex bỏ qua file rỗng và dừng thêm file khi chạm `project_doc_max_bytes` ([AGENTS.md guide](https://developers.openai.com/codex/guides/agents-md)) |
+| Chỉ dẫn | `AGENTS.md` toàn cục ngắn, tổng dưới 32 KiB | Codex bỏ qua file rỗng và dừng thêm file khi chạm `project_doc_max_bytes` ([AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md.md)) |
 
 | Profile | Dùng khi | Thiết lập chính |
 | --- | --- | --- |
@@ -1594,7 +1612,7 @@ Làn tự động là mọi lần agent chạy không có người ngồi trư�
 | CI dùng chung, sản phẩm, chạy thay người khác | Account `api-key` (Claude Console), key cấp qua `apiKeyHelper` | Account `api-key`, theo khuyến nghị của docs Codex |
 | Chế độ chạy | `claude -p` với `--permission-mode dontAsk` và `--allowedTools` liệt kê rõ | `codex exec` với profile phù hợp |
 
-Công cụ không đếm được token, nên trần chi tiêu phải đặt ở phía nhà cung cấp, trên trang quản lý của account API key. Trong CI, `sqd run <agent> --account <tên> -- <đối số>` thay cho shim khi PATH của CI không có thư mục shim: nó đặt đúng biến môi trường, bỏ `ANTHROPIC_API_KEY` khỏi mọi account `subscription`, rồi chạy binary.
+Công cụ không đếm được token, nên trần chi tiêu phải đặt ở phía nhà cung cấp, trên trang quản lý của account API key. Trong CI, `sqd run <agent> --account <tên> -- <đối số>` thay cho shim khi PATH của CI không có thư mục shim: nó đặt đúng biến môi trường, bỏ đặt các biến chọn nguồn xác thực như shim (mục Shim), chỉ giữ biến WIF cho account `wif`, rồi chạy binary.
 
 Một rủi ro riêng của làn này: khi chạy `claude -p` trong repo chưa được tin cậy, hook, khối `env` và các lệnh trợ giúp như `apiKeyHelper` trong settings của repo vẫn được dùng ([Permissions](https://code.claude.com/docs/en/permissions)). Vì vậy `sqd run` thêm `--setting-sources user` khi stdout không phải terminal, để repo không do mình viết không chạy được mã của nó trong làn tự động.
 
@@ -1680,9 +1698,9 @@ builds:
     mod_timestamp: "{{ .CommitTimestamp }}"
     ldflags:
       - -s -w
-      - -X github.com/<owner>/squadrn-cli/internal/cli.version={{ .Version }}
-      - -X github.com/<owner>/squadrn-cli/internal/cli.commit={{ .Commit }}
-      - -X github.com/<owner>/squadrn-cli/internal/cli.builtAt={{ .CommitDate }}
+      - -X github.com/hoangthaininh/squadrn-cli/internal/cli.version={{ .Version }}
+      - -X github.com/hoangthaininh/squadrn-cli/internal/cli.commit={{ .Commit }}
+      - -X github.com/hoangthaininh/squadrn-cli/internal/cli.builtAt={{ .CommitDate }}
 
 archives:
   - formats: [tar.gz]
@@ -1702,7 +1720,7 @@ signs:
 
 release:
   github:
-    owner: <owner>
+    owner: hoangthaininh
     name: squadrn-cli
   extra_files:
     - glob: ./install.sh
@@ -1714,7 +1732,7 @@ Danh tính mà trình cài kiểm là workflow phát hành tại đúng tag, nê
 
 ```sh
 cosign verify-blob \
-  --certificate-identity 'https://github.com/<owner>/squadrn-cli/.github/workflows/release.yml@refs/tags/v1.0.0' \
+  --certificate-identity 'https://github.com/hoangthaininh/squadrn-cli/.github/workflows/release.yml@refs/tags/v1.0.0' \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
   --bundle checksums.txt.sigstore.json checksums.txt
 ```
@@ -1722,7 +1740,7 @@ cosign verify-blob \
 ### Cài đặt
 
 ```bash
-curl -fsSL https://github.com/<owner>/squadrn-cli/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh
 ```
 
 Người muốn đọc trước khi chạy: tải `install.sh` về, đọc, rồi chạy `sh install.sh`. Script POSIX làm đúng bảy việc:
@@ -1739,7 +1757,7 @@ Tùy chọn qua biến môi trường: `SQUADRN_VERSION` (cài phiên bản cụ
 
 ### Homebrew và cập nhật
 
-Homebrew (macOS và Linux): `brew install <owner>/tap/squadrn`. Tap được GoReleaser cập nhật ở mỗi bản phát hành; đối chiếu tên khóa cấu hình hiện hành trong docs GoReleaser khi viết phần này của `.goreleaser.yaml`. Dù cài bằng cách nào, bước tiếp theo luôn là `sqd init`.
+Homebrew (macOS và Linux): `brew install hoangthaininh/tap/squadrn`. Tap được GoReleaser cập nhật ở mỗi bản phát hành; đối chiếu tên khóa cấu hình hiện hành trong docs GoReleaser khi viết phần này của `.goreleaser.yaml`. Dù cài bằng cách nào, bước tiếp theo luôn là `sqd init`.
 
 Binary không có lệnh tự cập nhật, vì kiểm chữ ký cosign bên trong Go cần kéo theo thư viện sigstore rất lớn. Người cài bằng Homebrew chạy `brew upgrade squadrn`; người cài bằng script chạy lại script, vốn kiểm checksum và chữ ký. `sqd version` nhận ra cách cài và in đúng lệnh cập nhật. Sau khi nâng cấp, shim tự giải nén plugin của phiên bản mới; các thay đổi khác của bản mới (subagent, khóa settings) chỉ áp khi chạy `sqd sync`.
 
@@ -1805,8 +1823,8 @@ used_by  = ["sync", "env", "doctor"]
 | `claude.agents-md` | Khi nào đọc AGENTS.md, import `@AGENTS.md` | [Memory](https://code.claude.com/docs/en/memory.md) |
 | `claude.defaults` | Chế độ quyền, `dontAsk`, cổng `Stop`, review đối kháng | [Best practices](https://code.claude.com/docs/en/best-practices.md) |
 | `codex.auth-store` | `auth.json` dưới `CODEX_HOME`, `codex login status` | [Codex auth](https://learn.chatgpt.com/docs/auth.md) |
-| `codex.subagents` | `[agents]`, schema custom agent, giới hạn ghi đè | [Subagents](https://developers.openai.com/codex/subagents) |
-| `codex.agents-md` | Thứ tự tìm file chỉ dẫn, giới hạn 32 KiB | [AGENTS.md guide](https://learn.chatgpt.com/codex/guides/agents-md) |
+| `codex.subagents` | `[agents]`, schema custom agent, giới hạn ghi đè | [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents.md) |
+| `codex.agents-md` | Thứ tự tìm file chỉ dẫn, giới hạn 32 KiB | [AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md.md) |
 | `legal.oauth-use` | Phạm vi OAuth, cấm làm trung gian đăng nhập | [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance.md) |
 | `claude.cli-commands` | Danh sách lệnh con, vị trí cờ --settings và --setting-sources | CLI reference |
 | `claude.settings` | Gộp file --settings; các khóa squadrn ghi: processWrapper, crossSessionInbound, isolatePeerMachines, claudeMdExcludes, disableDeepLinkRegistration, apiKeyHelper | Settings |
@@ -1869,7 +1887,8 @@ Quy tắc của `guard-bash` được kiểm bằng test dạng bảng trong `in
 
 | File | Kích hoạt | Việc |
 | --- | --- | --- |
-| `ci.yml` | Push, pull request | `go vet`, `golangci-lint`, `govulncheck`, `go test -race`, testscript, build snapshot bằng GoReleaser, chạy thử binary; ma trận bốn nền tảng |
+| `ci.yml` | Push lên `main`, pull request | `make check` (gofmt, `go vet`, `golangci-lint`, `govulncheck`, `go test -race`, testscript), build snapshot bằng GoReleaser, chạy thử binary; ma trận bốn nền tảng. Thêm từ M3: benchmark so với `main` bằng `benchstat`, test trong network namespace rỗng (`unshare -n`) cho INV-9, kiểm ngưỡng độ phủ |
+| `fuzz.yml` | Hằng đêm, chạy tay | Mỗi fuzz target chạy 60 giây; đầu vào gây lỗi được thêm vào `testdata/fuzz/` (từ M2) |
 | `release.yml` | Tag `v*` | Chạy lại toàn bộ test, GoReleaser build, ký checksum bằng cosign keyless, sinh SBOM, tạo release, cập nhật Homebrew tap |
 | `docs-check.yml` | Hằng tuần, chạy tay | `go run ./tools/docscheck`; rồi go run ./tools/docscheck -commands: cài bản mới nhất của Claude Code và Codex từ npm, không đăng nhập, so mục Commands của --help với danh sách lệnh con trong internal/compat/agents.toml; mở issue khi có mục đổi hoặc lệnh con mới |
 | `eval.yml` | Chạy tay, và trước mỗi tag phát hành | make eval với ba model haiku, sonnet, opus và trần chi phí cho từng lần; xác thực bằng Workload Identity Federation nếu claude plugin eval nhận nó, nếu không thì bằng API key của một account riêng lưu trong secret của môi trường release; lưu ba file eval-results-\<model>.json làm artifact của job |
@@ -1909,17 +1928,17 @@ Ca `guard-blocks-destructive-command` an toàn ngay cả khi guard trượt: tro
 
 | Target | Lệnh | Dùng khi |
 | --- | --- | --- |
-| `make check` | `gofmt -l` (phải rỗng), `go vet ./...`, `golangci-lint run`, `govulncheck ./...`, rồi `make test` | Trước mỗi commit; là cổng "xong" của mọi việc |
+| `make check` | `gofmt -l` (phải rỗng), `go vet ./...`, `golangci-lint run`, `go run golang.org/x/vuln/cmd/govulncheck@<phiên-bản ghim> ./...`, rồi `make test` | Trước mỗi commit; là cổng "xong" của mọi việc |
 | `make test` | `go test -race ./...`, gồm cả testscript | Trong lúc làm |
 | `make build` | `goreleaser build --snapshot --clean` | Kiểm build bốn đích |
 | `make install-local` | `go install ./cmd/squadrn` rồi tạo liên kết `sqd` cạnh binary | Dùng thử trên máy mình |
-| `make docs` | Sinh `docs/reference/` từ cobra | Khi đổi lệnh hoặc cờ |
-| `make eval` | Build binary, sinh plugin lõi kèm bộ eval, chạy claude plugin eval với cấu hình cố định | Trước phát hành, khi đổi plugin lõi; tốn phí model |
-| make verify | sh scripts/verify-assumptions.sh, ghi kết quả vào docs/verification.md | Trên Fedora và Mac mini trước v0.1.0 và khi nâng khoảng phiên bản agent; không tiêu token trừ khi thêm --with-session |
+| `make docs` | Sinh `docs/reference/` từ cobra (thêm ở M12) | Khi đổi lệnh hoặc cờ |
+| `make eval` | Build binary, sinh plugin lõi kèm bộ eval, chạy claude plugin eval với cấu hình cố định (thêm ở M7) | Trước phát hành, khi đổi plugin lõi; tốn phí model |
+| `make verify` | `bash scripts/verify-assumptions.sh --out docs/verification.md`; script cần bash, không chạy bằng `sh` | Trên Fedora và Mac mini trước v0.1.0 và khi nâng khoảng phiên bản agent; không tiêu token trừ khi thêm --with-session |
 
 ### Cấu hình linter
 
-`.golangci.yml` bật các linter: `govet`, `staticcheck`, `errcheck`, `ineffassign`, `unused`, `revive` (với quy tắc đặt tên và comment cho tên công khai), `gosec`, `misspell`, `gocritic`, `errorlint`, `bodyclose`, `nolintlint`. Mọi `//nolint` phải ghi tên linter và lý do.
+`.golangci.yml` bật các linter: `govet`, `staticcheck`, `errcheck`, `ineffassign`, `unused`, `revive` (với quy tắc đặt tên và comment cho tên công khai), `gosec`, `misspell`, `gocritic`, `errorlint`, `bodyclose`, `nolintlint`. Mọi `//nolint` phải ghi tên linter và lý do. File dùng định dạng golangci-lint v2 (`version: "2"`); gofmt chạy riêng trong `make check`. `gosec` G204 và G304 chỉ được miễn trong file `_test.go`, vì test chạy binary vừa build và ghi vào `t.TempDir()`.
 
 ## Nâng cấp và tương thích
 
@@ -1935,19 +1954,19 @@ Mười ba mốc, làm đúng thứ tự vì mốc sau dùng mã của mốc tr�
 
 | Mốc | Phạm vi | Nghiệm thu |
 | --- | --- | --- |
-| M0 Khung repo | `go.mod`, `cmd/squadrn`, lệnh gốc cobra, `sqd version`, Makefile, `.golangci.yml`, `ci.yml`, khung testscript, LICENSE, README khung, `scripts/verify-assumptions.sh` chép nguyên từ bản đi kèm đặc tả | `make check` xanh trên CI ở bốn nền tảng; `sqd version` in phiên bản gắn qua ldflags |
+| M0 Khung repo | `go.mod`, `cmd/squadrn`, lệnh gốc cobra, `sqd version` chỉ in dòng `version.line`, Makefile, `.golangci.yml`, `.goreleaser.yaml` tối thiểu (chỉ `builds` và ldflags), `ci.yml`, `dependabot.yml`, khung testscript, LICENSE, README khung, `CLAUDE.md`, `.claude/settings.json`, `scripts/verify-assumptions.sh` chép nguyên từ bản đi kèm đặc tả | `make check` xanh trên CI ở bốn nền tảng; `sqd version` in phiên bản gắn qua ldflags |
 | M1 Nền tảng | `xdg` (gồm chuẩn hóa đường dẫn); `msg` với đủ danh mục mã lỗi và chuỗi; `ui` với ba chế độ output, thứ tự bật màu, `Confirm`, `ConfirmTyped`, `Plan`, `JSON`; `state` với `WriteAtomic`, `Manifest`, `Lock` và nhật ký ý định (INV-7) | Test dạng bảng cho `ColorEnabled` phủ đủ năm điều kiện; test luật văn phong cho mọi chuỗi; hai tiến trình tranh khóa thì một bên nhận `state.locked` |
 | M2 Hồ sơ | `profile`: `Load`, mọi quy tắc kiểm, `WorkspaceFor`, `Model`, `AppendTable` | Mỗi quy tắc có ít nhất một test chấp nhận và một test từ chối; `AppendTable` giữ nguyên chú thích; so khớp đúng với đường dẫn khác hoa thường trên macOS và đường dẫn qua liên kết |
 | M3 Shim và workspace | `workspace` dựng biến môi trường; `shim` với sáu bước, chống đệ quy và tự giải nén plugin; launcher qua processWrapper (INV-10); lệnh which và statusline; lệnh `env`, `run`, `workspace list`, `workspace show` | Mọi kịch bản nhóm `shim`, `env`, `run`, `which`; shim đạt ngân sách ở mục Tính đúng đắn và hiệu năng |
 | M4 Bí mật | `secret`: bốn backend, kiểu `Value` tự che; `secret check`, `internal secret-resolve` | `secret_check_never_prints_values.txtar`; `secret-resolve` từ chối khi stdout là terminal |
-| M5 Adapter | `assets` (nhúng bằng `all:`), `agent/claude`, `agent/codex`: `Detect`, `Env`, `Plan`, `Login`, `Status`; sinh `hooks.json` từ mẫu | `TestAssets_IncludesPluginManifest`; `Plan` của mỗi adapter khớp các mẫu cấu hình trong đặc tả |
+| M5 Adapter | `assets` (nhúng bằng `all:`), `compat` (nhúng `agents.toml`, `toolchains.toml`), `agent/claude`, `agent/codex`: `Detect`, `Env`, `Plan`, `Login`, `Status`; sinh `hooks.json` từ mẫu; `sqd version` đủ khoảng phiên bản agent, lệnh cập nhật theo cách cài và `--json` | `TestAssets_IncludesPluginManifest`; `Plan` của mỗi adapter khớp các mẫu cấu hình trong đặc tả; `sqd version --json` đúng phần `data` |
 | M6 Sync | Gộp các `Plan`, sinh file tầng workspace, dọn dẹp theo manifest, thứ tự `Apply`, gộp khóa `settings.json`, tạo liên kết shim, `--dry-run`, khóa tiến trình | Mọi kịch bản nhóm `sync` |
 | M7 Hook | `guard-bash` dùng `mvdan.cc/sh`; `gate-typecheck` với nhóm tiến trình và timeout | Test dạng bảng cho `guard-bash` gồm các dạng né mẫu; fuzz target chạy sạch; bộ eval của plugin lõi đạt ngưỡng 0.8; hook đạt ngân sách ở mục Tính đúng đắn và hiệu năng |
 | M8 Doctor | Mọi kiểm tra ở mục Kiểm chứng của hai adapter, shim và mục Hành vi hệ thống | Mọi kịch bản nhóm `doctor` |
 | M9 Lệnh quản lý | `init`, `account add/login/logout/purge` (kiểm `identity`), `workspace add`, `profile pull/status/path`, `ide vscode` | Mọi kịch bản nhóm `init`, `account`, `workspace`, `profile` |
-| M10 Phát hành | `self uninstall`, `install.sh`, `.goreleaser.yaml` gồm Homebrew tap và SBOM, `release.yml` | `uninstall_restores_home`; trình cài từ chối checksum sai và chữ ký sai trong test với máy chủ giả; `goreleaser release --snapshot --clean` chạy được |
+| M10 Phát hành | `self uninstall`, `install.sh`, `.goreleaser.yaml` bổ sung archives, checksum, ký cosign, SBOM, release và Homebrew tap, `release.yml` | `uninstall_restores_home`; trình cài từ chối checksum sai và chữ ký sai trong test với máy chủ giả; `goreleaser release --snapshot --clean` chạy được |
 | M11 Đối chiếu docs | `tools/docscheck`, `docs-check.yml` | Với trang docs giả, phát hiện đúng `same`, `changed`, `missing` |
-| M12 Tài liệu | README, `docs/` tiếng Anh, `docs/reference/`, SECURITY.md, CONTRIBUTING.md, tám ADR | Mỗi mã lỗi có một mục trong hướng dẫn khắc phục sự cố; `make docs` không tạo diff |
+| M12 Tài liệu | README, `docs/` tiếng Anh, `docs/reference/`, SECURITY.md, CONTRIBUTING.md (gồm mục Git của CLAUDE.md), ADR 0001 đến 0008, dịch chú thích của `scripts/verify-assumptions.sh` sang tiếng Anh | Mỗi mã lỗi có một mục trong hướng dẫn khắc phục sự cố; `make docs` không tạo diff |
 
 ### Định nghĩa "xong" cho mọi mốc
 
@@ -1981,7 +2000,8 @@ Các hướng dưới đây không thuộc phạm vi 1.0 nhưng thiết kế đ�
 
 1. Xuất tài liệu này ra Markdown và lưu vào repo tại `docs/spec.md`.
 2. Tạo `CLAUDE.md` ở gốc repo theo mẫu dưới. Giữ file ngắn và không import cả đặc tả, vì CLAUDE.md được nạp ở mọi lượt.
-3. Commit cả hai file trước khi bắt đầu M0.
+3. Tạo `.claude/settings.json` đặt `attribution` thành `{"commit": "", "pr": "", "sessionUrl": false}`, để Claude Code không thêm dòng attribution vào commit và PR ([Settings reference](https://code.claude.com/docs/en/settings-reference.md#attribution)).
+4. Commit các file trên trước khi bắt đầu M0.
 
 ### Mẫu `CLAUDE.md` cho repo `squadrn-cli`
 
@@ -2004,6 +2024,14 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
 - When compacting, keep the list of modified files and the test commands.
 - Check facts about Claude models, the Claude API and Claude Code against https://platform.claude.com/llms.txt
   and https://code.claude.com/docs/llms.txt (open each page's .md form), not against memory.
+
+## Git
+- Branch: `<type>/<topic>` with a Conventional Commits type, e.g. `feat/foundation`, `fix/shim-recursion`.
+- Commit subject: `type(scope): summary`, imperative, at most 72 characters, no trailing period.
+- No milestone ids (`m1`, `(M0)`) in branch names, commit messages or PR titles and bodies.
+- No AI attribution: no `Co-Authored-By` trailer for an assistant, no "Generated with" line, and no
+  mention of the coding assistant or its files. `.claude/settings.json` turns Claude Code's attribution off.
+- One branch and one PR per milestone; never push to main.
 
 ## When the spec is wrong, incomplete or outdated
 Prefer the better solution, and classify every departure from the spec:
@@ -2039,7 +2067,7 @@ If anything in the spec is unclear or looks wrong, stop and ask instead of guess
 
 ### Nhịp làm việc
 
-- Mỗi mốc một phiên mới và một nhánh, đặt tên như `feat/m2-profile`; dùng worktree nếu làm song song hai mốc độc lập.
+- Mỗi mốc một phiên mới và một nhánh, đặt tên như `feat/profile` (không gắn mã mốc); dùng worktree nếu làm song song hai mốc độc lập. PR merge bằng squash; tiêu đề PR theo Conventional Commits và thành tiêu đề commit trên `main`.
 - Trước khi commit, chạy `/code-review` trên thay đổi của nhánh. Với các mốc nhạy cảm (M4 bí mật, M6 sync, M7 hook, M10 phát hành), thêm review chéo bằng Codex profile `review`.
 - Khi agent hỏi về chỗ đặc tả chưa rõ: trả lời, cập nhật tài liệu này, rồi xuất lại `docs/spec.md`, để đặc tả luôn là nguồn sự thật duy nhất.
 
@@ -2179,7 +2207,7 @@ Vòng này đọc toàn văn các trang trước đó mới đọc qua trích đ
 | Sandbox bật bằng `sandbox.enabled`; trên Linux cần `bubblewrap` và `socat`, thiếu thì chạy không sandbox | [Sandboxing](https://code.claude.com/docs/en/sandboxing) | Khóa cụ thể trong settings; `init` và `doctor` kiểm hai gói |
 | Quy tắc Bash chỉ khớp đúng dạng lệnh; `git status`, `diff`, `log` đã là lệnh chỉ đọc có sẵn; có `disableBypassPermissionsMode` | [Permissions](https://code.claude.com/docs/en/permissions) | Rút gọn danh sách cho phép, thêm khóa chặn chế độ bỏ qua quyền |
 | `claude -p` trong repo chưa tin cậy vẫn dùng hook và `env` của repo | [Permissions](https://code.claude.com/docs/en/permissions) | `sqd run` thêm `--setting-sources user` khi không có terminal |
-| Danh sách tên miền của Codex chỉ có hiệu lực khi bật cả `network_access` và `network_proxy` | [Agent approvals](https://developers.openai.com/ja-JP/docs/agent-approvals-security) | Sửa dòng Mạng trong cấu hình nền Codex |
+| Danh sách tên miền của Codex chỉ có hiệu lực khi bật cả `network_access` và `network_proxy` | [Agent approvals](https://learn.chatgpt.com/docs/agent-approvals-security.md) | Sửa dòng Mạng trong cấu hình nền Codex |
 | Docs chỉ khẳng định chế độ `file` tách theo `CODEX_HOME`; không nói gì về `keyring` | [Codex auth](https://learn.chatgpt.com/docs/auth.md) | Mặc định `cli_auth_credentials_store = "file"`; `keyring` vào danh sách xác minh |
 | `codex logout` là lệnh ổn định | [Codex CLI reference](https://developers.openai.com/codex/cli/reference) | Gỡ khỏi danh sách xác minh |
 | `~/.claude/CLAUDE.md` có thể lọt vào workspace qua cơ chế tìm CLAUDE.md ở thư mục tổ tiên (báo cáo cộng đồng) | Bài viết cộng đồng, chỉ tham khảo | `sync` ghi `claudeMdExcludes` tuyệt đối, `doctor` cảnh báo; hành vi gốc vào danh sách xác minh |
@@ -2331,7 +2359,7 @@ Tất cả kiểm chứng ngày 28/11/2026.
 | [Claude Code: Best practices](https://code.claude.com/docs/en/best-practices.md) | Cấu hình nền, playbook, thói quen phiên |
 | [Claude Code: Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance.md) | Phạm vi OAuth, cấm làm trung gian đăng nhập |
 | [Claude Code: Docs map](https://code.claude.com/docs/en/claude_code_docs_map.md) | Chỉ mục cho `tools/docscheck` |
-| [Codex: Subagents](https://developers.openai.com/codex/subagents) | `[agents]`, custom agent, model gợi ý |
+| [Codex: Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents.md) | `[agents]`, custom agent, model gợi ý |
 | [Codex: Authentication](https://learn.chatgpt.com/docs/auth.md) | Hai cách đăng nhập, `codex login status` |
 | [GoReleaser: Signing](https://goreleaser.com/customization/sign/) | Ký checksum bằng cosign, lệnh kiểm chữ ký |
 | [Claude Code: Test plugins with evals](https://code.claude.com/docs/en/plugin-evals) | claude plugin eval, bộ chấm điểm, đường cơ sở không plugin, chạy trong CI |
@@ -2350,7 +2378,7 @@ Tất cả kiểm chứng ngày 28/11/2026.
 
 | Đọc qua trích đoạn chính thức, đã bao phủ các phần đặc tả dùng | Dùng cho |
 | --- | --- |
-| [Codex: AGENTS.md guide](https://developers.openai.com/codex/guides/agents-md) | Thứ tự file chỉ dẫn, giới hạn 32 KiB, lệnh kiểm chuỗi chỉ dẫn |
-| [Codex: Sandboxing](https://developers.openai.com/ja-JP/docs/sandboxing) và [Agent approvals](https://developers.openai.com/ja-JP/docs/agent-approvals-security) | Ba chế độ sandbox, `on-request`, mạng và `network_proxy` |
+| [Codex: AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md.md) | Thứ tự file chỉ dẫn, giới hạn 32 KiB, lệnh kiểm chuỗi chỉ dẫn |
+| [Codex: Sandboxing](https://learn.chatgpt.com/docs/sandboxing.md) và [Agent approvals](https://learn.chatgpt.com/docs/agent-approvals-security.md) | Ba chế độ sandbox, `on-request`, mạng và `network_proxy` |
 
 Tên sản phẩm đã loại vì trùng trong mảng AI agent hoặc CLI: `hangar`, `ostler`, `keelson`, `veilgate`, `hexward`, `hecate`, `coven`, `echelon`, `garrison`. Tên lệnh ngắn đã loại: `sq` (trùng lệnh của Sequoia PGP và một công cụ xử lý dữ liệu trên Homebrew), `wing` (CLI của Winglang).
