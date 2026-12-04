@@ -1,0 +1,39 @@
+# squadrn-cli
+
+Go CLI that binds project directories to Claude Code and Codex accounts (short command: sqd).
+The design spec is docs/spec.md. It is the default for every decision, not a cage.
+
+## Commands
+- make check   # gofmt, vet, golangci-lint, govulncheck, tests; must pass before any task is done
+- make test    # go test -race ./..., including testscript
+- make build   # goreleaser snapshot for four targets
+
+## Rules
+- Work one milestone at a time, in the order of the "Kế hoạch triển khai" section of docs/spec.md.
+- Read only the spec sections the current milestone needs.
+- Every user-visible string lives in internal/msg; every error has a code from the error catalog.
+- Follow the naming table in "Quy ước đặt tên trong mã nguồn".
+- When compacting, keep the list of modified files and the test commands.
+- Check facts about Claude models, the Claude API and Claude Code against https://platform.claude.com/llms.txt
+  and https://code.claude.com/docs/llms.txt (open each page's .md form), not against memory.
+
+## Git
+- Branch: `<type>/<topic>` with a Conventional Commits type, e.g. `feat/foundation`, `fix/shim-recursion`.
+- Commit subject: `type(scope): summary`, imperative, at most 72 characters, no trailing period.
+- No milestone ids (`m1`, `(M0)`) in branch names, commit messages or PR titles and bodies.
+- No AI attribution: no `Co-Authored-By` trailer for an assistant, no "Generated with" line, and no
+  mention of the coding assistant or its files. `.claude/settings.json` turns Claude Code's attribution off.
+- One branch and one PR per milestone; never push to main.
+
+## When the spec is wrong, incomplete or outdated
+Prefer the better solution, and classify every departure from the spec:
+- Decide and record: internal details with no observable change (internal structure, algorithms,
+  extra tests, performance, fixing a wrong example in the spec). Note each one in HANDOFF.md.
+- Propose and wait: anything a user or a script can observe (commands, flags, output, JSON,
+  error codes, file formats, profile rules), new dependencies, package boundaries, new features.
+  Give the reason and the trade-off, then stop for approval. Record approved changes as an ADR in docs/adr/.
+- Never, whatever the reason: read or copy agent credentials, intermediate sign-in, call model APIs
+  with subscription tokens, print or log or store secret values, write files into user repositories,
+  add telemetry, weaken checksum or signature checks, break an INV-n invariant.
+- Current official Claude Code and Codex docs outrank the spec on how those agents behave.
+  Cite the page and section, follow the docs, and list the spec sections to update.
