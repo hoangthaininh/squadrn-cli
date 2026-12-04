@@ -1,0 +1,88 @@
+package cli
+
+import (
+	"runtime/debug"
+	"testing"
+)
+
+func TestResolveBuild_LdflagsWin(t *testing.T) {
+	ld := build{version: "1.2.3", commit: "abc1234", builtAt: "2026-12-04T10:00:00Z"}
+	info := &debug.BuildInfo{
+		Main: debug.Module{Version: "v9.9.9"},
+		Settings: []debug.BuildSetting{
+			{Key: "vcs.revision", Value: "fff"},
+			{Key: "vcs.time", Value: "2000-01-01T00:00:00Z"},
+		},
+	}
+
+	got := resolveBuild(ld, info, true)
+
+	if got != ld {
+		t.Fatalf("resolveBuild() = %+v, want %+v", got, ld)
+	}
+}
+
+func TestResolveBuild_FallsBackToBuildInfo(t *testing.T) {
+	tests := []struct {
+		name string
+		info *debug.BuildInfo
+		want build
+	}{
+		{
+			name: "go install module@version",
+			info: &debug.BuildInfo{Main: debug.Module{Version: "v0.3.1"}},
+			want: build{version: "0.3.1", commit: defaultCommit, builtAt: defaultBuiltAt},
+		},
+		{
+			name: "local build with vcs stamping",
+			info: &debug.BuildInfo{
+				Main: debug.Module{Version: "(devel)"},
+				Settings: []debug.BuildSetting{
+					{Key: "vcs.revision", Value: "0123abcd"},
+					{Key: "vcs.time", Value: "2026-12-04T10:00:00Z"},
+					{Key: "vcs.modified", Value: "true"},
+				},
+			},
+			want: build{version: defaultVersion, commit: "0123abcd-dirty", builtAt: "2026-12-04T10:00:00Z"},
+		},
+		{
+			name: "clean vcs tree",
+			info: &debug.BuildInfo{
+				Settings: []debug.BuildSetting{
+					{Key: "vcs.revision", Value: "0123abcd"},
+					{Key: "vcs.modified", Value: "false"},
+				},
+			},
+			want: build{version: defaultVersion, commit: "0123abcd", builtAt: defaultBuiltAt},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := resolveBuild(build{}, tt.info, true)
+			if got != tt.want {
+				t.Fatalf("resolveBuild() = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestResolveBuild_DefaultsWithoutAnySource(t *testing.T) {
+	want := build{version: defaultVersion, commit: defaultCommit, builtAt: defaultBuiltAt}
+
+	got := resolveBuild(build{}, nil, false)
+
+	if got != want {
+		t.Fatalf("resolveBuild() = %+v, want %+v", got, want)
+	}
+}
+
+func TestBuild_LineFormat(t *testing.T) {
+	b := build{version: "1.2.3", commit: "abc1234", builtAt: "2026-12-04T10:00:00Z"}
+
+	got := b.line()
+
+	want := "squadrn 1.2.3 (abc1234, built 2026-12-04T10:00:00Z)"
+	if got != want {
+		t.Fatalf("line() = %q, want %q", got, want)
+	}
+}

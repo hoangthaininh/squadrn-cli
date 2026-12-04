@@ -1,0 +1,73 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-amd64
+            runner: macos-15-intel
+          - name: macos-arm64
+            runner: macos-15
+          - name: ubuntu
+            runner: ubuntu-24.04
+          - name: fedora
+            runner: ubuntu-24.04
+            container: fedora:44
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 20
+    steps:
+      - name: Install Fedora build tools
+        if: matrix.container != ''
+        run: dnf install -y --setopt=install_weak_deps=False gcc git gzip make tar
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Trust the checkout inside the container
+        if: matrix.container != ''
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+          install-only: true
+
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.2
+          install-only: true
+
+      - name: make check
+        run: make check
+
+      - name: make build
+        run: make build
+
+      - name: Smoke-test the native binary
+        shell: bash
+        run: |
+          bin=$(ls dist/squadrn_"$(go env GOOS)"_"$(go env GOARCH)"*/squadrn)
+          "$bin" version | tee version.txt
+          grep -Eq '^squadrn [^ ]+ \([0-9a-f]{40}, built [^ ]+\)$' version.txt

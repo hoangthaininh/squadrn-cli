@@ -1,0 +1,10 @@
+# An unknown command fails on stderr, suggests the nearest name and prints nothing on stdout.
+! exec sqd vrsion
+! stdout .
+stderr '^error: unknown command "vrsion"$'
+stderr 'Did you mean "version"\?'
+
+# An unknown flag fails the same way.
+! exec sqd --nope
+! stdout .
+stderr 'unknown flag: --nope'

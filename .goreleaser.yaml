@@ -1,0 +1,18 @@
+# Builds only. Archives, checksums, SBOM, signing, release and Homebrew tap arrive in M10.
+version: 2
+project_name: squadrn
+
+builds:
+  - id: squadrn
+    main: ./cmd/squadrn
+    binary: squadrn
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    ldflags:
+      - -s -w
+      - -X github.com/hoangthaininh/squadrn-cli/internal/cli.version={{ .Version }}
+      - -X github.com/hoangthaininh/squadrn-cli/internal/cli.commit={{ .Commit }}
+      - -X github.com/hoangthaininh/squadrn-cli/internal/cli.builtAt={{ .CommitDate }}
