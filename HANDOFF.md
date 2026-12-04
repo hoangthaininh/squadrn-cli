@@ -23,6 +23,7 @@ docs/adr/0009-testscript-for-cli-tests.md.
 - Without ldflags, version falls back to Go build info (module version, vcs.revision, vcs.time).
 - Root command has RunE plus an Args check because cobra tests Runnable() before ValidateArgs;
   usage errors exit 2 and suggest the nearest command. Cobra's default completion is disabled.
+- Own `help` command: cobra's prints the root help and exits 0 for an unknown topic.
 - govulncheck runs via `go run ...@v1.10.0`, keeping it out of go.mod.
 - `make verify` uses bash, not sh: the script requires bash. Targets docs and eval wait for M12/M7.
 - CI: actions pinned to full SHAs, Dependabot for gomod and actions, Fedora 44 in a container

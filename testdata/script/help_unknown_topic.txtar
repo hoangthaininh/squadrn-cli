@@ -1,0 +1,12 @@
+# help <command> prints exactly what <command> --help prints.
+exec sqd version --help
+cp stdout want.txt
+exec sqd help version
+cmp stdout want.txt
+! stderr .
+
+# An unknown help topic is a usage error with a suggestion, like an unknown command.
+! exec sqd help vrsion
+! stdout .
+stderr '^error: unknown command "vrsion"$'
+stderr 'Did you mean "version"\?'

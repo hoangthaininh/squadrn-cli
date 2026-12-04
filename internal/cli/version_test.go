@@ -76,7 +76,7 @@ func TestResolveBuild_DefaultsWithoutAnySource(t *testing.T) {
 	}
 }
 
-func TestBuild_LineFormat(t *testing.T) {
+func TestBuild_LineUsesCatalogFormat(t *testing.T) {
 	b := build{version: "1.2.3", commit: "abc1234", builtAt: "2026-12-04T10:00:00Z"}
 
 	got := b.line()

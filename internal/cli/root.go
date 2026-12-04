@@ -29,7 +29,7 @@ func Execute(args []string, stdout, stderr *os.File) int {
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 	if err := root.Execute(); err != nil {
-		// Error rendering moves to internal/msg and internal/ui in M1.
+		// Rendering moves to internal/msg and internal/ui once they exist.
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
 		var usage usageError
 		if errors.As(err, &usage) {
@@ -53,6 +53,7 @@ func newRootCmd() *cobra.Command {
 	}
 	root.SuggestionsMinimumDistance = 2
 	root.CompletionOptions.DisableDefaultCmd = true
+	root.SetHelpCommand(newHelpCmd())
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		return usageError{err}
 	})
