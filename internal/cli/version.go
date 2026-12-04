@@ -20,7 +20,7 @@ const (
 	defaultCommit  = "unknown"
 	defaultBuiltAt = "unknown"
 
-	// Catalog key version.line; moves to internal/msg in M1.
+	// Catalog key version.line; moves to internal/msg with the message catalog.
 	versionLine = "squadrn %s (%s, built %s)"
 )
 

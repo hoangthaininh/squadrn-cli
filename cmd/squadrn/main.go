@@ -11,7 +11,7 @@ func main() {
 	os.Exit(run())
 }
 
-// run dispatches to the CLI; shim mode by argv[0] arrives in M3.
+// run dispatches to the CLI; shim mode, selected by argv[0], comes with the shim package.
 func run() int {
 	return cli.Execute(os.Args[1:], os.Stdout, os.Stderr)
 }
