@@ -14,7 +14,9 @@ left behavior users and scripts can observe undefined:
   answer comes from stdin;
 - `SQUADRN_HOME` gathers the three directories under one root without naming them;
 - the global flags table lists flags no command can use yet;
-- the help layout (Examples before Flags, a Docs line) had no milestone.
+- the help layout (Examples before Flags, a Docs line) had no milestone;
+- whether `--yes` answers a typed confirmation was not stated, while the error for a missing
+  terminal tells the user to add `--yes`.
 
 ## Decision
 
@@ -32,6 +34,9 @@ left behavior users and scripts can observe undefined:
    and `--no-color`, because it implements the color order; `--json`, `-q`, `-v`,
    `--dry-run` and `--yes` follow with `version --json` and `sync`.
 6. Every `--help` uses the specified layout now, with its strings in the catalog.
+7. `--yes` also answers a typed confirmation (`ConfirmTyped`, used by `account purge`), so the
+   `Run: sqd {command} --yes` line of `usage.confirmation_required` always works and a purge
+   can be scripted. Interactively, Enter or `y` is still not enough.
 
 ## Consequences
 

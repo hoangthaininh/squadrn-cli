@@ -301,7 +301,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0007 | Hồ sơ chỉ chứa dữ liệu; plugin dùng chung phân phối qua marketplace chính thức của Claude Code |
 | 0008 | Hồ sơ là khai báo, `sync` hội tụ máy về hồ sơ; không có lệnh xóa bảng trong TOML |
 | 0009 | Dùng testscript (`github.com/rogpeppe/go-internal`) cho test CLI đầu cuối, chỉ trong test (đã có từ M0) |
-| 0010 | Lấp chỗ trống của nền tảng: mã `state.invalid`, `plan.machine`, `apply.recovery_conflict`, chỉ hỏi khi stdin và stderr là terminal, bố cục `SQUADRN_HOME`, cờ toàn cục đến cùng lệnh đầu tiên dùng nó, khuôn trợ giúp (M1) |
+| 0010 | Lấp chỗ trống của nền tảng: mã `state.invalid`, `plan.machine`, `apply.recovery_conflict`, chỉ hỏi khi stdin và stderr là terminal, bố cục `SQUADRN_HOME`, cờ toàn cục đến cùng lệnh đầu tiên dùng nó, khuôn trợ giúp, `--yes` trả lời cả xác nhận gõ tay (M1) |
 
 ### Hợp đồng mã nguồn
 
@@ -1107,7 +1107,7 @@ Các số phiên bản trong mẫu chỉ minh họa định dạng.
 
 - **Định dạng:** `? <câu hỏi> [y/N]`; chữ hoa là lựa chọn khi nhấn Enter.
 - **Mặc định an toàn:** hành động sửa file của người dùng (thêm hook vào file cấu hình shell, nối bảng vào hồ sơ, xóa) mặc định là không; hành động chỉ xem hoặc tiếp tục mà không phá gì mặc định là có.
-- **Xóa dữ liệu không lấy lại được**, như `account purge`, không chấp nhận Enter hay `y`: người dùng phải gõ đủ tên account, vì thư mục đó chứa đăng nhập và lịch sử phiên.
+- **Xóa dữ liệu không lấy lại được**, như `account purge`, không chấp nhận Enter hay `y`: người dùng phải gõ đủ tên account, vì thư mục đó chứa đăng nhập và lịch sử phiên. `--yes` vẫn trả lời câu hỏi này, để dòng `Run:` của `usage.confirmation_required` luôn đúng và script dùng được (ADR-0010).
 - **Không terminal:** chỉ hỏi khi cả stdin (nơi đọc câu trả lời) lẫn stderr (nơi in câu hỏi) là terminal; ngược lại, hoặc với `--json`, không bao giờ hỏi: thiếu `--yes` thì dừng với mã 2 và nói đúng cờ cần thêm.
 - **Ctrl+C khi đang hỏi:** hủy với mã 130 và in `Cancelled; nothing was changed.` nếu chưa ghi gì.
 

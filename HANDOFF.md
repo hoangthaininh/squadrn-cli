@@ -28,7 +28,7 @@ testdata/script/*, go.mod, go.sum, .golangci.yml, docs/spec.md, docs/adr/0010-*.
 - `--color` is a pflag value type, so a bad value fails even with `--help`.
 - `Canonical` follows dangling symlinks (unmounted volumes) with an ELOOP bound.
 - `--yes` answers `ConfirmTyped` too, so the `Run: sqd {command} --yes` hint always works
-  (pending owner confirmation; no command uses it before M9).
+  (approved, ADR 0010 item 7).
 - gosec G304/G703 excluded for internal/state only; G702 for tests (they re-run the test binary).
 
 ## Done and not done
