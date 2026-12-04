@@ -4,11 +4,15 @@ package cli
 import (
 	"errors"
 	"os"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 )
 
@@ -18,12 +22,15 @@ const (
 	exitInterrupted = 130
 )
 
-// app carries the process environment and the global flags into every command.
+// app carries the process environment and the global flags into every command. It owns the
+// one Printer of the run, so every line goes through the same modes and the same input.
 type app struct {
 	stdin, stdout, stderr *os.File
 	getenv                func(string) string
 	color                 colorFlag
-	noColor               bool
+	command               string // command path after "sqd", known once flags are parsed
+	helpErr               error  // a failed write of --help output
+	p                     *ui.Printer
 }
 
 // colorFlag is the value of --color; pflag rejects anything else while parsing, so the check
@@ -39,8 +46,32 @@ func (c *colorFlag) Set(v string) error {
 		*c = colorFlag(v)
 		return nil
 	}
-	return errors.New(msg.Text("usage.color_choices", nil))
+	return choiceError(msg.Text("usage.color_choices", nil))
 }
+
+// noColorFlag is --no-color: it writes "never" into the --color value, so whichever of the
+// two flags comes last wins.
+type noColorFlag struct{ color *colorFlag }
+
+func (n noColorFlag) String() string   { return "false" }
+func (n noColorFlag) Type() string     { return "bool" }
+func (n noColorFlag) IsBoolFlag() bool { return true }
+
+func (n noColorFlag) Set(v string) error {
+	on, err := strconv.ParseBool(v)
+	if err != nil {
+		return choiceError(msg.Text("usage.bool_choices", nil))
+	}
+	if on {
+		*n.color = "never"
+	}
+	return nil
+}
+
+// choiceError is a flag value error holding a catalog sentence that names the valid values.
+type choiceError string
+
+func (c choiceError) Error() string { return string(c) }
 
 // Execute runs the command tree with args (without the program name) and returns the exit code.
 func Execute(args []string, stdin, stdout, stderr *os.File, getenv func(string) string) int {
@@ -50,15 +81,30 @@ func Execute(args []string, stdin, stdout, stderr *os.File, getenv func(string) 
 	root.SetIn(stdin)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
-	err := root.Execute()
+	writes := state.Writes()
+	cmd, err := root.ExecuteC()
+	if cmd != nil {
+		a.command = commandPath(cmd) // also for errors raised before any run hook
+	}
+	if err == nil {
+		err = a.helpErr
+	}
+	return a.exit(err, writes)
+}
+
+// exit reports err and returns the exit code; writes is state.Writes() before the command ran.
+func (a *app) exit(err error, writes int64) int {
 	switch {
 	case err == nil:
 		return exitOK
 	case errors.Is(err, ui.ErrCancelled):
-		_, _ = stderr.WriteString(msg.Text("cancelled", nil) + "\n")
+		// Say that nothing changed only when it is true.
+		if state.Writes() == writes {
+			a.printer().Cancelled()
+		}
 		return exitInterrupted
 	}
-	a.printer("").Error(err)
+	a.printer().Error(err)
 	var e *msg.Error
 	if errors.As(err, &e) {
 		return msg.ExitCode(e.Code)
@@ -66,18 +112,18 @@ func Execute(args []string, stdin, stdout, stderr *os.File, getenv func(string) 
 	return exitError
 }
 
-func (a *app) printer(command string) *ui.Printer {
-	color := string(a.color)
-	if a.noColor {
-		color = "never"
+// printer returns the Printer of this run, made on first use, after the flags are parsed.
+func (a *app) printer() *ui.Printer {
+	if a.p == nil {
+		a.p = ui.New(a.stdout, a.stderr, ui.Options{
+			Stdin:   a.stdin,
+			Color:   string(a.color),
+			Command: a.command,
+			Home:    a.getenv("HOME"),
+			Getenv:  a.getenv,
+		})
 	}
-	return ui.New(a.stdout, a.stderr, ui.Options{
-		Stdin:   a.stdin,
-		Color:   color,
-		Command: command,
-		Home:    a.getenv("HOME"),
-		Getenv:  a.getenv,
-	})
+	return a.p
 }
 
 func (a *app) newRootCmd() *cobra.Command {
@@ -88,6 +134,9 @@ func (a *app) newRootCmd() *cobra.Command {
 		Args:          unknownCommand,
 		SilenceErrors: true,
 		SilenceUsage:  true,
+		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
+			a.command = commandPath(cmd)
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -96,16 +145,59 @@ func (a *app) newRootCmd() *cobra.Command {
 	flags.BoolP("help", "h", false, msg.Text("help.flag.help", nil))
 	a.color = "auto"
 	flags.Var(&a.color, "color", msg.Text("help.flag.color", nil))
-	flags.BoolVar(&a.noColor, "no-color", false, msg.Text("help.flag.no_color", nil))
+	flags.Var(noColorFlag{&a.color}, "no-color", msg.Text("help.flag.no_color", nil))
+	flags.Lookup("no-color").NoOptDefVal = "true"
+	// Every PersistentPreRun up the tree runs, so a subcommand's own hook cannot skip root's.
+	cobra.EnableTraverseRunHooks = true
 	root.SuggestionsMinimumDistance = 2
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.SetHelpFunc(renderHelp)
+	root.SetHelpFunc(a.renderHelp)
 	root.SetHelpCommand(newHelpCmd())
 	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		return usage(cmd, err.Error(), "")
+		a.command = commandPath(cmd)
+		return flagError(cmd, err)
 	})
 	root.AddCommand(newVersionCmd())
 	return root
+}
+
+// flagError turns a pflag parse error into usage.invalid with a detail from the catalog, so
+// no text of the flag library reaches the user.
+func flagError(cmd *cobra.Command, err error) error {
+	var (
+		notExist  *pflag.NotExistError
+		needValue *pflag.ValueRequiredError
+		badValue  *pflag.InvalidValueError
+		badSyntax *pflag.InvalidSyntaxError
+		choice    choiceError
+	)
+	switch {
+	case errors.As(err, &notExist):
+		return usage(cmd, msg.Text("usage.unknown_flag", map[string]string{"flag": flagName(notExist.GetSpecifiedName(), notExist.GetSpecifiedShortnames())}), "")
+	case errors.As(err, &needValue):
+		return usage(cmd, msg.Text("usage.flag_needs_value", map[string]string{"flag": flagName(needValue.GetSpecifiedName(), needValue.GetSpecifiedShortnames())}), "")
+	case errors.As(err, &badValue):
+		detail := msg.Text("usage.invalid_value", map[string]string{"value": badValue.GetValue(), "flag": "--" + badValue.GetFlag().Name})
+		why := ""
+		if errors.As(err, &choice) {
+			why = choice.Error()
+		}
+		return usageWhy(cmd, detail, why)
+	case errors.As(err, &badSyntax):
+		return usage(cmd, msg.Text("usage.bad_flag_syntax", map[string]string{"flag": badSyntax.GetSpecifiedFlag()}), "")
+	}
+	// A parse error of a kind added by a later pflag is still a usage error, exit 2.
+	return usage(cmd, msg.Text("usage.flag_error", nil), "")
+}
+
+// flagName spells a flag as the user typed it. In a shorthand group, pflag passes the rest
+// of the group from the failing flag on; its first rune, not pflag's single byte, is the flag.
+func flagName(name, shorthands string) string {
+	if shorthands != "" {
+		r, _ := utf8.DecodeRuneInString(shorthands)
+		return "-" + string(r)
+	}
+	return "--" + name
 }
 
 // usage returns usage.invalid for cmd; the Run: line points at that command's help.
@@ -117,20 +209,35 @@ func usage(cmd *cobra.Command, detail, suggestion string) error {
 	})
 }
 
+// usageWhy is usage with a reason sentence from the catalog instead of the default one.
+func usageWhy(cmd *cobra.Command, detail, why string) error {
+	return msg.New("usage.invalid", map[string]string{
+		"detail":  detail,
+		"command": commandPath(cmd),
+		"why":     why,
+	})
+}
+
 // commandPath is the command path without the program name: "" for the root, "version".
 func commandPath(cmd *cobra.Command) string {
 	return strings.TrimSpace(strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()))
 }
 
-// unknownCommand rejects positional arguments on a command that takes none, suggesting the
-// nearest subcommand name like cobra's own legacy check.
+// unknownCommand rejects positional arguments on a command that takes none. On a command
+// with subcommands the first one names an unknown command, with the nearest name suggested;
+// elsewhere, or after "--", it is an unexpected argument.
 func unknownCommand(cmd *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		return nil
 	}
-	suggestion := ""
-	if s := cmd.SuggestionsFor(args[0]); len(s) > 0 {
-		suggestion = s[0]
+	name := args[0]
+	if !cmd.HasAvailableSubCommands() || cmd.ArgsLenAtDash() == 0 {
+		return usageWhy(cmd, msg.Text("usage.unexpected_argument", map[string]string{"name": name}), msg.Text("usage.why_argument", nil))
 	}
-	return usage(cmd, msg.Text("usage.unknown_command", map[string]string{"name": args[0]}), suggestion)
+	for _, s := range cmd.SuggestionsFor(name) {
+		if s != name && name != "" {
+			return usage(cmd, msg.Text("usage.unknown_command", map[string]string{"name": name}), s)
+		}
+	}
+	return usageWhy(cmd, msg.Text("usage.unknown_command", map[string]string{"name": name}), msg.Text("usage.why_command", nil))
 }

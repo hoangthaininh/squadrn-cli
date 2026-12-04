@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
 const appName = "squadrn"
@@ -16,7 +18,18 @@ type Dirs struct {
 	State  string // ~/.local/state/squadrn
 }
 
-// DirsFor resolves the directories for home. SQUADRN_HOME gathers all three under one root;
+// Home returns $HOME, cleaned. An empty or relative value is state.no_home: every squadrn
+// path is built from it, and a relative one would put the lock, the manifest and backups
+// under the current directory, which may be a user's repository.
+func Home(getenv func(string) string) (string, error) {
+	home := getenv("HOME")
+	if !filepath.IsAbs(home) {
+		return "", msg.New("state.no_home", nil)
+	}
+	return filepath.Clean(home), nil
+}
+
+// DirsFor resolves the directories for home, an absolute path from Home. SQUADRN_HOME gathers all three under one root;
 // otherwise XDG_*_HOME is honored when absolute, as the XDG Base Directory spec requires.
 func DirsFor(home string, getenv func(string) string) Dirs {
 	if root := getenv("SQUADRN_HOME"); filepath.IsAbs(root) {
@@ -39,8 +52,12 @@ func DirsFor(home string, getenv func(string) string) Dirs {
 	}
 }
 
-// Expand replaces a leading "~" or "~/" with home; "~user" forms are left unchanged.
+// Expand replaces a leading "~" or "~/" with home; "~user" forms are left unchanged, and so
+// is every path when home is not absolute.
 func Expand(path, home string) string {
+	if !filepath.IsAbs(home) {
+		return path
+	}
 	if path == "~" {
 		return home
 	}
@@ -50,9 +67,10 @@ func Expand(path, home string) string {
 	return path
 }
 
-// Abbreviate shows a path under home with a leading "~", the form used in output.
+// Abbreviate shows a path under home with a leading "~", the form used in output. A home
+// that is not absolute, or is "/" as in some containers, abbreviates nothing.
 func Abbreviate(path, home string) string {
-	if home == "" {
+	if !filepath.IsAbs(home) || filepath.Clean(home) == string(os.PathSeparator) {
 		return path
 	}
 	if path == home {

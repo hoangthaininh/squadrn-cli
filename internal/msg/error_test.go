@@ -8,7 +8,7 @@ import (
 )
 
 // The catalog in docs/spec.md, "Danh mục mã lỗi": every code with its exit code, plus
-// state.invalid (ADR 0010).
+// state.invalid (ADR 0010) and state.no_home (ADR 0011).
 var specCodes = map[string]int{
 	"usage.invalid":               2,
 	"usage.confirmation_required": 2,
@@ -26,6 +26,7 @@ var specCodes = map[string]int{
 	"agent.version_untested":      1,
 	"state.locked":                1,
 	"state.invalid":               1,
+	"state.no_home":               1,
 	"state.core_missing":          1,
 	"internal.unexpected":         1,
 	"auth.identity_mismatch":      3,
@@ -47,7 +48,7 @@ func TestCatalog_CodesMatchSpec(t *testing.T) {
 
 func TestCatalog_EveryCodeHasThreeParts(t *testing.T) {
 	for c, e := range codes {
-		if e.what.other == "" || e.why == "" || e.run == "" {
+		if e.what.other == "" || e.why == "" || e.run+e.note == "" {
 			t.Errorf("%s: what, why and run must all be set", c)
 		}
 	}
@@ -119,4 +120,73 @@ func TestError_WorksWithErrorsAs(t *testing.T) {
 	if !errors.As(err, &target) || target.Code != "state.locked" {
 		t.Fatalf("errors.As did not find the *Error")
 	}
+}
+
+func TestRender_ExplanationHasNoCommand(t *testing.T) {
+	_, _, run := Render(New("state.locked", nil))
+	command, note := RunParts(New("state.locked", nil))
+
+	if command != "" || note != run || note != "Wait for it to finish, then run the command again." {
+		t.Fatalf("RunParts() = %q, %q; Render run = %q", command, note, run)
+	}
+}
+
+func TestRunParts_SplitsCommandFromNote(t *testing.T) {
+	e := New("agent.version_untested", map[string]string{"agent": "claude", "version": "9", "min": "1", "max": "2"})
+
+	command, note := RunParts(e)
+	_, _, run := Render(e)
+
+	if command != "sqd sync --force" || note != " after reading the squadrn release notes" || run != command+note {
+		t.Fatalf("RunParts() = %q, %q; run = %q", command, note, run)
+	}
+}
+
+func TestRender_UsageWhyOverride(t *testing.T) {
+	e := New("usage.invalid", map[string]string{"detail": "x", "command": "", "why": "Check the list of commands in the help."})
+
+	if _, why, _ := Render(e); why != "Check the list of commands in the help." {
+		t.Fatalf("why = %q", why)
+	}
+}
+
+// A value can never add a line, move the cursor or recolor the terminal.
+func TestRender_EscapesControlCharactersInValues(t *testing.T) {
+	e := New("account.exists", map[string]string{"name": "x\"\nerror: fake\x1b]0;pwned\x07\u202e"})
+
+	what, _, _ := Render(e)
+
+	want := `account "x"\nerror: fake\x1b]0;pwned\x07\u202e" already exists`
+	if what != want {
+		t.Fatalf("what = %q, want %q", what, want)
+	}
+}
+
+func TestEscape(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"plain ~/code/Café", "plain ~/code/Café"},
+		{"a\tb\rc\nd", `a\tb\rc\nd`},
+		{"\x00\x1b[2J\x7f", `\x00\x1b[2J\x7f`},
+		{"\u009b31m", `\u009b31m`},
+		{"\u2066rtl\u2069", `\u2066rtl\u2069`},
+		{"bad\xffutf8", `bad\xffutf8`},
+	}
+	for _, tt := range tests {
+		if got := Escape(tt.in); got != tt.want {
+			t.Errorf("Escape(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+func FuzzEscape(f *testing.F) {
+	f.Add("x\x1b[31m\n")
+	f.Fuzz(func(t *testing.T, s string) {
+		out := Escape(s)
+		if needsEscape(out) {
+			t.Fatalf("Escape(%q) = %q still holds unsafe characters", s, out)
+		}
+		if Escape(out) != out {
+			t.Fatalf("Escape is not idempotent on %q", s)
+		}
+	})
 }

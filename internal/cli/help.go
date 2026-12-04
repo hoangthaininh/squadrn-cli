@@ -21,7 +21,7 @@ func newHelpCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target, rest, err := cmd.Root().Find(args)
 			if err != nil {
-				return usage(cmd.Root(), err.Error(), "")
+				return unknownCommand(cmd.Root(), args)
 			}
 			if len(rest) > 0 {
 				return unknownCommand(target, rest)
@@ -34,8 +34,9 @@ func newHelpCmd() *cobra.Command {
 }
 
 // renderHelp prints every --help in one layout: description, Usage, Examples, Commands,
-// Flags (local and global together) and a link to the docs.
-func renderHelp(cmd *cobra.Command, _ []string) {
+// Flags (local and global together) and a link to the docs. Cobra's help function returns
+// nothing, so a failed write is kept for Execute to report.
+func (a *app) renderHelp(cmd *cobra.Command, _ []string) {
 	var b strings.Builder
 	b.WriteString(cmd.Short + "\n")
 
@@ -82,7 +83,9 @@ func renderHelp(cmd *cobra.Command, _ []string) {
 	}
 	b.WriteString("\n" + msg.Text("help.docs", map[string]string{"url": url}) + "\n")
 
-	_, _ = io.WriteString(cmd.OutOrStdout(), b.String())
+	if _, err := io.WriteString(cmd.OutOrStdout(), b.String()); err != nil && a.helpErr == nil {
+		a.helpErr = err
+	}
 }
 
 func section(b *strings.Builder, title string) {

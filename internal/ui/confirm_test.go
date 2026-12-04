@@ -169,3 +169,56 @@ func TestConfirm_NeedsStdinAndStderrTerminals(t *testing.T) {
 		t.Fatalf("Confirm() with only stdout on a terminal = %v, want usage.confirmation_required", err)
 	}
 }
+
+// The error names why squadrn would not ask, so the user knows what to change.
+func TestConfirm_RefusalNamesTheReason(t *testing.T) {
+	tests := []struct {
+		name     string
+		opts     Options
+		terminal bool
+		want     string
+	}{
+		{"no terminal", Options{}, false, "confirmation needed but no terminal is attached"},
+		{"json", Options{JSON: true}, true, "confirmation needed but --json never asks"},
+		// Quiet hides the plan, so a yes would approve changes the user never saw.
+		{"quiet at a terminal", Options{Quiet: true}, true, "confirmation needed but --quiet hides what would change"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.opts.Stdin = stdinWith(t, "y\n")
+			tt.opts.Command = "sync"
+			h := newHarness(t, tt.opts, tt.terminal)
+
+			ok, err := h.p.Confirm("Apply these changes?", false)
+
+			var e *msg.Error
+			if ok || !errors.As(err, &e) || e.Code != "usage.confirmation_required" || e.Error() != tt.want {
+				t.Fatalf("Confirm() = %v, %v, want refusal %q", ok, err, tt.want)
+			}
+			if _, _, run := msg.Render(e); run != "sqd sync --yes" {
+				t.Fatalf("run = %q", run)
+			}
+			if _, err := h.p.ConfirmTyped("Type it:", "x"); !errors.As(err, &e) || e.Error() != tt.want {
+				t.Fatalf("ConfirmTyped() error = %v", err)
+			}
+		})
+	}
+}
+
+func TestConfirm_QuietWithYesProceeds(t *testing.T) {
+	h := newHarness(t, Options{Quiet: true, Yes: true}, true)
+
+	if ok, err := h.p.Confirm("Apply these changes?", false); !ok || err != nil {
+		t.Fatalf("Confirm() = %v, %v", ok, err)
+	}
+}
+
+func TestCancelled_GoesToStderr(t *testing.T) {
+	h := newHarness(t, Options{}, false)
+
+	h.p.Cancelled()
+
+	if h.stderr(t) != "Cancelled; nothing was changed.\n" || h.stdout(t) != "" {
+		t.Fatalf("stderr = %q, stdout = %q", h.stderr(t), h.stdout(t))
+	}
+}

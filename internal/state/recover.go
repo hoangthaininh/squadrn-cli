@@ -2,9 +2,11 @@ package state
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // RecoveryReport says what Recover did with a journal left by an interrupted run.
@@ -15,12 +17,14 @@ type RecoveryReport struct {
 
 // Recover finishes a journal left by an interrupted Apply (INV-7). For each change, a file
 // already at its target hash is recorded in the manifest; one still at its before hash is
-// applied now; any other content means the user edited it, so it is kept and reported.
-// Every write command calls it, under the lock, before anything else.
+// applied now; any other content means the user edited it, so it is kept and reported. A
+// change that cannot be read or written is left as it is and its error returned, after the
+// others are finished, the manifest saved and the journal removed: one bad file never blocks
+// every later command. Every write command calls it, under the lock, before anything else.
 func Recover(stateDir string, m *Manifest) (RecoveryReport, error) {
 	var report RecoveryReport
 	path := filepath.Join(stateDir, journalFile)
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // the journal lives in squadrn's own state directory
 	if errors.Is(err, fs.ErrNotExist) {
 		return report, nil
 	}
@@ -31,36 +35,89 @@ func Recover(stateDir string, m *Manifest) (RecoveryReport, error) {
 	if err := decodeStrict(b, &j); err != nil || j.Schema != stateSchema {
 		return report, invalid(path)
 	}
+	backups := filepath.Join(stateDir, backupsDir) + string(os.PathSeparator)
 	for _, s := range j.Steps {
-		if !filepath.IsAbs(s.Path) || (s.Action != ActionCreate && s.Action != ActionModify && s.Action != ActionDelete) {
+		if !filepath.IsAbs(s.Path) || filepath.Clean(s.Path) != s.Path ||
+			(s.Action != ActionCreate && s.Action != ActionModify && s.Action != ActionDelete) ||
+			!validHash(s.Before) || !validHash(s.After) ||
+			s.Backup != "" && (filepath.Clean(s.Backup) != s.Backup || !strings.HasPrefix(s.Backup, backups)) {
 			return report, invalid(path)
 		}
 	}
+	var errs []error
 	for _, s := range j.Steps {
-		current, err := hashFile(s.Path)
-		if err != nil {
-			return report, err
+		if err := m.recoverStep(s, &report); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", s.Path, err))
 		}
-		switch current {
-		case s.After:
-		case s.Before:
-			if s.Backup != "" {
-				if err := s.backup(false); err != nil {
-					return report, err
-				}
-			}
-			if err := s.write(); err != nil {
-				return report, err
-			}
-		default:
-			report.Conflicts = append(report.Conflicts, s.Path)
-			continue
-		}
-		m.record(s)
-		report.Finished++
+		removeTemps(filepath.Dir(s.Path))
 	}
 	if err := m.Save(); err != nil {
-		return report, err
+		return report, errors.Join(append(errs, err)...)
 	}
-	return report, removeJournal(stateDir)
+	if err := removeJournal(stateDir); err != nil {
+		errs = append(errs, err)
+	}
+	return report, errors.Join(errs...)
+}
+
+func (m *Manifest) recoverStep(s step, report *RecoveryReport) error {
+	if fi, err := os.Lstat(s.Path); err == nil && !fi.Mode().IsRegular() {
+		// A link or directory now sits where squadrn wrote a file: not squadrn's to touch.
+		report.Conflicts = append(report.Conflicts, s.Path)
+		return nil
+	}
+	current, err := hashFile(s.Path)
+	if err != nil {
+		// The file exists but cannot be read, so its write may have landed: keep tracking it
+		// rather than forget a file squadrn may have changed.
+		if s.Action != ActionDelete {
+			m.record(s)
+		}
+		return err
+	}
+	switch current {
+	case s.After:
+		// A mode-only change has the same content before and after: take its backup and
+		// apply the mode if the crash came first.
+		if s.Before == s.After && s.Backup != "" {
+			if err := s.backup(false); err != nil {
+				return err
+			}
+		}
+		if fi, err := os.Lstat(s.Path); err == nil && fi.Mode().Perm() != s.Mode.Perm() {
+			if err := s.write(); err != nil {
+				return err
+			}
+		}
+	case s.Before:
+		if s.Backup != "" {
+			if err := s.backup(false); err != nil {
+				return err
+			}
+		}
+		if err := s.write(); err != nil {
+			return err
+		}
+	default:
+		report.Conflicts = append(report.Conflicts, s.Path)
+		// The original was backed up before the user's edit: keep it in the manifest, so
+		// uninstall can still restore it. A differing After marks the edit as the user's.
+		if _, err := os.Lstat(s.Backup); s.Backup != "" && err == nil {
+			m.record(s)
+		}
+		return nil
+	}
+	m.record(s)
+	report.Finished++
+	return nil
+}
+
+// removeTemps deletes temporary files WriteAtomic left in dir when its process was killed.
+func removeTemps(dir string) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), tempPrefix) && e.Type().IsRegular() {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
 }

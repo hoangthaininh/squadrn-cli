@@ -1,8 +1,11 @@
 package xdg
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
 func env(m map[string]string) func(string) string {
@@ -98,5 +101,30 @@ func TestDirsFor_UsesFilepathJoin(t *testing.T) {
 	d := DirsFor("/h", env(nil))
 	if d.Config != filepath.Join("/h", ".config", "squadrn") {
 		t.Fatalf("Config = %q", d.Config)
+	}
+}
+
+func TestHome_RequiresAnAbsolutePath(t *testing.T) {
+	for _, bad := range []string{"", "rel/home", "."} {
+		_, err := Home(env(map[string]string{"HOME": bad}))
+		var e *msg.Error
+		if !errors.As(err, &e) || e.Code != "state.no_home" {
+			t.Errorf("Home(%q) error = %v, want state.no_home", bad, err)
+		}
+	}
+	if got, err := Home(env(map[string]string{"HOME": "/home/you/"})); err != nil || got != "/home/you" {
+		t.Fatalf("Home() = %q, %v", got, err)
+	}
+}
+
+func TestExpandAndAbbreviate_IgnoreAnUnusableHome(t *testing.T) {
+	if got := Expand("~/x", ""); got != "~/x" {
+		t.Errorf("Expand with empty home = %q, want it unchanged", got)
+	}
+	if got := Abbreviate("/etc/hosts", "/"); got != "/etc/hosts" {
+		t.Errorf("Abbreviate with home / = %q", got)
+	}
+	if got := Abbreviate("rel/x", "rel"); got != "rel/x" {
+		t.Errorf("Abbreviate with relative home = %q", got)
 	}
 }

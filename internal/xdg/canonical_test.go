@@ -161,3 +161,37 @@ func TestCanonical_SymlinkLoopFails(t *testing.T) {
 		t.Fatal("Canonical resolved a symlink loop")
 	}
 }
+
+// A dangling link reached through another link resolves ".." from where it really is, so
+// the result is the same whether or not its volume is mounted (INV-1).
+func TestCanonical_RelativeDanglingLinkStartsFromItsRealDirectory(t *testing.T) {
+	dir := realTempDir(t)
+	deep := filepath.Join(dir, "real", "deep")
+	if err := os.MkdirAll(deep, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(deep, filepath.Join(dir, "l1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../vol/code", filepath.Join(deep, "dang")); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "l1", "dang", "acme")
+
+	unmounted, err := Canonical(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "real", "vol", "code"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	mounted, err := Canonical(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := filepath.Join(dir, "real", "vol", "code", "acme")
+	if unmounted != want || mounted != want {
+		t.Fatalf("Canonical() = %q unmounted, %q mounted, want %q", unmounted, mounted, want)
+	}
+}

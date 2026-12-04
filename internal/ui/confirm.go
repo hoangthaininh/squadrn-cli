@@ -13,8 +13,9 @@ import (
 var ErrCancelled = errors.New("cancelled by the user")
 
 // Confirm asks a yes/no question on stderr. Enter takes safeDefault, shown in capitals.
-// --yes answers yes without asking. Without a terminal on stdin and stderr, or in JSON mode,
-// it never asks and returns usage.confirmation_required.
+// --yes answers yes without asking. In JSON or quiet mode (which hides the plan being
+// confirmed), or without a terminal on stdin and stderr, it never asks and returns
+// usage.confirmation_required.
 func (p *Printer) Confirm(question string, safeDefault bool) (bool, error) {
 	if p.opts.Yes {
 		return true, nil
@@ -61,10 +62,23 @@ func (p *Printer) ConfirmTyped(question, word string) (bool, error) {
 }
 
 func (p *Printer) canAsk() error {
-	if p.opts.JSON || !p.interactive {
-		return msg.New("usage.confirmation_required", map[string]string{"command": p.opts.Command})
+	var reason string
+	switch {
+	case p.opts.JSON:
+		reason = msg.Text("confirm.json", nil)
+	case p.opts.Quiet:
+		reason = msg.Text("confirm.quiet", nil)
+	case !p.interactive:
+		reason = msg.Text("confirm.no_terminal", nil)
+	default:
+		return nil
 	}
-	return nil
+	return msg.New("usage.confirmation_required", map[string]string{"command": p.opts.Command, "reason": reason})
+}
+
+// Cancelled tells the user that a cancelled question left their files as they were.
+func (p *Printer) Cancelled() {
+	_, _ = p.err.WriteString(msg.Text("cancelled", nil) + "\n")
 }
 
 func (p *Printer) prompt(text string) {

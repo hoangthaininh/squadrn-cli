@@ -184,6 +184,7 @@ Go thắng ở chỗ quan trọng nhất với công cụ này: binary nhỏ, kh
 | Lệnh con, trợ giúp, shell completion | `github.com/spf13/cobra` | Chuẩn của `gh` và `kubectl`, sinh completion cho bash và zsh |
 | Phân tích lệnh shell cho `guard-bash` | `mvdan.cc/sh/v3/syntax` | Bộ phân tích shell của `shfmt`; bắt được lệnh lồng trong đường ống và subshell mà biểu thức chính quy bỏ sót |
 | Phát hiện terminal | `golang.org/x/term` | Thư viện phụ chính thức của Go |
+| Kiểu giá trị cờ, lỗi cờ có kiểu | `github.com/spf13/pflag` | Đã đi kèm cobra; import trực tiếp để `--color` kiểm giá trị lúc phân tích và để đổi lỗi cờ sang chuỗi của `msg` (ADR-0011) |
 | Test CLI đầu cuối (chỉ trong test) | `github.com/rogpeppe/go-internal` (testscript) | Chỉ import từ file `_test.go`, không vào binary phát hành (ADR-0009) |
 | Mọi thứ khác | Thư viện chuẩn | `os/exec`, `crypto/sha256`, `embed`, `io/fs`, `text/template` |
 
@@ -302,6 +303,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0008 | Hồ sơ là khai báo, `sync` hội tụ máy về hồ sơ; không có lệnh xóa bảng trong TOML |
 | 0009 | Dùng testscript (`github.com/rogpeppe/go-internal`) cho test CLI đầu cuối, chỉ trong test (đã có từ M0) |
 | 0010 | Lấp chỗ trống của nền tảng: mã `state.invalid`, `plan.machine`, `apply.recovery_conflict`, chỉ hỏi khi stdin và stderr là terminal, bố cục `SQUADRN_HOME`, cờ toàn cục đến cùng lệnh đầu tiên dùng nó, khuôn trợ giúp, `--yes` trả lời cả xác nhận gõ tay (M1) |
+| 0011 | Làm cứng nền tảng: thoát ký tự điều khiển trong output, lỗi cú pháp qua catalog, `--quiet` không hỏi khi thiếu `--yes`, cờ màu đứng sau thắng, mã `state.no_home`, chỉ in `Cancelled; nothing was changed.` khi đúng là chưa ghi gì; so khớp đường dẫn chưa chuẩn hóa Unicode là giới hạn đã biết |
 
 ### Hợp đồng mã nguồn
 
@@ -408,6 +410,7 @@ func LoadManifest(stateDir string) (*Manifest, error)
 func (m *Manifest) Save() error
 func Lock(stateDir string, wait time.Duration) (release func(), err error) // hết giờ: msg "state.locked"
 func WriteAtomic(path string, data []byte, mode fs.FileMode) error // fsync file và thư mục cha
+func Writes() int64 // số file tiến trình này đã thay hay xóa; để biết đã ghi gì chưa
 func Recover(stateDir string, m *Manifest) (RecoveryReport, error) // đối chiếu journal.json còn sót (INV-7)
 
 type Manifest struct{ Entries []Entry } // cùng thư mục state đã nạp
@@ -479,6 +482,7 @@ func Run(ctx context.Context, name string, in Input, ws *profile.Workspace) Resu
 ```go
 // internal/xdg
 type Dirs struct{ Config, Data, State string } // đã nối tên ứng dụng: ~/.config/squadrn ...
+func Home(getenv func(string) string) (string, error) // $HOME tuyệt đối; nếu không: msg "state.no_home"
 func DirsFor(home string, getenv func(string) string) Dirs
 func Expand(path, home string) string     // "~" và "~/" ở đầu
 func Abbreviate(path, home string) string // hiển thị đường dẫn dưới home bằng "~"
@@ -494,6 +498,8 @@ func New(code string, args map[string]string) *Error
 func (e *Error) Error() string
 func ExitCode(code string) int
 func Render(e *Error) (what, why, run string)
+func RunParts(e *Error) (command, note string) // lệnh của dòng Run: và phần chữ sau nó; command rỗng: note là câu giải thích
+func Escape(s string) string                   // ký tự điều khiển thành dạng thoát nhìn thấy được; fill gọi cho mọi giá trị
 func Text(key string, args map[string]string) string // chuỗi thường; dạng số ít khi đối số đếm bằng 1
 
 // internal/ui
@@ -513,6 +519,7 @@ func (p *Printer) Plan(pl state.Plan)
 func (p *Printer) Confirm(question string, safeDefault bool) (bool, error)
 func (p *Printer) ConfirmTyped(question, word string) (bool, error) // phải gõ đủ word, ví dụ tên account
 func (p *Printer) Error(err error)
+func (p *Printer) Cancelled() // "Cancelled; nothing was changed." lên stderr
 func (p *Printer) JSON(command string, data any, errs []*msg.Error) error
 func ColorEnabled(f *os.File, flag string, getenv func(string) string) bool
 
@@ -864,7 +871,7 @@ Log ra stderr theo `SQUADRN_LOG_LEVEL`; `-v` nâng lên `info` cho lần chạy 
 
 | Vấn đề | macOS | Linux | Cách xử lý |
 | --- | --- | --- | --- |
-| So khớp đường dẫn | Hệ thống file mặc định không phân biệt hoa thường; `/tmp` là liên kết tới `/private/tmp` | Phân biệt hoa thường | Chuẩn hóa bằng `filepath.EvalSymlinks` trước khi so; trên macOS so không phân biệt hoa thường; luôn so theo ranh giới thư mục |
+| So khớp đường dẫn | Hệ thống file mặc định không phân biệt hoa thường; `/tmp` là liên kết tới `/private/tmp` | Phân biệt hoa thường | Chuẩn hóa bằng `filepath.EvalSymlinks` trước khi so; trên macOS so không phân biệt hoa thường; luôn so theo ranh giới thư mục. Giới hạn đã biết (ADR-0011): tên không được chuẩn hóa Unicode, nên `Café` dạng NFC và dạng NFD không khớp; ổ APFS phân biệt hoa thường vẫn bị so không phân biệt |
 | Shim đứng đầu PATH | zsh mặc định: `~/.zshrc`; bash đăng nhập đọc `~/.bash_profile` | bash: `~/.bashrc`; zsh: `~/.zshrc` | `init` thêm dòng PATH vào đúng file theo shell, hỏi trước; `doctor` kiểm `command -v claude` trả về shim |
 | Tìm binary thật | Bản cài bằng Homebrew hay installer gốc nằm ở thư mục khác nhau | Như macOS | Duyệt PATH, giải liên kết, bỏ mọi thứ trỏ về `squadrn` |
 | Khóa tiến trình | `flock` | `flock` | `syscall.Flock`; không cam kết hỗ trợ home nằm trên NFS |
@@ -899,7 +906,10 @@ Mục này đặc tả những tính chất hệ thống phải giữ ở mọi 
 1. Trước khi ghi file đầu tiên, ghi `~/.local/state/squadrn/journal.json` liệt kê mọi thay đổi trong kế hoạch, mỗi thay đổi kèm hash trước, hash đích và nội dung mới, để lần sau áp tiếp được mà không cần kế hoạch.
 2. Với mỗi file: sao lưu nội dung không do squadrn ghi, ghi file tạm trong cùng thư mục, `fsync` file, đổi tên đè lên đích, `fsync` thư mục cha. Manifest được lưu một lần sau file cuối, trước khi xóa journal; journal đủ để dựng lại các mục nếu sập trước đó.
 3. Xong toàn bộ thì xóa journal.
-4. Mọi lệnh ghi, trước khi làm gì khác, kiểm journal còn sót lại: mục có hash hiện tại bằng hash đích được ghi vào manifest; bằng hash trước là chưa áp, lần này áp tiếp; khác cả hai nghĩa là người dùng đã sửa giữa chừng, nên giữ nguyên và cảnh báo.
+4. Mọi lệnh ghi, trước khi làm gì khác, kiểm journal còn sót lại: mục có hash hiện tại bằng hash đích được ghi vào manifest; bằng hash trước là chưa áp, lần này áp tiếp; khác cả hai nghĩa là người dùng đã sửa giữa chừng, nên giữ nguyên và cảnh báo. Nếu bản sao lưu của mục đó đã có trên đĩa, mục vẫn được ghi vào manifest để `self uninstall` khôi phục được bản gốc.
+5. Lỗi thường giữa chừng (hết chỗ, không có quyền), khác với sập: `Apply` dừng ở file lỗi, ghi vào manifest các file đã áp, bỏ phần còn lại và xóa journal, rồi báo lỗi. Trước khi sao lưu và ghi mỗi file, `Apply` kiểm lại hash; file đã khác hash trước (người dùng vừa lưu) cũng dừng như vậy. Khi kiểm journal, mục không đọc hay ghi được thì giữ nguyên và báo lỗi, các mục khác vẫn hoàn tất và journal vẫn bị xóa: một file hỏng không chặn mọi lệnh sau.
+
+Thư mục `Apply` tạo mới được `fsync` vào thư mục cha của nó, để bản sao lưu nằm trong thư mục mới không mất khi mất điện. File tạm có tên `.sqd-tmp-*` (ngắn, để tên đích gần giới hạn độ dài vẫn ghi được); khi kiểm journal, file tạm còn sót cạnh các file trong journal được xóa. Lần lấy khóa đặt quyền thư mục state về 0700, vì nó chứa bản sao lưu cấu hình của người dùng.
 
 Trên macOS, `fsync(2)` không bảo đảm dữ liệu đã xuống đĩa vật lý khi mất điện; `File.Sync` của Go dùng `F_FULLFSYNC` nên có bảo đảm đó. Hệ thống file không đồng bộ được thư mục (`EINVAL`, `ENOTSUP`) vẫn giữ tính nguyên tử của `rename`.
 
@@ -918,7 +928,9 @@ Nhiều người cài Claude Code hay Codex qua trình quản lý phiên bản n
 - lệnh dài quá 64 KiB bị chặn với lý do không kiểm được, vì chi phí phân tích phải có giới hạn và lệnh hợp lệ hiếm khi dài như vậy;
 - mỗi hook có thời hạn cứng qua `context`, độc lập với timeout của Claude Code.
 
-Kiểm bằng fuzz của thư viện chuẩn (`go test -fuzz`): `FuzzGuardBash`, `FuzzHookInput`, `FuzzProfileLoad`, `FuzzCanonicalPath`. Corpus nằm trong `testdata/fuzz/`; CI chạy mỗi target 60 giây hằng đêm, và mọi đầu vào gây lỗi được thêm vào corpus.
+Giá trị đến từ người dùng, hồ sơ kéo về từ remote hay hệ thống file (tên account, đường dẫn, tham chiếu bí mật, đối số dòng lệnh) không bao giờ được in thô ra terminal: `msg` thay ký tự điều khiển C0 và C1, DEL, UTF-8 hỏng và ký tự đổi chiều văn bản (U+202A đến U+202E, U+2066 đến U+2069) bằng dạng thoát nhìn thấy được (`\n`, `\x1b`, `\u202e`), để một giá trị không thể xóa màn hình, đổi tiêu đề cửa sổ hay giả thêm một dòng `error:` (ADR-0011).
+
+Kiểm bằng fuzz của thư viện chuẩn (`go test -fuzz`): `FuzzGuardBash`, `FuzzHookInput`, `FuzzProfileLoad`, `FuzzCanonicalPath`, `FuzzEscape`. Corpus nằm trong `testdata/fuzz/`; CI chạy mỗi target 60 giây hằng đêm, và mọi đầu vào gây lỗi được thêm vào corpus.
 
 ### Ngân sách hiệu năng
 
@@ -978,7 +990,7 @@ Không có lệnh xóa workspace hay account khỏi hồ sơ: hồ sơ là khai 
 | `-y`, `--yes` | Trả lời có cho câu hỏi xác nhận; không vượt rào an toàn |
 | `-q`, `--quiet` | Chỉ in lỗi |
 | `-v`, `--verbose` | In chi tiết từng bước |
-| `--color <auto\|always\|never>` | `Mặc định auto; --no-color là bí danh của --color never (mục Đặc tả UX dòng lệnh)` |
+| `--color <auto\|always\|never>` | `Mặc định auto; --no-color là bí danh của --color never; cờ nào đứng sau thắng (mục Đặc tả UX dòng lệnh, ADR-0011)` |
 
 ### Mã thoát
 
@@ -1108,8 +1120,8 @@ Các số phiên bản trong mẫu chỉ minh họa định dạng.
 - **Định dạng:** `? <câu hỏi> [y/N]`; chữ hoa là lựa chọn khi nhấn Enter.
 - **Mặc định an toàn:** hành động sửa file của người dùng (thêm hook vào file cấu hình shell, nối bảng vào hồ sơ, xóa) mặc định là không; hành động chỉ xem hoặc tiếp tục mà không phá gì mặc định là có.
 - **Xóa dữ liệu không lấy lại được**, như `account purge`, không chấp nhận Enter hay `y`: người dùng phải gõ đủ tên account, vì thư mục đó chứa đăng nhập và lịch sử phiên. `--yes` vẫn trả lời câu hỏi này, để dòng `Run:` của `usage.confirmation_required` luôn đúng và script dùng được (ADR-0010).
-- **Không terminal:** chỉ hỏi khi cả stdin (nơi đọc câu trả lời) lẫn stderr (nơi in câu hỏi) là terminal; ngược lại, hoặc với `--json`, không bao giờ hỏi: thiếu `--yes` thì dừng với mã 2 và nói đúng cờ cần thêm.
-- **Ctrl+C khi đang hỏi:** hủy với mã 130 và in `Cancelled; nothing was changed.` nếu chưa ghi gì.
+- **Không terminal:** chỉ hỏi khi cả stdin (nơi đọc câu trả lời) lẫn stderr (nơi in câu hỏi) là terminal; ngược lại, hoặc với `--json` hay `--quiet` (vì `--quiet` giấu kế hoạch đang được xác nhận), không bao giờ hỏi: thiếu `--yes` thì dừng với mã 2, dòng đầu nói lý do (`confirmation needed but --quiet hides what would change`) và dòng `Run:` nói đúng cờ cần thêm (ADR-0011).
+- **Ctrl+C khi đang hỏi:** hủy với mã 130 và in `Cancelled; nothing was changed.` chỉ khi tiến trình chưa ghi file nào; đã ghi thì chỉ thoát 130 (ADR-0011).
 
 ### Tiến trình
 
@@ -1201,6 +1213,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `agent.version_untested` | 1 | Phiên bản agent ngoài khoảng kiểm thử khi `sync` (với `doctor` chỉ là cảnh báo) |
 | `state.locked` | 1 | Một lệnh ghi khác đang chạy |
 | `state.invalid` | 1 | `manifest.json` hoặc `journal.json` hỏng hoặc thuộc schema mới hơn |
+| `state.no_home` | 1 | `HOME` rỗng hoặc không phải đường dẫn tuyệt đối (ADR-0011) |
 | `state.core_missing` | 1 | Shim không giải nén được plugin cho phiên bản đang chạy |
 | `internal.unexpected` | 1 | Lỗi không lường trước; thông báo kèm cách gửi báo lỗi với `sqd doctor --json` |
 | `auth.identity_mismatch` | 3 | Email đăng nhập khác identity trong hồ sơ |
@@ -1213,7 +1226,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | Mã | Dòng đầu | Lý do | Lệnh sửa |
 | --- | --- | --- | --- |
 | `usage.invalid` | `{detail}` | Check the flags for this command. | `sqd {command} --help` |
-| `usage.confirmation_required` | `confirmation needed but no terminal is attached` | Changes to your files need an explicit yes. | `sqd {command} --yes` |
+| `usage.confirmation_required` | `confirmation needed but {reason}` | Changes to your files need an explicit yes. | `sqd {command} --yes` |
 | `dependency.missing` | `{name} is not installed` | squadrn needs {name} to {purpose}. | `open {install_url}` |
 | `profile.not_found` | `no profile found at {path}` | squadrn needs a profile that maps workspaces to accounts. | `sqd init --template` |
 | `profile.invalid` | `profile has {count} problems` | Fix each problem listed above, then run the command again. | *The fix is an edit to squadrn.toml.* |
@@ -1228,6 +1241,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `agent.version_untested` | `{agent} {version} is outside the tested range {min} to {max}` | Behavior squadrn relies on may have changed in this version. | `sqd sync --force` after reading the squadrn release notes |
 | `state.locked` | `another squadrn command is changing this machine` | Only one command that writes files can run at a time. | *Wait for it to finish, then run the command again.* |
 | `state.invalid` | `{file} is not valid squadrn state` | squadrn could not read it, so nothing was changed. | `sqd doctor` |
+| `state.no_home` | `the HOME variable is not an absolute path` | squadrn keeps its files under your home directory and will not guess another place. | *Set HOME to your home directory, then run the command again.* |
 | `state.core_missing` | `plugin files for squadrn {version} could not be written` | The shim tried to unpack them for this version and failed. | `sqd sync` |
 | `internal.unexpected` | `unexpected error: {summary}` | This is a bug in squadrn. | `sqd doctor --json`, then attach the output to a GitHub issue |
 | `auth.identity_mismatch` | `{account} is signed in as {actual}, profile expects {expected}` | The account may have been signed in with the wrong browser session. | `sqd account login {account}` |
@@ -1264,7 +1278,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài |
 
-Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.color_choices`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng, như mẫu ở mục Trợ giúp), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ).
+Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.color_choices`, `usage.bool_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ).
 
 ## Luồng lệnh chi tiết
 
@@ -1332,7 +1346,7 @@ Hồ sơ chỉ chứa dữ liệu (ADR-0007), nhưng vẫn quyết định accou
 
 | Lệnh | Trình tự | Dừng khi |
 | --- | --- | --- |
-| `sqd sync` | Lấy khóa; nạp và kiểm hồ sơ; kiểm phiên bản agent theo `internal/compat/agents.toml`; mỗi adapter gọi `Plan`; thêm thay đổi dọn dẹp cho những gì manifest có mà hồ sơ không còn khai báo (subagent, khóa `settings.json` của account, file tầng workspace đã bỏ, thư mục plugin cũ hơn bản liền trước); gộp, in, hỏi; `Apply` theo thứ tự: shim, plugin lõi, thư mục account và liên kết `ide`, subagent, `settings.json` của account, file tầng workspace; ghi manifest sau từng file | Hồ sơ lỗi (1); agent ngoài khoảng kiểm thử mà không có `--force` (1); khóa bận (1) |
+| `sqd sync` | Lấy khóa; nạp và kiểm hồ sơ; kiểm phiên bản agent theo `internal/compat/agents.toml`; mỗi adapter gọi `Plan`; thêm thay đổi dọn dẹp cho những gì manifest có mà hồ sơ không còn khai báo (subagent, khóa `settings.json` của account, file tầng workspace đã bỏ, thư mục plugin cũ hơn bản liền trước); gộp, in, hỏi; `Apply` theo thứ tự: shim, plugin lõi, thư mục account và liên kết `ide`, subagent, `settings.json` của account, file tầng workspace; lưu manifest một lần sau file cuối (mục An toàn khi sập) | Hồ sơ lỗi (1); agent ngoài khoảng kiểm thử mà không có `--force` (1); khóa bận (1) |
 | `sqd workspace add <tên> --dir <đường-dẫn>` | Kiểm tên, thư mục tồn tại, không trùng thư mục của workspace khác, account trỏ tới có thật; nếu thư mục nằm trong một workspace khác, in một dòng cho biết từ nay thư mục này thuộc workspace mới (quy tắc tiền tố dài nhất); nối bảng vào hồ sơ như `account add`, kèm bảng agent với toolchains suy từ lockfile | Trùng thư mục với workspace khác hoặc account không có (1) |
 | `sqd account purge <tên>` | Từ chối nếu account vẫn còn trong hồ sơ; khuyên chạy `account logout` trước; yêu cầu gõ đủ tên account; xóa thư mục account | Account còn trong hồ sơ (1) |
 | `sqd account logout <tên>` | Claude: chạy `claude auth logout` với đúng `CLAUDE_CONFIG_DIR`; Codex: chạy `codex logout` với đúng `CODEX_HOME` | Thiếu binary (4) |
@@ -1963,7 +1977,7 @@ Ca `guard-blocks-destructive-command` an toàn ngay cả khi guard trượt: tro
 
 | Target | Lệnh | Dùng khi |
 | --- | --- | --- |
-| `make check` | `gofmt -l` (phải rỗng), `go vet ./...`, `golangci-lint run`, `go run golang.org/x/vuln/cmd/govulncheck@<phiên-bản ghim> ./...`, rồi `make test` | Trước mỗi commit; là cổng "xong" của mọi việc |
+| `make check` | `gofmt -l` (phải rỗng), `go mod tidy -diff`, `go vet ./...`, `golangci-lint run`, `go run golang.org/x/vuln/cmd/govulncheck@<phiên-bản ghim> ./...`, rồi `make test` | Trước mỗi commit; là cổng "xong" của mọi việc |
 | `make test` | `go test -race ./...`, gồm cả testscript | Trong lúc làm |
 | `make build` | `goreleaser build --snapshot --clean` | Kiểm build bốn đích |
 | `make install-local` | `go install ./cmd/squadrn` rồi tạo liên kết `sqd` cạnh binary | Dùng thử trên máy mình |
@@ -1973,7 +1987,7 @@ Ca `guard-blocks-destructive-command` an toàn ngay cả khi guard trượt: tro
 
 ### Cấu hình linter
 
-`.golangci.yml` bật các linter: `govet`, `staticcheck`, `errcheck`, `ineffassign`, `unused`, `revive` (với quy tắc đặt tên và comment cho tên công khai), `gosec`, `misspell`, `gocritic`, `errorlint`, `bodyclose`, `nolintlint`. Mọi `//nolint` phải ghi tên linter và lý do. File dùng định dạng golangci-lint v2 (`version: "2"`); gofmt chạy riêng trong `make check`. `gosec` G204 và G304 chỉ được miễn trong file `_test.go`, vì test chạy binary vừa build và ghi vào `t.TempDir()`.
+`.golangci.yml` bật các linter: `govet`, `staticcheck`, `errcheck`, `ineffassign`, `unused`, `revive` (với quy tắc đặt tên và comment cho tên công khai), `gosec`, `misspell`, `gocritic`, `errorlint`, `bodyclose`, `nolintlint`. Mọi `//nolint` phải ghi tên linter và lý do. File dùng định dạng golangci-lint v2 (`version: "2"`); gofmt chạy riêng trong `make check`. `gosec` G204, G304 và G702 chỉ được miễn trong file `_test.go`, vì test chạy binary vừa build và ghi vào `t.TempDir()`; ngoài test, mỗi chỗ cần miễn dùng `//nolint:gosec` trên đúng dòng đó kèm lý do, không miễn theo cả package.
 
 ## Nâng cấp và tương thích
 

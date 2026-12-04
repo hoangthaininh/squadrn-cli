@@ -21,7 +21,14 @@ func Canonical(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	existing, tail, links := abs, "", 0
+	links := 0
+	return canonical(abs, &links)
+}
+
+// canonical resolves the absolute path abs; links counts the dangling symlinks followed so
+// far across the recursion, so a loop fails with ELOOP.
+func canonical(abs string, links *int) (string, error) {
+	existing, tail := abs, ""
 	for {
 		resolved, err := filepath.EvalSymlinks(existing)
 		if err == nil {
@@ -32,11 +39,17 @@ func Canonical(path string) (string, error) {
 			return "", err
 		}
 		if target, lerr := os.Readlink(existing); lerr == nil {
-			if links++; links > maxLinks {
+			if *links++; *links > maxLinks {
 				return "", &fs.PathError{Op: "canonical", Path: abs, Err: syscall.ELOOP}
 			}
 			if !filepath.IsAbs(target) {
-				target = filepath.Join(parent, target)
+				// A relative target, ".." included, starts from where the link really is,
+				// as the kernel resolves it, not from the path that led to it.
+				realParent, err := canonical(parent, links)
+				if err != nil {
+					return "", err
+				}
+				target = filepath.Join(realParent, target)
 			}
 			existing = filepath.Clean(target)
 			continue
@@ -48,7 +61,9 @@ func Canonical(path string) (string, error) {
 
 // Contains reports whether path is root or lies under it, comparing whole directory names.
 // Both arguments should be canonical. macOS file systems are case-insensitive by default,
-// so there the comparison ignores case.
+// so there the comparison ignores case. Known limits: strings.ToLower approximates APFS
+// case folding, a case-sensitive APFS volume is still compared without case, and names are
+// not Unicode-normalized, so "Café" typed in NFC and the same name in NFD do not match.
 func Contains(root, path string) bool {
 	return contains(root, path, runtime.GOOS == "darwin")
 }

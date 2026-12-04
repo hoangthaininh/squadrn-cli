@@ -1,8 +1,9 @@
 package msg
 
 // The tables below copy "Danh mục mã lỗi", "Chuỗi thông điệp" and "Chuỗi thông điệp thường"
-// from docs/spec.md; they are the only source of user-visible text. A Run: entry that starts
-// with an uppercase letter is an explanation, printed without the "Run:" label.
+// from docs/spec.md; they are the only source of user-visible text. A code's Run: entry is a
+// command plus an optional note after it; a code with no command has only the note, an
+// explanation printed without the "Run:" label.
 
 type kind int
 
@@ -19,71 +20,75 @@ type code struct {
 	exit int
 	what phrase
 	why  string
-	run  string
+	run  string // the command to run next; empty when no command fixes the problem
+	note string // prose after the command, or the whole explanation when run is empty
 }
 
 var codes = map[string]code{
 	"usage.invalid": {2, p("{detail}"),
 		"Check the flags for this command.",
-		"sqd {command} --help"},
-	"usage.confirmation_required": {2, p("confirmation needed but no terminal is attached"),
+		"sqd {command} --help", ""},
+	"usage.confirmation_required": {2, p("confirmation needed but {reason}"),
 		"Changes to your files need an explicit yes.",
-		"sqd {command} --yes"},
+		"sqd {command} --yes", ""},
 	"dependency.missing": {4, p("{name} is not installed"),
 		"squadrn needs {name} to {purpose}.",
-		"open {install_url}"},
+		"open {install_url}", ""},
 	"profile.not_found": {1, p("no profile found at {path}"),
 		"squadrn needs a profile that maps workspaces to accounts.",
-		"sqd init --template"},
+		"sqd init --template", ""},
 	"profile.invalid": {1, plural("count", "profile has {count} problem", "profile has {count} problems"),
 		"Fix each problem listed above, then run the command again.",
-		"The fix is an edit to squadrn.toml."},
+		"", "The fix is an edit to squadrn.toml."},
 	"profile.dirty": {1, p("profile has uncommitted changes"),
 		"Pulling now could mix your edits with incoming ones.",
-		"git -C {dir} status"},
+		"git -C {dir} status", ""},
 	"profile.history_rewritten": {1, p("profile history was rewritten upstream"),
 		"This can mean the repository was tampered with; nothing was changed.",
-		"Check with the profile's owner before trusting it again."},
+		"", "Check with the profile's owner before trusting it again."},
 	"workspace.not_found": {1, p("no workspace contains {dir}"),
 		"Each workspace owns one directory tree; this directory is outside all of them.",
-		"sqd workspace list"},
+		"sqd workspace list", ""},
 	"workspace.agent_not_allowed": {5, p(`{agent} is not configured for workspace "{workspace}"`),
 		"Each workspace lists the agents it may use. To run it anyway with your default account, set SQUADRN_DISABLE=1.",
-		"sqd workspace show {workspace}"},
+		"sqd workspace show {workspace}", ""},
 	"account.exists": {1, p(`account "{name}" already exists`),
 		"Account names must be unique in the profile.",
-		"sqd account list"},
+		"sqd account list", ""},
 	"account.in_profile": {1, p(`account "{name}" is still in the profile`),
 		"Remove it from squadrn.toml and run sqd sync before purging its directory.",
-		"sqd profile path"},
+		"sqd profile path", ""},
 	"auth.mismatch": {3, p("{account} is signed in with {actual}, profile says {expected}"),
 		"The two methods bill and handle data differently.",
-		"sqd account login {account}"},
+		"sqd account login {account}", ""},
 	// Exit 1 when a command needs the secret; sqd secret check reports problems with exit 3.
 	"secret.unresolved": {1, p("secret {ref} could not be resolved"),
 		"The {backend} backend returned an error; no value was printed.",
-		"{check_command}"},
+		"{check_command}", ""},
 	"agent.version_untested": {1, p("{agent} {version} is outside the tested range {min} to {max}"),
 		"Behavior squadrn relies on may have changed in this version.",
-		"sqd sync --force after reading the squadrn release notes"},
+		"sqd sync --force", " after reading the squadrn release notes"},
 	"state.locked": {1, p("another squadrn command is changing this machine"),
 		"Only one command that writes files can run at a time.",
-		"Wait for it to finish, then run the command again."},
+		"", "Wait for it to finish, then run the command again."},
 	"state.invalid": {1, p("{file} is not valid squadrn state"),
 		"squadrn could not read it, so nothing was changed.",
-		"sqd doctor"},
+		"sqd doctor", ""},
+	"state.no_home": {1, p("the HOME variable is not an absolute path"),
+		"squadrn keeps its files under your home directory and will not guess another place.",
+		"", "Set HOME to your home directory, then run the command again."},
 	"state.core_missing": {1, p("plugin files for squadrn {version} could not be written"),
 		"The shim tried to unpack them for this version and failed.",
-		"sqd sync"},
+		"sqd sync", ""},
 	"internal.unexpected": {1, p("unexpected error: {summary}"),
 		"This is a bug in squadrn.",
-		"sqd doctor --json, then attach the output to a GitHub issue"},
+		"sqd doctor --json", ", then attach the output to a GitHub issue"},
 	"auth.identity_mismatch": {3, p("{account} is signed in as {actual}, profile expects {expected}"),
 		"The account may have been signed in with the wrong browser session.",
-		"sqd account login {account}"},
+		"sqd account login {account}", ""},
 	"launch.wrong_workspace": {1, p(`{dir} belongs to workspace "{target}", this session runs for "{current}"`),
 		"A session keeps the account and settings of the workspace it started in.",
-		"cd {dir} && claude"},
+		"cd {dir} && claude", ""},
 }
 
 type text struct {
@@ -125,9 +130,22 @@ var texts = map[string]text{
 	"confirm.choices":     {kind: kindValue, parts: ps("[y/N]")},
 	"confirm.choices_yes": {kind: kindValue, parts: ps("[Y/n]")},
 
-	"usage.suggestion":      {kind: kindPrompt, parts: ps(`Did you mean "{suggestion}"?`)},
-	"usage.unknown_command": {kind: kindDetail, parts: ps(`unknown command "{name}"`)},
-	"usage.color_choices":   {kind: kindDetail, parts: ps("use auto, always or never")},
+	"confirm.no_terminal": {kind: kindDetail, parts: ps("no terminal is attached")},
+	"confirm.json":        {kind: kindDetail, parts: ps("--json never asks")},
+	"confirm.quiet":       {kind: kindDetail, parts: ps("--quiet hides what would change")},
+
+	"usage.suggestion":          {kind: kindPrompt, parts: ps(`Did you mean "{suggestion}"?`)},
+	"usage.unknown_command":     {kind: kindDetail, parts: ps(`unknown command "{name}"`)},
+	"usage.unexpected_argument": {kind: kindDetail, parts: ps(`unexpected argument "{name}"`)},
+	"usage.unknown_flag":        {kind: kindDetail, parts: ps("unknown flag {flag}")},
+	"usage.flag_needs_value":    {kind: kindDetail, parts: ps("flag {flag} needs a value")},
+	"usage.invalid_value":       {kind: kindDetail, parts: ps(`invalid value "{value}" for {flag}`)},
+	"usage.bad_flag_syntax":     {kind: kindDetail, parts: ps("bad flag syntax {flag}")},
+	"usage.flag_error":          {kind: kindDetail, parts: ps("the flags could not be read")},
+	"usage.why_command":         {kind: kindSentence, parts: ps("Check the list of commands in the help.")},
+	"usage.why_argument":        {kind: kindSentence, parts: ps("Check the arguments this command takes.")},
+	"usage.color_choices":       {kind: kindSentence, parts: ps("Use auto, always or never.")},
+	"usage.bool_choices":        {kind: kindSentence, parts: ps("Use true or false.")},
 
 	"help.usage":            {kind: kindLabel, parts: ps("Usage:")},
 	"help.usage_line":       {kind: kindLabel, parts: ps("{command} <command> [flags]")},
