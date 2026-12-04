@@ -56,7 +56,7 @@ func LoadManifest(stateDir string) (*Manifest, error) {
 		return m, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, readErr(path, err)
 	}
 	var mf manifestFormat
 	if err := decodeStrict(b, &mf); err != nil || mf.Schema != stateSchema {
@@ -139,7 +139,7 @@ func hashFile(path string) (string, error) {
 		return "", nil
 	}
 	if err != nil {
-		return "", err
+		return "", readErr(path, err)
 	}
 	return hashOf(b), nil
 }

@@ -23,7 +23,11 @@ func Writes() int64 { return writes.Load() }
 // sets mode exactly (ignoring the umask), fsyncs the file, renames it over path and fsyncs
 // the parent directory. A crash leaves either the old file or the new one. If path is a
 // symlink, the link itself is replaced.
-func WriteAtomic(path string, data []byte, mode fs.FileMode) (err error) {
+func WriteAtomic(path string, data []byte, mode fs.FileMode) error {
+	return writeErr(path, writeAtomic(path, data, mode))
+}
+
+func writeAtomic(path string, data []byte, mode fs.FileMode) (err error) {
 	dir := filepath.Dir(path)
 	f, err := os.CreateTemp(dir, tempPrefix+"*")
 	if err != nil {
@@ -62,7 +66,7 @@ func WriteAtomic(path string, data []byte, mode fs.FileMode) (err error) {
 func mkdirAll(dir string, mode fs.FileMode) error {
 	if fi, err := os.Stat(dir); err == nil { //nolint:gosec // dir comes from squadrn's own plan, never from untrusted input
 		if !fi.IsDir() {
-			return &fs.PathError{Op: "mkdir", Path: dir, Err: syscall.ENOTDIR}
+			return createErr(dir, syscall.ENOTDIR)
 		}
 		return nil
 	}
@@ -76,7 +80,7 @@ func mkdirAll(dir string, mode fs.FileMode) error {
 		if errors.Is(err, fs.ErrExist) {
 			return nil
 		}
-		return err
+		return createErr(dir, err)
 	}
 	return syncDir(parent)
 }
@@ -84,6 +88,10 @@ func mkdirAll(dir string, mode fs.FileMode) error {
 // syncDir makes a rename or removal in dir durable. File systems that cannot sync a
 // directory report EINVAL or ENOTSUP; the rename is still atomic there.
 func syncDir(dir string) error {
+	return writeErr(dir, syncDirRaw(dir))
+}
+
+func syncDirRaw(dir string) error {
 	d, err := os.Open(dir) //nolint:gosec // dir is the parent of a path squadrn just wrote
 	if err != nil {
 		return err

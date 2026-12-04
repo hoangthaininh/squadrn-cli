@@ -68,6 +68,12 @@ func (n noColorFlag) Set(v string) error {
 	return nil
 }
 
+// stdoutErr reports a failed write of a command's result, such as a closed pipe or a full
+// disk, as state.io_failed instead of an internal error.
+func stdoutErr(err error) error {
+	return state.IOError(msg.Text("io.write", nil), msg.Text("io.stdout", nil), err)
+}
+
 // choiceError is a flag value error holding a catalog sentence that names the valid values.
 type choiceError string
 

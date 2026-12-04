@@ -8,7 +8,8 @@ import (
 )
 
 // The catalog in docs/spec.md, "Danh mục mã lỗi": every code with its exit code, plus
-// state.invalid (ADR 0010) and state.no_home (ADR 0011).
+// state.invalid (ADR 0010), state.no_home (ADR 0011), state.io_failed and state.file_changed
+// (ADR 0012).
 var specCodes = map[string]int{
 	"usage.invalid":               2,
 	"usage.confirmation_required": 2,
@@ -27,6 +28,8 @@ var specCodes = map[string]int{
 	"state.locked":                1,
 	"state.invalid":               1,
 	"state.no_home":               1,
+	"state.io_failed":             1,
+	"state.file_changed":          1,
 	"state.core_missing":          1,
 	"internal.unexpected":         1,
 	"auth.identity_mismatch":      3,

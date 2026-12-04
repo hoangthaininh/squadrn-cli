@@ -75,7 +75,7 @@ func newVersionCmd() *cobra.Command {
 			info, ok := debug.ReadBuildInfo()
 			b := resolveBuild(build{version: version, commit: commit, builtAt: builtAt}, info, ok)
 			_, err := fmt.Fprintln(cmd.OutOrStdout(), b.line())
-			return err
+			return stdoutErr(err)
 		},
 	}
 }
