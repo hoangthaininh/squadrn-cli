@@ -253,15 +253,19 @@ func Load(dirs xdg.Dirs, home string, getenv func(string) string, version string
 }
 
 // opensSession reports whether the agent's arguments open a session, so the workspace
-// arguments may go in front of them. A command known not to open one keeps its arguments
-// as typed: compat lists them, and sync caches the subcommands of each agent's --help in
-// the state directory, read only for a first word that compat does not know.
+// arguments may go in front of them. Compat's session subcommands do; its non-session ones
+// keep their arguments as typed; so do the subcommands sync caches from each agent's --help,
+// read only for a first word compat does not know. The session list comes first because a
+// help lists session commands next to the others (ADR 0016).
 func opensSession(name string, args []string, stateDir string) bool {
 	if len(args) == 0 {
 		return true
 	}
 	first := args[0]
 	a, _ := compat.For(name)
+	if a.IsSession(first) {
+		return true
+	}
 	if a.IsNonSession(first) {
 		return false
 	}

@@ -231,6 +231,23 @@ func TestPlan_InsertsArgsRightAfterTheName(t *testing.T) {
 	}
 }
 
+// The help cache lists every subcommand of codex --help, session commands included; compat's
+// session list outranks it, so they keep the workspace's model (ADR 0016).
+func TestOpensSession_SessionListOutranksTheCache(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, CommandsFile), []byte(`{"codex":["exec","review","resume","fork","agents","newcmd"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"exec", "review", "resume", "fork", "agents"} {
+		if !opensSession("codex", []string{c}, dir) {
+			t.Errorf("codex %s opens a session but kept its arguments", c)
+		}
+	}
+	if opensSession("codex", []string{"newcmd"}, dir) {
+		t.Error("a cached subcommand compat does not know opened a session")
+	}
+}
+
 func TestOpensSession_BrokenCacheKeepsCompatOnly(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, CommandsFile), []byte("{broken"), 0o600); err != nil {

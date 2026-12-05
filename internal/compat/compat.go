@@ -17,6 +17,7 @@ var agentsTOML []byte
 type Agent struct {
 	InstallURL string   `toml:"install_url"`
 	NonSession []string `toml:"non_session"` // first arguments that never open a session
+	Session    []string `toml:"session"`     // subcommands that open one, whatever a help cache says
 }
 
 var agents = sync.OnceValue(func() map[string]Agent {
@@ -31,6 +32,12 @@ var agents = sync.OnceValue(func() map[string]Agent {
 func For(name string) (Agent, bool) {
 	a, ok := agents()[name]
 	return a, ok
+}
+
+// IsSession reports whether arg, the first argument after the agent's name, is a subcommand
+// known to open a session.
+func (a Agent) IsSession(arg string) bool {
+	return slices.Contains(a.Session, arg)
 }
 
 // IsNonSession reports whether arg, the first argument after the agent's name, runs a
