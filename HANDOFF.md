@@ -82,11 +82,10 @@ Decided and recorded (no observable change):
   network, then run under `sudo unshare -n` as the runner user).
 
 ## Done and not done
-Done: everything in the milestone row, the `guard-workspace` hook (ADR 0017); every script of the groups shim, env, run, which, the
-workspace group except `login_detects_identity_mismatch.txtar` (needs `account login`), the
-launcher scripts and `statusline_prints_workspace_and_account.txtar`.
-Not done: the `profile.Workspace.Agent.Effort` comment in `internal/profile/model.go` still
-lists `max` (profile is outside this milestone; code already refuses it).
+Done: everything in the milestone row and the `guard-workspace` hook (ADR 0017); every
+script of the groups shim, env, run, which and workspace, the launcher and hook scripts, and
+`statusline_prints_workspace_and_account.txtar`; the shim and hook budget on every platform.
+Not done: `login_detects_identity_mismatch.txtar`, which needs `account login`.
 
 ## Verification
 - `make check` (darwin/amd64): `0 issues.`, `No vulnerabilities found.`, all 16 packages `ok`.
@@ -104,7 +103,10 @@ lists `max` (profile is outside this milestone; code already refuses it).
 - `actionlint .github/workflows/ci.yml`: no findings.
 - `make cover` with the hook: hook 100.0%, shim 92.8%, total 95.1%.
 - `make latency`, 500 runs, median: darwin/amd64 shim adds 7.33 ms, hook 9.06 ms (p99
-  21.1 ms); linux/amd64 in Docker shim adds 4.49 ms, hook 5.23 ms (p99 33.6 ms).
+  21.1 ms); linux/amd64 in Docker shim adds 4.49 ms, hook 5.23 ms (p99 33.6 ms); darwin/arm64
+  in the CI job `latency` shim adds 5.21 ms, hook 7.55 ms (p99 21.8 ms).
+- `CLAUDE_CODE_PLUGIN_DIRS` with squadrn's folder and a user folder joined by `:` loads both
+  plugins on Claude Code 2.1.337 (debug log `Loaded 2 directory-loaded plugins`).
 - Hook on Claude Code 2.1.337, test account not signed in, API at a closed port: `claude -p`
   and a `claude --bg` session dispatched into another workspace's folder (claimed spare of a
   service started from the first workspace) are blocked with the `launch.wrong_workspace`
@@ -122,11 +124,11 @@ lists `max` (profile is outside this milestone; code already refuses it).
 - `guard-workspace` in a session dispatched with `@<repo>` from the agent view screen.
 - Whether a real Claude self-update works from a squadrn account folder (`claude doctor`
   reports `install method: unknown` there); needs a signed-in account.
-- Shim and hook latency on macOS arm64: read the CI job `latency`.
 - A nested agent that the workspace does not allow (codex started from a Claude session in a
   Claude-only workspace) runs with the default account, because the depth variable is set.
 - `ANTHROPIC_CONFIG_DIR` is honored by Claude Code (already in the spec's list).
-- `CLAUDE_CODE_PLUGIN_DIRS` with two folders loads both plugins on the minimum version.
+- `CLAUDE_CODE_PLUGIN_DIRS` with two folders on the minimum version, once the adapter
+  milestone sets the version range (2.1.337 checked).
 - `processWrapper` pointing at `squadrn internal launch` (written by sync, next milestone).
 - `unshare -n` needs `sudo` on Ubuntu 24.04 runners; the job uses it.
 
