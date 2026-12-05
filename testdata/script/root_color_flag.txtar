@@ -8,6 +8,14 @@ env NO_COLOR= CLICOLOR_FORCE= TERM=xterm
 stderr '^\x1b\[31merror:\x1b\[0m unknown command "vrsion"$'
 stderr '^  \x1b\[2mRun:\x1b\[0m \x1b\[36msqd --help\x1b\[0m$'
 
+# In --help only the product name at the start of the usage line is colored.
+exec sqd --color always help version
+stdout '^  \x1b\[36msqd\x1b\[0m version \[flags\]$'
+exec sqd --color always --help
+stdout '^  \x1b\[36msqd\x1b\[0m <command> \[flags\]$'
+exec sqd help version
+! stdout '\x1b'
+
 # CLICOLOR_FORCE turns color on; --color never and --no-color beat it.
 env CLICOLOR_FORCE=1
 ! exec sqd vrsion

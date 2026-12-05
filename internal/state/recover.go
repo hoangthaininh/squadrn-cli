@@ -22,6 +22,9 @@ type RecoveryReport struct {
 // every later command. Every write command calls it, under the lock, before anything else.
 func Recover(stateDir string, m *Manifest) (RecoveryReport, error) {
 	var report RecoveryReport
+	// A crash while the journal itself was written leaves its temp file here, holding the
+	// whole planned content; the caller holds the lock, so no other writer owns it.
+	removeTemps(stateDir)
 	path := filepath.Join(stateDir, journalFile)
 	b, err := os.ReadFile(path) //nolint:gosec // the journal lives in squadrn's own state directory
 	if errors.Is(err, fs.ErrNotExist) {
@@ -34,12 +37,8 @@ func Recover(stateDir string, m *Manifest) (RecoveryReport, error) {
 	if err := decodeStrict(b, &j); err != nil || j.Schema != stateSchema {
 		return report, invalid(path)
 	}
-	backups := filepath.Join(stateDir, backupsDir) + string(os.PathSeparator)
 	for _, s := range j.Steps {
-		if !filepath.IsAbs(s.Path) || filepath.Clean(s.Path) != s.Path ||
-			(s.Action != ActionCreate && s.Action != ActionModify && s.Action != ActionDelete) ||
-			!validHash(s.Before) || !validHash(s.After) ||
-			s.Backup != "" && (filepath.Clean(s.Backup) != s.Backup || !strings.HasPrefix(s.Backup, backups)) {
+		if !validStep(stateDir, s) {
 			return report, invalid(path)
 		}
 	}
@@ -49,6 +48,9 @@ func Recover(stateDir string, m *Manifest) (RecoveryReport, error) {
 			errs = append(errs, err) // each names its path
 		}
 		removeTemps(filepath.Dir(s.Path))
+		if s.Backup != "" {
+			removeTemps(filepath.Dir(s.Backup))
+		}
 	}
 	if err := m.Save(); err != nil {
 		return report, errors.Join(append(errs, err)...)
@@ -57,6 +59,22 @@ func Recover(stateDir string, m *Manifest) (RecoveryReport, error) {
 		errs = append(errs, err)
 	}
 	return report, errors.Join(errs...)
+}
+
+// validStep checks a journal step the way Apply writes it, so a damaged or edited journal
+// cannot make Recover write content other than the hash it records, or strip a file's mode.
+func validStep(stateDir string, s step) bool {
+	if !cleanAbs(s.Path) || !validHash(s.Before) || !validHash(s.After) ||
+		s.Backup != "" && (s.Before == "" || !underBackups(stateDir, s.Backup)) {
+		return false
+	}
+	switch s.Action {
+	case ActionDelete:
+		return s.After == "" && len(s.Content) == 0 && s.Mode == 0
+	case ActionCreate, ActionModify:
+		return s.After == hashOf(s.Content) && s.Mode != 0 && s.Mode&^fs.ModePerm == 0
+	}
+	return false
 }
 
 func (m *Manifest) recoverStep(s step, report *RecoveryReport) error {

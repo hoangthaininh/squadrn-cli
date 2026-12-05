@@ -44,4 +44,4 @@ Flags:
   -h, --help         Show help for this command
       --no-color     Same as --color never
 
-Docs: https://github.com/hoangthaininh/squadrn-cli#version
+Docs: https://github.com/hoangthaininh/squadrn-cli

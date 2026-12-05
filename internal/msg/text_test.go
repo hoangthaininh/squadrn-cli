@@ -1,24 +1,44 @@
 package msg
 
 import (
-	"maps"
-	"slices"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 )
 
-// The keys of "Chuỗi thông điệp thường" in docs/spec.md; the catalog may hold more.
-var specTexts = []string{
-	"plan.header", "plan.summary", "plan.confirm", "apply.done", "apply.nothing", "apply.dry_run",
-	"apply.recovered", "cancelled", "hint.next", "hint.run", "doctor.summary", "doctor.clean",
-	"init.path_confirm", "init.new_shell", "login.done", "purge.confirm", "profile.confirm",
-	"profile.current", "version.line", "version.update",
-}
-
-func TestCatalog_HoldsEverySpecText(t *testing.T) {
-	keys := slices.Sorted(maps.Keys(texts))
-	for _, k := range specTexts {
-		if _, ok := slices.BinarySearch(keys, k); !ok {
-			t.Errorf("text %q from the spec is missing", k)
+// TestCatalog_MatchesSpecTexts reads the table "Chuỗi thông điệp thường" of docs/spec.md and
+// checks that every key is in the catalog with exactly that string. Each placeholder is
+// filled with its own name, so a plural renders its plural form and no part is dropped.
+func TestCatalog_MatchesSpecTexts(t *testing.T) {
+	spec, err := os.ReadFile(filepath.Join("..", "..", "docs", "spec.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, table, ok := strings.Cut(string(spec), "\n### Chuỗi thông điệp thường\n")
+	if !ok {
+		t.Fatal("docs/spec.md has no section \"Chuỗi thông điệp thường\"")
+	}
+	table, _, _ = strings.Cut(table, "\n\n#")
+	row := regexp.MustCompile("(?m)^\\| `([a-z_.]+)` \\| `([^`]+)` \\|")
+	placeholder := regexp.MustCompile(`\{([a-z_]+)\}`)
+	rows := row.FindAllStringSubmatch(table, -1)
+	if len(rows) < 20 {
+		t.Fatalf("found %d rows in the spec table, want at least 20", len(rows))
+	}
+	for _, r := range rows {
+		key, want := r[1], r[2]
+		if _, ok := texts[key]; !ok {
+			t.Errorf("text %q from the spec is missing", key)
+			continue
+		}
+		args := map[string]string{}
+		for _, m := range placeholder.FindAllStringSubmatch(want, -1) {
+			args[m[1]] = "{" + m[1] + "}"
+		}
+		if got := Text(key, args); got != want {
+			t.Errorf("Text(%q) = %q, spec says %q", key, got, want)
 		}
 	}
 }

@@ -222,3 +222,21 @@ func TestCancelled_GoesToStderr(t *testing.T) {
 		t.Fatalf("stderr = %q, stdout = %q", h.stderr(t), h.stdout(t))
 	}
 }
+
+// A read that fails for another reason than the end of input is a file system error, not a
+// cancel, so the command does not exit 130 for a broken stdin.
+func TestConfirm_ReadErrorIsIOFailed(t *testing.T) {
+	dir, err := os.Open(t.TempDir()) // reading a directory fails with EISDIR
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = dir.Close() })
+	h := newHarness(t, Options{Stdin: dir}, true)
+
+	_, err = h.p.Confirm("Apply these changes?", false)
+
+	var e *msg.Error
+	if !errors.As(err, &e) || e.Code != "state.io_failed" || !strings.HasPrefix(e.Error(), "could not read standard input: ") {
+		t.Fatalf("Confirm() error = %v, want state.io_failed on standard input", err)
+	}
+}

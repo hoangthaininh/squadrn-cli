@@ -33,13 +33,13 @@ codex  = "acme-codex"
 [tier.claude.team]
 fast     = "haiku"
 balanced = "sonnet"
-deep     = "best"
+deep     = "opus"
 `
 
 func writeProfile(t *testing.T, content string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "squadrn.toml")
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil { //nolint:gosec // path is under t.TempDir()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path

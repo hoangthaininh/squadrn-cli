@@ -87,7 +87,7 @@ func fill(s string, args map[string]string) string {
 
 // Escape makes a value safe to print on a terminal. Values come from users, profiles pulled
 // from remotes and file systems, so control characters, invalid UTF-8 and the bidirectional
-// overrides that reorder text are written as visible escapes (\n, \x1b, \u202e) instead of
+// controls that reorder text are written as visible escapes (\n, \x1b, \u202e) instead of
 // being able to move the cursor, recolor the screen or forge another line of output.
 func Escape(s string) string {
 	if !needsEscape(s) {
@@ -128,8 +128,13 @@ func needsEscape(s string) bool {
 	return false
 }
 
-// unsafeRune reports C1 controls and the Unicode bidirectional embedding, override and
-// isolate characters.
+// unsafeRune reports C1 controls, the Unicode bidirectional marks (LRM, RLM, ALM),
+// embeddings, overrides and isolates, and the line and paragraph separators, which some
+// terminals treat as a new line.
 func unsafeRune(r rune) bool {
+	switch r {
+	case 0x061c, 0x200e, 0x200f, 0x2028, 0x2029:
+		return true
+	}
 	return r >= 0x80 && r <= 0x9f || r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069
 }

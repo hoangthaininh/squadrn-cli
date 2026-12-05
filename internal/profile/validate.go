@@ -16,7 +16,8 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
-// maxGateTimeout is the Stop hook timeout of the core plugin; a gate cannot outlast it.
+// maxGateTimeout is the timeout squadrn gives the Stop hook in the core plugin's hooks.json
+// (its own value, not a Claude Code limit); a gate cannot outlast the hook that runs it.
 const maxGateTimeout = 180 * time.Second
 
 var (
@@ -24,10 +25,10 @@ var (
 	emailShape  = regexp.MustCompile(`^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$`)
 
 	backends   = []string{"pass", "keychain", "onepassword", "env"}
-	plans      = []string{"pro", "max", "team", "enterprise", "api"}
+	plans      = []string{"pro", "max", "ultra", "team", "enterprise", "api"}
 	auths      = []Auth{AuthSubscription, AuthAPIKey, AuthWIF}
 	tiers      = []Tier{TierFast, TierBalanced, TierDeep}
-	efforts    = []string{"low", "medium", "high", "xhigh", "max"}
+	efforts    = []string{"low", "medium", "high", "xhigh"}         // effortLevel refuses max (Model configuration)
 	toolchains = []string{"pnpm", "npm", "yarn", "bun", "go", "uv"} // compat/toolchains.toml from M5
 )
 
@@ -360,21 +361,18 @@ func (d *decoder) agentConfig(path []string, v any) AgentConfig {
 			d.add(join(path, "tier"), msg.Text("profile.problem.tier_choice", nil))
 		}
 	}
-	for _, key := range []string{"model", "advisor"} {
-		s, ok := d.str(path, m, key)
-		if !ok {
-			continue
-		}
-		// "default" is the account's own default model (Model configuration, alias table);
-		// it means nothing for an advisor.
-		if !validSessionModel(s) && (key != "model" || s != "default") {
-			d.add(join(path, key), msg.Text("profile.problem.claude_model", nil))
-			continue
-		}
-		if key == "model" {
+	if s, ok := d.str(path, m, "model"); ok {
+		if validSessionModel(s) {
 			c.Model = s
 		} else {
+			d.add(join(path, "model"), msg.Text("profile.problem.claude_model", nil))
+		}
+	}
+	if s, ok := d.str(path, m, "advisor"); ok {
+		if validAdvisorModel(s) {
 			c.Advisor = s
+		} else {
+			d.add(join(path, "advisor"), msg.Text("profile.problem.advisor_model", nil))
 		}
 	}
 	if s, ok := d.str(path, m, "effort"); ok {
@@ -392,6 +390,10 @@ func (d *decoder) agentConfig(path []string, v any) AgentConfig {
 			d.add(item(path, "allow", i), msg.Text("profile.problem.rule", map[string]string{"rule": rule}))
 		case ruleOpen:
 			d.add(item(path, "allow", i), msg.Text("profile.problem.open_rule", map[string]string{"rule": rule}))
+		case ruleField:
+			d.add(item(path, "allow", i), msg.Text("profile.problem.field_rule", map[string]string{"rule": rule}))
+		case ruleAnchored:
+			d.add(item(path, "allow", i), msg.Text("profile.problem.anchored_rule", map[string]string{"rule": rule}))
 		default:
 			c.Allow = append(c.Allow, rule)
 		}
@@ -459,18 +461,26 @@ var (
 
 const longContext = "[1m]"
 
-// validTierModel: haiku, sonnet, opus, fable, best or a full model name. opusplan is left
-// out because tier values also pick subagent models.
+// validTierModel accepts what a subagent's model field takes, since tier values also pick
+// subagent models: haiku, sonnet, opus, fable or a full model name (Subagents, frontmatter).
 func validTierModel(s string) bool {
-	return slices.Contains([]string{"haiku", "sonnet", "opus", "fable", "best"}, s) || fullModelName.MatchString(s)
+	return slices.Contains([]string{"haiku", "sonnet", "opus", "fable"}, s) || fullModelName.MatchString(s)
 }
 
-// validSessionModel accepts what Claude Code's model setting takes for an Anthropic
-// account: the aliases, opusplan, a full model name, each with an optional [1m] suffix.
-// Whether compat knows the model is checked from M5 on.
+// validSessionModel accepts what the model setting takes (Model configuration, alias
+// table): the tier models, best, opusplan and default, and [1m] after sonnet, opus,
+// opusplan or a full model name. Whether compat knows the model is checked from M5 on.
 func validSessionModel(s string) bool {
-	s = strings.TrimSuffix(s, longContext)
-	return s == "opusplan" || validTierModel(s)
+	if base, ok := strings.CutSuffix(s, longContext); ok {
+		return slices.Contains([]string{"sonnet", "opus", "opusplan"}, base) || fullModelName.MatchString(base)
+	}
+	return validTierModel(s) || slices.Contains([]string{"best", "opusplan", "default"}, s)
+}
+
+// validAdvisorModel accepts what advisorModel takes: fable, opus, sonnet or a full model
+// name (Settings reference, advisorModel).
+func validAdvisorModel(s string) bool {
+	return slices.Contains([]string{"fable", "opus", "sonnet"}, s) || fullModelName.MatchString(s)
 }
 
 func validCodexModel(s string) bool { return codexModel.MatchString(s) }

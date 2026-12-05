@@ -13,50 +13,63 @@ import (
 // maxLinks bounds how many dangling symlinks Canonical follows, like the kernel's ELOOP limit.
 const maxLinks = 40
 
-// Canonical returns path as an absolute, clean path with symlinks resolved. When the tail
-// does not exist yet, the longest existing prefix is resolved and the rest appended; a
-// dangling symlink on the way, such as one into an unmounted volume, is still followed.
+// Canonical returns path as an absolute, clean path with symlinks resolved. It walks the
+// path one name at a time, as the kernel does, so "link/.." is the parent of the link's
+// target, not the directory holding the link. A name that does not exist yet, and all below
+// it, is kept as written; a dangling symlink on the way, such as one into an unmounted
+// volume, is still followed.
 func Canonical(path string) (string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	links := 0
-	return canonical(abs, &links)
-}
-
-// canonical resolves the absolute path abs; links counts the dangling symlinks followed so
-// far across the recursion, so a loop fails with ELOOP.
-func canonical(abs string, links *int) (string, error) {
-	existing, tail := abs, ""
-	for {
-		resolved, err := filepath.EvalSymlinks(existing)
-		if err == nil {
-			return filepath.Join(resolved, tail), nil
-		}
-		parent := filepath.Dir(existing)
-		if !errors.Is(err, fs.ErrNotExist) || parent == existing {
+	if !filepath.IsAbs(path) {
+		wd, err := os.Getwd()
+		if err != nil {
 			return "", err
 		}
-		if target, lerr := os.Readlink(existing); lerr == nil {
-			if *links++; *links > maxLinks {
-				return "", &fs.PathError{Op: "canonical", Path: abs, Err: syscall.ELOOP}
-			}
-			if !filepath.IsAbs(target) {
-				// A relative target, ".." included, starts from where the link really is,
-				// as the kernel resolves it, not from the path that led to it.
-				realParent, err := canonical(parent, links)
-				if err != nil {
-					return "", err
-				}
-				target = filepath.Join(realParent, target)
-			}
-			existing = filepath.Clean(target)
+		// Not filepath.Join, which would fold ".." before any link is resolved.
+		path = wd + string(os.PathSeparator) + path
+	}
+	links := 0
+	return resolve(string(os.PathSeparator), path, &links)
+}
+
+// resolve appends the names of rest to base, a directory already resolved, following each
+// symlink; links counts the links followed across the recursion, so a loop fails with ELOOP.
+func resolve(base, rest string, links *int) (string, error) {
+	for _, name := range strings.Split(rest, string(os.PathSeparator)) {
+		switch name {
+		case "", ".":
+			continue
+		case "..":
+			base = filepath.Dir(base)
 			continue
 		}
-		tail = filepath.Join(filepath.Base(existing), tail)
-		existing = parent
+		next := filepath.Join(base, name)
+		fi, err := os.Lstat(next)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			base = next // nothing to resolve: kept as written
+			continue
+		case err != nil:
+			return "", err
+		case fi.Mode()&fs.ModeSymlink == 0:
+			base = next
+			continue
+		}
+		if *links++; *links > maxLinks {
+			return "", &fs.PathError{Op: "canonical", Path: next, Err: syscall.ELOOP}
+		}
+		target, err := os.Readlink(next)
+		if err != nil {
+			return "", err
+		}
+		if filepath.IsAbs(target) {
+			base = string(os.PathSeparator)
+		}
+		// A relative target starts from the directory that really holds the link.
+		if base, err = resolve(base, target, links); err != nil {
+			return "", err
+		}
 	}
+	return base, nil
 }
 
 // Contains reports whether path is root or lies under it, comparing whole directory names.

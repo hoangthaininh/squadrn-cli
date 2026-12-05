@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -44,6 +45,12 @@ func TestExecute_MapsOutcomesToExitCodes(t *testing.T) {
 		{name: "unknown help topic suggests", args: []string{"help", "vrsion"}, wantCode: exitUsage, wantStderr: `Did you mean "version"?`},
 		{name: "unknown help topic without a near name", args: []string{"help", "zzzzzz"}, wantCode: exitUsage, wantStderr: "Check the list of commands in the help."},
 		{name: "unknown help subtopic", args: []string{"help", "version", "extra"}, wantCode: exitUsage, wantStderr: `unexpected argument "extra"`},
+		{name: "suggests help", args: []string{"hlep"}, wantCode: exitUsage, wantStderr: `Did you mean "help"?`},
+		{name: "suggests help for a prefix", args: []string{"h"}, wantCode: exitUsage, wantStderr: `Did you mean "help"?`},
+		{name: "suggests help for another case", args: []string{"HELP"}, wantCode: exitUsage, wantStderr: `Did you mean "help"?`},
+		{name: "far from help gets no suggestion", args: []string{"hxyz"}, wantCode: exitUsage, wantStderr: "Check the list of commands in the help."},
+		{name: "cobra completion command is unknown", args: []string{"__complete", "v"}, wantCode: exitUsage, wantStderr: "error: unknown command \"__complete\"\n  Check the list of commands in the help.\n  Run: sqd --help\n"},
+		{name: "help output names the docs root", args: []string{"help", "version"}, wantCode: 0, wantStdout: "Docs: https://github.com/hoangthaininh/squadrn-cli\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -175,6 +182,23 @@ func TestExecute_HelpWriteFailureExitsWithError(t *testing.T) {
 	if code := Execute([]string{"--help"}, nil, stdout, stderr, noEnv); code != exitError {
 		t.Fatalf("Execute(--help) with a closed stdout = %d, want %d", code, exitError)
 	}
+	if errOut := readFile(t, stderr); !strings.HasPrefix(errOut, "error: could not write standard output: ") {
+		t.Fatalf("stderr = %q", errOut)
+	}
+}
+
+func TestLevenshtein(t *testing.T) {
+	for _, tt := range []struct {
+		a, b string
+		want int
+	}{
+		{"", "", 0}, {"help", "help", 0}, {"", "help", 4}, {"hlep", "help", 2},
+		{"helpp", "help", 1}, {"kitten", "sitting", 3}, {"é", "e", 1},
+	} {
+		if got := levenshtein(tt.a, tt.b); got != tt.want {
+			t.Errorf("levenshtein(%q, %q) = %d, want %d", tt.a, tt.b, got, tt.want)
+		}
+	}
 }
 
 const exitUsage = 2
@@ -198,4 +222,29 @@ func readFile(t *testing.T, f *os.File) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// Every --help fits a classic 80-column terminal, so no line wraps in the middle of a flag.
+func TestHelp_FitsEightyColumns(t *testing.T) {
+	a := &app{getenv: noEnv}
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		if !c.IsAvailableCommand() && c.HasParent() {
+			return
+		}
+		stdout, stderr := tempFile(t, "stdout"), tempFile(t, "stderr")
+		args := append(strings.Fields(commandPath(c)), "--help")
+		if code := Execute(args, nil, stdout, stderr, noEnv); code != 0 {
+			t.Fatalf("Execute(%v) = %d: %s", args, code, readFile(t, stderr))
+		}
+		for _, line := range strings.Split(readFile(t, stdout), "\n") {
+			if n := utf8.RuneCountInString(line); n > 80 {
+				t.Errorf("sqd %v: line of %d columns: %q", args, n, line)
+			}
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(a.newRootCmd())
 }

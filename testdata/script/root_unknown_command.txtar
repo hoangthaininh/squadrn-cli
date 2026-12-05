@@ -18,6 +18,22 @@ cmp stderr argument.txt
 ! exec sqd zzzzzz
 cmp stderr nomatch.txt
 
+# The help command is suggested like any other.
+! exec sqd hlep
+cmp stderr help.txt
+
+# Cobra's hidden completion commands are unknown until shell completion lands.
+! exec sqd __complete version ''
+! stdout .
+stderr '^error: unknown command "__complete"$'
+! exec sqd __completeNoDesc version ''
+! stdout .
+stderr '^error: unknown command "__completeNoDesc"$'
+
+-- help.txt --
+error: unknown command "hlep"
+  Did you mean "help"?
+  Run: sqd --help
 -- unknown.txt --
 error: unknown command "vrsion"
   Did you mean "version"?
