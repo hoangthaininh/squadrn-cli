@@ -71,7 +71,7 @@ type AgentConfig struct {
 	Toolchains   []string // pnpm | npm | yarn | bun | go | uv
 	Tier         Tier     // main session model by tier when Model is empty
 	Model        string   // alias or model name, opusplan included; empty: use Tier
-	Effort       string   // low | medium | high | xhigh | max; empty: not set
+	Effort       string   // low | medium | high | xhigh; empty: not set (ADR 0014)
 	Advisor      string   // advisor model; empty: off
 	CodeMode     bool     // experimental, off by default
 	CrossSession bool     // lets the workspace's sessions message each other
