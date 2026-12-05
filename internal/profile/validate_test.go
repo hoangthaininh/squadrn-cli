@@ -3,261 +3,385 @@ package profile
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
-// base is a minimal valid profile; each case appends tables to it.
-const base = `schema = 1
-[tier.claude.max]
-fast = "haiku"
-balanced = "sonnet"
-deep = "best"
-[account.me-claude]
-agent = "claude"
-plan = "max"
-auth = "subscription"
-[account.me-codex]
+func with(snippets ...string) string {
+	return base + "\n" + strings.Join(snippets, "\n")
+}
+
+func replaced(old, replacement string) string {
+	if !strings.Contains(base, old) {
+		panic("base has no " + old)
+	}
+	return strings.Replace(base, old, replacement, 1)
+}
+
+func problem(path, key string, args map[string]string) Problem {
+	return Problem{Path: path, Message: msg.Text(key, args)}
+}
+
+// lineOf returns the 1-based line of the first occurrence of s in doc.
+func lineOf(doc, s string) string {
+	i := strings.Index(doc, s)
+	return strconv.Itoa(strings.Count(doc[:i], "\n") + 1)
+}
+
+const codexAccount = `[account.x-codex]
 agent = "codex"
-auth = "subscription"
+auth  = "subscription"
 `
 
-// Every rule of "Hồ sơ: squadrn.toml" has at least one accepted and one rejected case.
-func TestValidate_Rules(t *testing.T) {
-	tests := []struct {
-		name string
-		src  string // appended to base; with schema in it, replaces base
-		path string // empty: accepted
-		msg  string
-	}{
-		// schema
-		{"schema current", "", "", ""},
-		{"schema missing", "schema-less", "schema", "missing, and required"},
-		{"schema newer", "schema = 2", "schema", "schema 2 is newer than this squadrn reads; update squadrn"},
-		{"schema zero", "schema = 0", "schema", "schema 0 is not supported; this squadrn reads schema 1"},
+const proProfile = `
+[account.me-claude]
+agent = "claude"
+plan  = "pro"
+auth  = "subscription"
 
-		// names
-		{"account name ok", acct("acme-claude-ci", `agent = "claude"`, `plan = "max"`, `auth = "subscription"`), "", ""},
-		{"account name uppercase", acct("Acme", `agent = "claude"`, `plan = "max"`, `auth = "subscription"`), "account.Acme", `"Acme" must be 2 to 32 lowercase letters, digits or dashes, starting with a letter`},
-		{"account name too long", acct(strings.Repeat("a", 33), `agent = "codex"`, `auth = "subscription"`), "account." + strings.Repeat("a", 33), `"` + strings.Repeat("a", 33) + `" must be 2 to 32 lowercase letters, digits or dashes, starting with a letter`},
-		{"workspace name starts with a digit", ws("1x", `dir = "~/x"`), "workspace.1x", `"1x" must be 2 to 32 lowercase letters, digits or dashes, starting with a letter`},
+[workspace.me]
+dir    = "~/me"
+claude = "me-claude"
 
-		// account fields
-		{"agent missing", acct("x-claude", `plan = "max"`, `auth = "subscription"`), "account.x-claude.agent", "missing, and required"},
-		{"claude plan missing", acct("x-claude", `agent = "claude"`, `auth = "subscription"`), "account.x-claude.plan", "missing, and required"},
-		{"claude plan unknown", acct("x-claude", `agent = "claude"`, `plan = "free"`, `auth = "subscription"`), "account.x-claude.plan", `"free" is not one of: pro, max, team, enterprise, api`},
-		{"codex plan optional", acct("x-codex", `agent = "codex"`, `auth = "subscription"`), "", ""},
-		{"auth missing", acct("x-codex", `agent = "codex"`), "account.x-codex.auth", "missing, and required"},
-		{"auth unknown", acct("x-codex", `agent = "codex"`, `auth = "oauth"`), "account.x-codex.auth", `"oauth" is not one of: subscription, api-key, wif`},
-		{"api-key with reference", acct("x-codex", `agent = "codex"`, `auth = "api-key"`, `secret = "env:OPENAI_API_KEY"`), "", ""},
-		{"api-key without secret", acct("x-codex", `agent = "codex"`, `auth = "api-key"`), "account.x-codex.secret", `auth "api-key" needs a secret reference`},
-		{"secret value, not a reference", acct("x-codex", `agent = "codex"`, `auth = "api-key"`, `secret = "sk-live-123"`), "account.x-codex.secret", "secret must be a reference (pass:, keychain:, op://, env:), not a value"},
-		{"secret without api-key", acct("x-codex", `agent = "codex"`, `auth = "subscription"`, `secret = "pass:x"`), "account.x-codex.secret", `secret is used only with auth "api-key"`},
-		{"wif with plan api", acct("x-claude", `agent = "claude"`, `plan = "api"`, `auth = "wif"`) + tier("api", "haiku", "sonnet", "opus"), "", ""},
-		{"wif without plan api", acct("x-claude", `agent = "claude"`, `plan = "max"`, `auth = "wif"`), "account.x-claude.auth", `auth "wif" needs plan "api"`},
-		{"wif with secret", acct("x-claude", `agent = "claude"`, `plan = "api"`, `auth = "wif"`, `secret = "pass:x"`) + tier("api", "haiku", "sonnet", "opus"), "account.x-claude.secret", `secret is used only with auth "api-key"`},
-		{"identity email", acct("x-codex", `agent = "codex"`, `auth = "subscription"`, `identity = "dev@acme.com"`), "", ""},
-		{"identity not an email", acct("x-codex", `agent = "codex"`, `auth = "subscription"`, `identity = "dev"`), "account.x-codex.identity", `"dev" is not an email address`},
+[tier.claude.pro]
+fast     = "haiku"
+balanced = "sonnet"
+deep     = "sonnet"
+`
 
-		// tiers
-		{"plan without tier table", acct("x-claude", `agent = "claude"`, `plan = "team"`, `auth = "subscription"`), "account.x-claude.plan", `plan "team" needs a [tier.claude.team] table`},
-		{"tier table incomplete", "[tier.claude.pro]\nfast = \"haiku\"\nbalanced = \"sonnet\"\n", "tier.claude.pro.deep", "missing, and required"},
-		{"tier unknown key", tier("team", "haiku", "sonnet", "best") + "turbo = \"haiku\"\n", "tier.claude.team.turbo", "unknown key"},
-		{"tier unknown plan", tier("free", "haiku", "sonnet", "sonnet"), "tier.claude.free", `"free" is not one of: pro, max, team, enterprise, api`},
-		{"tier full model name", tier("team", "haiku", "claude-sonnet-5-5", "best"), "", ""},
-		{"tier opusplan refused", tier("team", "haiku", "opusplan", "best"), "tier.claude.team.balanced", `"opusplan" is not a model alias or a full model name`},
-		{"pro deep sonnet", tier("pro", "haiku", "sonnet", "sonnet"), "", ""},
-		{"pro deep opus", tier("pro", "haiku", "sonnet", "opus"), "tier.claude.pro.deep", "the Pro plan cannot use Opus models"},
-		{"pro deep best", tier("pro", "haiku", "sonnet", "best"), "tier.claude.pro.deep", "the Pro plan cannot use Opus models"},
-		{"pro balanced full opus name", tier("pro", "haiku", "claude-opus-5-5", "sonnet"), "tier.claude.pro.balanced", "the Pro plan cannot use Opus models"},
-		{"pro fast opus", tier("pro", "opus", "sonnet", "sonnet"), "tier.claude.pro.fast", "the Pro plan cannot use Opus models"},
-		{"pro older opus name", tier("pro", "haiku", "sonnet", "claude-3-opus-20240229"), "tier.claude.pro.deep", "the Pro plan cannot use Opus models"},
-		{"pro full sonnet name", tier("pro", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-3-5-sonnet-20241022"), "", ""},
-		{"pro workspace model opus", proWorkspace(`model = "opus[1m]"`), "workspace.wk.agent.model", "the Pro plan cannot use Opus models"},
-		{"pro workspace advisor best", proWorkspace(`advisor = "best"`), "workspace.wk.agent.advisor", "the Pro plan cannot use Opus models"},
-		{"pro workspace opusplan", proWorkspace(`model = "opusplan"`), "workspace.wk.agent.model", "the Pro plan cannot use Opus models"},
-		{"pro workspace sonnet", proWorkspace(`model = "sonnet"`, `advisor = "claude-sonnet-5-5"`), "", ""},
-		{"max workspace opus", ws("wk", `dir = "~/wk"`, `claude = "me-claude"`) + "[workspace.wk.agent]\nmodel = \"opus\"\n", "", ""},
-		{"codex tier", "[tier.codex]\nfast = \"gpt-6-luna\"\nbalanced = \"gpt-6.2-sol\"\ndeep = \"gpt-6.2-sol\"\n", "", ""},
-		{"codex tier incomplete", "[tier.codex]\nfast = \"gpt-6-luna\"\n", "tier.codex.balanced", "missing, and required"},
-		{"codex tier with spaces", "[tier.codex]\nfast = \"gpt 6\"\nbalanced = \"a\"\ndeep = \"b\"\n", "tier.codex.fast", `"gpt 6" is not a model alias or a full model name`},
+type ruleCase struct {
+	rule string
+	name string
+	doc  string
+	want []Problem // empty: the profile is accepted
+}
 
-		// workspace keys
-		{"workspace with both agents", ws("acme", `dir = "~/work/acme"`, `claude = "me-claude"`, `codex = "me-codex"`), "", ""},
-		{"workspace without agents", ws("blocked", `dir = "/srv/blocked"`), "", ""},
-		{"workspace dir missing", ws("acme", `claude = "me-claude"`), "workspace.acme.dir", "missing, and required"},
-		{"workspace account missing", ws("acme", `dir = "~/a"`, `claude = "nobody"`), "workspace.acme.claude", `account "nobody" does not exist`},
-		{"workspace account of the other agent", ws("acme", `dir = "~/a"`, `claude = "me-codex"`), "workspace.acme.claude", `account "me-codex" is for codex, not claude`},
-		{"workspace codex of the other agent", ws("acme", `dir = "~/a"`, `codex = "me-claude"`), "workspace.acme.codex", `account "me-claude" is for claude, not codex`},
-		{"nested unknown key", agent(`foo = 1`), "workspace.wk.agent.foo", "unknown key"},
-		{"workspace dir relative", ws("acme", `dir = "work/acme"`), "workspace.acme.dir", `"work/acme" is not an absolute path or a path under ~/`},
-		{"nested workspaces", ws("code", `dir = "~/code"`) + ws("globex", `dir = "~/code/globex"`), "", ""},
-		{"sibling prefix is not the same dir", ws("acme", `dir = "~/work/acme"`) + ws("old", `dir = "~/work/acme-old"`), "", ""},
-		{"same dir twice", ws("a", `dir = "~/work/acme"`) + ws("b", `dir = "/home/you/work/acme/"`), "workspace.b.dir", `same directory as workspace "a"`},
+func ruleCases() []ruleCase {
+	unknownEmail := with(codexAccount + `email = "a@b.co"`)
+	return []ruleCase{
+		{"account.table", "tables", base, nil},
+		{"account.keys", "known keys", base, nil},
+		{"workspace.table", "tables", base, nil},
+		{"gate.table", "table", with("[workspace.acme.gate]\ncommand = \"make check\""), nil},
+		{"agent.table", "table", with("[workspace.acme.agent]\ntier = \"fast\""), nil},
+		{"tier.table", "tables", base, nil},
+		{"schema", "current schema", base, nil},
+		{"schema", "missing", replaced("schema = 1\n", ""), []Problem{problem("schema", "profile.problem.required", nil)}},
+		{"schema", "newer", replaced("schema = 1", "schema = 2"), []Problem{problem("schema", "profile.problem.schema_newer", map[string]string{"schema": "2", "max": "1"})}},
+		{"schema", "newer hides every other problem", strings.Replace(with("[workspace.Bad]\ndir = \"rel\"\nnew_key = 1"), "schema = 1", "schema = 2", 1), []Problem{problem("schema", "profile.problem.schema_newer", map[string]string{"schema": "2", "max": "1"})}},
+		{"schema", "older", replaced("schema = 1", "schema = 0"), []Problem{problem("schema", "profile.problem.schema_old_one", map[string]string{"schema": "0", "max": "1"})}},
+		{"schema", "not a whole number", replaced("schema = 1", "schema = 1.5"), []Problem{problem("schema", "profile.problem.not_integer", nil)}},
 
-		// agent settings
-		{"effort ok", agent(`effort = "xhigh"`), "", ""},
-		{"effort unknown", agent(`effort = "extreme"`), "workspace.wk.agent.effort", `"extreme" is not one of: low, medium, high, xhigh, max`},
-		{"tier ok", agent(`tier = "deep"`), "", ""},
-		{"tier unknown", agent(`tier = "huge"`), "workspace.wk.agent.tier", `"huge" is not one of: fast, balanced, deep`},
-		{"toolchains ok", agent(`toolchains = ["pnpm", "npm", "yarn", "bun", "go", "uv"]`), "", ""},
-		{"toolchain unknown", agent(`toolchains = ["go", "cargo"]`), "workspace.wk.agent.toolchains[1]", `"cargo" is not one of: pnpm, npm, yarn, bun, go, uv`},
-		{"model alias with context", agent(`model = "opus[1m]"`, `advisor = "opus"`), "", ""},
-		{"model with spaces", agent(`model = "claude opus"`), "workspace.wk.agent.model", `"claude opus" is not a model alias or a full model name`},
-		{"domains ok", agent(`domains = ["github.com", "*.npmjs.org", "binaries.prisma.sh"]`), "", ""},
-		{"domain with scheme", agent(`domains = ["https://github.com"]`), "workspace.wk.agent.domains[0]", `"https://github.com" is not a bare domain name such as github.com or *.npmjs.org`},
-		{"domain with path", agent(`domains = ["github.com/acme"]`), "workspace.wk.agent.domains[0]", `"github.com/acme" is not a bare domain name such as github.com or *.npmjs.org`},
-		{"domain with port", agent(`domains = ["github.com:443"]`), "workspace.wk.agent.domains[0]", `"github.com:443" is not a bare domain name such as github.com or *.npmjs.org`},
-		{"domain single label and punycode", agent(`domains = ["localhost", "example.xn--p1ai"]`), "", ""},
-		{"domain bare wildcard", agent(`domains = ["*"]`), "workspace.wk.agent.domains[0]", `"*" is not a bare domain name such as github.com or *.npmjs.org`},
-		{"allow ok", agent(`allow = ["Bash(pnpm db:status *)", "WebFetch(domain:github.com)", "mcp__plane__list_projects", "Read(src/**)", "Edit(/srv/app/**)"]`), "", ""},
-		{"allow Read(**)", agent(`allow = ["Read(**)"]`), "workspace.wk.agent.allow[0]", `"Read(**)" allows every use of the tool`},
-		{"allow Edit(//**)", agent(`allow = ["Edit(//**)"]`), "workspace.wk.agent.allow[0]", `"Edit(//**)" allows every use of the tool`},
-		{"allow Read(~/**)", agent(`allow = ["Read(~/**)"]`), "workspace.wk.agent.allow[0]", `"Read(~/**)" allows every use of the tool`},
-		{"allow any domain", agent(`allow = ["WebFetch(domain:*)"]`), "workspace.wk.agent.allow[0]", `"WebFetch(domain:*)" allows every use of the tool`},
-		{"allow MCP without a server", agent(`allow = ["mcp____list"]`), "workspace.wk.agent.allow[0]", `"mcp____list" allows every use of the tool`},
-		{"allow blank specifier", agent(`allow = ["Bash( )"]`), "workspace.wk.agent.allow[0]", `"Bash( )" is not a permission rule such as Bash(go test *)`},
-		{"allow bare Bash", agent(`allow = ["Bash"]`), "workspace.wk.agent.allow[0]", `"Bash" allows every use of the tool`},
-		{"allow Bash(*)", agent(`allow = ["Bash(*)"]`), "workspace.wk.agent.allow[0]", `"Bash(*)" allows every use of the tool`},
-		{"allow Read(:*)", agent(`allow = ["Read( :* )"]`), "workspace.wk.agent.allow[0]", `"Read( :* )" allows every use of the tool`},
-		{"allow whole MCP server", agent(`allow = ["mcp__plane"]`), "workspace.wk.agent.allow[0]", `"mcp__plane" allows every use of the tool`},
-		{"allow not a rule", agent(`allow = ["rm -rf /"]`), "workspace.wk.agent.allow[0]", `"rm -rf /" is not a permission rule such as Bash(go test *)`},
-		{"allow empty specifier", agent(`allow = ["Bash()"]`), "workspace.wk.agent.allow[0]", `"Bash()" is not a permission rule such as Bash(go test *)`},
+		{"defaults.secret_backend", "pass", with("[defaults]\nsecret_backend = \"pass\""), nil},
+		{"defaults.secret_backend", "keychain", with("[defaults]\nsecret_backend = \"keychain\""), nil},
+		{"defaults.secret_backend", "onepassword", with("[defaults]\nsecret_backend = \"onepassword\""), nil},
+		{"defaults.secret_backend", "env", with("[defaults]\nsecret_backend = \"env\""), nil},
+		{"defaults.secret_backend", "unknown backend", with("[defaults]\nsecret_backend = \"vault\""), []Problem{problem("defaults.secret_backend", "profile.problem.backend_choice", nil)}},
+		{"defaults.secret_backend", "defaults not a table", replaced("schema = 1", "schema = 1\ndefaults = \"pass\""), []Problem{problem("defaults", "profile.problem.not_table", nil)}},
 
-		// gate
-		{"gate timeout at the limit", gate(`timeout = "180s"`), "", ""},
-		{"gate timeout over the limit", gate(`timeout = "3m1s"`), "workspace.wk.gate.timeout", "3m1s is over the 180s limit of the Stop hook"},
-		{"gate timeout not a duration", gate(`timeout = "90"`), "workspace.wk.gate.timeout", `"90" is not a positive duration such as 90s`},
-		{"gate timeout negative", gate(`timeout = "-5s"`), "workspace.wk.gate.timeout", `"-5s" is not a positive duration such as 90s`},
+		{"account.name", "pattern", with(strings.Replace(codexAccount, "x-codex", "a1-b2", 1)), nil},
+		{"account.name", "uppercase", with(strings.Replace(codexAccount, "x-codex", "Acme", 1)), []Problem{problem("account.Acme", "profile.problem.name", nil)}},
+		{"account.name", "one letter", with(strings.Replace(codexAccount, "x-codex", "a", 1)), []Problem{problem("account.a", "profile.problem.name", nil)}},
+		{"account.name", "leading digit", with(strings.Replace(codexAccount, "x-codex", "1acme", 1)), []Problem{problem("account.1acme", "profile.problem.name", nil)}},
+		{"account.name", "underscore", with(strings.Replace(codexAccount, "x-codex", "a_b", 1)), []Problem{problem("account.a_b", "profile.problem.name", nil)}},
+		{"account.name", "33 characters", with(strings.Replace(codexAccount, "x-codex", "a"+strings.Repeat("b", 32), 1)), []Problem{problem("account.a"+strings.Repeat("b", 32), "profile.problem.name", nil)}},
+		{"account.table", "not a table", with("[account]\nx-codex = 1"), []Problem{problem("account.x-codex", "profile.problem.not_table", nil)}},
+		{"account.keys", "unknown key", unknownEmail, []Problem{problem("account.x-codex.email", "profile.problem.unknown_key", map[string]string{"line": lineOf(unknownEmail, "email")})}},
 
-		// defaults
-		{"secret backend ok", "[defaults]\nsecret_backend = \"onepassword\"\n", "", ""},
-		{"secret backend unknown", "[defaults]\nsecret_backend = \"vault\"\n", "defaults.secret_backend", `"vault" is not one of: pass, keychain, onepassword, env`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			src := base + tt.src
-			switch {
-			case tt.src == "schema-less":
-				src = strings.TrimPrefix(base, "schema = 1\n")
-			case strings.HasPrefix(tt.src, "schema ="):
-				src = tt.src + "\n" + strings.TrimPrefix(base, "schema = 1\n")
-			}
+		{"account.agent", "codex", with(codexAccount), nil},
+		{"account.agent", "missing", with("[account.x-codex]\nauth = \"subscription\""), []Problem{problem("account.x-codex.agent", "profile.problem.required", nil)}},
+		{"account.agent", "unknown agent", with(strings.Replace(codexAccount, `"codex"`, `"gemini"`, 1)), []Problem{problem("account.x-codex.agent", "profile.problem.agent_choice", nil)}},
 
-			_, err := parse([]byte(src), home)
+		{"account.plan", "codex plan is free", with(codexAccount + `plan = "plus"`), nil},
+		{"account.plan", "claude without plan", with("[account.x-claude]\nagent = \"claude\"\nauth = \"subscription\""), []Problem{problem("account.x-claude.plan", "profile.problem.required", nil)}},
+		{"account.plan", "claude unknown plan", with("[account.x-claude]\nagent = \"claude\"\nplan = \"gold\"\nauth = \"subscription\""), []Problem{problem("account.x-claude.plan", "profile.problem.plan_choice", nil)}},
 
-			if tt.path == "" {
-				if err != nil {
-					t.Fatalf("rejected: %v\n%+v", err, problemsOf(err))
-				}
-				return
-			}
-			got := problemsOf(err)
-			for _, p := range got {
-				if p.Path == tt.path && p.Message == tt.msg {
-					return
-				}
-			}
-			t.Fatalf("problems = %+v\nwant %s: %s", got, tt.path, tt.msg)
-		})
+		{"account.auth", "subscription", base, nil},
+		{"account.auth", "missing", with("[account.x-codex]\nagent = \"codex\""), []Problem{problem("account.x-codex.auth", "profile.problem.required", nil)}},
+		{"account.auth", "unknown method", with(strings.Replace(codexAccount, `"subscription"`, `"oauth"`, 1)), []Problem{problem("account.x-codex.auth", "profile.problem.auth_choice", nil)}},
+
+		{"account.secret", "api-key with a reference", with("[account.x-codex]\nagent = \"codex\"\nauth = \"api-key\"\nsecret = \"op://vault/openai/key\""), nil},
+		{"account.secret", "api-key without secret", with("[account.x-codex]\nagent = \"codex\"\nauth = \"api-key\""), []Problem{problem("account.x-codex.secret", "profile.problem.required", nil)}},
+		{"account.secret", "api-key with a value", with("[account.x-codex]\nagent = \"codex\"\nauth = \"api-key\"\nsecret = \"sk-123\""), []Problem{problem("account.x-codex.secret", "profile.problem.secret_ref", nil)}},
+		{"account.secret", "subscription with secret", with(codexAccount + `secret = "pass:x"`), []Problem{problem("account.x-codex.secret", "profile.problem.secret_unused", nil)}},
+		{"account.secret", "wif with secret", with("[account.x-codex]\nagent = \"codex\"\nauth = \"wif\"\nsecret = \"pass:x\""), []Problem{problem("account.x-codex.secret", "profile.problem.secret_unused", nil)}},
+
+		{"account.wif", "claude on api", with("[account.ci-claude]\nagent = \"claude\"\nplan = \"api\"\nauth = \"wif\"", "[tier.claude.api]\nfast = \"haiku\"\nbalanced = \"sonnet\"\ndeep = \"opus\""), nil},
+		{"account.wif", "codex without plan", with("[account.ci-codex]\nagent = \"codex\"\nauth = \"wif\""), nil},
+		{"account.wif", "codex with any plan", with("[account.ci-codex]\nagent = \"codex\"\nplan = \"business\"\nauth = \"wif\""), nil},
+		{"account.wif", "claude on team", with("[account.ci-claude]\nagent = \"claude\"\nplan = \"team\"\nauth = \"wif\""), []Problem{problem("account.ci-claude.plan", "profile.problem.wif_plan", nil)}},
+		{"account.wif", "claude without plan", with("[account.ci-claude]\nagent = \"claude\"\nauth = \"wif\""), []Problem{problem("account.ci-claude.plan", "profile.problem.required", nil)}},
+
+		{"account.identity", "email", with(codexAccount + `identity = "dev@acme.com"`), nil},
+		{"account.identity", "no domain", with(codexAccount + `identity = "dev"`), []Problem{problem("account.x-codex.identity", "profile.problem.email", nil)}},
+		{"account.identity", "no dot", with(codexAccount + `identity = "dev@acme"`), []Problem{problem("account.x-codex.identity", "profile.problem.email", nil)}},
+		{"account.identity", "space", with(codexAccount + `identity = "d v@acme.com"`), []Problem{problem("account.x-codex.identity", "profile.problem.email", nil)}},
+
+		{"account.tier", "plan with its tier table", base, nil},
+		{"account.tier", "plan without tier table", with("[account.me-claude]\nagent = \"claude\"\nplan = \"max\"\nauth = \"subscription\""), []Problem{problem("account.me-claude.plan", "profile.problem.no_tier", map[string]string{"plan": "max"})}},
+
+		{"workspace.name", "pattern", with("[workspace.globex-2]\ndir = \"~/globex\""), nil},
+		{"workspace.name", "uppercase", with("[workspace.Globex]\ndir = \"~/globex\""), []Problem{problem("workspace.Globex", "profile.problem.name", nil)}},
+		{"workspace.table", "not a table", with("[workspace]\nglobex = \"~/globex\""), []Problem{problem("workspace.globex", "profile.problem.not_table", nil)}},
+
+		{"workspace.dir", "absolute", with("[workspace.globex]\ndir = \"/srv/globex\""), nil},
+		{"workspace.dir", "home itself", with("[workspace.globex]\ndir = \"~\""), nil},
+		{"workspace.dir", "missing", with("[workspace.globex]\nclaude = \"acme-claude\""), []Problem{problem("workspace.globex.dir", "profile.problem.required", nil)}},
+		{"workspace.dir", "relative", with("[workspace.globex]\ndir = \"code/globex\""), []Problem{problem("workspace.globex.dir", "profile.problem.relative_dir", nil)}},
+		{"workspace.dir", "control character", with("[workspace.globex]\ndir = \"~/glo\\u0000bex\""), []Problem{problem("workspace.globex.dir", "profile.problem.dir_control", nil)}},
+		{"workspace.dir", "another user's home", with("[workspace.globex]\ndir = \"~bob/globex\""), []Problem{problem("workspace.globex.dir", "profile.problem.relative_dir", nil)}},
+
+		{"workspace.same_dir", "nested", with("[workspace.api]\ndir = \"~/work/acme/api\""), nil},
+		{"workspace.same_dir", "sibling with a common prefix", with("[workspace.acme-old]\ndir = \"~/work/acme-old\""), nil},
+		{"workspace.same_dir", "two bad dirs are not the same directory", with("[workspace.w1]\ndir = \"~/\\u0007\"\n[workspace.w2]\ndir = \"~/\\u0007\""), []Problem{
+			problem("workspace.w1.dir", "profile.problem.dir_control", nil),
+			problem("workspace.w2.dir", "profile.problem.dir_control", nil),
+		}},
+		{"workspace.same_dir", "same directory", with("[workspace.zz]\ndir = \"~/work/acme/\""), []Problem{problem("workspace.zz.dir", "profile.problem.same_dir", map[string]string{"name": "acme"})}},
+
+		{"workspace.accounts", "no agent at all", with("[workspace.globex]\ndir = \"~/globex\""), nil},
+		{"workspace.accounts", "missing account", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = \"globex-claude\""), []Problem{problem("workspace.globex.claude", "profile.problem.no_account", map[string]string{"name": "globex-claude"})}},
+		{"workspace.accounts", "claude key names a codex account", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = \"acme-codex\""), []Problem{problem("workspace.globex.claude", "profile.problem.wrong_agent", map[string]string{"name": "acme-codex", "agent": "codex"})}},
+		{"workspace.accounts", "codex key names a claude account", with("[workspace.globex]\ndir = \"~/globex\"\ncodex = \"acme-claude\""), []Problem{problem("workspace.globex.codex", "profile.problem.wrong_agent", map[string]string{"name": "acme-claude", "agent": "claude"})}},
+
+		{"workspace.text", "policy and client", with("[workspace.globex]\ndir = \"~/globex\"\npolicy = \"policies/globex.md\"\nclient = \"Globex Corp.\""), nil},
+		{"workspace.text", "client not a string", with("[workspace.globex]\ndir = \"~/globex\"\nclient = 1"), []Problem{problem("workspace.globex.client", "profile.problem.not_string", nil)}},
+
+		{"gate.timeout", "90 seconds", with("[workspace.acme.gate]\ncommand = \"make check\"\ntimeout = \"90s\""), nil},
+		{"gate.timeout", "the 180 second limit", with("[workspace.acme.gate]\ntimeout = \"3m\""), nil},
+		{"gate.timeout", "over the limit", with("[workspace.acme.gate]\ntimeout = \"181s\""), []Problem{problem("workspace.acme.gate.timeout", "profile.problem.timeout_range", nil)}},
+		{"gate.timeout", "zero", with("[workspace.acme.gate]\ntimeout = \"0s\""), []Problem{problem("workspace.acme.gate.timeout", "profile.problem.timeout_range", nil)}},
+		{"gate.timeout", "not a duration", with("[workspace.acme.gate]\ntimeout = \"soon\""), []Problem{problem("workspace.acme.gate.timeout", "profile.problem.duration", nil)}},
+		{"gate.table", "not a table", replaced("codex  = \"acme-codex\"\n", "codex  = \"acme-codex\"\ngate   = \"make\"\n"), []Problem{problem("workspace.acme.gate", "profile.problem.not_table", nil)}},
+
+		{"agent.toolchains", "all six", with("[workspace.acme.agent]\ntoolchains = [\"pnpm\", \"npm\", \"yarn\", \"bun\", \"go\", \"uv\"]"), nil},
+		{"agent.toolchains", "unknown toolchain", with("[workspace.acme.agent]\ntoolchains = [\"go\", \"maven\"]"), []Problem{problem("workspace.acme.agent.toolchains[1]", "profile.problem.toolchain", map[string]string{"name": "maven"})}},
+		{"agent.tier", "deep", with("[workspace.acme.agent]\ntier = \"deep\""), nil},
+		{"agent.tier", "unknown tier", with("[workspace.acme.agent]\ntier = \"turbo\""), []Problem{problem("workspace.acme.agent.tier", "profile.problem.tier_choice", nil)}},
+		{"agent.effort", "xhigh", with("[workspace.acme.agent]\neffort = \"xhigh\""), nil},
+		{"agent.effort", "unknown level", with("[workspace.acme.agent]\neffort = \"extreme\""), []Problem{problem("workspace.acme.agent.effort", "profile.problem.effort_choice", nil)}},
+		{"agent.bool", "code_mode and cross_session", with("[workspace.acme.agent]\ncode_mode = true\ncross_session = false"), nil},
+		{"agent.bool", "string instead of bool", with("[workspace.acme.agent]\ncross_session = \"yes\""), []Problem{problem("workspace.acme.agent.cross_session", "profile.problem.not_bool", nil)}},
+		{"agent.table", "not a table", replaced("codex  = \"acme-codex\"\n", "codex  = \"acme-codex\"\nagent  = \"claude\"\n"), []Problem{problem("workspace.acme.agent", "profile.problem.not_table", nil)}},
 	}
 }
 
-// A secret that is not a reference may be the secret itself: it is never echoed.
-func TestValidate_SecretValueIsNotEchoed(t *testing.T) {
-	_, err := parse([]byte(base+acct("x-codex", `agent = "codex"`, `auth = "api-key"`, `secret = "sk-live-123"`)), home)
+func modelCases() []ruleCase {
+	var cases []ruleCase
+	for _, m := range []string{"opusplan", "opusplan[1m]", "sonnet[1m]", "opus", "fable", "best", "haiku", "claude-sonnet-5", "claude-opus-4-1", "claude-sonnet-4-5-20250929", "default"} {
+		cases = append(cases, ruleCase{"agent.model", m, with("[workspace.acme.agent]\nmodel = \"" + m + "\""), nil})
+	}
+	for _, m := range []string{"gpt-5", "Sonnet", "claude-", "sonnet ", "sonnet[2m]"} {
+		cases = append(cases, ruleCase{"agent.model", m, with("[workspace.acme.agent]\nmodel = \"" + m + "\""),
+			[]Problem{problem("workspace.acme.agent.model", "profile.problem.claude_model", nil)}})
+	}
+	cases = append(cases,
+		ruleCase{"agent.model", "opusplan on a pro workspace", base + proProfile + "\n[workspace.me.agent]\nmodel = \"opusplan\"", nil},
+		ruleCase{"agent.advisor", "opus", with("[workspace.acme.agent]\nadvisor = \"opus\""), nil},
+		ruleCase{"agent.advisor", "default", with("[workspace.acme.agent]\nadvisor = \"default\""), []Problem{problem("workspace.acme.agent.advisor", "profile.problem.claude_model", nil)}},
+		ruleCase{"agent.advisor", "a Codex model", with("[workspace.acme.agent]\nadvisor = \"o3\""), []Problem{problem("workspace.acme.agent.advisor", "profile.problem.claude_model", nil)}},
+	)
+	return cases
+}
 
-	for _, p := range problemsOf(err) {
-		if strings.Contains(p.Message, "sk-live-123") || strings.Contains(p.Path, "sk-live-123") {
-			t.Fatalf("problem echoes the secret: %+v", p)
+func allowCases() []ruleCase {
+	var cases []ruleCase
+	for _, rule := range []string{
+		"Bash(pnpm db:status *)", "Bash(npm run test:*)", "Read(./src/**)", "Edit(//srv/app/**)",
+		"WebFetch(domain:example.com)", "WebFetch(domain:*.example.com)", "Bash(* --version)",
+		"mcp__github__get_issue", "mcp__github__get_*", "mcp__plugin_my-plugin_db__query", "Agent(Explore)",
+	} {
+		cases = append(cases, ruleCase{"agent.allow", rule, with("[workspace.acme.agent]\nallow = ['" + rule + "']"), nil})
+	}
+	for _, rule := range []string{
+		"Bash", "WebFetch", "Bash(*)", "Bash(:*)", "Bash(* *)", "Read(**)", "Read(//**)", "Edit(~/**)",
+		"Read(/**)", "Edit(./**)", "WebFetch(domain:*)", "mcp__github", "mcp__github__*", "mcp__github__", "mcp____tool",
+	} {
+		cases = append(cases, ruleCase{"agent.allow", "open " + rule, with("[workspace.acme.agent]\nallow = ['" + rule + "']"),
+			[]Problem{problem("workspace.acme.agent.allow[0]", "profile.problem.open_rule", map[string]string{"rule": rule})}})
+	}
+	for _, rule := range []string{
+		"", "Bash( )", "Bash()", "bash(ls)", "Bash(ls", "Bash ls", "B*", "*", "mcp__github__get_issue(x)", "mcp__git hub__x",
+	} {
+		cases = append(cases, ruleCase{"agent.allow", "invalid " + rule, with("[workspace.acme.agent]\nallow = ['" + rule + "']"),
+			[]Problem{problem("workspace.acme.agent.allow[0]", "profile.problem.rule", map[string]string{"rule": rule})}})
+	}
+	return cases
+}
+
+func domainCases() []ruleCase {
+	var cases []ruleCase
+	for _, d := range []string{"github.com", "*.npmjs.org", "localhost", "xn--bcher-kva.example", "a-b.c0.io", "*.com"} {
+		cases = append(cases, ruleCase{"agent.domains", d, with("[workspace.acme.agent]\ndomains = ['" + d + "']"), nil})
+	}
+	for _, d := range []string{"https://github.com", "github.com/org", "github.com:443", "*", "*.", "-a.com", "a-.com", "a..b", "example.com.", "ex ample.com", "*.*.com", ""} {
+		cases = append(cases, ruleCase{"agent.domains", "invalid " + d, with("[workspace.acme.agent]\ndomains = ['" + d + "']"),
+			[]Problem{problem("workspace.acme.agent.domains[0]", "profile.problem.domain", map[string]string{"domain": d})}})
+	}
+	return cases
+}
+
+func tierCases() []ruleCase {
+	codexTier := "[tier.codex]\nfast = \"gpt-6-luna\"\nbalanced = \"gpt-6.2-sol\"\ndeep = \"gpt-6.2-sol\""
+	return []ruleCase{
+		{"tier.claude", "complete table", base, nil},
+		{"tier.claude", "missing tier", replaced("deep     = \"best\"\n", ""), []Problem{problem("tier.claude.team.deep", "profile.problem.required", nil)}},
+		{"tier.claude", "unknown plan", with("[tier.claude.gold]\nfast = \"haiku\""), []Problem{problem("tier.claude.gold", "profile.problem.plan_choice", nil)}},
+		{"tier.claude", "unknown key", replaced("deep     = \"best\"\n", "deep     = \"best\"\nhuge = \"opus\"\n"), []Problem{problem("tier.claude.team.huge", "profile.problem.unknown_key", map[string]string{"line": "21"})}},
+		{"tier.model", "opus on pro", strings.Replace(base+proProfile, "deep     = \"sonnet\"", "deep     = \"opus\"", 1), nil},
+		{"tier.model", "full model name", replaced("deep     = \"best\"", "deep     = \"claude-opus-5-5\""), nil},
+		{"tier.model", "opusplan", replaced("deep     = \"best\"", "deep     = \"opusplan\""), []Problem{problem("tier.claude.team.deep", "profile.problem.tier_model", nil)}},
+		{"tier.model", "codex model", replaced("deep     = \"best\"", "deep     = \"gpt-6\""), []Problem{problem("tier.claude.team.deep", "profile.problem.tier_model", nil)}},
+		{"tier.codex", "complete table", with(codexTier), nil},
+		{"tier.codex", "missing tier", with(strings.Replace(codexTier, "balanced = \"gpt-6.2-sol\"\n", "", 1)), []Problem{problem("tier.codex.balanced", "profile.problem.required", nil)}},
+		{"tier.codex", "bad name", with(strings.Replace(codexTier, "\"gpt-6-luna\"", "\"GPT 6\"", 1)), []Problem{problem("tier.codex.fast", "profile.problem.codex_model", nil)}},
+		{"tier.table", "tier.claude not a table", replaced("[tier.claude.team]\nfast     = \"haiku\"\nbalanced = \"sonnet\"\ndeep     = \"best\"\n", "[tier]\nclaude = 1\n"), []Problem{
+			problem("account.acme-claude.plan", "profile.problem.no_tier", map[string]string{"plan": "team"}),
+			problem("tier.claude", "profile.problem.not_table", nil),
+		}},
+	}
+}
+
+// Every rule has at least one accepting and one rejecting case (M2 acceptance criterion).
+func TestLoad_Rules(t *testing.T) {
+	var all []ruleCase
+	for _, group := range [][]ruleCase{ruleCases(), modelCases(), allowCases(), domainCases(), tierCases()} {
+		all = append(all, group...)
+	}
+	accepts, rejects := map[string]int{}, map[string]int{}
+	for _, tc := range all {
+		if len(tc.want) == 0 {
+			accepts[tc.rule]++
+		} else {
+			rejects[tc.rule]++
+		}
+		t.Run(tc.rule+"/"+tc.name, func(t *testing.T) {
+			_, err := loadString(t, tc.doc)
+			if len(tc.want) == 0 {
+				if err != nil {
+					t.Fatalf("Load() = %v, problems %+v; want it accepted", err, problemsOrNil(err))
+				}
+				return
+			}
+			if got := problemsOf(t, err); !slices.Equal(got, tc.want) {
+				t.Fatalf("problems = %+v\nwant %+v", got, tc.want)
+			}
+		})
+	}
+	for rule := range accepts {
+		if rejects[rule] == 0 {
+			t.Errorf("rule %s has no rejecting case", rule)
+		}
+	}
+	for rule := range rejects {
+		if accepts[rule] == 0 {
+			t.Errorf("rule %s has no accepting case", rule)
 		}
 	}
 }
 
-// A problem found twice is reported once.
-func TestValidate_RepeatedProblemsAreReportedOnce(t *testing.T) {
-	v := &validator{}
-	v.add("schema", "x")
-	v.add("schema", "x")
-	if got := v.err().Problems; len(got) != 1 {
-		t.Fatalf("problems = %+v", got)
+// Once a binary reads two schemas, an old one is told the whole range.
+func TestSchemaProblem_Range(t *testing.T) {
+	tests := []struct {
+		n         int64
+		want      string
+		wantNewer bool
+	}{
+		{1, msg.Text("profile.problem.schema_old", map[string]string{"schema": "1", "min": "2", "max": "3"}), false},
+		{2, "", false},
+		{3, "", false},
+		{4, msg.Text("profile.problem.schema_newer", map[string]string{"schema": "4", "max": "3"}), true},
+	}
+	for _, tt := range tests {
+		if got, newer := schemaProblem(tt.n, 2, 3); got != tt.want || newer != tt.wantNewer {
+			t.Errorf("schemaProblem(%d, 2, 3) = %q, %v; want %q, %v", tt.n, got, newer, tt.want, tt.wantNewer)
+		}
 	}
 }
 
-// The directory is stored expanded and clean; one that cannot be resolved on this machine
-// is still accepted, since the profile may be shared with others.
-func TestValidate_Dir(t *testing.T) {
-	h := t.TempDir()
-	if err := os.WriteFile(filepath.Join(h, "file"), nil, 0o600); err != nil {
+// Every problem sentence in the catalog is expected by some test, so a rule cannot lose its
+// tests unnoticed. Rules label their cases themselves; this ties the labels to the catalog.
+func TestLoad_EveryProblemKeyIsTested(t *testing.T) {
+	catalog, err := os.ReadFile(filepath.Join("..", "msg", "catalog.go"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	src := "schema = 1\n" + ws("aa", `dir = "~/code/acme/"`) + ws("bb", `dir = "~/file/proj"`)
-
-	p, err := parse([]byte(src), h)
+	tests, err := filepath.Glob("*_test.go")
 	if err != nil {
-		t.Fatalf("parse: %v\n%+v", err, problemsOf(err))
+		t.Fatal(err)
 	}
-	if got := p.Workspaces["aa"].Dir; got != filepath.Join(h, "code", "acme") {
-		t.Fatalf("Dir = %q", got)
+	var src strings.Builder
+	for _, name := range tests {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src.Write(b)
 	}
-	if got := p.Workspaces["bb"].Dir; got != filepath.Join(h, "file", "proj") {
-		t.Fatalf("Dir = %q", got)
+	keys := regexp.MustCompile(`"(profile\.problem\.[a-z_]+)"`).FindAllSubmatch(catalog, -1)
+	if len(keys) == 0 {
+		t.Fatal("no profile.problem keys found in the catalog")
+	}
+	for _, k := range keys {
+		if !strings.Contains(src.String(), `"`+string(k[1])+`"`) {
+			t.Errorf("%s has no test", k[1])
+		}
 	}
 }
 
-// On macOS two spellings of one directory are the same directory.
-func TestValidate_SameDirFoldsCaseOnDarwin(t *testing.T) {
+func TestLoad_SameDirThroughSymlink(t *testing.T) {
+	home := t.TempDir()
+	realDir := filepath.Join(home, "work", "acme")
+	if err := os.MkdirAll(realDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(realDir, filepath.Join(home, "acme-link")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(writeProfile(t, with("[workspace.zz]\ndir = \"~/acme-link\"")), home)
+	want := []Problem{problem("workspace.zz.dir", "profile.problem.same_dir", map[string]string{"name": "acme"})}
+	if got := problemsOf(t, err); !slices.Equal(got, want) {
+		t.Fatalf("problems = %+v, want %+v", got, want)
+	}
+}
+
+func TestLoad_SameDirIgnoresCaseOnMacOS(t *testing.T) {
+	_, err := loadString(t, with("[workspace.zz]\ndir = \"~/Work/ACME\""))
 	if runtime.GOOS != "darwin" {
-		t.Skip("case folding applies on darwin only")
+		if err != nil {
+			t.Fatalf("Load() = %v; directories differing in case are distinct on %s", err, runtime.GOOS)
+		}
+		return
 	}
-	_, err := parse([]byte(base+ws("aa", `dir = "~/work/acme"`)+ws("bb", `dir = "~/Work/ACME"`)), home)
-
-	if got := problemsOf(err); len(got) != 1 || got[0].Path != "workspace.bb.dir" {
-		t.Fatalf("problems = %+v", got)
-	}
-}
-
-// An account with an unknown agent is reported once, on the account, not again on every
-// workspace that uses it.
-func TestValidate_UnknownAgentIsReportedOnce(t *testing.T) {
-	src := base + acct("x-gemini", `agent = "gemini"`, `auth = "subscription"`) + ws("acme", `dir = "~/a"`, `claude = "x-gemini"`)
-
-	if got := problemsOf(mustFail(src)); len(got) != 1 || got[0].Path != "account.x-gemini.agent" {
-		t.Fatalf("problems = %+v", got)
+	want := []Problem{problem("workspace.zz.dir", "profile.problem.same_dir", map[string]string{"name": "acme"})}
+	if got := problemsOf(t, err); !slices.Equal(got, want) {
+		t.Fatalf("problems = %+v, want %+v", got, want)
 	}
 }
 
-func problemsOf(err error) []Problem {
-	if ve, ok := err.(*ValidationError); ok { //nolint:errorlint // parse returns the type itself
-		return ve.Problems
+// A directory this machine cannot resolve is compared as written, not reported.
+func TestLoad_UnresolvableDirIsComparedAsWritten(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "file"), nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
-	return nil
+	p, err := Load(writeProfile(t, with("[workspace.zz]\ndir = \"~/file/sub\"")), home)
+	if err != nil {
+		t.Fatalf("Load() = %v, problems %+v", err, problemsOrNil(err))
+	}
+	if got := p.Workspaces["zz"].canonicalDir; got != filepath.Join(home, "file", "sub") {
+		t.Errorf("canonical dir = %q, want it as written", got)
+	}
 }
 
-func acct(name string, lines ...string) string {
-	return "[account." + name + "]\n" + strings.Join(lines, "\n") + "\n"
-}
-
-func ws(name string, lines ...string) string {
-	return "[workspace." + name + "]\n" + strings.Join(lines, "\n") + "\n"
-}
-
-func agent(lines ...string) string {
-	return ws("wk", `dir = "~/wk"`) + "[workspace.wk.agent]\n" + strings.Join(lines, "\n") + "\n"
-}
-
-func gate(lines ...string) string {
-	return ws("wk", `dir = "~/wk"`) + "[workspace.wk.gate]\n" + strings.Join(lines, "\n") + "\n"
-}
-
-// proWorkspace is a workspace bound to a Pro account, with the given agent settings.
-func proWorkspace(lines ...string) string {
-	return acct("me-pro", `agent = "claude"`, `plan = "pro"`, `auth = "subscription"`) +
-		tier("pro", "haiku", "sonnet", "sonnet") +
-		ws("wk", `dir = "~/wk"`, `claude = "me-pro"`) + "[workspace.wk.agent]\n" + strings.Join(lines, "\n") + "\n"
-}
-
-func tier(plan, fast, balanced, deep string) string {
-	return "[tier.claude." + plan + "]\nfast = \"" + fast + "\"\nbalanced = \"" + balanced + "\"\ndeep = \"" + deep + "\"\n"
+func TestCheckRule_ControlCharactersAreInvalid(t *testing.T) {
+	if checkRule("Bash(ls\n)") != ruleInvalid {
+		t.Fatal("a rule with a newline was accepted")
+	}
 }

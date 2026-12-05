@@ -1,260 +1,450 @@
 package profile
 
 import (
-	"cmp"
-	"maps"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
-// maxGateTimeout is the timeout of the core plugin's Stop hook, which runs the gate.
+// maxGateTimeout is the Stop hook timeout of the core plugin; a gate cannot outlast it.
 const maxGateTimeout = 180 * time.Second
 
 var (
-	nameRe   = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
-	emailRe  = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
-	modelRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\[\]-]*$`)
-	claudeRe = regexp.MustCompile(`^claude-[a-z0-9][a-z0-9.-]*$`)
-	domainRe = regexp.MustCompile(`^(\*\.)?[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$`)
-	ruleRe   = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9_-]*)(\((.+)\))?$`)
+	namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
+	emailShape  = regexp.MustCompile(`^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$`)
+
+	backends   = []string{"pass", "keychain", "onepassword", "env"}
+	plans      = []string{"pro", "max", "team", "enterprise", "api"}
+	auths      = []Auth{AuthSubscription, AuthAPIKey, AuthWIF}
+	tiers      = []Tier{TierFast, TierBalanced, TierDeep}
+	efforts    = []string{"low", "medium", "high", "xhigh", "max"}
+	toolchains = []string{"pnpm", "npm", "yarn", "bun", "go", "uv"} // compat/toolchains.toml from M5
 )
 
-var (
-	agents         = []string{string(AgentClaude), string(AgentCodex)}
-	auths          = []string{string(AuthSubscription), string(AuthAPIKey), string(AuthWIF)}
-	claudePlans    = []string{"pro", "max", "team", "enterprise", "api"}
-	tiers          = []string{string(TierFast), string(TierBalanced), string(TierDeep)}
-	efforts        = []string{"low", "medium", "high", "xhigh", "max"}
-	toolchains     = []string{"pnpm", "npm", "yarn", "bun", "go", "uv"} // M5 reads them from compat
-	secretBackends = []string{"pass", "keychain", "onepassword", "env"}
-	tierAliases    = []string{"haiku", "sonnet", "opus", "fable", "best"}
-)
-
-type validator struct {
-	home     string
-	problems []Problem
-}
-
-// add records a problem. The path holds table names from the file, so it is escaped like
-// every other value from the user.
-func (v *validator) add(path, message string) {
-	v.problems = append(v.problems, Problem{Path: msg.Escape(path), Message: message})
-}
-
-func (v *validator) err() *ValidationError {
-	slices.SortStableFunc(v.problems, func(a, b Problem) int {
-		return cmp.Or(strings.Compare(a.Path, b.Path), strings.Compare(a.Message, b.Message))
-	})
-	return &ValidationError{Problems: slices.Compact(v.problems)}
-}
-
-func (v *validator) profile(raw *rawProfile) *Profile {
-	p := &Profile{
-		Accounts:   map[string]Account{},
-		Workspaces: map[string]Workspace{},
-		Tiers:      Tiers{Claude: map[string]map[Tier]string{}, Codex: map[Tier]string{}},
-		canonical:  map[string]string{},
-	}
-	v.schema(raw.Schema, p)
-	p.Defaults.SecretBackend = cmp.Or(raw.Defaults.SecretBackend, defaultSecretBackend())
-	v.oneOf("defaults.secret_backend", p.Defaults.SecretBackend, secretBackends)
-	for _, name := range slices.Sorted(maps.Keys(raw.Account)) {
-		p.Accounts[name] = v.account(name, raw.Account[name])
-	}
-	v.tiers(raw.Tier, p)
-	for _, name := range slices.Sorted(maps.Keys(raw.Account)) {
-		a := p.Accounts[name]
-		if a.Agent == AgentClaude && slices.Contains(claudePlans, a.Plan) && p.Tiers.Claude[a.Plan] == nil {
-			v.add("account."+name+".plan", msg.Text("profile.problem.no_tier", map[string]string{"plan": a.Plan}))
-		}
-	}
-	for _, name := range slices.Sorted(maps.Keys(raw.Workspace)) {
-		p.Workspaces[name] = v.workspace(name, raw.Workspace[name], p)
-	}
-	v.sameDirs(p)
-	return p
-}
-
-// defaultSecretBackend is the platform's own store: Keychain on macOS, pass elsewhere.
-func defaultSecretBackend() string {
+// defaultBackend follows the portability table: Keychain on macOS, pass elsewhere.
+func defaultBackend() string {
 	if runtime.GOOS == "darwin" {
 		return "keychain"
 	}
 	return "pass"
 }
 
-func (v *validator) schema(s *int, p *Profile) {
-	switch {
-	case s == nil:
-		v.add("schema", msg.Text("profile.problem.required", nil))
-	case *s > MaxSchema:
-		v.add("schema", msg.Text("profile.problem.schema_newer", map[string]string{"schema": strconv.Itoa(*s)}))
-	case *s < MinSchema:
-		v.add("schema", msg.Text("profile.problem.schema_old", map[string]string{"schema": strconv.Itoa(*s), "supported": strconv.Itoa(MaxSchema)}))
-	default:
-		p.Schema = *s
+func (d *decoder) profile(raw map[string]any) *Profile {
+	p := &Profile{
+		Defaults:   Defaults{SecretBackend: defaultBackend()},
+		Accounts:   map[string]Account{},
+		Workspaces: map[string]Workspace{},
 	}
-}
-
-func (v *validator) name(path, name string) {
-	if !nameRe.MatchString(name) {
-		v.add(path, msg.Text("profile.problem.name", map[string]string{"name": name}))
+	var newer bool
+	p.Schema, newer = d.schema(raw)
+	if newer {
+		// A newer schema may add keys and rules this binary does not know, so checking the
+		// rest against today's rules would only report false problems.
+		return p
 	}
-}
-
-func (v *validator) required(path, value string) bool {
-	if value == "" {
-		v.add(path, msg.Text("profile.problem.required", nil))
-		return false
+	d.known(nil, raw, "schema", "defaults", "account", "workspace", "tier")
+	if v, ok := raw["defaults"]; ok {
+		d.defaults(v, &p.Defaults)
 	}
-	return true
-}
-
-func (v *validator) oneOf(path, value string, choices []string) bool {
-	if !slices.Contains(choices, value) {
-		v.add(path, msg.Text("profile.problem.one_of", map[string]string{"value": value, "choices": strings.Join(choices, ", ")}))
-		return false
-	}
-	return true
-}
-
-func (v *validator) account(name string, raw rawAccount) Account {
-	path := "account." + name
-	v.name(path, name)
-	a := Account{Name: name, Agent: Agent(raw.Agent), Plan: raw.Plan, Auth: Auth(raw.Auth), Secret: secret.Ref(raw.Secret), Identity: raw.Identity}
-	if v.required(path+".agent", raw.Agent) {
-		v.oneOf(path+".agent", raw.Agent, agents)
-	}
-	if a.Agent == AgentClaude && v.required(path+".plan", raw.Plan) {
-		v.oneOf(path+".plan", raw.Plan, claudePlans)
-	}
-	if v.required(path+".auth", raw.Auth) {
-		v.oneOf(path+".auth", raw.Auth, auths)
-	}
-	switch {
-	case a.Auth == AuthAPIKey && raw.Secret == "":
-		v.add(path+".secret", msg.Text("profile.problem.secret_need", nil))
-	case a.Auth != AuthAPIKey && raw.Secret != "":
-		v.add(path+".secret", msg.Text("profile.problem.secret_extra", nil))
-	case raw.Secret != "" && !a.Secret.Valid():
-		// The value itself is never echoed: it may be the secret.
-		v.add(path+".secret", msg.Text("profile.problem.secret_value", nil))
-	}
-	if a.Auth == AuthWIF && a.Plan != "api" {
-		v.add(path+".auth", msg.Text("profile.problem.wif", nil))
-	}
-	if raw.Identity != "" && !emailRe.MatchString(raw.Identity) {
-		v.add(path+".identity", msg.Text("profile.problem.email", map[string]string{"value": raw.Identity}))
-	}
-	return a
-}
-
-func (v *validator) tiers(raw rawTiers, p *Profile) {
-	for _, plan := range slices.Sorted(maps.Keys(raw.Claude)) {
-		path := "tier.claude." + plan
-		if !v.oneOf(path, plan, claudePlans) {
-			continue
-		}
-		p.Tiers.Claude[plan] = v.tierTable(path, raw.Claude[plan], true, func(key, model string) {
-			if plan == "pro" && isOpus(model) {
-				v.add(path+"."+key, msg.Text("profile.problem.pro_opus", nil))
+	if v, ok := raw["account"]; ok {
+		if m, ok := d.table([]string{"account"}, v); ok {
+			for name, v := range m {
+				if a, ok := d.account(name, v); ok {
+					p.Accounts[name] = a
+				}
 			}
-		})
+		}
 	}
-	if raw.Codex != nil {
-		p.Tiers.Codex = v.tierTable("tier.codex", raw.Codex, false, nil)
+	if v, ok := raw["tier"]; ok {
+		p.Tiers = d.tiers(v)
+	}
+	if v, ok := raw["workspace"]; ok {
+		if m, ok := d.table([]string{"workspace"}, v); ok {
+			for name, v := range m {
+				if ws, ok := d.workspace(name, v, p.Accounts); ok {
+					p.Workspaces[name] = ws
+				}
+			}
+		}
+	}
+	d.crossChecks(p)
+	return p
+}
+
+// schema returns the schema number, and true when this binary is too old to read it.
+func (d *decoder) schema(raw map[string]any) (int, bool) {
+	path := []string{"schema"}
+	v, ok := raw["schema"]
+	if !ok {
+		d.add(path, msg.Text("profile.problem.required", nil))
+		return 0, false
+	}
+	n, ok := v.(int64)
+	if !ok {
+		d.add(path, msg.Text("profile.problem.not_integer", nil))
+		return 0, false
+	}
+	// This binary reads its own schema and the one before it.
+	problem, newer := schemaProblem(n, max(1, MaxSchema-1), MaxSchema)
+	if problem != "" {
+		d.add(path, problem)
+		return 0, newer
+	}
+	return int(n), false
+}
+
+// schemaProblem describes schema n for a binary that reads oldest to newest; it is empty
+// when n is readable, and newer is true when n is past newest.
+func schemaProblem(n, oldest, newest int64) (problem string, newer bool) {
+	schema, lo, hi := strconv.FormatInt(n, 10), strconv.FormatInt(oldest, 10), strconv.FormatInt(newest, 10)
+	switch {
+	case n > newest:
+		return msg.Text("profile.problem.schema_newer", map[string]string{"schema": schema, "max": hi}), true
+	case n < oldest && oldest == newest:
+		return msg.Text("profile.problem.schema_old_one", map[string]string{"schema": schema, "max": hi}), false
+	case n < oldest:
+		return msg.Text("profile.problem.schema_old", map[string]string{"schema": schema, "min": lo, "max": hi}), false
+	}
+	return "", false
+}
+
+func (d *decoder) defaults(v any, out *Defaults) {
+	path := []string{"defaults"}
+	m, ok := d.table(path, v)
+	if !ok {
+		return
+	}
+	d.known(path, m, "secret_backend")
+	if s, ok := d.str(path, m, "secret_backend"); ok {
+		if slices.Contains(backends, s) {
+			out.SecretBackend = s
+		} else {
+			d.add(join(path, "secret_backend"), msg.Text("profile.problem.backend_choice", nil))
+		}
 	}
 }
 
-// isOpus reports whether model names an Opus model, which the Pro plan cannot use: the
-// aliases opus, opusplan and best (the same model as opus), or a full name with an "opus"
-// part, in the current (claude-opus-5-5) or the older (claude-3-opus-20240229) form.
-func isOpus(model string) bool {
-	model, _, _ = strings.Cut(strings.ToLower(model), "[") // opus[1m]
-	switch model {
-	case "opus", "opusplan", "best":
-		return true
+// account decodes [account.<name>]; ok is false only when it is not a table. An account
+// with problems is still returned, so references to it are checked against what is known.
+func (d *decoder) account(name string, v any) (Account, bool) {
+	path := []string{"account", name}
+	if !namePattern.MatchString(name) {
+		d.add(path, msg.Text("profile.problem.name", nil))
 	}
-	return strings.HasPrefix(model, "claude-") && slices.Contains(strings.Split(model, "-"), "opus")
+	m, ok := d.table(path, v)
+	if !ok {
+		return Account{}, false
+	}
+	d.known(path, m, "agent", "plan", "auth", "secret", "identity")
+	a := Account{Name: name}
+
+	if s, ok := d.required(path, m, "agent"); ok {
+		if s == string(AgentClaude) || s == string(AgentCodex) {
+			a.Agent = Agent(s)
+		} else {
+			d.add(join(path, "agent"), msg.Text("profile.problem.agent_choice", nil))
+		}
+	}
+
+	var planOK bool
+	if a.Agent == AgentClaude {
+		if s, ok := d.required(path, m, "plan"); ok {
+			if slices.Contains(plans, s) {
+				a.Plan, planOK = s, true
+			} else {
+				d.add(join(path, "plan"), msg.Text("profile.problem.plan_choice", nil))
+			}
+		}
+	} else if s, ok := d.str(path, m, "plan"); ok {
+		a.Plan = s
+	}
+
+	if s, ok := d.required(path, m, "auth"); ok {
+		if slices.Contains(auths, Auth(s)) {
+			a.Auth = Auth(s)
+		} else {
+			d.add(join(path, "auth"), msg.Text("profile.problem.auth_choice", nil))
+		}
+	}
+	if a.Auth == AuthWIF && a.Agent == AgentClaude && planOK && a.Plan != "api" {
+		d.add(join(path, "plan"), msg.Text("profile.problem.wif_plan", nil))
+	}
+
+	// The value of secret is never put in a message: it may be a pasted key (INV-6).
+	_, hasSecret := m["secret"]
+	switch {
+	case a.Auth == AuthAPIKey:
+		if s, ok := d.required(path, m, "secret"); ok {
+			if secret.Ref(s).Valid() {
+				a.Secret = secret.Ref(s)
+			} else {
+				d.add(join(path, "secret"), msg.Text("profile.problem.secret_ref", nil))
+			}
+		}
+	case hasSecret && a.Auth != "":
+		d.add(join(path, "secret"), msg.Text("profile.problem.secret_unused", nil))
+	}
+
+	if s, ok := d.str(path, m, "identity"); ok {
+		if emailShape.MatchString(s) {
+			a.Identity = s
+		} else {
+			d.add(join(path, "identity"), msg.Text("profile.problem.email", nil))
+		}
+	}
+	return a, true
 }
 
-// tierTable checks one tier table: every tier present, no other key, and model values a
-// Claude alias or full name (claude) or a single token (codex).
-func (v *validator) tierTable(path string, raw map[string]string, claude bool, extra func(key, model string)) map[Tier]string {
-	out := map[Tier]string{}
+func (d *decoder) tiers(v any) Tiers {
+	var t Tiers
+	path := []string{"tier"}
+	m, ok := d.table(path, v)
+	if !ok {
+		return t
+	}
+	d.known(path, m, "claude", "codex")
+	if v, ok := m["claude"]; ok {
+		cpath := join(path, "claude")
+		if cm, ok := d.table(cpath, v); ok {
+			t.Claude = map[string]map[Tier]string{}
+			for plan, v := range cm {
+				ppath := join(cpath, plan)
+				if !slices.Contains(plans, plan) {
+					d.add(ppath, msg.Text("profile.problem.plan_choice", nil))
+					continue
+				}
+				if models, ok := d.tierTable(ppath, v, validTierModel, msg.Text("profile.problem.tier_model", nil)); ok {
+					t.Claude[plan] = models
+				}
+			}
+		}
+	}
+	if v, ok := m["codex"]; ok {
+		if models, ok := d.tierTable(join(path, "codex"), v, validCodexModel, msg.Text("profile.problem.codex_model", nil)); ok {
+			t.Codex = models
+		}
+	}
+	return t
+}
+
+// tierTable decodes a table that maps every tier to a model accepted by valid.
+func (d *decoder) tierTable(path []string, v any, valid func(string) bool, invalid string) (map[Tier]string, bool) {
+	m, ok := d.table(path, v)
+	if !ok {
+		return nil, false
+	}
+	d.known(path, m, string(TierFast), string(TierBalanced), string(TierDeep))
+	models := map[Tier]string{}
 	for _, t := range tiers {
-		if _, ok := raw[t]; !ok {
-			v.add(path+"."+t, msg.Text("profile.problem.required", nil))
-		}
-	}
-	for _, key := range slices.Sorted(maps.Keys(raw)) {
-		model := raw[key]
-		if !slices.Contains(tiers, key) {
-			v.add(path+"."+key, msg.Text("profile.problem.unknown_key", nil))
+		s, ok := d.required(path, m, string(t))
+		if !ok {
 			continue
 		}
-		valid := modelRe.MatchString(model)
-		if claude {
-			valid = slices.Contains(tierAliases, model) || claudeRe.MatchString(model)
-		}
-		if !valid {
-			v.add(path+"."+key, msg.Text("profile.problem.model", map[string]string{"value": model}))
+		if !valid(s) {
+			d.add(join(path, string(t)), invalid)
 			continue
 		}
-		if extra != nil {
-			extra(key, model)
-		}
-		out[Tier(key)] = model
+		models[t] = s
 	}
-	return out
+	return models, true
 }
 
-func (v *validator) workspace(name string, raw rawWorkspace, p *Profile) Workspace {
-	path := "workspace." + name
-	v.name(path, name)
-	w := Workspace{Name: name, Claude: raw.Claude, Codex: raw.Codex, Policy: raw.Policy, Client: raw.Client}
-	if v.required(path+".dir", raw.Dir) {
-		w.Dir = v.dir(path+".dir", raw.Dir, name, p)
+// workspace decodes [workspace.<name>]; accounts holds every account table, valid or not.
+// ok is false only when it is not a table: a workspace with a bad dir is still returned, so
+// the checks that span tables still see it and every problem is reported at once.
+func (d *decoder) workspace(name string, v any, accounts map[string]Account) (Workspace, bool) {
+	path := []string{"workspace", name}
+	if !namePattern.MatchString(name) {
+		d.add(path, msg.Text("profile.problem.name", nil))
 	}
-	v.agentKey(path+".claude", raw.Claude, AgentClaude, p)
-	v.agentKey(path+".codex", raw.Codex, AgentCodex, p)
-	w.Agent = v.agentConfig(path+".agent", raw.Agent)
-	if a, ok := p.Accounts[raw.Claude]; ok && a.Agent == AgentClaude && a.Plan == "pro" {
-		for key, model := range map[string]string{"model": w.Agent.Model, "advisor": w.Agent.Advisor} {
-			if isOpus(model) {
-				v.add(path+".agent."+key, msg.Text("profile.problem.pro_opus", nil))
-			}
+	m, ok := d.table(path, v)
+	if !ok {
+		return Workspace{}, false
+	}
+	d.known(path, m, "dir", "claude", "codex", "policy", "client", "gate", "agent")
+	ws := Workspace{Name: name}
+	if s, ok := d.required(path, m, "dir"); ok {
+		dir := xdg.Expand(s, d.home)
+		switch {
+		case strings.ContainsFunc(s, unicode.IsControl):
+			// No directory matches a NUL, and a control character would reach the shim.
+			d.add(join(path, "dir"), msg.Text("profile.problem.dir_control", nil))
+		case filepath.IsAbs(dir):
+			ws.Dir = filepath.Clean(dir)
+			ws.canonicalDir = canonicalDir(ws.Dir)
+		default:
+			d.add(join(path, "dir"), msg.Text("profile.problem.relative_dir", nil))
 		}
 	}
-	w.Gate = v.gate(path+".gate", raw.Gate)
-	return w
+	ws.Claude = d.accountRef(path, m, AgentClaude, accounts)
+	ws.Codex = d.accountRef(path, m, AgentCodex, accounts)
+	ws.Policy, _ = d.str(path, m, "policy")
+	ws.Client, _ = d.str(path, m, "client")
+	if v, ok := m["gate"]; ok {
+		ws.Gate = d.gate(join(path, "gate"), v)
+	}
+	if v, ok := m["agent"]; ok {
+		ws.Agent = d.agentConfig(join(path, "agent"), v)
+	}
+	return ws, true
 }
 
-// dir expands ~, requires an absolute path and records the canonical form. The directory
-// need not exist, as it may sit on an unmounted volume; one that cannot be resolved on this
-// machine (a parent without permission, a file in the way) is compared as written, so a
-// profile shared between machines does not fail on one of them.
-func (v *validator) dir(path, raw, name string, p *Profile) string {
-	expanded := xdg.Expand(raw, v.home)
-	if !filepath.IsAbs(expanded) {
-		v.add(path, msg.Text("profile.problem.dir", map[string]string{"value": raw}))
+// accountRef checks that the workspace key named after agent points at an account of
+// that agent.
+func (d *decoder) accountRef(path []string, m map[string]any, agent Agent, accounts map[string]Account) string {
+	key := string(agent)
+	name, ok := d.str(path, m, key)
+	if !ok {
 		return ""
 	}
-	expanded = filepath.Clean(expanded)
-	p.canonical[name] = canonicalDir(expanded)
-	return expanded
+	a, exists := accounts[name]
+	switch {
+	case !exists:
+		d.add(join(path, key), msg.Text("profile.problem.no_account", map[string]string{"name": name}))
+	case a.Agent != "" && a.Agent != agent:
+		d.add(join(path, key), msg.Text("profile.problem.wrong_agent", map[string]string{"name": name, "agent": string(a.Agent)}))
+	}
+	return name
 }
 
-// canonicalDir resolves dir, an absolute path, falling back to dir itself.
+func (d *decoder) gate(path []string, v any) Gate {
+	var g Gate
+	m, ok := d.table(path, v)
+	if !ok {
+		return g
+	}
+	d.known(path, m, "command", "timeout")
+	g.Command, _ = d.str(path, m, "command")
+	if s, ok := d.str(path, m, "timeout"); ok {
+		t, err := time.ParseDuration(s)
+		switch {
+		case err != nil:
+			d.add(join(path, "timeout"), msg.Text("profile.problem.duration", nil))
+		case t <= 0 || t > maxGateTimeout:
+			d.add(join(path, "timeout"), msg.Text("profile.problem.timeout_range", nil))
+		default:
+			g.Timeout = t
+		}
+	}
+	return g
+}
+
+func (d *decoder) agentConfig(path []string, v any) AgentConfig {
+	var c AgentConfig
+	m, ok := d.table(path, v)
+	if !ok {
+		return c
+	}
+	d.known(path, m, "toolchains", "tier", "model", "effort", "advisor", "code_mode", "cross_session", "allow", "domains")
+	for i, tc := range d.list(path, m, "toolchains") {
+		if slices.Contains(toolchains, tc) {
+			c.Toolchains = append(c.Toolchains, tc)
+		} else {
+			d.add(item(path, "toolchains", i), msg.Text("profile.problem.toolchain", map[string]string{"name": tc}))
+		}
+	}
+	if s, ok := d.str(path, m, "tier"); ok {
+		if slices.Contains(tiers, Tier(s)) {
+			c.Tier = Tier(s)
+		} else {
+			d.add(join(path, "tier"), msg.Text("profile.problem.tier_choice", nil))
+		}
+	}
+	for _, key := range []string{"model", "advisor"} {
+		s, ok := d.str(path, m, key)
+		if !ok {
+			continue
+		}
+		// "default" is the account's own default model (Model configuration, alias table);
+		// it means nothing for an advisor.
+		if !validSessionModel(s) && (key != "model" || s != "default") {
+			d.add(join(path, key), msg.Text("profile.problem.claude_model", nil))
+			continue
+		}
+		if key == "model" {
+			c.Model = s
+		} else {
+			c.Advisor = s
+		}
+	}
+	if s, ok := d.str(path, m, "effort"); ok {
+		if slices.Contains(efforts, s) {
+			c.Effort = s
+		} else {
+			d.add(join(path, "effort"), msg.Text("profile.problem.effort_choice", nil))
+		}
+	}
+	c.CodeMode = d.boolean(path, m, "code_mode")
+	c.CrossSession = d.boolean(path, m, "cross_session")
+	for i, rule := range d.list(path, m, "allow") {
+		switch checkRule(rule) {
+		case ruleInvalid:
+			d.add(item(path, "allow", i), msg.Text("profile.problem.rule", map[string]string{"rule": rule}))
+		case ruleOpen:
+			d.add(item(path, "allow", i), msg.Text("profile.problem.open_rule", map[string]string{"rule": rule}))
+		default:
+			c.Allow = append(c.Allow, rule)
+		}
+	}
+	for i, domain := range d.list(path, m, "domains") {
+		if validDomain(domain) {
+			c.Domains = append(c.Domains, domain)
+		} else {
+			d.add(item(path, "domains", i), msg.Text("profile.problem.domain", map[string]string{"domain": domain}))
+		}
+	}
+	return c
+}
+
+// crossChecks applies the rules that span tables: tiers for every Claude plan in use and
+// directories shared by two workspaces.
+func (d *decoder) crossChecks(p *Profile) {
+	for name, a := range p.Accounts {
+		if a.Agent != AgentClaude || !slices.Contains(plans, a.Plan) {
+			continue
+		}
+		if _, ok := p.Tiers.Claude[a.Plan]; !ok {
+			d.add([]string{"account", name, "plan"}, msg.Text("profile.problem.no_tier", map[string]string{"plan": a.Plan}))
+		}
+	}
+
+	names := make([]string, 0, len(p.Workspaces))
+	for name := range p.Workspaces {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for i, name := range names {
+		ws := p.Workspaces[name]
+		for _, other := range names[:i] {
+			if ws.canonicalDir == "" || p.Workspaces[other].canonicalDir == "" {
+				continue // a missing or bad dir, already reported
+			}
+			if sameDir(p.Workspaces[other].canonicalDir, ws.canonicalDir) {
+				d.add([]string{"workspace", name, "dir"}, msg.Text("profile.problem.same_dir", map[string]string{"name": other}))
+				break
+			}
+		}
+	}
+}
+
+// sameDir compares two canonical directories the way workspace resolution does.
+func sameDir(a, b string) bool {
+	return xdg.Contains(a, b) && xdg.Contains(b, a)
+}
+
+// canonicalDir resolves symlinks in dir. A directory this machine cannot resolve, behind a
+// parent without permission or a file in the way, is compared as written instead of failing
+// the load: one profile is shared by several machines.
 func canonicalDir(dir string) string {
 	if c, err := xdg.Canonical(dir); err == nil {
 		return c
@@ -262,101 +452,25 @@ func canonicalDir(dir string) string {
 	return filepath.Clean(dir)
 }
 
-func (v *validator) agentKey(path, account string, want Agent, p *Profile) {
-	if account == "" {
-		return // the agent is not allowed in this workspace
-	}
-	a, ok := p.Accounts[account]
-	switch {
-	case !ok:
-		v.add(path, msg.Text("profile.problem.no_account", map[string]string{"name": account}))
-	case a.Agent != want && slices.Contains(agents, string(a.Agent)):
-		v.add(path, msg.Text("profile.problem.wrong_agent", map[string]string{"name": account, "agent": string(a.Agent), "want": string(want)}))
-	}
+var (
+	fullModelName = regexp.MustCompile(`^claude-[a-z0-9]+([.-][a-z0-9]+)*$`)
+	codexModel    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+)
+
+const longContext = "[1m]"
+
+// validTierModel: haiku, sonnet, opus, fable, best or a full model name. opusplan is left
+// out because tier values also pick subagent models.
+func validTierModel(s string) bool {
+	return slices.Contains([]string{"haiku", "sonnet", "opus", "fable", "best"}, s) || fullModelName.MatchString(s)
 }
 
-func (v *validator) agentConfig(path string, raw rawAgent) AgentConfig {
-	for i, t := range raw.Toolchains {
-		v.oneOf(path+".toolchains["+strconv.Itoa(i)+"]", t, toolchains)
-	}
-	if raw.Tier != "" {
-		v.oneOf(path+".tier", raw.Tier, tiers)
-	}
-	if raw.Effort != "" {
-		v.oneOf(path+".effort", raw.Effort, efforts)
-	}
-	for key, model := range map[string]string{"model": raw.Model, "advisor": raw.Advisor} {
-		if model != "" && !modelRe.MatchString(model) {
-			v.add(path+"."+key, msg.Text("profile.problem.model", map[string]string{"value": model}))
-		}
-	}
-	for i, rule := range raw.Allow {
-		v.rule(path+".allow["+strconv.Itoa(i)+"]", rule)
-	}
-	for i, d := range raw.Domains {
-		if !domainRe.MatchString(d) {
-			v.add(path+".domains["+strconv.Itoa(i)+"]", msg.Text("profile.problem.domain", map[string]string{"value": d}))
-		}
-	}
-	return AgentConfig{
-		Toolchains: raw.Toolchains, Tier: Tier(raw.Tier), Model: raw.Model, Effort: raw.Effort,
-		Advisor: raw.Advisor, CodeMode: raw.CodeMode, CrossSession: raw.CrossSession,
-		Allow: raw.Allow, Domains: raw.Domains,
-	}
+// validSessionModel accepts what Claude Code's model setting takes for an Anthropic
+// account: the aliases, opusplan, a full model name, each with an optional [1m] suffix.
+// Whether compat knows the model is checked from M5 on.
+func validSessionModel(s string) bool {
+	s = strings.TrimSuffix(s, longContext)
+	return s == "opusplan" || validTierModel(s)
 }
 
-// rule checks a Claude Code permission rule, Tool or Tool(specifier). A rule that matches
-// every use of a tool is refused: a bare name (Bash), a specifier made only of wildcards and
-// path roots (Bash(*), Read(:*), Read(**), Edit(//**), Read(~/**)) or domain:*, and an MCP
-// server alone; only a full MCP tool name (mcp__server__tool) may stand bare.
-func (v *validator) rule(path, rule string) {
-	m := ruleRe.FindStringSubmatch(rule)
-	spec := ""
-	if m != nil {
-		spec = strings.TrimSpace(m[3])
-	}
-	if m == nil || m[2] != "" && spec == "" {
-		v.add(path, msg.Text("profile.problem.rule", map[string]string{"value": rule}))
-		return
-	}
-	open := strings.Trim(strings.TrimPrefix(spec, "domain:"), "*/~:. ") == ""
-	if m[2] == "" {
-		parts := strings.Split(m[1], "__")
-		open = parts[0] != "mcp" || len(parts) < 3 || slices.Contains(parts[1:], "")
-	}
-	if open {
-		v.add(path, msg.Text("profile.problem.open_rule", map[string]string{"value": rule}))
-	}
-}
-
-func (v *validator) gate(path string, raw rawGate) Gate {
-	g := Gate{Command: raw.Command}
-	if raw.Timeout == "" {
-		return g
-	}
-	d, err := time.ParseDuration(raw.Timeout)
-	switch {
-	case err != nil || d <= 0:
-		v.add(path+".timeout", msg.Text("profile.problem.duration", map[string]string{"value": raw.Timeout}))
-	case d > maxGateTimeout:
-		v.add(path+".timeout", msg.Text("profile.problem.timeout_max", map[string]string{"value": raw.Timeout}))
-	default:
-		g.Timeout = d
-	}
-	return g
-}
-
-// sameDirs reports workspaces that share a directory; nesting is allowed. Two directories
-// are the same when each contains the other, which follows the platform's case rule.
-func (v *validator) sameDirs(p *Profile) {
-	names := slices.Sorted(maps.Keys(p.canonical))
-	for i, name := range names {
-		for _, earlier := range names[:i] {
-			a, b := p.canonical[earlier], p.canonical[name]
-			if xdg.Contains(a, b) && xdg.Contains(b, a) {
-				v.add("workspace."+name+".dir", msg.Text("profile.problem.same_dir", map[string]string{"other": earlier}))
-				break
-			}
-		}
-	}
-}
+func validCodexModel(s string) bool { return codexModel.MatchString(s) }

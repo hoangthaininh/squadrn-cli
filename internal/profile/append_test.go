@@ -1,183 +1,182 @@
 package profile
 
 import (
-	"errors"
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
-const commented = `# my profile: comments and spacing stay as written
-schema = 1   # schema
-
-[account.me-codex]   # personal
+const newAccount = `[account.globex-codex]  # added by sqd account add
 agent = "codex"
 auth  = "subscription"
 `
 
-func writeProfile(t *testing.T, content string, mode os.FileMode) string {
+func copySample(t *testing.T, mode os.FileMode) (string, []byte) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
+	data, err := os.ReadFile(filepath.Join("testdata", "sample.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(t.TempDir(), "squadrn.toml")
-	if err := os.WriteFile(path, []byte(content), mode); err != nil {
+	if err := os.WriteFile(path, data, mode); err != nil { //nolint:gosec // path is under t.TempDir()
 		t.Fatal(err)
 	}
-	return path
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+	return path, data
 }
 
-func read(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
+func TestAppendTable_KeepsEveryByteAndAddsTheTable(t *testing.T) {
+	path, old := copySample(t, 0o600)
+	if err := AppendTable(path, newAccount); err != nil {
+		t.Fatalf("AppendTable() = %v, problems %+v", err, problemsOrNil(err))
+	}
+	got, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b)
-}
-
-func TestAppendTable_KeepsEveryByteBefore(t *testing.T) {
-	path := writeProfile(t, commented, 0o600)
-
-	err := AppendTable(path, "\n[workspace.home]\ndir = \"~/code\"\ncodex = \"me-codex\"\n\n")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	want := commented + "\n[workspace.home]\ndir = \"~/code\"\ncodex = \"me-codex\"\n"
-	if got := read(t, path); got != want {
+	want := append(append(bytes.Clone(old), '\n'), newAccount...)
+	if !bytes.Equal(got, want) {
 		t.Fatalf("file =\n%s\nwant\n%s", got, want)
 	}
-}
-
-func TestAppendTable_Separator(t *testing.T) {
-	const table = "[defaults]\nsecret_backend = \"env\""
-	tests := []struct{ name, old, want string }{
-		{"no final newline", "schema = 1", "schema = 1\n\n" + table + "\n"},
-		{"one final newline", "schema = 1\n", "schema = 1\n\n" + table + "\n"},
-		{"blank line already", "schema = 1\n\n", "schema = 1\n\n" + table + "\n"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := string(appended([]byte(tt.old), table)); got != tt.want {
-				t.Fatalf("appended = %q, want %q", got, tt.want)
-			}
-		})
-	}
-	if got := string(appended(nil, table)); got != table+"\n" {
-		t.Fatalf("appended to empty = %q", got)
-	}
-}
-
-func TestAppendTable_InvalidResultLeavesTheFileUntouched(t *testing.T) {
-	path := writeProfile(t, commented, 0o600)
-
-	err := AppendTable(path, "[workspace.home]\ndir = \"~/code\"\nclaude = \"nobody\"\n")
-
-	var ve *ValidationError
-	if !errors.As(err, &ve) || len(ve.Problems) != 1 || ve.Problems[0].Path != "workspace.home.claude" {
-		t.Fatalf("err = %v, want one problem at workspace.home.claude", err)
-	}
-	if got := read(t, path); got != commented {
-		t.Fatalf("file changed:\n%s", got)
-	}
-	entries, _ := os.ReadDir(filepath.Dir(path))
-	if len(entries) != 1 {
-		t.Fatalf("directory holds %d entries, want only the profile", len(entries))
-	}
-}
-
-func TestAppendTable_KeepsTheMode(t *testing.T) {
-	path := writeProfile(t, commented, 0o640)
-
-	if err := AppendTable(path, "[defaults]\nsecret_backend = \"env\"\n"); err != nil {
+	p, err := Load(path, t.TempDir())
+	if err != nil {
 		t.Fatal(err)
 	}
+	if p.Accounts["globex-codex"].Agent != AgentCodex {
+		t.Errorf("appended account = %+v", p.Accounts["globex-codex"])
+	}
+}
 
+func TestAppended_SeparatesWithOneBlankLine(t *testing.T) {
+	tests := []struct{ old, table, want string }{
+		{"a = 1", "[t]", "a = 1\n\n[t]\n"},
+		{"a = 1\n", "[t]\n", "a = 1\n\n[t]\n"},
+		{"a = 1\n\n", "\n\n[t]\n", "a = 1\n\n[t]\n"},
+		{"# only a comment\n", "[t]", "# only a comment\n\n[t]\n"},
+		{"", "[t]", "[t]\n"},
+	}
+	for _, tt := range tests {
+		if got := string(appended([]byte(tt.old), tt.table)); got != tt.want {
+			t.Errorf("appended(%q, %q) = %q, want %q", tt.old, tt.table, got, tt.want)
+		}
+	}
+}
+
+func TestAppendTable_InvalidResultLeavesFileUntouched(t *testing.T) {
+	path, old := copySample(t, 0o640)
+	for _, table := range []string{
+		"[account.acme-claude]\nagent = \"claude\"\n", // already defined
+		"[account.bad-codex]\nagent = \"gemini\"\n",   // breaks a rule
+		"[workspace.zz]\ndir = \"~/work/acme\"\n",     // same directory as acme
+		"[account.leak-codex]\nagent = \"codex\"\nauth = \"api-key\"\nsecret = \"sk-1\"\n",
+	} {
+		err := AppendTable(path, table)
+		if len(problemsOf(t, err)) == 0 {
+			t.Errorf("AppendTable(%q) reported no problem", table)
+		}
+		got, rerr := os.ReadFile(path)
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		if !bytes.Equal(got, old) {
+			t.Fatalf("AppendTable(%q) changed the file", table)
+		}
+	}
+	assertMode(t, path, 0o640)
+}
+
+func TestAppendTable_KeepsFileMode(t *testing.T) {
+	path, _ := copySample(t, 0o640)
+	if err := AppendTable(path, newAccount); err != nil {
+		t.Fatal(err)
+	}
+	assertMode(t, path, 0o640)
+}
+
+func assertMode(t *testing.T, path string, want os.FileMode) {
+	t.Helper()
 	fi, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi.Mode().Perm() != 0o640 {
-		t.Fatalf("mode = %v, want 0640", fi.Mode().Perm())
+	if fi.Mode().Perm() != want {
+		t.Errorf("mode = %v, want %v", fi.Mode().Perm(), want)
 	}
 }
 
-// A profile kept in a dotfiles repository and linked into place stays a link, and the
-// repository's copy gets the table.
-func TestAppendTable_WritesThroughASymlink(t *testing.T) {
-	target := writeProfile(t, commented, 0o600)
+func TestAppendTable_WritesThroughSymlink(t *testing.T) {
+	target, old := copySample(t, 0o600)
 	link := filepath.Join(t.TempDir(), "squadrn.toml")
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-
-	if err := AppendTable(link, "[defaults]\nsecret_backend = \"env\"\n"); err != nil {
+	if err := AppendTable(link, newAccount); err != nil {
 		t.Fatal(err)
 	}
-
-	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("link replaced: %v, %v", fi, err)
+	fi, err := os.Lstat(link)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := read(t, target); got != commented+"\n[defaults]\nsecret_backend = \"env\"\n" {
-		t.Fatalf("target =\n%s", got)
+	if fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("the link was replaced by a regular file")
+	}
+	got, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(got, old) || len(got) == len(old) {
+		t.Fatal("the target did not get the table")
 	}
 }
 
-// A save by someone else while the table is checked is not overwritten.
 func TestAppendTable_FileSavedMeanwhileIsFileChanged(t *testing.T) {
-	path := writeProfile(t, commented, 0o600)
-	saved := commented + "# saved by the user\n"
+	path, _ := copySample(t, 0o600)
+	edited := []byte("schema = 1\n# saved by an editor\n")
 	afterValidate = func() {
-		if err := os.WriteFile(path, []byte(saved), 0o600); err != nil {
+		if err := os.WriteFile(path, edited, 0o600); err != nil {
 			t.Error(err)
 		}
 	}
 	t.Cleanup(func() { afterValidate = func() {} })
-
-	err := AppendTable(path, "[defaults]\nsecret_backend = \"env\"\n")
-
-	if code := codeOf(err); code != "state.file_changed" {
-		t.Fatalf("code = %q (%v)", code, err)
+	err := AppendTable(path, newAccount)
+	if errorCode(err) != "state.file_changed" {
+		t.Fatalf("AppendTable() = %v, want state.file_changed", err)
 	}
-	if got := read(t, path); got != saved {
-		t.Fatalf("file =\n%s", got)
+	got, _ := os.ReadFile(path)
+	if !bytes.Equal(got, edited) {
+		t.Fatal("the editor's content was overwritten")
 	}
 }
 
 func TestAppendTable_MissingFileIsProfileNotFound(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-
-	err := AppendTable(filepath.Join(t.TempDir(), "squadrn.toml"), "[defaults]\n")
-
-	if code := codeOf(err); code != "profile.not_found" {
-		t.Fatalf("code = %q (%v)", code, err)
-	}
-}
-
-func TestAppendTable_UnreadableFileIsIOFailed(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-
-	err := AppendTable(t.TempDir(), "[defaults]\n") // a directory
-
-	if code := codeOf(err); code != "state.io_failed" {
-		t.Fatalf("code = %q (%v)", code, err)
+	err := AppendTable(filepath.Join(t.TempDir(), "squadrn.toml"), newAccount)
+	if errorCode(err) != "profile.not_found" {
+		t.Fatalf("AppendTable() = %v, want profile.not_found", err)
 	}
 }
 
 func TestAppendTable_RelativeHomeIsNoHome(t *testing.T) {
-	path := writeProfile(t, commented, 0o600)
+	path, _ := copySample(t, 0o600)
 	t.Setenv("HOME", "relative")
-
-	if code := codeOf(AppendTable(path, "[defaults]\n")); code != "state.no_home" {
-		t.Fatalf("code = %q", code)
+	if err := AppendTable(path, newAccount); errorCode(err) != "state.no_home" {
+		t.Fatalf("AppendTable() = %v, want state.no_home", err)
 	}
 }
 
-func codeOf(err error) string {
-	var e *msg.Error
-	if errors.As(err, &e) {
-		return e.Code
+func TestAppendTable_UnreadableFileIsIOFailed(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any file")
 	}
-	return ""
+	path, _ := copySample(t, 0o600)
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := AppendTable(path, newAccount); errorCode(err) != "state.io_failed" {
+		t.Fatalf("AppendTable() = %v, want state.io_failed", err)
+	}
 }

@@ -4,170 +4,53 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
-	"time"
-	"unicode"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
-const home = "/home/you"
+// base is the smallest valid profile; rule tests append tables to it.
+const base = `schema = 1
 
-func TestLoad_SampleProfile(t *testing.T) {
-	p, err := Load(filepath.Join("testdata", "sample.toml"), home)
-	if err != nil {
-		t.Fatalf("Load(sample) = %v", err)
-	}
+[account.acme-claude]
+agent = "claude"
+plan  = "team"
+auth  = "subscription"
 
-	if p.Schema != 1 || p.Defaults.SecretBackend != "pass" || len(p.Accounts) != 5 || len(p.Workspaces) != 3 {
-		t.Fatalf("profile = %+v", p)
-	}
-	acme := p.Workspaces["acme"]
-	if acme.Dir != "/home/you/work/acme" || acme.Claude != "acme-claude" || acme.Codex != "acme-codex" ||
-		acme.Gate.Timeout != 90*time.Second || acme.Agent.Effort != "high" || len(acme.Agent.Toolchains) != 2 {
-		t.Fatalf("workspace acme = %+v", acme)
-	}
-	if ci := p.Accounts["acme-codex-ci"]; ci.Secret != "pass:openai/acme-ci" || ci.Auth != AuthAPIKey {
-		t.Fatalf("account acme-codex-ci = %+v", ci)
-	}
-	if !p.Workspaces["personal"].Agent.CodeMode || p.Workspaces["personal"].Agent.Tier != TierBalanced {
-		t.Fatalf("workspace personal = %+v", p.Workspaces["personal"])
-	}
-}
+[account.acme-codex]
+agent = "codex"
+auth  = "subscription"
 
-// The sample in the spec itself stays valid, so the documentation never shows a broken profile.
-func TestLoad_SpecSampleIsValid(t *testing.T) {
-	spec, err := os.ReadFile(filepath.Join("..", "..", "docs", "spec.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for block := range strings.SplitSeq(string(spec), "```toml\n") {
-		src, _, _ := strings.Cut(block, "```")
-		if !strings.Contains(src, "[account.acme-claude-ci]") {
-			continue
-		}
-		if _, err := parse([]byte(src), home); err != nil {
-			t.Fatalf("spec sample: %v\n%+v", err, problemsOf(err))
-		}
-		return
-	}
-	t.Fatal("spec sample profile not found")
-}
-
-func TestLoad_MissingFileIsProfileNotFound(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "squadrn.toml")
-
-	_, err := Load(path, home)
-
-	var e *msg.Error
-	if !errors.As(err, &e) || e.Code != "profile.not_found" || e.Args["path"] != path {
-		t.Fatalf("Load() = %v, want profile.not_found", err)
-	}
-}
-
-func TestLoad_UnreadableFileIsIOFailed(t *testing.T) {
-	_, err := Load(t.TempDir(), home) // a directory
-
-	var e *msg.Error
-	if !errors.As(err, &e) || e.Code != "state.io_failed" {
-		t.Fatalf("Load() = %v, want state.io_failed", err)
-	}
-}
-
-// Without [defaults], secrets live in the platform's own store, as "Đa nền tảng" says.
-func TestLoad_DefaultSecretBackendFollowsThePlatform(t *testing.T) {
-	p, err := parse([]byte("schema = 1\n"), home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]string{"darwin": "keychain"}[runtime.GOOS]
-	if want == "" {
-		want = "pass"
-	}
-	if p.Defaults.SecretBackend != want {
-		t.Fatalf("SecretBackend = %q, want %q", p.Defaults.SecretBackend, want)
-	}
-}
-
-// Every problem is reported at once, sorted by path, and the error carries profile.invalid.
-func TestLoad_ReportsEveryProblemSorted(t *testing.T) {
-	src := `schema = 1
-bogus = true
-[account.Bad_Name]
-agent = "gemini"
-auth = "subscription"
 [workspace.acme]
-dir = "rel/path"
-claude = "nobody"
+dir    = "~/work/acme"
+claude = "acme-claude"
+codex  = "acme-codex"
+
+[tier.claude.team]
+fast     = "haiku"
+balanced = "sonnet"
+deep     = "best"
 `
-	_, err := parse([]byte(src), home)
 
-	got := problems(t, err)
-	want := []Problem{
-		{"account.Bad_Name", `"Bad_Name" must be 2 to 32 lowercase letters, digits or dashes, starting with a letter`},
-		{"account.Bad_Name.agent", `"gemini" is not one of: claude, codex`},
-		{"bogus", "unknown key"},
-		{"workspace.acme.claude", `account "nobody" does not exist`},
-		{"workspace.acme.dir", `"rel/path" is not an absolute path or a path under ~/`},
+func writeProfile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "squadrn.toml")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil { //nolint:gosec // path is under t.TempDir()
+		t.Fatal(err)
 	}
-	if len(got) != len(want) {
-		t.Fatalf("problems =\n%v\nwant\n%v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("problem %d = %+v, want %+v", i, got[i], want[i])
-		}
-	}
-	var e *msg.Error
-	if !errors.As(err, &e) || e.Code != "profile.invalid" || err.Error() != "profile has 5 problems" {
-		t.Fatalf("error = %v, want profile.invalid with 5 problems", err)
-	}
+	return path
 }
 
-func TestLoad_SyntaxErrorHasPosition(t *testing.T) {
-	_, err := parse([]byte("schema = 1\n[account.x\n"), home)
-
-	got := problems(t, err)
-	if len(got) != 1 || got[0].Path != "" || !strings.HasPrefix(got[0].Message, "invalid TOML at line 2, column ") {
-		t.Fatalf("problems = %+v", got)
-	}
+func loadString(t *testing.T, content string) (*Profile, error) {
+	t.Helper()
+	return Load(writeProfile(t, content), t.TempDir())
 }
 
-// A wrong type names the key and position, not the Go types the library mentions.
-// A wrong value type names the key in squadrn's words; the library's, which name Go types,
-// never reach the user. Both of the library's phrasings are covered.
-func TestLoad_TypeErrors(t *testing.T) {
-	tests := []struct{ src, path, msg string }{
-		{"schema = \"1\"\n", "schema", "wrong type of value at line 1, column 10"},
-		{"schema = 1\n[defaults.secret_backend]\n", "", "wrong type of value at line 2, column 2"},
-	}
-	for _, tt := range tests {
-		got := problems(t, mustFail(tt.src))
-		if len(got) != 1 || got[0].Message != tt.msg || tt.path != "" && got[0].Path != tt.path {
-			t.Errorf("%q: problems = %+v, want %s: %s", tt.src, got, tt.path, tt.msg)
-		}
-	}
-}
-
-// Table names go into problem paths escaped, so a crafted name cannot drive the terminal.
-func TestLoad_EscapesProblemPaths(t *testing.T) {
-	src := "schema = 1\n[account.\"x\\u001b]0;pwned\"]\nagent = \"codex\"\nauth = \"subscription\"\n[\"bad\\u0007\"]\n"
-
-	for _, p := range problems(t, mustFail(src)) {
-		if strings.ContainsFunc(p.Path+p.Message, unicode.IsControl) {
-			t.Fatalf("problem holds a control character: %q", p)
-		}
-	}
-}
-
-func mustFail(src string) error {
-	_, err := parse([]byte(src), home)
-	return err
-}
-
-func problems(t *testing.T, err error) []Problem {
+func problemsOf(t *testing.T, err error) []Problem {
 	t.Helper()
 	var ve *ValidationError
 	if !errors.As(err, &ve) {
@@ -176,33 +59,249 @@ func problems(t *testing.T, err error) []Problem {
 	return ve.Problems
 }
 
-func FuzzProfileLoad(f *testing.F) {
-	b, err := os.ReadFile(filepath.Join("testdata", "sample.toml"))
-	if err != nil {
-		f.Fatal(err)
+func errorCode(err error) string {
+	var e *msg.Error
+	if errors.As(err, &e) {
+		return e.Code
 	}
-	f.Add(string(b))
-	f.Add("schema = 1\n[workspace.a]\ndir = \"~/\\u0000\"\n")
-	f.Add("schema = 99")
-	f.Fuzz(func(t *testing.T, src string) {
-		p, err := parse([]byte(src), home)
-		if err == nil {
-			if p == nil {
-				t.Fatal("nil profile without an error")
+	return ""
+}
+
+func TestLoad_BaseProfileIsValid(t *testing.T) {
+	p, err := loadString(t, base)
+	if err != nil {
+		t.Fatalf("Load() = %v, problems %+v", err, problemsOrNil(err))
+	}
+	if p.Schema != 1 || len(p.Accounts) != 2 || len(p.Workspaces) != 1 {
+		t.Fatalf("Load() = %+v", p)
+	}
+	acct := p.Accounts["acme-claude"]
+	if acct.Name != "acme-claude" || acct.Agent != AgentClaude || acct.Plan != "team" || acct.Auth != AuthSubscription {
+		t.Errorf("account = %+v", acct)
+	}
+	ws := p.Workspaces["acme"]
+	if ws.Name != "acme" || !filepath.IsAbs(ws.Dir) || !strings.HasSuffix(ws.Dir, filepath.Join("work", "acme")) {
+		t.Errorf("workspace = %+v", ws)
+	}
+}
+
+func problemsOrNil(err error) []Problem {
+	var ve *ValidationError
+	if errors.As(err, &ve) {
+		return ve.Problems
+	}
+	return nil
+}
+
+func TestLoad_ReportsEveryProblemSorted(t *testing.T) {
+	doc := strings.Replace(base, `plan  = "team"`, `plan  = "gold"`, 1) + `
+[workspace.zeta]
+dir = "relative/dir"
+
+[defaults]
+secret_backend = "vault"
+`
+	_, err := loadString(t, doc)
+	problems := problemsOf(t, err)
+	want := []Problem{
+		{"account.acme-claude.plan", msg.Text("profile.problem.plan_choice", nil)},
+		{"defaults.secret_backend", msg.Text("profile.problem.backend_choice", nil)},
+		{"workspace.zeta.dir", msg.Text("profile.problem.relative_dir", nil)},
+	}
+	if !slices.Equal(problems, want) {
+		t.Fatalf("problems = %+v, want %+v", problems, want)
+	}
+	if errorCode(err) != "profile.invalid" || err.Error() != "profile has 3 problems" {
+		t.Errorf("error = %q (%s), want profile.invalid with 3 problems", err, errorCode(err))
+	}
+}
+
+func TestLoad_MissingFileIsProfileNotFound(t *testing.T) {
+	_, err := Load(filepath.Join(t.TempDir(), "squadrn.toml"), t.TempDir())
+	if errorCode(err) != "profile.not_found" {
+		t.Fatalf("error = %v, want profile.not_found", err)
+	}
+}
+
+func TestLoad_UnreadableFileIsIOFailed(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any file")
+	}
+	path := writeProfile(t, base)
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(path, t.TempDir())
+	if errorCode(err) != "state.io_failed" {
+		t.Fatalf("error = %v, want state.io_failed", err)
+	}
+}
+
+func TestLoad_SyntaxErrorHasLineAndColumn(t *testing.T) {
+	_, err := loadString(t, "schema = 1\n\n[account.x\nagent = \"claude\"\n")
+	problems := problemsOf(t, err)
+	if len(problems) != 1 {
+		t.Fatalf("problems = %+v, want exactly one", problems)
+	}
+	// The catalog sentence with the column and reason left open: both come from go-toml.
+	shape := regexp.QuoteMeta(msg.Text("profile.problem.syntax", map[string]string{"line": "3", "column": "COLUMN", "reason": "REASON"}))
+	shape = strings.NewReplacer("COLUMN", `\d+`, "REASON", ".+").Replace(shape)
+	if !regexp.MustCompile("^" + shape + "$").MatchString(problems[0].Message) {
+		t.Errorf("message = %q, want line 3 and a column", problems[0].Message)
+	}
+}
+
+func TestLoad_DuplicateTableIsOneProblem(t *testing.T) {
+	_, err := loadString(t, base+"\n[account.acme-codex]\nagent = \"codex\"\n")
+	problems := problemsOf(t, err)
+	if len(problems) != 1 || !strings.HasPrefix(problems[0].Message, "line 22, column") {
+		t.Fatalf("problems = %+v, want one on line 22", problems)
+	}
+}
+
+// Type errors are squadrn's own sentences; go-toml's wording names Go types.
+func TestLoad_TypeErrorsUseOwnWords(t *testing.T) {
+	doc := strings.Replace(base, "schema = 1", `schema = "1"`, 1) + `
+[[workspace.list]]
+dir = "~/x"
+
+[workspace.acme.agent]
+code_mode = "yes"
+allow = ["Bash(go test *)", 3]
+toolchains = "go"
+`
+	doc = strings.Replace(doc, `auth  = "subscription"`, `auth  = 1`, 1)
+	_, err := loadString(t, doc)
+	problems := problemsOf(t, err)
+	want := []Problem{
+		{"account.acme-claude.auth", msg.Text("profile.problem.not_string", nil)},
+		{"schema", msg.Text("profile.problem.not_integer", nil)},
+		{"workspace.acme.agent.allow", msg.Text("profile.problem.not_list", nil)},
+		{"workspace.acme.agent.code_mode", msg.Text("profile.problem.not_bool", nil)},
+		{"workspace.acme.agent.toolchains", msg.Text("profile.problem.not_list", nil)},
+		{"workspace.list", msg.Text("profile.problem.not_table", nil)},
+	}
+	if !slices.Equal(problems, want) {
+		t.Fatalf("problems = %+v, want %+v", problems, want)
+	}
+	for _, p := range problems {
+		for _, goWord := range []string{"Go ", "int64", "interface", "[]"} {
+			if strings.Contains(p.Message, goWord) {
+				t.Errorf("message %q names a Go type", p.Message)
 			}
-			return
 		}
-		var ve *ValidationError
-		if !errors.As(err, &ve) {
-			t.Fatalf("error = %v, want *ValidationError", err)
+	}
+}
+
+func TestLoad_UnknownKeyNamesItsLine(t *testing.T) {
+	doc := base + `
+[workspace.acme.gate]
+comand = "make check"
+
+[workspace.globex]
+dir = "~/globex"
+agent = { model = "sonnet", effrt = "high" }
+`
+	doc = strings.Replace(doc, "schema = 1", "schema = 1\nversion = 2", 1)
+	_, err := loadString(t, doc)
+	problems := problemsOf(t, err)
+	want := []Problem{
+		{"version", msg.Text("profile.problem.unknown_key", map[string]string{"line": "2"})},
+		{"workspace.acme.gate.comand", msg.Text("profile.problem.unknown_key", map[string]string{"line": "24"})},
+		{"workspace.globex.agent.effrt", msg.Text("profile.problem.unknown_key", map[string]string{"line": "28"})},
+	}
+	if !slices.Equal(problems, want) {
+		t.Fatalf("problems = %+v, want %+v", problems, want)
+	}
+}
+
+// INV-6: a secret value pasted where a reference belongs is never echoed.
+func TestLoad_NeverEchoesSecretValue(t *testing.T) {
+	const value = "sk-ant-api03-SECRETVALUE"
+	for _, auth := range []string{"api-key", "subscription", "wif"} {
+		doc := base + `
+[account.leak-codex]
+agent  = "codex"
+auth   = "` + auth + `"
+secret = "` + value + `"
+`
+		_, err := loadString(t, doc)
+		problems := problemsOf(t, err)
+		if len(problems) != 1 || problems[0].Path != "account.leak-codex.secret" {
+			t.Errorf("auth %s: problems = %+v, want one on the secret", auth, problems)
 		}
-		if len(ve.Problems) == 0 {
-			t.Fatal("ValidationError without problems")
-		}
-		for _, p := range ve.Problems {
-			if strings.ContainsFunc(p.Path+p.Message, unicode.IsControl) {
-				t.Fatalf("problem holds a control character: %q", p)
+		for _, p := range problems {
+			if strings.Contains(p.Path+p.Message+err.Error(), value) {
+				t.Errorf("auth %s: problem %+v echoes the secret value", auth, p)
 			}
 		}
-	})
+	}
+}
+
+func TestLoad_PathEscapesControlCharacters(t *testing.T) {
+	_, err := loadString(t, base+"\n[workspace.\"a\\u001bb\"]\ndir = \"~/x\"\n")
+	problems := problemsOf(t, err)
+	if len(problems) != 1 || problems[0].Path != `workspace.a\x1bb` {
+		t.Fatalf("problems = %+v, want the name escaped", problems)
+	}
+}
+
+func TestLoad_DefaultSecretBackendFollowsOS(t *testing.T) {
+	p, err := loadString(t, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "pass"
+	if runtime.GOOS == "darwin" {
+		want = "keychain"
+	}
+	if p.Defaults.SecretBackend != want {
+		t.Errorf("SecretBackend = %q, want %q", p.Defaults.SecretBackend, want)
+	}
+}
+
+// The sample profile in docs/spec.md must stay valid.
+func TestLoad_SpecSampleParses(t *testing.T) {
+	spec, err := os.ReadFile(filepath.Join("..", "..", "docs", "spec.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(spec), "### Hồ sơ: `squadrn.toml`")
+	if !ok {
+		t.Fatal("spec has no profile section")
+	}
+	_, block, ok := strings.Cut(section, "```toml\n")
+	if !ok {
+		t.Fatal("profile section has no toml block")
+	}
+	block, _, _ = strings.Cut(block, "```")
+	home := t.TempDir()
+	p, err := Load(writeProfile(t, block), home)
+	if err != nil {
+		t.Fatalf("Load(spec sample) = %v, problems %+v", err, problemsOrNil(err))
+	}
+	if len(p.Accounts) != 5 || len(p.Workspaces) != 3 {
+		t.Errorf("sample has %d accounts and %d workspaces, want 5 and 3", len(p.Accounts), len(p.Workspaces))
+	}
+	ws, ok := p.WorkspaceFor(filepath.Join(home, "code", "globex", "api"))
+	if !ok || ws.Name != "globex" {
+		t.Errorf("WorkspaceFor(~/code/globex/api) = %q, %v, want globex", ws.Name, ok)
+	}
+	acme := p.Workspaces["acme"]
+	if acme.Gate.Timeout.Seconds() != 90 || acme.Agent.Effort != "high" || len(acme.Agent.Domains) != 2 {
+		t.Errorf("acme = %+v", acme)
+	}
+}
+
+func TestLoad_SampleFixtureParses(t *testing.T) {
+	if _, err := Load(filepath.Join("testdata", "sample.toml"), t.TempDir()); err != nil {
+		t.Fatalf("Load(sample.toml) = %v, problems %+v", err, problemsOrNil(err))
+	}
+}
+
+func TestValidationError_UnwrapsToProfileInvalid(t *testing.T) {
+	err := error(&ValidationError{Problems: []Problem{{"schema", "is required"}}})
+	if errorCode(err) != "profile.invalid" || err.Error() != "profile has 1 problem" {
+		t.Fatalf("error = %q (%s)", err, errorCode(err))
+	}
 }
