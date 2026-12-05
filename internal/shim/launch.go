@@ -3,13 +3,11 @@ package shim
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
 
-	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
-	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -69,48 +67,15 @@ func peel(args []string, self string) []string {
 	return args
 }
 
-// allowed checks the working directory against the session. The session's workspace is
-// SQUADRN_WORKSPACE, set by the shim and inherited; without it, the account that owns
-// CLAUDE_CONFIG_DIR must be the account of the directory's workspace.
+// allowed checks the working directory against the session (workspace.CheckSession).
 func (pr process) allowed() error {
 	home, err := xdg.Home(pr.Getenv)
 	if err != nil {
 		return msg.New("state.no_home", nil)
 	}
-	dirs := xdg.DirsFor(home, pr.Getenv)
-	m, err := Load(dirs, home, pr.Getenv, "")
+	m, err := workspace.Load(xdg.DirsFor(home, pr.Getenv), home, pr.Getenv, "")
 	if err != nil {
 		return err
 	}
-	ws, ok := m.Resolve(pr.Cwd)
-	if !ok {
-		return nil // a directory in no workspace belongs to no one to protect
-	}
-	refuse := func(current string) error {
-		return msg.New("launch.wrong_workspace", map[string]string{"dir": pr.Cwd, "target": ws.Name, "current": current})
-	}
-	if current := pr.Getenv("SQUADRN_WORKSPACE"); current != "" {
-		if current != ws.Name {
-			return refuse(current)
-		}
-		return nil
-	}
-	owner := accountOf(dirs, pr.Getenv("CLAUDE_CONFIG_DIR"))
-	acct, ok := m.Account(ws, profile.AgentClaude)
-	if !ok || owner != acct.Name {
-		return refuse(owner)
-	}
-	return nil
-}
-
-// accountOf names the session's account for a refusal: the squadrn account of configDir,
-// else the directory itself, or "~/.claude", Claude Code's default, when it is unset.
-func accountOf(dirs xdg.Dirs, configDir string) string {
-	if name, ok := agent.AccountNamed(dirs, configDir); ok {
-		return name
-	}
-	if configDir == "" {
-		return msg.Text("field.default_config_dir", nil)
-	}
-	return filepath.Clean(configDir)
+	return m.CheckSession(pr.Cwd, pr.Getenv)
 }

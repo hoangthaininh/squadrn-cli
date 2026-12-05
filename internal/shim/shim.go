@@ -119,7 +119,7 @@ func (pr process) run() error {
 	// Every plan that points Claude Code at the core plugin needs it, also codex in a
 	// workspace that allows claude (a nested claude inherits the variable) and run --account.
 	if slices.ContainsFunc(pl.Vars, func(v agent.EnvVar) bool { return v.Name == pluginDirsVar }) {
-		if err := Unpack(pr.dirs(), pr.Version); err != nil {
+		if err := Unpack(pr.dirs(), pr.Version, HookBinary(pr.Self, pr.Getenv("PATH"))); err != nil {
 			return err
 		}
 	}
@@ -184,7 +184,7 @@ func Resolve(r Request) (Plan, error) {
 	}
 	// Step 4: the workspace of the current directory. A missing or broken profile stops the
 	// shim: running the agent as it is would quietly use the default account.
-	m, err := Load(dirs, home, r.Getenv, r.Version)
+	m, err := workspace.Load(dirs, home, r.Getenv, r.Version)
 	if err != nil {
 		return pl, err
 	}
@@ -237,19 +237,6 @@ func Resolve(r Request) (Plan, error) {
 	pl.Argv = slices.Concat([]string{binary}, pl.Inserted, r.Args)
 	pl.Env = guard(1, pl.Vars)
 	return pl, m.CheckSynced(ws, a)
-}
-
-// Load reads the profile this machine uses.
-func Load(dirs xdg.Dirs, home string, getenv func(string) string, version string) (workspace.Machine, error) {
-	path, err := workspace.ProfilePath(dirs, home, getenv)
-	if err != nil {
-		return workspace.Machine{}, err
-	}
-	p, err := profile.Load(path, home)
-	if err != nil {
-		return workspace.Machine{}, err
-	}
-	return workspace.Machine{Profile: p, Dirs: dirs, Version: version}, nil
 }
 
 // opensSession reports whether the agent's arguments open a session, so the workspace

@@ -210,7 +210,7 @@ squadrn-cli/
     secret/                     # giao diện Resolver và các backend
       pass/  keychain/  onepassword/  env/
     state/                      # manifest, sao lưu, ghi nguyên tử, khóa tiến trình
-    hook/                       # guard-bash, gate-typecheck
+    hook/                       # guard-workspace, guard-bash, gate-typecheck
     doctor/                     # kiểm tra offline
     compat/                     # nhúng agents.toml: khoảng phiên bản agent đã kiểm thử
       compat.go  agents.toml  toolchains.toml
@@ -312,6 +312,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0014 | Đối chiếu docs Claude Code và Codex: gói `ultra`, effort không có `max`, giá trị advisor và bậc, quy tắc quyền bị bỏ qua; mã `state.symlink`; lỗi I/O của stdin, stderr và JSON; `hint` và `note` trong JSON; sửa trợ giúp; shim bỏ đặt biến Codex; thêm hàm của Printer |
 | 0015 | Shim và workspace: `CLAUDE_CODE_PLUGIN_DIRS` đặt lên đầu, mã `workspace.not_synced` và `config.invalid`, shim dừng khi hồ sơ thiếu hay sai, ranh giới package và package `config`, tên account hay workspace lạ là `usage.invalid` có gợi ý, `run --account` ngoài workspace, định dạng `which`, `workspace show`, `statusline`, chuỗi `io.run`; shim luôn bỏ thư mục shim khỏi PATH và đặt độ sâu |
 | 0016 | Kiểm trên máy thật: INV-10 do hook `guard-workspace` trên `UserPromptSubmit` thực thi, launcher là lớp chặn sớm; `processWrapper` là chuỗi; compat có danh sách lệnh mở phiên đứng trước cache `--help`, cập nhật danh sách lệnh con |
+| 0017 | Hook `guard-workspace` có trước mốc hook: package `internal/hook` chỉ có hook này, lệnh `internal hook`, shim sinh `hooks.json` khi giải nén; hồ sơ hỏng thì chặn, đầu vào lạ thì cho qua, tên hook lạ thì chặn; xác nhận mục 10 của ADR-0015 |
 
 ### Hợp đồng mã nguồn
 
@@ -498,7 +499,8 @@ type Result struct {
     Stdout string // JSON quyết định cho Stop
     Stderr string // lý do chặn, Claude đọc được
 }
-func Run(ctx context.Context, name string, in Input, ws *profile.Workspace) Result
+// getenv là môi trường của phiên Claude Code; hook tự giải workspace từ cwd (ADR-0017)
+func Run(ctx context.Context, name string, in Input, getenv func(string) string) Result
 ```
 
 ```go
@@ -922,7 +924,7 @@ Hai đường vẫn đi ngoài cả shim lẫn launcher, và được ghi rõ tr
 
 Shim thay cho `.envrc` (ADR-0003) vì năm lý do: không ghi file nào vào thư mục dự án hay repo khách hàng; không phụ thuộc direnv; repo con có `.envrc` riêng không còn ảnh hưởng vì account được giải lúc chạy; không có bước `direnv allow`; và nâng cấp binary tự dùng plugin đúng phiên bản. Ai vẫn muốn có biến trong shell thì tự thêm `eval "$(sqd env)"` vào `.envrc` của mình; squadrn không tự ghi file đó.
 
-Nếu thư mục plugin của phiên bản đang chạy chưa có, ví dụ ngay sau khi nâng cấp, shim tự giải nén plugin nhúng vào một thư mục tạm rồi đổi tên nguyên tử thành `core/<phiên-bản>`; đây là việc ghi duy nhất shim được làm. Giải nén thất bại thì dừng với `state.core_missing`. Giới hạn đã biết: extension IDE dùng binary agent riêng, không tìm qua PATH, sẽ không đi qua shim; README hướng dẫn cấu hình IDE dùng `claude` từ PATH nếu IDE cho phép.
+Nếu thư mục plugin của phiên bản đang chạy chưa có, ví dụ ngay sau khi nâng cấp, shim tự giải nén plugin nhúng vào một thư mục tạm rồi đổi tên nguyên tử thành `core/<phiên-bản>`; đây là việc ghi duy nhất shim được làm. Khi giải nén, shim sinh `hooks.json` từ `hooks.json.tmpl` với đường dẫn binary như bước 1 của sync: `squadrn` tìm thấy trên PATH nếu đó chính là binary đang chạy, không thì binary đang chạy đã giải liên kết, vì shim chạy dưới liên kết tên `claude` (ADR-0017). Giải nén thất bại thì dừng với `state.core_missing`. Giới hạn đã biết: extension IDE dùng binary agent riêng, không tìm qua PATH, sẽ không đi qua shim; README hướng dẫn cấu hình IDE dùng `claude` từ PATH nếu IDE cho phép.
 
 ### Manifest và lockfile
 
@@ -1597,7 +1599,7 @@ Plugin `squadrn-core` nhỏ có chủ đích: ba hook và hai skill. Thứ gì C
 ```text
 internal/assets/plugins/squadrn-core/
   .claude-plugin/plugin.json
-  hooks/hooks.json.tmpl        # sync thay {{.Binary}} bằng đường dẫn tuyệt đối, ghi ra hooks.json
+  hooks/hooks.json.tmpl        # shim (khi giải nén) và sync thay {{.Binary}} bằng đường dẫn tuyệt đối, ghi ra hooks.json
   skills/handoff/SKILL.md
   skills/commit-message/SKILL.md
   evals/                       # bộ eval, không nhúng vào binary
@@ -1621,7 +1623,7 @@ internal/assets/plugins/squadrn-core/
 }
 ```
 
-`{{.Binary}}` được thay bằng đường dẫn tuyệt đối đã được quote cho shell, nên đường dẫn có dấu cách vẫn chạy đúng. File mẫu mang đuôi `.tmpl` để Claude Code không bao giờ đọc nhầm bản chưa thay.
+`{{.Binary}}` được thay bằng đường dẫn tuyệt đối đã được quote cho shell và thoát cho chuỗi JSON, nên đường dẫn có dấu cách hay dấu nháy vẫn chạy đúng. Mỗi lệnh hook kiểm binary chạy được trước (`[ -x <binary> ] || { echo <lý do> >&2; exit 2; }; exec <binary> ...`): Claude Code 2.1.337 cho prompt đi qua khi hook thoát 2 với câu `No such file or directory` của shell, nên lệnh in câu `hook.binary_missing` của squadrn thay vào. Cho tới mốc M7, mẫu chỉ có `UserPromptSubmit` (ADR-0017). File mẫu mang đuôi `.tmpl` để Claude Code không bao giờ đọc nhầm bản chưa thay.
 
 ### Quy tắc của `guard-bash`
 
@@ -2123,11 +2125,11 @@ Mười ba mốc, làm đúng thứ tự vì mốc sau dùng mã của mốc tr�
 | M0 Khung repo | `go.mod`, `cmd/squadrn`, lệnh gốc cobra, `sqd version` chỉ in dòng `version.line`, Makefile, `.golangci.yml`, `.goreleaser.yaml` tối thiểu (chỉ `builds` và ldflags), `ci.yml`, `dependabot.yml`, khung testscript, LICENSE, README khung, `CLAUDE.md`, `.claude/settings.json`, `scripts/verify-assumptions.sh` chép nguyên từ bản đi kèm đặc tả | `make check` xanh trên CI ở bốn nền tảng; `sqd version` in phiên bản gắn qua ldflags |
 | M1 Nền tảng | `xdg` (gồm chuẩn hóa đường dẫn); `msg` với đủ danh mục mã lỗi và chuỗi; `ui` với ba chế độ output, thứ tự bật màu, `Confirm`, `ConfirmTyped`, `Plan`, `JSON`; `state` với `WriteAtomic`, `Manifest`, `Lock` và nhật ký ý định (INV-7) | Test dạng bảng cho `ColorEnabled` phủ đủ năm điều kiện; test luật văn phong cho mọi chuỗi; hai tiến trình tranh khóa thì một bên nhận `state.locked` |
 | M2 Hồ sơ | `profile`: `Load`, mọi quy tắc kiểm, `WorkspaceFor`, `Model`, `AppendTable` | Mỗi quy tắc có ít nhất một test chấp nhận và một test từ chối; `AppendTable` giữ nguyên chú thích; so khớp đúng với đường dẫn khác hoa thường trên macOS và đường dẫn qua liên kết |
-| M3 Shim và workspace | `workspace` dựng biến môi trường; `shim` với sáu bước, chống đệ quy và tự giải nén plugin; launcher qua processWrapper (INV-10); lệnh which và statusline; lệnh `env`, `run`, `workspace list`, `workspace show` | Mọi kịch bản nhóm `shim`, `env`, `run`, `which`; shim đạt ngân sách ở mục Tính đúng đắn và hiệu năng |
+| M3 Shim và workspace | `workspace` dựng biến môi trường; `shim` với sáu bước, chống đệ quy và tự giải nén plugin; launcher qua processWrapper; hook `guard-workspace` và lệnh `internal hook` (INV-10, ADR-0017); lệnh which và statusline; lệnh `env`, `run`, `workspace list`, `workspace show` | Mọi kịch bản nhóm `shim`, `env`, `run`, `which`; shim đạt ngân sách ở mục Tính đúng đắn và hiệu năng |
 | M4 Bí mật | `secret`: bốn backend, kiểu `Value` tự che; `secret check`, `internal secret-resolve` | `secret_check_never_prints_values.txtar`; `secret-resolve` từ chối khi stdout là terminal |
 | M5 Adapter | `assets` (nhúng bằng `all:`), `compat` (nhúng `agents.toml`, `toolchains.toml`), `agent/claude`, `agent/codex`: `Detect`, `Env`, `Plan`, `Login`, `Status`; sinh `hooks.json` từ mẫu; `sqd version` đủ khoảng phiên bản agent, lệnh cập nhật theo cách cài và `--json` | `TestAssets_IncludesPluginManifest`; `Plan` của mỗi adapter khớp các mẫu cấu hình trong đặc tả; `sqd version --json` đúng phần `data` |
 | M6 Sync | Gộp các `Plan`, sinh file tầng workspace, dọn dẹp theo manifest, thứ tự `Apply`, gộp khóa `settings.json`, tạo liên kết shim, `--dry-run`, khóa tiến trình | Mọi kịch bản nhóm `sync` |
-| M7 Hook | `guard-bash` dùng `mvdan.cc/sh`; `gate-typecheck` với nhóm tiến trình và timeout | Test dạng bảng cho `guard-bash` gồm các dạng né mẫu; fuzz target chạy sạch; bộ eval của plugin lõi đạt ngưỡng 0.8; hook đạt ngân sách ở mục Tính đúng đắn và hiệu năng |
+| M7 Hook | Thêm vào `internal/hook` có sẵn `guard-workspace`: `guard-bash` dùng `mvdan.cc/sh`; `gate-typecheck` với nhóm tiến trình và timeout | Test dạng bảng cho `guard-bash` gồm các dạng né mẫu; fuzz target chạy sạch; bộ eval của plugin lõi đạt ngưỡng 0.8; hook đạt ngân sách ở mục Tính đúng đắn và hiệu năng |
 | M8 Doctor | Mọi kiểm tra ở mục Kiểm chứng của hai adapter, shim và mục Hành vi hệ thống | Mọi kịch bản nhóm `doctor` |
 | M9 Lệnh quản lý | `init`, `account add/login/logout/purge` (kiểm `identity`), `workspace add`, `profile pull/status/path`, `ide vscode`; sinh `schema/squadrn.schema.json` từ kiểu Go và kiểm khớp trong CI | Mọi kịch bản nhóm `init`, `account`, `workspace`, `profile` |
 | M10 Phát hành | `self uninstall`, `install.sh`, `.goreleaser.yaml` bổ sung archives, checksum, ký cosign, SBOM, release và Homebrew tap, `release.yml` | `uninstall_restores_home`; trình cài từ chối checksum sai và chữ ký sai trong test với máy chủ giả; `goreleaser release --snapshot --clean` chạy được |
@@ -2326,8 +2328,8 @@ Mọi giả định chưa được docs chính thức hoặc máy thật xác nh
 | Agent lồng không được workspace cho phép (ví dụ codex gọi từ phiên Claude trong workspace chỉ có Claude) chạy với account mặc định vì `SQUADRN_SHIM_DEPTH` đã có | Trong phiên Claude ở workspace home, chạy `codex login status` | Shim |
 | `CLAUDE_CODE_PLUGIN_DIRS` nhận nhiều thư mục ngăn bằng `:` và thư mục chứa nhiều plugin trên bản tối thiểu | Chạy `claude` qua shim với một thư mục plugin của người dùng; kiểm `/plugin` liệt kê cả hai | Shim |
 | `unshare -n` cần `sudo` trên runner Ubuntu 24.04 (AppArmor chặn user namespace không đặc quyền) | Xem job `no-network` của CI | Kiểm thử và CI |
-| Shim đạt ngân sách trên Linux và macOS arm64 khi đo từ lúc sinh tiến trình tới `exec` | Đo như HANDOFF mô tả trên từng nền tảng | Ngân sách hiệu năng |
-| Hook `UserPromptSubmit` của plugin lõi chạy trong phiên nền và phiên agent view, và chặn được prompt đầu tiên truyền qua `claude --bg "<prompt>"` | Trong account đã đăng nhập, mở `claude --bg` trong thư mục của workspace khác cùng account; kiểm phiên hiện lý do `launch.wrong_workspace` và không tiêu token | Launcher |
+| Shim đạt ngân sách trên Linux và macOS arm64 khi đo từ lúc sinh tiến trình tới `exec` | Đã đo bằng `make latency`, 500 lần: macOS amd64 shim thêm 7,3 ms, hook 9,1 ms; Linux amd64 (Docker) shim thêm 4,5 ms, hook 5,2 ms, đều ở trung vị. Còn lại: macOS arm64 qua job `latency` của CI | Ngân sách hiệu năng |
+| Hook `UserPromptSubmit` của plugin lõi chạy trong phiên nền và phiên agent view, và chặn được prompt đầu tiên truyền qua `claude --bg "<prompt>"` | Đã kiểm trên 2.1.337 với account thử chưa đăng nhập và API trỏ vào cổng đóng (ADR-0017): `claude -p` và phiên `claude --bg` dispatch sang thư mục workspace khác (chạy trong spare của service khởi động từ workspace đầu) đều bị chặn trước mọi request, hiện lý do `launch.wrong_workspace`; trong workspace của phiên thì prompt đi qua. Còn lại: dispatch bằng `@<repo>` từ giao diện agent view | Launcher |
 | `claude doctor` trong thư mục account mới báo `Config install method: unknown` kèm cảnh báo; tự cập nhật của Claude Code có phụ thuộc giá trị này không | Đã thấy trên 2.1.337 (`docs/verification.md` mục 1). Còn lại: theo dõi một lần tự cập nhật trong account do squadrn tạo | Adapter Claude Code |
 
 ## Rà soát theo vai trò

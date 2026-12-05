@@ -135,3 +135,16 @@ func (m Machine) CheckSynced(ws profile.Workspace, a profile.Agent) error {
 	}
 	return nil
 }
+
+// Load reads the profile this machine uses.
+func Load(dirs xdg.Dirs, home string, getenv func(string) string, version string) (Machine, error) {
+	path, err := ProfilePath(dirs, home, getenv)
+	if err != nil {
+		return Machine{}, err
+	}
+	p, err := profile.Load(path, home)
+	if err != nil {
+		return Machine{}, err
+	}
+	return Machine{Profile: p, Dirs: dirs, Version: version}, nil
+}

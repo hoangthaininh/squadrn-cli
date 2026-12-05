@@ -1,0 +1,48 @@
+package workspace
+
+import (
+	"path/filepath"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+)
+
+// CheckSession reports whether a Claude Code session may work in dir (INV-10). The session's
+// workspace is SQUADRN_WORKSPACE, set by the shim and inherited by every process the session
+// starts; without it, the account that owns CLAUDE_CONFIG_DIR must be the Claude account of
+// dir's workspace. A directory in no workspace belongs to no one to protect. The launcher and
+// the guard-workspace hook share this rule; a refusal is launch.wrong_workspace.
+func (m Machine) CheckSession(dir string, getenv func(string) string) error {
+	ws, ok := m.Resolve(dir)
+	if !ok {
+		return nil
+	}
+	refuse := func(current string) error {
+		return msg.New("launch.wrong_workspace", map[string]string{"dir": dir, "target": ws.Name, "current": current})
+	}
+	if current := getenv("SQUADRN_WORKSPACE"); current != "" {
+		if current != ws.Name {
+			return refuse(current)
+		}
+		return nil
+	}
+	owner := m.accountOf(getenv("CLAUDE_CONFIG_DIR"))
+	acct, ok := m.Account(ws, profile.AgentClaude)
+	if !ok || owner != acct.Name {
+		return refuse(owner)
+	}
+	return nil
+}
+
+// accountOf names the session's account for a refusal: the squadrn account of configDir,
+// else the directory itself, or "~/.claude", Claude Code's default, when it is unset.
+func (m Machine) accountOf(configDir string) string {
+	if name, ok := agent.AccountNamed(m.Dirs, configDir); ok {
+		return name
+	}
+	if configDir == "" {
+		return msg.Text("field.default_config_dir", nil)
+	}
+	return filepath.Clean(configDir)
+}

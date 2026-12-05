@@ -1,0 +1,50 @@
+# guard-workspace blocks every prompt of a session whose folder belongs to another
+# workspace: Claude Code shows the reason and drops the prompt (INV-10).
+machine
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+
+exec printf '{"hook_event_name":"UserPromptSubmit","session_id":"s1","cwd":"%s","prompt":"hi"}' $HOME/work/acme/globex
+cp stdout globex.json
+stdin globex.json
+! exec squadrn internal hook guard-workspace
+stderr '^error: \S+/work/acme/globex belongs to workspace "globex", this session runs for "acme"$'
+stderr '^  Run: cd \S+/work/acme/globex && claude$'
+! stdout .
+
+# The session's own workspace and folders outside every workspace pass silently.
+exec printf '{"hook_event_name":"UserPromptSubmit","cwd":"%s"}' $HOME/work/acme/api
+cp stdout api.json
+stdin api.json
+exec squadrn internal hook guard-workspace
+! stdout .
+! stderr .
+exec printf '{"hook_event_name":"UserPromptSubmit","cwd":"%s"}' $HOME/elsewhere
+cp stdout elsewhere.json
+stdin elsewhere.json
+exec squadrn internal hook guard-workspace
+! stderr .
+
+# Without SQUADRN_WORKSPACE the account decides, as for the launcher.
+env SQUADRN_WORKSPACE=
+stdin globex.json
+! exec squadrn internal hook guard-workspace
+stderr 'this session runs for "acme-claude"'
+
+# Input that is not JSON passes: a hook is a safety net, not a boundary.
+stdin garbage.txt
+exec squadrn internal hook guard-workspace
+! stderr .
+
+# A name this binary does not know blocks, so a guard never goes silent.
+stdin api.json
+! exec squadrn internal hook guard-nothing
+stderr 'unknown hook "guard-nothing"'
+
+# So does a call with a wrong number of arguments.
+! exec squadrn internal hook
+stderr 'unknown hook'
+! exec squadrn internal hook guard-workspace extra
+stderr 'unknown hook'
+
+-- garbage.txt --
+{not json

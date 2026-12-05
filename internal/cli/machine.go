@@ -13,7 +13,7 @@ func (a *app) machine() (workspace.Machine, error) {
 	if err != nil {
 		return workspace.Machine{}, msg.New("state.no_home", nil)
 	}
-	return shim.Load(xdg.DirsFor(home, a.getenv), home, a.getenv, Version())
+	return workspace.Load(xdg.DirsFor(home, a.getenv), home, a.getenv, Version())
 }
 
 // request is a shim request for agent from the current directory of this process.

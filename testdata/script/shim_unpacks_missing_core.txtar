@@ -10,3 +10,8 @@ stdout '^CLAUDE_CODE_PLUGIN_DIRS=\S+/squadrn/core/dev/plugins$'
 env CLAUDE_CODE_PLUGIN_DIRS=/mine/plugins
 exec claude
 stdout '^CLAUDE_CODE_PLUGIN_DIRS=\S+/squadrn/core/dev/plugins:/mine/plugins$'
+
+# The unpacked plugin carries hooks.json with the absolute squadrn path, never the template.
+exists $HOME/.local/share/squadrn/core/dev/plugins/squadrn-core/hooks/hooks.json
+! exists $HOME/.local/share/squadrn/core/dev/plugins/squadrn-core/hooks/hooks.json.tmpl
+grep 'exec ''/\S+'' internal hook guard-workspace"' $HOME/.local/share/squadrn/core/dev/plugins/squadrn-core/hooks/hooks.json

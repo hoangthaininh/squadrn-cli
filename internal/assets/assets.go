@@ -10,10 +10,11 @@ import (
 // Patterns name every directory: files and folders starting with a dot need "all:", and
 // evals/ is left out on purpose (spec "Đánh giá cấu hình agent").
 //
-//go:embed all:plugins/squadrn-core/.claude-plugin
+//go:embed all:plugins/squadrn-core/.claude-plugin plugins/squadrn-core/hooks
 var files embed.FS
 
-// Plugins is the folder of plugins, holding squadrn-core/; the shim unpacks it as is.
+// Plugins is the folder of plugins, holding squadrn-core/. A file ending in .tmpl is a
+// text/template that whoever writes the plugin out renders into the file without the suffix.
 func Plugins() fs.FS {
 	sub, err := fs.Sub(files, "plugins")
 	if err != nil {

@@ -1,6 +1,6 @@
 GOVULNCHECK_VERSION := v1.10.0
 
-.PHONY: check test cover bench build install-local verify
+.PHONY: check test cover bench latency build install-local verify
 
 check:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
@@ -23,6 +23,12 @@ cover:
 BASE ?= origin/main
 bench:
 	bash scripts/bench-compare.sh $(BASE)
+
+# Whole-process latency of the shim and the hook from spawn; BUDGET in ms fails when over it.
+RUNS ?= 500
+BUDGET ?=
+latency:
+	bash scripts/shim-latency.sh $(RUNS) $(BUDGET)
 
 build:
 	goreleaser build --snapshot --clean
