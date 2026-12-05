@@ -1,0 +1,24 @@
+# A shell opened from a session keeps SQUADRN_SHIM_DEPTH. After cd to another workspace,
+# claude resolves again for that workspace instead of keeping the first account.
+machine
+env PATH=$HOME/.local/share/squadrn/shims:$WORK/fake:$PATH
+env SQUADRN_SHIM_DEPTH=1 SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+cd $HOME/code
+exec claude hi
+stdout '^SQUADRN_SHIM_DEPTH=1$'
+stdout '^SQUADRN_WORKSPACE=home$'
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/home-claude$'
+stdout '^real claude args: --settings \S+/home/settings.json --setting-sources user hi$'
+
+# In the inherited workspace the hop is nested, as before.
+cd $HOME/work/acme
+exec claude hi
+stdout '^SQUADRN_SHIM_DEPTH=2$'
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+stdout '^real claude args: hi$'
+
+# Outside every workspace too: nothing to resolve, and a loop still stops.
+cd $HOME/elsewhere
+env SQUADRN_SHIM_DEPTH=3
+! exec claude hi
+stderr 'the claude shim called itself 4 times in a row'

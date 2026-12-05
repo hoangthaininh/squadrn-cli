@@ -33,6 +33,10 @@ Approved after the real-machine checks (ADR 0016, `docs/verification.md`): INV-1
 the `guard-workspace` hook on `UserPromptSubmit`, the launcher stays as an early refusal;
 `processWrapper` is a string; compat has a `session` list ahead of the help cache.
 
+Approved (ADR 0018, owner on 2026-12-05): the shim resets the depth and resolves again when
+the current folder belongs to a workspace other than the inherited `SQUADRN_WORKSPACE`;
+outside every workspace, and with an unreadable profile, the hop stays nested.
+
 Approved (ADR 0017): `guard-workspace` ships in this milestone, before the hooks milestone;
 the shim renders `hooks.json` when it unpacks `core/<version>`; the hook blocks on a missing
 or broken profile and on an unknown hook name, and lets unreadable input through.
@@ -131,13 +135,6 @@ lists `max` (profile is outside this milestone; code already refuses it).
 - `unshare -n` needs `sudo` on Ubuntu 24.04 runners; the job uses it.
 
 ## Open from the self-review (spec behavior; propose before changing)
-- `SQUADRN_SHIM_DEPTH` stays in the agent's environment, as the spec asks ("child agent
-  processes inherit the environment without resolving again"). A shell or IDE started from
-  a session that puts the shim folder back on `PATH` then skips resolution: `cd` to another
-  workspace and `claude` keeps the first account, and three such levels stop with
-  `internal.unexpected`. A fix (reset the depth when the inherited `SQUADRN_WORKSPACE`
-  differs from the directory's, or count only shim-to-shim hops) changes observable
-  behavior.
 - Unpack does not repair a damaged `core/<version>` (folder present without `plugins`, or
   `plugins` without `squadrn-core`), and crashed `.sqd-unpack-*` folders stay; sync can
   clean both.

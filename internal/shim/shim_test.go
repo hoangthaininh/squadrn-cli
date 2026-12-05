@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -75,12 +76,58 @@ func TestPlan_DepthIncrementsAndSkipsResolve(t *testing.T) {
 func TestPlan_DepthAboveThreeStops(t *testing.T) {
 	f := newFixture(t)
 	f.env["SQUADRN_SHIM_DEPTH"] = "3"
+	f.env["SQUADRN_WORKSPACE"] = "acme" // a loop stays in its folder
 	pr, _ := f.process("claude", "work/acme")
 
 	err := pr.run()
 
 	if codeOf(err) != "internal.unexpected" || !strings.Contains(err.Error(), "called itself 4 times") {
 		t.Fatalf("run() = %v", err)
+	}
+}
+
+func TestPlan_DepthResetsInAnotherWorkspace(t *testing.T) {
+	f := newFixture(t)
+	acmeDir := filepath.Join(f.dirs.Data, "accounts", "claude", "acme-claude")
+	homeDir := filepath.Join(f.dirs.Data, "accounts", "claude", "home-claude")
+	// A shell opened from an acme session, then cd to the home workspace.
+	f.env["SQUADRN_SHIM_DEPTH"] = "3"
+	f.env["SQUADRN_WORKSPACE"] = "acme"
+	f.env["CLAUDE_CONFIG_DIR"] = acmeDir
+	pr, call := f.process("claude", "code/app")
+	mustRun(t, pr)
+	if call.env["SQUADRN_SHIM_DEPTH"] != "1" || call.env["SQUADRN_WORKSPACE"] != "home" || call.env["CLAUDE_CONFIG_DIR"] != homeDir {
+		t.Fatalf("after cd to home: depth %q, workspace %q, config %q", call.env["SQUADRN_SHIM_DEPTH"], call.env["SQUADRN_WORKSPACE"], call.env["CLAUDE_CONFIG_DIR"])
+	}
+	// A version manager's shim calling claude again there is nested in the new workspace.
+	for k, v := range call.env {
+		f.env[k] = v
+	}
+	f.env["PATH"] = agent.ShimDir(f.dirs) + ":" + f.env["PATH"]
+	pr, call = f.process("claude", "code/app")
+	mustRun(t, pr)
+	if call.env["SQUADRN_SHIM_DEPTH"] != "2" || call.env["CLAUDE_CONFIG_DIR"] != homeDir {
+		t.Fatalf("second hop: depth %q, config %q", call.env["SQUADRN_SHIM_DEPTH"], call.env["CLAUDE_CONFIG_DIR"])
+	}
+}
+
+func TestPlan_DepthKeptOutsideEveryWorkspace(t *testing.T) {
+	f := newFixture(t)
+	f.env["SQUADRN_SHIM_DEPTH"] = "1"
+	f.env["SQUADRN_WORKSPACE"] = "acme"
+	// Outside every workspace the inherited workspace stays, so a reset there would repeat at
+	// every hop; the depth counts instead and still stops a loop.
+	for want := 2; want <= 3; want++ {
+		pr, call := f.process("claude", "elsewhere")
+		mustRun(t, pr)
+		if call.env["SQUADRN_SHIM_DEPTH"] != strconv.Itoa(want) {
+			t.Fatalf("hop %d: depth %q", want, call.env["SQUADRN_SHIM_DEPTH"])
+		}
+		f.env["SQUADRN_SHIM_DEPTH"] = call.env["SQUADRN_SHIM_DEPTH"]
+	}
+	pr, _ := f.process("claude", "elsewhere")
+	if err := pr.run(); codeOf(err) != "internal.unexpected" {
+		t.Fatalf("fourth hop outside = %v", err)
 	}
 }
 

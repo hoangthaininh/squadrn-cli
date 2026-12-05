@@ -164,8 +164,10 @@ func Resolve(r Request) (Plan, error) {
 		pl.Reason, pl.Env = ReasonDisabled, guard(1, nil)
 		return pl, nil
 	}
-	// Step 2: a shim below this one already chose; count the hop and run the agent.
-	if v := r.Getenv("SQUADRN_SHIM_DEPTH"); !r.Explicit && v != "" {
+	// Step 2: a shim below this one already chose; count the hop and run the agent. A folder
+	// in another workspace than the inherited one starts over, as when a shell opened from a
+	// session cds there (ADR 0018); the reset sets SQUADRN_WORKSPACE, so the next hop counts.
+	if v := r.Getenv("SQUADRN_SHIM_DEPTH"); !r.Explicit && v != "" && !r.enteredWorkspace(homeErr, dirs, home) {
 		depth, err := strconv.Atoi(v)
 		if err != nil || depth < 1 {
 			depth = 1
@@ -237,6 +239,22 @@ func Resolve(r Request) (Plan, error) {
 	pl.Argv = slices.Concat([]string{binary}, pl.Inserted, r.Args)
 	pl.Env = guard(1, pl.Vars)
 	return pl, m.CheckSynced(ws, a)
+}
+
+// enteredWorkspace reports whether the current folder belongs to a workspace other than the
+// inherited SQUADRN_WORKSPACE. A folder outside every workspace never resets the depth: the
+// outside branch leaves SQUADRN_WORKSPACE as it was, so every hop would reset again. A profile
+// that cannot be read keeps the hop nested; the first shim already checked it.
+func (r Request) enteredWorkspace(homeErr error, dirs xdg.Dirs, home string) bool {
+	if homeErr != nil {
+		return false
+	}
+	m, err := workspace.Load(dirs, home, r.Getenv, r.Version)
+	if err != nil {
+		return false
+	}
+	ws, inside := m.Resolve(r.Cwd)
+	return inside && ws.Name != r.Getenv("SQUADRN_WORKSPACE")
 }
 
 // opensSession reports whether the agent's arguments open a session, so the workspace
