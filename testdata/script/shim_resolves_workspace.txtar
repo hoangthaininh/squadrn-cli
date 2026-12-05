@@ -1,0 +1,17 @@
+# In a workspace the shim runs the real agent with the workspace's account, prints nothing
+# of its own, and takes its own folder off PATH.
+machine
+cd $HOME/work/acme/api
+exec claude hello
+stdout '^real claude args: --settings \S+/squadrn/workspaces/acme/settings.json --setting-sources user hello$'
+stdout '^CLAUDE_CONFIG_DIR=\S+/squadrn/accounts/claude/acme-claude$'
+stdout '^SQUADRN_WORKSPACE=acme$'
+stdout '^SQUADRN_SHIM_DEPTH=1$'
+! stdout '^PATH=.*squadrn/shims'
+! stderr .
+
+exec codex
+stdout '^real codex args: -c model="gpt-6-luna"$'
+stdout '^CODEX_HOME=\S+/squadrn/accounts/codex/acme-codex$'
+stdout '^SQUADRN_WORKSPACE=acme$'
+! stderr .

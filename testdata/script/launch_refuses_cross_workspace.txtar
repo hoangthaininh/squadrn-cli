@@ -1,0 +1,20 @@
+# A process Claude Code starts in another workspace's folder is refused, even when both
+# workspaces use the same account.
+machine
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+cd $HOME/work/acme/globex
+! exec sqd internal launch $WORK/fake/claude
+stderr '^error: \S+/work/acme/globex belongs to workspace "globex", this session runs for "acme"$'
+stderr '^  Run: cd \S+/work/acme/globex && claude$'
+! stdout .
+cd $HOME/work/shared
+! exec sqd internal launch $WORK/fake/claude
+stderr 'belongs to workspace "shared", this session runs for "acme"'
+
+# In the session's own workspace, or outside every workspace, it runs.
+cd $HOME/work/acme/api
+exec sqd internal launch $WORK/fake/claude
+stdout '^real claude args: $'
+cd $HOME/elsewhere
+exec sqd internal launch $WORK/fake/claude
+stdout '^real claude args: $'

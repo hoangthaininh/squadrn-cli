@@ -203,6 +203,7 @@ squadrn-cli/
     xdg/                        # thư mục XDG, mở rộng ~, chuẩn hóa và so khớp đường dẫn
     profile/                    # đọc, kiểm, nối bảng vào squadrn.toml
     workspace/                  # giải workspace theo thư mục, dựng biến môi trường
+    config/                     # đọc config.toml của máy (ADR-0015)
     agent/                      # giao diện Adapter và kiểu dùng chung
       claude/                   # adapter Claude Code
       codex/                    # adapter Codex
@@ -229,6 +230,8 @@ squadrn-cli/
   .github/dependabot.yml        # cập nhật module Go và GitHub Actions hằng tuần
   .claude/settings.json         # cấu hình Claude Code dùng chung cho người đóng góp: tắt attribution
   scripts/verify-assumptions.sh # kiểm giả định trên máy thật, ghi kết quả vào docs/verification.md
+  scripts/check-coverage.sh     # kiểm ngưỡng độ phủ từ một coverprofile
+  scripts/bench-compare.sh      # so benchmark đường nóng với nhánh gốc bằng benchstat
   install.sh  Makefile  .goreleaser.yaml  .golangci.yml  go.mod  go.sum
   README.md  SECURITY.md  CONTRIBUTING.md  CHANGELOG.md  LICENSE
   CLAUDE.md  HANDOFF.md         # chỉ dẫn cho agent; bàn giao giữa các phiên
@@ -307,12 +310,13 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0012 | Mã `state.io_failed` và `state.file_changed` thay `internal.unexpected` cho lỗi hệ thống khi đọc ghi file và cho file bị lưu giữa lúc `Apply` |
 | 0013 | Quy tắc kiểm hồ sơ và cách `AppendTable` thêm bảng |
 | 0014 | Đối chiếu docs Claude Code và Codex: gói `ultra`, effort không có `max`, giá trị advisor và bậc, quy tắc quyền bị bỏ qua; mã `state.symlink`; lỗi I/O của stdin, stderr và JSON; `hint` và `note` trong JSON; sửa trợ giúp; shim bỏ đặt biến Codex; thêm hàm của Printer |
+| 0015 | Shim và workspace: `CLAUDE_CODE_PLUGIN_DIRS` đặt lên đầu, mã `workspace.not_synced` và `config.invalid`, shim dừng khi hồ sơ thiếu hay sai, ranh giới package và package `config`, tên account hay workspace lạ là `usage.invalid` có gợi ý, `run --account` ngoài workspace, định dạng `which`, `workspace show`, `statusline`, chuỗi `io.run`; shim luôn bỏ thư mục shim khỏi PATH và đặt độ sâu |
 
 ### Hợp đồng mã nguồn
 
 Kiểu và chữ ký hàm công khai của từng package. Tên trường, tên hàm và chiều phụ thuộc là bắt buộc; phần thân hàm do người build viết.
 
-**Chiều phụ thuộc.** `cmd/squadrn` chọn giữa `shim.Main` và `cli.Execute`. `cli` dùng mọi package khác; không package nào dùng `cli`. `shim` dùng `workspace`, `agent`, `profile`, `xdg`, `msg`. `agent/claude` và `agent/codex` dùng `profile`, `secret`, `state`, `assets`. `workspace` dùng `profile`, `xdg`, `agent`. `msg` và `xdg` không dùng package nội bộ nào. Vòng phụ thuộc là lỗi build.
+**Chiều phụ thuộc.** `cmd/squadrn` chọn giữa `shim.Main` và `cli.Execute`. `cli` dùng mọi package khác; không package nào dùng `cli`. `shim` dùng `workspace`, `agent`, `profile`, `xdg`, `msg`, `assets`, `compat`, `ui` (ADR-0015). `agent/claude` và `agent/codex` dùng `profile`, `secret`, `state`, `assets`. `workspace` dùng `profile`, `xdg`, `agent`, `agent/claude`, `agent/codex`, `config`. `config` dùng `msg`, `profile`, `xdg`. `msg` và `xdg` không dùng package nội bộ nào. Vòng phụ thuộc là lỗi build.
 
 ```go
 // internal/profile
@@ -349,7 +353,7 @@ type AgentConfig struct {
     Toolchains []string // pnpm | npm | yarn | bun | go | uv
     Tier         Tier     // model của phiên chính theo bậc khi Model rỗng
     Model        string   // bí danh hoặc tên model, kể cả opusplan; rỗng: dùng Tier
-    Effort       string   // low | medium | high | xhigh | max; rỗng: không đặt
+    Effort       string   // low | medium | high | xhigh (ADR-0014); rỗng: không đặt
     Advisor      string   // model advisor; rỗng: không bật
     CodeMode     bool     // thử nghiệm, mặc định tắt
     CrossSession bool     // cho các phiên của workspace nhắn cho nhau
@@ -444,7 +448,15 @@ type AuthStatus struct {
 type EnvVar struct {
     Name  string
     Value *string // nil nghĩa là unset
+    List  bool    // danh sách ngăn bằng ":": đặt giá trị lên đầu, giữ phần người dùng đã có
 }
+func Set(name, value string) EnvVar
+func Unset(name string) EnvVar
+func AccountDir(dirs xdg.Dirs, a profile.Account) string    // Data/accounts/<agent>/<tên>
+func SettingsFile(dirs xdg.Dirs, workspace string) string   // Data/workspaces/<tên>/settings.json
+func CoreDir(dirs xdg.Dirs, version string) string          // Data/core/<phiên-bản>/plugins
+func ShimDir(dirs xdg.Dirs) string                          // Data/shims
+func AccountNamed(dirs xdg.Dirs, configDir string) (string, bool) // tên account Claude sở hữu configDir
 type Terminal struct {
     In       io.Reader
     Out, Err io.Writer
@@ -552,7 +564,35 @@ func Run(ctx context.Context, d Deps) []Check
 ```go
 // internal/shim
 // Main chạy khi binary được gọi dưới tên "claude" hoặc "codex" (argv[0]); trả mã thoát.
-func Main(name string, args []string) int
+// version đặt tên thư mục plugin lõi của binary này (ADR-0015).
+func Main(name, version string, args []string) int
+
+// Request là một lần chạy shim, sqd run hay sqd which, với mọi thứ đọc từ hệ điều hành.
+type Request struct {
+    Agent, Version, Cwd, Self string
+    Args, Environ             []string
+    Getenv                    func(string) string
+    StdoutTTY                 bool
+    Explicit                  bool   // sqd run: bỏ qua SQUADRN_DISABLE và SQUADRN_SHIM_DEPTH
+    Account                   string // sqd run --account
+}
+// Plan là điều shim quyết định; Reason: workspace | outside_workspace | disabled | not_allowed.
+type Plan struct {
+    Binary       string
+    Argv, Env    []string
+    Workspace    profile.Workspace
+    Account      string
+    Vars         []agent.EnvVar
+    Inserted     []string
+    SettingsFile string
+    Reason       string
+}
+func NewRequest(name, version string, args []string) Request
+func Resolve(r Request) (Plan, error) // sáu bước tới trước exec; sqd which dùng nó
+func Exec(r Request) error            // Resolve, giải nén plugin khi cần, rồi syscall.Exec
+func Load(dirs xdg.Dirs, home string, getenv func(string) string, version string) (workspace.Machine, error)
+func Unpack(dirs xdg.Dirs, version string) error // msg "state.core_missing"
+func StripPath(pathEnv, shimDir string) string
 
 // RealBinary tìm binary thật của agent trong PATH, bỏ qua thư mục shim
 // và mọi đường dẫn mà sau khi giải liên kết trỏ về chính squadrn.
@@ -561,6 +601,28 @@ func RealBinary(name, pathEnv, shimDir, self string) (string, error)
 // Launch là chế độ launcher mà processWrapper ở tầng account trỏ tới: từ chối khi thư mục
 // làm việc thuộc workspace của account khác (INV-10), còn lại exec ngay args.
 func Launch(args []string) int
+```
+
+```go
+// internal/workspace
+// ProfilePath: SQUADRN_PROFILE_DIR, rồi profile_dir trong config.toml, rồi Config/profile.
+func ProfilePath(dirs xdg.Dirs, home string, getenv func(string) string) (string, error)
+type Machine struct {
+    Profile *profile.Profile
+    Dirs    xdg.Dirs
+    Version string
+}
+func (m Machine) Resolve(dir string) (profile.Workspace, bool) // gồm worktree ngoài mọi workspace
+func (m Machine) Account(ws profile.Workspace, a profile.Agent) (profile.Account, bool)
+func (m Machine) Env(ws profile.Workspace) []agent.EnvVar // biến của mọi agent workspace cho phép
+func (m Machine) LaunchArgs(ws profile.Workspace, a profile.Agent) []string
+func (m Machine) CheckSynced(ws profile.Workspace, a profile.Agent) error // msg "workspace.not_synced"
+func MainRepo(dir string) (string, bool) // repo gốc của git worktree, chỉ đọc file
+func Apply(environ []string, vars []agent.EnvVar) []string
+
+// internal/config
+type Config struct{ ProfileDir string }
+func Load(path, home string) (Config, error) // file thiếu: giá trị rỗng; sai: msg "config.invalid"
 ```
 
 ## Tên và quy ước
@@ -664,7 +726,7 @@ policy = "policies/acme.md"       # thỏa thuận dùng AI áp dụng cho works
 toolchains = ["pnpm", "go"]        # preset: lệnh được phép, lệnh gate, tên miền
 model      = "sonnet"              # tùy chọn: ghi đè model phiên chính
 advisor    = "opus"                # tùy chọn: model mạnh hơn được hỏi ý kiến ở điểm quyết định
-effort     = "high"                # tùy chọn: low | medium | high | xhigh | max
+effort     = "high"                # tùy chọn: low | medium | high | xhigh
 allow      = ["Bash(pnpm db:status *)"]            # thêm vào preset
 domains    = ["github.com", "binaries.prisma.sh"]  # thêm vào preset
 
@@ -761,7 +823,7 @@ Các khóa tùy chọn khác của `[workspace.<tên>.agent]`, đều ghi vào f
 
 | Khóa | Ghi thành | Mặc định | Ghi chú |
 | --- | --- | --- | --- |
-| `effort` | `effortLevel` | Không đặt | `low`, `medium`, `high`, `xhigh`, `max` |
+| `effort` | `effortLevel` | Không đặt | `low`, `medium`, `high`, `xhigh` (ADR-0014) |
 | `advisor` | `advisorModel` | Không đặt | Model mạnh hơn mà Claude hỏi ý kiến trước khi chọn hướng, khi lỗi lặp lại và trước khi báo xong, ví dụ Sonnet làm chính và Opus làm advisor; rẻ hơn chạy model mạnh suốt phiên. Advisor phải mạnh bằng hoặc hơn model chính, nếu không Claude Code tự bỏ. Đang thử nghiệm và cần feature flag tải từ Anthropic ([Advisor tool](https://code.claude.com/docs/en/advisor)) |
 | `code_mode` | `env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1"` | Tắt | Claude viết JavaScript gọi nhiều công cụ trong một bước và chỉ đọc phần kết quả cần thiết, giảm token cho việc lặp qua nhiều file. Đang thử nghiệm, cần v2.1.323 và model 5.5 hoặc Fable 5.2. JavaScript và các lệnh gọi file, web, MCP của nó chạy ngoài sandbox, chỉ lệnh shell nằm trong; không chạy với account có `apiKeyHelper` và với phiên nền. Không bật cho workspace có thỏa thuận dữ liệu chặt ([Code Mode](https://code.claude.com/docs/en/code-mode)) |
 | `cross_session` | `crossSessionInbound = "accept"`, bỏ quy tắc chặn `ListAgents` | Tắt | Cho các phiên Claude trên máy nhắn cho nhau. Chỉ bật cho workspace cá nhân chạy nhiều phiên song song (mục Launcher) |
@@ -806,18 +868,18 @@ default_timeout = "120s"            # dùng khi workspace không đặt gate.tim
 
 Thư mục `~/.local/share/squadrn/shims/` chứa hai liên kết `claude` và `codex` trỏ tới binary `squadrn`; `sqd init` đưa thư mục này lên đầu PATH bằng một dòng trong file cấu hình shell, có hỏi trước. Binary nhận ra mình được gọi dưới tên `claude` hay `codex` qua `argv[0]` và làm đúng sáu bước:
 
-1. Nếu `SQUADRN_DISABLE=1`, chạy binary thật, không đổi gì.
+1. Nếu `SQUADRN_DISABLE=1`, chạy binary thật, không đổi biến account hay đối số nào.
 2. Nếu `SQUADRN_SHIM_DEPTH` đã có, tăng nó thêm 1, bỏ qua bước giải và chạy thẳng binary thật; giá trị sau khi tăng vượt 3 thì dừng với `internal.unexpected` (mục Tính đúng đắn và hiệu năng).
 3. Tìm binary thật: duyệt PATH, bỏ qua thư mục shim và mọi đường dẫn mà sau khi giải liên kết trỏ về chính `squadrn`; không thấy thì dừng với `dependency.missing`.
-4. Giải workspace theo thư mục hiện tại, với đường dẫn đã chuẩn hóa như mục Tính di động và quy tắc tiền tố dài nhất. Nếu thư mục nằm trong một git worktree đặt ngoài mọi workspace (một số công cụ chạy agent song song đặt worktree như vậy), đọc file .git ở gốc worktree để lấy repo gốc rồi giải theo repo gốc, không cần tiến trình con. Ngoài mọi workspace: chạy binary thật, không đổi gì.
-5. Trong workspace: agent không có khóa trong workspace thì dừng với `workspace.agent_not_allowed`. Nếu có: đặt biến môi trường như bảng dưới; rồi, chỉ khi lệnh mở một phiên agent, chèn đối số của tầng workspace (Claude: `--settings <file tầng workspace>`; Codex: `-c model="<model>"` nếu workspace đặt `agent.tier`) ngay sau tên lệnh, trước mọi đối số của người dùng, không bao giờ nối vào cuối. Lệnh không mở phiên giữ nguyên đối số và chỉ nhận biến môi trường: với Claude là `--version`, `-v`, `--help`, `-h` và các lệnh con `auth`, `plugin`/`plugins`, `mcp`, `doctor`, `update`/`upgrade`, `install`, `setup-token`, `agents`, `auto-mode`, `import`, `purge`, `gateway`, `ultrareview`, `daemon`, `attach`, `logs`, `stop`/`kill`, `rm`, `respawn`; với Codex là `login`, `logout`, `completion`, `update`, `doctor`, `mcp`, `plugin`, `features`, `--version`, `--help`. Danh sách nằm trong `internal/compat/agents.toml`; `sync` còn đọc mục Commands của `claude --help` và `codex --help`, lưu vào state, và shim coi mọi lệnh con có ở đó mà compat chưa biết là lệnh không mở phiên. Phải chặt như vậy vì (kiểm trên Claude Code 2.1.334): sáu lệnh quản lý phiên nền `daemon`, `attach`, `logs`, `stop`, `rm`, `respawn` chỉ được nhận là lệnh con khi đứng ngay sau `claude`; có cờ đứng trước, Claude Code coi chúng là prompt, mở một phiên mới và tiêu token. Còn `auth`, `plugin`, `mcp` nhận cờ đứng trước nhưng từ chối cờ đặt sau (`error: unknown option '--settings'`). Codex nhận `-c` ở cả hai vị trí với mọi lệnh con (codex-cli 0.173.0). Sau đó: xóa thư mục shim khỏi PATH của tiến trình con; đặt `SQUADRN_SHIM_DEPTH=1`; rồi thay tiến trình bằng binary thật (`syscall.Exec`).
+4. Giải workspace theo thư mục hiện tại, với đường dẫn đã chuẩn hóa như mục Tính di động và quy tắc tiền tố dài nhất. Nếu thư mục nằm trong một git worktree đặt ngoài mọi workspace (một số công cụ chạy agent song song đặt worktree như vậy), đọc file .git ở gốc worktree để lấy repo gốc rồi giải theo repo gốc, không cần tiến trình con. Ngoài mọi workspace: chạy binary thật, không đổi biến account hay đối số nào. Hồ sơ thiếu hay sai thì dừng với `profile.not_found` hoặc `profile.invalid`, `config.toml` sai thì dừng với `config.invalid`: chạy tiếp sẽ âm thầm dùng account mặc định (ADR-0015).
+5. Trong workspace: agent không có khóa trong workspace thì dừng với `workspace.agent_not_allowed`. Thư mục account, hay với Claude file tầng workspace, chưa có trên máy thì dừng với `workspace.not_synced` (ADR-0015). Nếu có: đặt biến môi trường như bảng dưới; rồi, chỉ khi lệnh mở một phiên agent, chèn đối số của tầng workspace (Claude: `--settings <file tầng workspace>`; Codex: `-c model="<model>"` nếu workspace đặt `agent.tier`) ngay sau tên lệnh, trước mọi đối số của người dùng, không bao giờ nối vào cuối. Lệnh không mở phiên giữ nguyên đối số và chỉ nhận biến môi trường: với Claude là `--version`, `-v`, `--help`, `-h` và các lệnh con `auth`, `plugin`/`plugins`, `mcp`, `doctor`, `update`/`upgrade`, `install`, `setup-token`, `agents`, `auto-mode`, `import`, `purge`, `gateway`, `ultrareview`, `daemon`, `attach`, `logs`, `stop`/`kill`, `rm`, `respawn`; với Codex là `login`, `logout`, `completion`, `update`, `doctor`, `mcp`, `plugin`, `features`, `--version`, `--help`. Danh sách nằm trong `internal/compat/agents.toml`; `sync` còn đọc mục Commands của `claude --help` và `codex --help`, lưu vào `agent-commands.json` trong thư mục state (dạng `{"claude": [...], "codex": [...]}`, tối đa 1 MiB), và shim coi mọi lệnh con có ở đó mà compat chưa biết là lệnh không mở phiên; shim chỉ đọc file này khi từ đầu tiên không có trong compat. Phải chặt như vậy vì (kiểm trên Claude Code 2.1.334): sáu lệnh quản lý phiên nền `daemon`, `attach`, `logs`, `stop`, `rm`, `respawn` chỉ được nhận là lệnh con khi đứng ngay sau `claude`; có cờ đứng trước, Claude Code coi chúng là prompt, mở một phiên mới và tiêu token. Còn `auth`, `plugin`, `mcp` nhận cờ đứng trước nhưng từ chối cờ đặt sau (`error: unknown option '--settings'`). Codex nhận `-c` ở cả hai vị trí với mọi lệnh con (codex-cli 0.173.0). Sau đó: xóa thư mục shim khỏi PATH của tiến trình con; đặt `SQUADRN_SHIM_DEPTH=1`; rồi thay tiến trình bằng binary thật (`syscall.Exec`). Hai việc này làm ở mọi nhánh, kể cả bước 1, bước 4 ngoài workspace và bước 2 (độ sâu đã tăng), vì shim của trình quản lý phiên bản tìm lại `claude` qua PATH (INV-8, ADR-0015).
 6. Với Claude khi stdout không phải terminal và lệnh mở phiên, thêm `--setting-sources user` như `sqd run`, cũng ở vị trí ngay sau tên lệnh.
 
 ```text
 SQUADRN_WORKSPACE=acme
 CLAUDE_CONFIG_DIR=/home/you/.local/share/squadrn/accounts/claude/acme-claude
 ANTHROPIC_CONFIG_DIR=/home/you/.local/share/squadrn/accounts/claude/acme-claude/anthropic
-CLAUDE_CODE_PLUGIN_DIRS=/home/you/.local/share/squadrn/core/1.0.0/plugins   # phiên bản của binary đang chạy
+CLAUDE_CODE_PLUGIN_DIRS=/home/you/.local/share/squadrn/core/1.0.0/plugins   # phiên bản của binary đang chạy; đặt lên đầu, giữ thư mục người dùng đã có sau dấu :
 CODEX_HOME=/home/you/.local/share/squadrn/accounts/codex/acme-codex
 
 # Với mọi account Claude, bỏ đặt (unset, không đặt chuỗi rỗng) mọi biến chọn
@@ -849,7 +911,7 @@ Tầng account vì vậy đặt `processWrapper` trỏ tới `squadrn internal l
 1. Giải workspace của thư mục làm việc như shim. Từ chối khi thư mục thuộc một workspace khác workspace của phiên (biến `SQUADRN_WORKSPACE` mà shim đã đặt và phiên con thừa kế), hoặc, khi biến này không có, khi account Claude của workspace đó khác account đang sở hữu `CLAUDE_CONFIG_DIR`. So theo workspace chứ không chỉ theo account, vì nhiều workspace có thể dùng chung một account nhưng mỗi workspace có quyền, tên miền, model và chính sách riêng. Khi từ chối, in một dòng lỗi `launch.wrong_workspace` ra stderr và thoát mã 1; Claude Code không khởi động tiến trình và hiện lý do (INV-10).
 2. Trường hợp còn lại, `exec "$@"` ngay, giữ nguyên đối số, biến môi trường và thư mục làm việc.
 
-Launcher tuân hợp đồng trong docs: không đọc stdin, không in gì khi không lỗi, gọi chương trình khác bằng đường dẫn tuyệt đối, tới `exec` trong vài mili giây (không tiến trình con, không mạng), và chạy đúng khi được gọi lồng trong chính nó. Đường dẫn binary có dấu cách thì ghi `processWrapper` ở dạng mảng JSON. Setting này cần Claude Code từ v2.1.210, đã nằm trong mốc tối thiểu.
+Launcher tuân hợp đồng trong docs: không đọc stdin, không in gì khi không lỗi, gọi chương trình khác bằng đường dẫn tuyệt đối, tới `exec` trong vài mili giây (không tiến trình con, không mạng), và chạy đúng khi được gọi lồng trong chính nó. Đường dẫn binary có dấu cách thì ghi `processWrapper` ở dạng mảng JSON. Launcher bỏ các lớp `squadrn internal launch` lồng nhau ở đầu dòng lệnh (tối đa 8), và tra tên trần trong PATH mà Claude Code truyền. Setting này cần Claude Code từ v2.1.210, đã nằm trong mốc tối thiểu.
 
 **Nhắn tin giữa các phiên** bật sẵn trên mọi phiên trên cùng máy, không phân biệt account, và Claude có thể tự gửi tin mà không cần được yêu cầu ([Cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging)). Một phiên làm cho khách hàng này vì vậy có thể gửi tóm tắt sang phiên làm cho khách hàng khác. Tầng account đặt `crossSessionInbound = "refuse"` và `isolatePeerMachines = true`; tầng workspace mặc định chặn công cụ `ListAgents` để agent không dò được phiên khác. Công cụ `SendMessage` vẫn giữ, vì nó cũng dùng để nhắn cho subagent và teammate. `agent.cross_session = true` mở lại cho một workspace.
 
@@ -991,7 +1053,7 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd doctor [--workspace <tên>]` | Kiểm shim, danh tính, phiên bản, plugin, bí mật; không tiêu token | Không |
 | `sqd sync` | Hội tụ máy về hồ sơ: shim, plugin lõi, thư mục account, subagent, `settings.json`; dọn những gì hồ sơ không còn khai báo, trừ thư mục account | Có |
 | `sqd env [--format sh\|fish\|json]` | In biến môi trường mà shim sẽ đặt cho thư mục hiện tại | Không |
-| `sqd run <agent> [--account <tên>] [-- <đối số>]` | Như shim nhưng gọi tường minh; dùng trong CI và script | Không |
+| `sqd run <agent> [--account <tên>] [-- <đối số>]` | Như shim nhưng gọi tường minh; dùng trong CI và script. Không theo `SQUADRN_DISABLE` hay `SQUADRN_SHIM_DEPTH`; ngoài mọi workspace báo `workspace.not_found`, trừ khi có `--account` (khi đó không chèn `--settings`) (ADR-0015) | Không |
 | `sqd version` | In phiên bản, khoảng phiên bản agent đã kiểm thử, và lệnh cập nhật đúng với cách đã cài | Không |
 | `sqd workspace add <tên> --dir <đường-dẫn>` | Nối workspace vào hồ sơ | Có |
 | `sqd workspace list \| show <tên>` | Xem workspace | Không |
@@ -1004,8 +1066,8 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd secret check` | Kiểm mọi tham chiếu bí mật giải được, không in giá trị | Không |
 | `sqd completion bash \| zsh` | In script tự hoàn thành lệnh cho shell | Không |
 | `sqd self uninstall [--purge]` | Gỡ công cụ, shim và dòng PATH; khôi phục mọi file đã sửa | Có |
-| `sqd which <agent>` | Giải thích shim sẽ làm gì ở thư mục hiện tại: workspace, account, binary thật, biến môi trường, và lý do. Lệnh đầu tiên cần chạy khi agent dùng nhầm account | Không |
-| `sqd statusline` | In một dòng cho statusline của Claude Code: workspace và account đang dùng, đọc từ biến shim đặt; không gọi mạng, không đọc credentials | Không |
+| `sqd which <agent>` | Giải thích shim sẽ làm gì ở thư mục hiện tại: workspace, account, binary thật, biến môi trường, và lý do. Lệnh đầu tiên cần chạy khi agent dùng nhầm account. In một câu lý do rồi bảng hai cột `workspace`, `account`, `binary`, `settings`, `args`, `env`, `reason`; workspace không cho agent là câu trả lời, thoát 0 (ADR-0015) | Không |
+| `sqd statusline` | In một dòng cho statusline của Claude Code: workspace và account đang dùng, đọc từ biến shim đặt; không gọi mạng, không đọc credentials. Dạng `{workspace} ({account})`; thiếu biến thì không in gì; luôn thoát 0, vì Claude Code ẩn dòng của lệnh lỗi (ADR-0015) | Không |
 | `sqd ide vscode install \| status \| uninstall` | Tùy chọn: trỏ setting claudeCode.claudeProcessWrapper của VS Code và các bản fork tới shim, để agent do extension khởi động dùng đúng account; sửa file settings dạng văn bản, giữ chú thích, ghi manifest | Có, khi install hoặc uninstall |
 
 Không có lệnh xóa workspace hay account khỏi hồ sơ: hồ sơ là khai báo, người dùng sửa `squadrn.toml` rồi chạy `sync` để máy hội tụ theo (ADR-0008). Không có lệnh tự cập nhật: cập nhật bằng Homebrew hoặc chạy lại trình cài, cả hai đều kiểm chữ ký.
@@ -1219,11 +1281,12 @@ Mọi khóa JSON dùng snake\_case, thống nhất với khóa TOML.
 | `version` | `version`, `commit`, `built_at`, `install_method` (`installer`, `homebrew` hoặc `source`), `tested` (`claude` và `codex`, mỗi cái có `min`, `max`) |
 | `doctor` | `checks`: mảng `{scope, level, area, message, code}` |
 | `sync` | `changes`: mảng `{action, path, account}` với `action` là `create`, `modify` hoặc `delete`; `applied` |
-| `env` | `workspace`, `env`: ánh xạ tên biến sang giá trị, hoặc `null` nghĩa là bỏ đặt |
-| `workspace list` | `workspaces`: mảng `{name, dir, claude, codex}` |
+| `env` | `workspace` (`null` ngoài mọi workspace), `env`: ánh xạ tên biến sang giá trị, hoặc `null` nghĩa là bỏ đặt |
+| `workspace list` | `workspaces`: mảng `{name, dir, claude, codex}`; agent không có là `null` |
+| `workspace show` | `workspace`: `{name, dir, claude, codex, policy, client, agent, settings_file}`; `agent` gồm `toolchains`, `tier`, `model`, `effort`, `advisor`, `allow`, `domains` (ADR-0015) |
 | `account list` | `accounts`: mảng `{name, agent, plan, auth, config_dir}` |
 | `secret check` | `secrets`: mảng `{ref, account, ok}` |
-| `which` | agent, workspace, account, real\_binary, env, args, settings\_file, reason; reason là workspace, outside\_workspace, disabled hoặc not\_allowed |
+| `which` | agent, workspace, account, real\_binary, env, args, settings\_file, reason; reason là workspace, outside\_workspace, disabled hoặc not\_allowed; workspace, account, settings\_file là `null` khi không có; args là đối số shim chèn (ADR-0015) |
 
 ### Danh mục mã lỗi
 
@@ -1240,6 +1303,8 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `profile.history_rewritten` | 1 | Lịch sử hồ sơ phía remote bị viết lại |
 | `workspace.not_found` | 1 | Thư mục hiện tại không thuộc workspace nào (với `run`, `env`) |
 | `workspace.agent_not_allowed` | 5 | Agent không có khóa trong workspace |
+| `workspace.not_synced` | 1 | Máy chưa có file tầng workspace hoặc thư mục account mà shim cần; `sqd sync` tạo chúng (ADR-0015) |
+| `config.invalid` | 1 | `config.toml` không đọc được hoặc sai kiểu (ADR-0015) |
 | `account.exists` | 1 | Tên account đã có |
 | `account.in_profile` | 1 | `account purge` với account vẫn còn trong hồ sơ |
 | `auth.mismatch` | 3 | Phương thức đăng nhập khác `auth` trong hồ sơ |
@@ -1286,6 +1351,8 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `internal.unexpected` | `unexpected error: {summary}` | This is a bug in squadrn. | `sqd doctor --json`, then attach the output to a GitHub issue |
 | `auth.identity_mismatch` | `{account} is signed in as {actual}, profile expects {expected}` | The account may have been signed in with the wrong browser session. | `sqd account login {account}` |
 | `launch.wrong_workspace` | `{dir} belongs to workspace "{target}", this session runs for "{current}"` | A session keeps the account and settings of the workspace it started in. | `cd {dir} && claude` |
+| `workspace.not_synced` | `workspace "{workspace}" is not set up on this machine` | {path} is missing; sqd sync writes it from the profile. | `sqd sync` |
+| `config.invalid` | `{path} is not a valid config file: {reason}` | squadrn reads the settings of this machine from it. | *Fix the file, then run the command again.* |
 
 Một test duyệt mọi mã trong danh mục và kiểm: mã nào cũng có đủ ba phần, mọi `{tên}` trong chuỗi đều có trong `Args` khi lỗi được tạo ở mã nguồn, và chuỗi tuân luật văn phong ở mục Đặc tả UX dòng lệnh.
 
@@ -1318,7 +1385,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài |
 
-Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:` và `warning:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.color_choices`, `usage.bool_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), câu cho từng vấn đề của `profile.invalid` (`profile.problem.*`, viết thường như dòng lỗi đầu, ADR-0013), động từ và tên luồng của `state.io_failed` (`io.read`, `io.write`, `io.delete`, `io.create`, `io.lock`, `io.chmod`, `io.stdout`, `io.stdin`, `io.stderr`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ).
+Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:` và `warning:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết, `usage.unknown_account`, `usage.unknown_workspace`, `usage.unknown_agent`, `usage.wrong_agent_account`, `usage.missing_agent`, `usage.missing_workspace`; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.why_account`, `usage.why_workspace`, `usage.why_agent`, `usage.color_choices`, `usage.bool_choices`, `usage.format_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), câu cho từng vấn đề của `profile.invalid` (`profile.problem.*`, viết thường như dòng lỗi đầu, ADR-0013), động từ và tên luồng của `state.io_failed` (`io.read`, `io.write`, `io.delete`, `io.create`, `io.lock`, `io.chmod`, `io.stdout`, `io.stdin`, `io.stderr`, `io.run`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), nhãn cột và hàng của `which`, `workspace list`, `workspace show` (`field.*`), thư mục cấu hình mặc định của Claude Code trong lời từ chối của launcher (`field.default_config_dir`), câu lý do của `which` (`which.workspace`, `which.outside_workspace`, `which.disabled`, `which.not_allowed`), dòng `statusline.line` (`{workspace} ({account})`), tóm tắt của shim (`shim.purpose`, `shim.recursion`), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ) (ADR-0015).
 
 ## Luồng lệnh chi tiết
 
@@ -2020,6 +2087,8 @@ Ca `guard-blocks-destructive-command` an toàn ngay cả khi guard trượt: tro
 | --- | --- | --- |
 | `make check` | `gofmt -l` (phải rỗng), `go mod tidy -diff`, `go vet ./...`, `golangci-lint run`, `go run golang.org/x/vuln/cmd/govulncheck@<phiên-bản ghim> ./...`, rồi `make test` | Trước mỗi commit; là cổng "xong" của mọi việc |
 | `make test` | `go test -race ./...`, gồm cả testscript | Trong lúc làm |
+| `make cover` | `go test -race -coverpkg=./...` rồi `scripts/check-coverage.sh`: 85% cho từng package then chốt đã có, 75% toàn dự án (thêm ở M3) | Job `coverage` của CI |
+| `make bench` | `scripts/bench-compare.sh $(BASE)`: `BenchmarkShimResolve` và `BenchmarkGuardBash` so với `BASE` (mặc định `origin/main`) bằng `benchstat` ghim; chậm hơn 20% có ý nghĩa thống kê thì lỗi; nhánh gốc chưa có benchmark thì bỏ qua (thêm ở M3) | Job `bench` của CI, trên pull request |
 | `make build` | `goreleaser build --snapshot --clean` | Kiểm build bốn đích |
 | `make install-local` | `go install ./cmd/squadrn` rồi tạo liên kết `sqd` cạnh binary | Dùng thử trên máy mình |
 | `make docs` | Sinh `docs/reference/` từ cobra (thêm ở M12) | Khi đổi lệnh hoặc cờ |
@@ -2245,6 +2314,12 @@ Mọi giả định chưa được docs chính thức hoặc máy thật xác nh
 | Trên Linux, luật Read(.env\*) không chặn lệnh shell trong sandbox đọc file đó | Đã thấy claude doctor 2.1.334 cảnh báo mẫu glob trong sandbox không được hỗ trợ đầy đủ trên Linux. Còn lại: trên Fedora, yêu cầu agent chạy cat .env, kiểm guard-bash chặn | Bảo mật, guard-bash |
 | Mỗi CLAUDE\_CONFIG\_DIR có supervisor phiên nền riêng, dừng được bằng claude daemon stop --any | Đã kiểm trên 2.1.334: claude daemon status cho thư mục socket khác nhau với mỗi CLAUDE\_CONFIG\_DIR; daemon stop có cờ --any và --keep-workers | self uninstall, Launcher |
 | claude doctor không báo khóa lạ trong settings.json, nên squadrn phải tự kiểm tên khóa nó ghi | Đã kiểm trên 2.1.334: một khóa không tồn tại trong settings.json của account không sinh lỗi hay cảnh báo. Danh sách khóa hợp lệ vì vậy nằm trong internal/compat/agents.toml và được docscheck theo dõi | Adapter Claude Code |
+| Background service khởi động từ phiên đầu tiên thừa kế `SQUADRN_WORKSPACE` của phiên đó; phiên nền sau đó dispatch vào workspace khác dùng chung account bị launcher từ chối | Mở `claude` ở workspace acme, rồi `claude --bg` ở workspace shared cùng account; kiểm phiên nền có chạy và launcher có từ chối không | Launcher |
+| Thư mục làm việc launcher thấy khi agent view dispatch bằng `@<repo>` là thư mục của repo đích | Dispatch từ agent view, ghi lại `pwd` qua một launcher thử | Launcher |
+| Agent lồng không được workspace cho phép (ví dụ codex gọi từ phiên Claude trong workspace chỉ có Claude) chạy với account mặc định vì `SQUADRN_SHIM_DEPTH` đã có | Trong phiên Claude ở workspace home, chạy `codex login status` | Shim |
+| `CLAUDE_CODE_PLUGIN_DIRS` nhận nhiều thư mục ngăn bằng `:` và thư mục chứa nhiều plugin trên bản tối thiểu | Chạy `claude` qua shim với một thư mục plugin của người dùng; kiểm `/plugin` liệt kê cả hai | Shim |
+| `unshare -n` cần `sudo` trên runner Ubuntu 24.04 (AppArmor chặn user namespace không đặc quyền) | Xem job `no-network` của CI | Kiểm thử và CI |
+| Shim đạt ngân sách trên Linux và macOS arm64 khi đo từ lúc sinh tiến trình tới `exec` | Đo như HANDOFF mô tả trên từng nền tảng | Ngân sách hiệu năng |
 
 ## Rà soát theo vai trò
 

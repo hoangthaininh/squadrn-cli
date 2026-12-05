@@ -20,6 +20,8 @@ func TestMain(m *testing.M) {
 	testscript.Main(m, map[string]func(){
 		"sqd":     func() { isolateCoverage(); os.Exit(run()) },
 		"squadrn": func() { isolateCoverage(); os.Exit(run()) },
+		"claude":  func() { isolateCoverage(); os.Exit(run()) },
+		"codex":   func() { isolateCoverage(); os.Exit(run()) },
 	})
 }
 
@@ -29,8 +31,93 @@ func TestScript(t *testing.T) {
 		t.Cleanup(func() { gatherCoverage(t, dir) })
 	}
 	testscript.Run(t, testscript.Params{
-		Dir: filepath.Join("..", "..", "testdata", "script"),
+		Dir:  filepath.Join("..", "..", "testdata", "script"),
+		Cmds: map[string]func(*testscript.TestScript, bool, []string){"machine": cmdMachine},
 	})
+}
+
+// machineProfile is the profile of the machine scripts get from the machine command.
+const machineProfile = `schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.globex-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.home-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.acme-codex]
+agent = "codex"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "acme-claude"
+codex  = "acme-codex"
+[workspace.acme.agent]
+tier = "fast"
+[workspace.globex]
+dir    = "~/work/acme/globex"
+claude = "globex-claude"
+[workspace.shared]
+dir    = "~/work/shared"
+claude = "acme-claude"
+[workspace.home]
+dir    = "~/code"
+claude = "home-claude"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+[tier.codex]
+fast = "gpt-6-luna"
+balanced = "gpt-6.2-sol"
+deep = "gpt-6.2-sol"
+`
+
+// fakeAgent stands in for a real agent: it prints its arguments and its environment.
+const fakeAgent = "#!/bin/sh\necho \"real $(basename \"$0\") args: $*\"\nenv | sort\n"
+
+// cmdMachine sets squadrn up as sync would, under HOME=$WORK/home: the profile, the account
+// folders, the workspace settings files, the shim folder linking claude and codex to this
+// test binary, and fake real agents in $WORK/fake. PATH is the shim folder, the fake agents,
+// then the folder of the test commands; the workspace folders exist and the core plugin is
+// left for the shim to unpack.
+func cmdMachine(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 0 {
+		ts.Fatalf("usage: machine")
+	}
+	home := ts.MkAbs("home")
+	data := filepath.Join(home, ".local", "share", "squadrn")
+	write := func(path, content string, mode os.FileMode) {
+		ts.Check(os.MkdirAll(filepath.Dir(path), 0o700))
+		ts.Check(os.WriteFile(path, []byte(content), mode))
+	}
+	write(filepath.Join(home, ".config", "squadrn", "profile", "squadrn.toml"), machineProfile, 0o600)
+	for _, acct := range []string{"claude/acme-claude", "claude/globex-claude", "claude/home-claude", "codex/acme-codex"} {
+		ts.Check(os.MkdirAll(filepath.Join(data, "accounts", acct), 0o700))
+	}
+	for _, ws := range []string{"acme", "globex", "shared", "home"} {
+		write(filepath.Join(data, "workspaces", ws, "settings.json"), "{}\n", 0o600)
+	}
+	for _, dir := range []string{"work/acme/api", "work/acme/globex", "work/shared", "code", "elsewhere"} {
+		ts.Check(os.MkdirAll(filepath.Join(home, dir), 0o700))
+	}
+	sqd, err := exec.LookPath("sqd")
+	ts.Check(err)
+	bin := filepath.Dir(sqd)
+	shims := filepath.Join(data, "shims")
+	fake := ts.MkAbs("fake")
+	for _, name := range []string{"claude", "codex"} {
+		ts.Check(os.MkdirAll(shims, 0o700))
+		ts.Check(os.Symlink(filepath.Join(bin, name), filepath.Join(shims, name)))
+		write(filepath.Join(fake, name), fakeAgent, 0o755)
+	}
+	ts.Setenv("HOME", home)
+	ts.Setenv("PATH", strings.Join([]string{shims, fake, bin, "/usr/bin", "/bin"}, string(os.PathListSeparator)))
 }
 
 // Under -cover each child of this test binary writes its coverage at exit, the meta-data

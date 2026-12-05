@@ -1,0 +1,17 @@
+# The status line shows the workspace and account the shim set for the session.
+machine
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+stdin $WORK/session.json
+exec sqd statusline
+stdout '^acme \(acme-claude\)\n$'
+! stderr .
+
+# Without them it prints nothing and still succeeds, so Claude Code shows no stale line.
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=
+stdin $WORK/session.json
+exec sqd statusline
+! stdout .
+! stderr .
+
+-- session.json --
+{"workspace":{"current_dir":"/tmp"},"model":{"display_name":"Opus"}}

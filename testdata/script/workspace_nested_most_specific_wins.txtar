@@ -1,0 +1,9 @@
+# A workspace inside another owns its own tree; the deepest one wins.
+machine
+cd $HOME/work/acme/globex
+exec claude
+stdout '^SQUADRN_WORKSPACE=globex$'
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/globex-claude$'
+cd $HOME/work/acme/api
+exec claude
+stdout '^SQUADRN_WORKSPACE=acme$'

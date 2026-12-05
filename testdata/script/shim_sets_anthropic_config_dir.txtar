@@ -1,0 +1,9 @@
+# ANTHROPIC_CONFIG_DIR follows the account, so the agent's own tools share its login.
+machine
+env ANTHROPIC_CONFIG_DIR=/user/anthropic
+cd $HOME/work/acme
+exec claude
+stdout '^ANTHROPIC_CONFIG_DIR=\S+/accounts/claude/acme-claude/anthropic$'
+cd $HOME/code
+exec claude
+stdout '^ANTHROPIC_CONFIG_DIR=\S+/accounts/claude/home-claude/anthropic$'

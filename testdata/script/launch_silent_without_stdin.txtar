@@ -1,0 +1,12 @@
+# The launcher never reads stdin and prints nothing of its own: the program it runs gets
+# every byte of its input and is the only one to write.
+machine
+env SQUADRN_WORKSPACE=acme
+cd $HOME/work/acme
+stdin $WORK/input
+exec sqd internal launch /bin/cat
+cmp stdout $WORK/input
+! stderr .
+
+-- input --
+this must reach the program unread

@@ -1,0 +1,22 @@
+# Facts about the agents that squadrn has checked against their docs and their binaries.
+# Version ranges arrive with the adapters; this file now lists what the shim needs.
+
+[claude]
+install_url = "https://code.claude.com/docs/en/setup"
+# Arguments that never open a session: the shim leaves them as typed and only sets the
+# environment (checked on Claude Code 2.1.334). Six background-session commands are
+# subcommands only right after "claude"; with a flag before them they become a prompt.
+non_session = [
+  "--version", "-v", "--help", "-h",
+  "auth", "plugin", "plugins", "mcp", "doctor", "update", "upgrade", "install",
+  "setup-token", "agents", "auto-mode", "import", "purge", "gateway", "ultrareview",
+  "daemon", "attach", "logs", "stop", "kill", "rm", "respawn",
+]
+
+[codex]
+install_url = "https://learn.chatgpt.com/docs/codex/cli"
+# Codex accepts -c before and after every subcommand (codex-cli 0.173.0).
+non_session = [
+  "login", "logout", "completion", "update", "doctor", "mcp", "plugin", "features",
+  "--version", "--help",
+]

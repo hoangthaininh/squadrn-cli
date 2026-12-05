@@ -1,0 +1,7 @@
+# The workspace arguments go right after the agent's name, before the user's own.
+machine
+cd $HOME/work/acme
+exec claude -p 'fix it' --model sonnet
+stdout '^real claude args: --settings \S+/workspaces/acme/settings.json --setting-sources user -p fix it --model sonnet$'
+exec codex exec 'run the tests'
+stdout '^real codex args: -c model="gpt-6-luna" exec run the tests$'

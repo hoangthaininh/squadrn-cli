@@ -1,0 +1,4 @@
+{
+  "name": "squadrn-core",
+  "description": "Safety hooks and skills that squadrn loads into every Claude Code session it starts."
+}

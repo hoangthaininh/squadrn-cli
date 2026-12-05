@@ -1,0 +1,65 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+)
+
+func write(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), FileName)
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoad_ReadsProfileDir(t *testing.T) {
+	tests := []struct{ content, want string }{
+		{`profile_dir = "~/profile"`, "/home/me/profile"},
+		{`profile_dir = "/srv/profile/"`, "/srv/profile"},
+		{"[ui]\ncolor = \"never\"\n[gate]\ndefault_timeout = \"90s\"", ""},
+		{"", ""},
+	}
+	for _, tt := range tests {
+		c, err := Load(write(t, tt.content), "/home/me")
+		if err != nil || c.ProfileDir != tt.want {
+			t.Errorf("Load(%q) = %+v, %v; want %q", tt.content, c, err, tt.want)
+		}
+	}
+}
+
+func TestLoad_MissingFileIsTheDefault(t *testing.T) {
+	c, err := Load(filepath.Join(t.TempDir(), FileName), "/home/me")
+	if err != nil || c != (Config{}) {
+		t.Fatalf("Load(missing) = %+v, %v", c, err)
+	}
+}
+
+func TestLoad_RejectsBadFiles(t *testing.T) {
+	tests := []struct{ content, reason string }{
+		{"profile_dir = ", "line 1, column"},
+		{"profile_dir = 3", "profile_dir must be a string"},
+		{`profile_dir = "relative/dir"`, "profile_dir must be an absolute path or start with ~/"},
+	}
+	for _, tt := range tests {
+		_, err := Load(write(t, tt.content), "/home/me")
+		var e *msg.Error
+		if !errors.As(err, &e) || e.Code != "config.invalid" || !strings.Contains(e.Args["reason"], tt.reason) {
+			t.Errorf("Load(%q) = %v, want config.invalid with %q", tt.content, err, tt.reason)
+		}
+	}
+}
+
+func TestLoad_UnreadableFileIsIOFailed(t *testing.T) {
+	_, err := Load(t.TempDir(), "/home/me") // a directory cannot be read as a file
+	var e *msg.Error
+	if !errors.As(err, &e) || e.Code != "state.io_failed" {
+		t.Fatalf("Load(dir) = %v, want state.io_failed", err)
+	}
+}

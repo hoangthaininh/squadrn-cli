@@ -1,0 +1,11 @@
+# Commands that open no session keep their arguments as typed; the account still applies.
+machine
+cd $HOME/work/acme
+exec claude mcp list
+stdout '^real claude args: mcp list$'
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+exec claude --version
+stdout '^real claude args: --version$'
+exec codex login
+stdout '^real codex args: login$'
+stdout '^CODEX_HOME=\S+/accounts/codex/acme-codex$'

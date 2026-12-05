@@ -1,0 +1,67 @@
+// Package claude is the Claude Code adapter.
+package claude
+
+import (
+	"path/filepath"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
+)
+
+// Claude is the adapter for one machine's directories and one squadrn version.
+type Claude struct {
+	dirs    xdg.Dirs
+	version string
+}
+
+// New returns the adapter; version names the core plugin folder of the running binary.
+func New(dirs xdg.Dirs, version string) *Claude {
+	return &Claude{dirs: dirs, version: version}
+}
+
+// Name is the agent's command name.
+func (c *Claude) Name() string { return string(profile.AgentClaude) }
+
+// credentialVars choose where Claude Code gets credentials, ahead of the subscription login
+// kept in CLAUDE_CONFIG_DIR (Authentication; WIF reference). A variable set to "" still
+// takes its place, so they are unset, never emptied.
+var credentialVars = []string{
+	"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
+	"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_PROFILE",
+	"ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_SERVICE_ACCOUNT_ID",
+	"ANTHROPIC_WORKSPACE_ID", "ANTHROPIC_IDENTITY_TOKEN", "ANTHROPIC_IDENTITY_TOKEN_FILE",
+}
+
+// wifVars are set by the CI job for Workload Identity Federation; none is a secret.
+var wifVars = map[string]bool{
+	"ANTHROPIC_FEDERATION_RULE_ID": true, "ANTHROPIC_ORGANIZATION_ID": true,
+	"ANTHROPIC_SERVICE_ACCOUNT_ID": true, "ANTHROPIC_WORKSPACE_ID": true,
+	"ANTHROPIC_IDENTITY_TOKEN_FILE": true,
+}
+
+// Env points Claude Code at the account's directories and the core plugin of this version,
+// and unsets every credential variable the account's auth does not use.
+func (c *Claude) Env(a profile.Account, _ profile.Workspace) []agent.EnvVar {
+	dir := agent.AccountDir(c.dirs, a)
+	vars := []agent.EnvVar{
+		agent.Set("CLAUDE_CONFIG_DIR", dir),
+		agent.Set("ANTHROPIC_CONFIG_DIR", filepath.Join(dir, "anthropic")),
+		{Name: "CLAUDE_CODE_PLUGIN_DIRS", Value: ptr(agent.CoreDir(c.dirs, c.version)), List: true,
+			Stale: filepath.Join(c.dirs.Data, "core")},
+	}
+	for _, name := range credentialVars {
+		if a.Auth == profile.AuthWIF && wifVars[name] {
+			continue
+		}
+		vars = append(vars, agent.Unset(name))
+	}
+	return vars
+}
+
+// LaunchArgs loads the workspace layer of settings for a session.
+func (c *Claude) LaunchArgs(_ profile.Account, w profile.Workspace) []string {
+	return []string{"--settings", agent.SettingsFile(c.dirs, w.Name)}
+}
+
+func ptr(s string) *string { return &s }

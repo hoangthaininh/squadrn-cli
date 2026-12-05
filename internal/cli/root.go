@@ -28,6 +28,7 @@ type app struct {
 	stdin, stdout, stderr *os.File
 	getenv                func(string) string
 	color                 colorFlag
+	json                  bool   // --json, on the commands that have it
 	command               string // command path after "sqd", known once flags are parsed
 	p                     *ui.Printer
 }
@@ -73,6 +74,11 @@ func stdoutErr(err error) error {
 	return state.IOError(msg.Text("io.write", nil), msg.Text("io.stdout", nil), err)
 }
 
+// exitCode ends a command that printed its own error with that exit code.
+type exitCode int
+
+func (e exitCode) Error() string { return "exit " + strconv.Itoa(int(e)) }
+
 // choiceError is a flag value error holding a catalog sentence that names the valid values.
 type choiceError string
 
@@ -99,9 +105,12 @@ func Execute(args []string, stdin, stdout, stderr *os.File, getenv func(string) 
 
 // exit reports err and returns the exit code; writes is state.Writes() before the command ran.
 func (a *app) exit(err error, writes int64) int {
+	var code exitCode
 	switch {
 	case err == nil:
 		return exitOK
+	case errors.As(err, &code):
+		return int(code) // the command already reported its failure, as the launcher does
 	case errors.Is(err, ui.ErrCancelled):
 		// Say that nothing changed only when it is true.
 		if state.Writes() == writes {
@@ -123,6 +132,7 @@ func (a *app) printer() *ui.Printer {
 		a.p = ui.New(a.stdout, a.stderr, ui.Options{
 			Stdin:   a.stdin,
 			Color:   string(a.color),
+			JSON:    a.json,
 			Command: a.command,
 			Home:    a.getenv("HOME"),
 			Getenv:  a.getenv,
@@ -168,7 +178,8 @@ func (a *app) newRootCmd() *cobra.Command {
 		a.command = commandPath(cmd)
 		return flagError(cmd, err)
 	})
-	root.AddCommand(newVersionCmd())
+	root.AddCommand(newVersionCmd(), a.newEnvCmd(), a.newRunCmd(), a.newWhichCmd(), a.newStatuslineCmd(),
+		a.newWorkspaceCmd(), a.newInternalCmd())
 	return root
 }
 
