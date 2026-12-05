@@ -5,8 +5,8 @@
 Building the shim, the launcher and the commands `env`, `run`, `which`, `statusline`,
 `workspace list` and `workspace show` hit points where the spec left an observable
 behavior open or conflicted with the current Claude Code docs. The owner approved items 1
-to 9 on 2026-12-05. Item 10 resolves a contradiction inside the spec and is recorded here
-for the owner to confirm.
+to 9 on 2026-12-05. Item 10 resolves a contradiction inside the spec; the owner confirmed it
+the same day (ADR 0017).
 
 ## Decision
 
@@ -53,7 +53,7 @@ for the owner to confirm.
      ASCII.
 9. **`io.run`**: a failed `exec` of the real binary is `state.io_failed` with the verb
    "run".
-10. **The shim always protects the child from itself (to confirm).** The spec says that
+10. **The shim always protects the child from itself.** The spec says that
     with `SQUADRN_DISABLE=1` and outside every workspace the shim runs the real binary
     "without changing anything", but its anti-recursion section requires removing the shim
     folder from `PATH` and setting `SQUADRN_SHIM_DEPTH` before every exec. If neither were

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 )
 
 // INV-1: from any directory, the agent gets the folder of the account of the workspace that
@@ -30,7 +31,7 @@ func TestShim_INV1_ConfigDirMatchesWorkspaceAccount(t *testing.T) {
 		pr, call := f.process("claude", dir)
 		mustRun(t, pr)
 
-		m, err := Load(f.dirs, f.home, f.getenv, "1.0.0")
+		m, err := workspace.Load(f.dirs, f.home, f.getenv, "1.0.0")
 		if err != nil {
 			t.Fatal(err)
 		}

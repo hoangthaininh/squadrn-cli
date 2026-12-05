@@ -97,13 +97,6 @@ func TestLaunch_BareNameAndErrors(t *testing.T) {
 	}
 }
 
-func TestAccountOf(t *testing.T) {
-	f := newFixture(t)
-	if got := accountOf(f.dirs, "/some/where"); got != "/some/where" {
-		t.Fatalf("accountOf(other) = %q", got)
-	}
-}
-
 func codeOrEmpty(err error) string {
 	if err == nil {
 		return ""

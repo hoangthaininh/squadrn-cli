@@ -291,6 +291,8 @@ var texts = map[string]text{
 	"which.not_allowed":       {kind: kindSentence, parts: ps("Workspace {workspace} does not allow {agent}, so the shim stops.")},
 	"shim.purpose":            {kind: kindDetail, parts: ps("run your sessions")},
 	"shim.recursion":          {kind: kindDetail, parts: ps("the {agent} shim called itself {depth} times in a row")},
+	"hook.binary_missing":     {kind: kindDetail, parts: ps("error: squadrn hook cannot run, {path} is missing; reinstall squadrn and restart the session")},
+	"hook.unknown":            {kind: kindDetail, parts: ps("unknown hook \"{name}\"")},
 	"statusline.line":         {kind: kindLabel, parts: ps("{workspace} ({account})")},
 }
 

@@ -3,13 +3,15 @@
 ## Goal
 Build the shim and workspace milestone of the spec: `workspace` builds the environment, the
 shim runs its six steps with anti-recursion and unpacks the core plugin, the launcher behind
-`processWrapper` (INV-10), and the commands `which`, `statusline`, `env`, `run`,
-`workspace list` and `workspace show`. Next milestone: sync.
+`processWrapper`, the `guard-workspace` hook that enforces INV-10 (ADR 0016, 0017), and the
+commands `which`, `statusline`, `env`, `run`, `workspace list` and `workspace show`. Next
+milestone: secrets.
 
 ## Allowed files
-cmd/squadrn/**, internal/{agent,assets,cli,compat,config,msg,shim,workspace}/**,
-testdata/script/**, scripts/{check-coverage,bench-compare}.sh, Makefile,
-.github/workflows/ci.yml, docs/spec.md, docs/adr/0015-*.md, HANDOFF.md.
+cmd/squadrn/**, internal/{agent,assets,cli,compat,config,hook,msg,shim,workspace}/**,
+testdata/script/**, scripts/{check-coverage,bench-compare,shim-latency}.sh, Makefile,
+.github/workflows/ci.yml, docs/spec.md, docs/verification.md, docs/adr/001[5-7]-*.md,
+HANDOFF.md.
 
 ## Decisions and reasons
 Approved (ADR 0015, owner on 2026-12-05):
@@ -23,15 +25,30 @@ Approved (ADR 0015, owner on 2026-12-05):
   `run --account` works outside a workspace; formats of `which`, `workspace show`,
   `statusline` (`{workspace} ({account})`, ASCII instead of `·`); string `io.run`.
 
-To confirm (ADR 0015 item 10): with `SQUADRN_DISABLE=1` and outside every workspace the
-shim still removes its own folder from `PATH` and sets `SQUADRN_SHIM_DEPTH=1`; account
-variables and arguments stay untouched. The spec's "unchanged" contradicts its own
-anti-recursion rule (INV-8).
+Item 10 of ADR 0015, confirmed on 2026-12-05 (ADR 0017): with `SQUADRN_DISABLE=1` and
+outside every workspace the shim still removes its own folder from `PATH` and sets
+`SQUADRN_SHIM_DEPTH=1`; account variables and arguments stay untouched.
+
+Approved after the real-machine checks (ADR 0016, `docs/verification.md`): INV-10 moves to
+the `guard-workspace` hook on `UserPromptSubmit`, the launcher stays as an early refusal;
+`processWrapper` is a string; compat has a `session` list ahead of the help cache.
+
+Approved (ADR 0017): `guard-workspace` ships in this milestone, before the hooks milestone;
+the shim renders `hooks.json` when it unpacks `core/<version>`; the hook blocks on a missing
+or broken profile and on an unknown hook name, and lets unreadable input through.
 
 Small additions inside item 6, not listed in the approved proposals: the details
 `missing agent name` and `missing workspace name` for a missing argument.
 
 Decided and recorded (no observable change):
+- The launcher's matching rule moved to `workspace.Machine.CheckSession`, shared by the
+  launcher and the hook; `Load` moved from `shim` to `workspace` so the hook does not import
+  the shim; `internal_launch.go` became `internal.go` and holds both internal commands.
+- `hook.Main` reads stdin and writes stdout and stderr; `hook.Run` returns a `Result`. The
+  context deadline arrives with `gate-typecheck`, the first hook that waits on anything.
+- `make latency` (`scripts/shim-latency.sh`) measures the shim and the hook from spawn; the
+  CI job `latency` runs it on macOS arm64 and Ubuntu and reports to the job summary without
+  a budget, since shared runners are noisy.
 - `shim.Main(name, version, args)`: the version names the core plugin folder; `cli.Version()`
   provides it, so the shim does not import `cli`.
 - Step order in code: `RealBinary` runs first, so `sqd which` can report the binary in every
@@ -65,7 +82,7 @@ Decided and recorded (no observable change):
   network, then run under `sudo unshare -n` as the runner user).
 
 ## Done and not done
-Done: everything in the milestone row; every script of the groups shim, env, run, which, the
+Done: everything in the milestone row, the `guard-workspace` hook (ADR 0017); every script of the groups shim, env, run, which, the
 workspace group except `login_detects_identity_mismatch.txtar` (needs `account login`), the
 launcher scripts and `statusline_prints_workspace_and_account.txtar`.
 Not done: the `profile.Workspace.Agent.Effort` comment in `internal/profile/model.go` still
@@ -84,20 +101,34 @@ lists `max` (profile is outside this milestone; code already refuses it).
   (cold page cache: profile package init 5.9 ms, 0.25 ms warm).
 - `make bench BASE=HEAD`: skips, main has no benchmark yet. The slowdown check was tested on
   a doctored result (fails at +99900%, passes on equal runs).
-- `actionlint .github/workflows/ci.yml`: no findings. The `no-network` job has not run yet.
+- `actionlint .github/workflows/ci.yml`: no findings.
+- `make cover` with the hook: hook 100.0%, shim 92.8%, total 95.1%.
+- `make latency`, 500 runs, median: darwin/amd64 shim adds 7.33 ms, hook 9.06 ms (p99
+  21.1 ms); linux/amd64 in Docker shim adds 4.49 ms, hook 5.23 ms (p99 33.6 ms).
+- Hook on Claude Code 2.1.337, test account not signed in, API at a closed port: `claude -p`
+  and a `claude --bg` session dispatched into another workspace's folder (claimed spare of a
+  service started from the first workspace) are blocked with the `launch.wrong_workspace`
+  reason; the session's own workspace passes and stops at "Not logged in". No token spent.
+  With the binary moved away, `cmd || exit 2` let the prompt through (Claude Code treats the
+  shell's "No such file" on exit 2 as a failed hook); the rendered command now checks the
+  binary first and blocks with `hook.binary_missing`.
+- Recursion with real agents in Docker (linux/amd64), squadrn shims before and after the
+  version manager, and with `mise env` on PATH: codex-cli 0.174.0 through mise, volta and
+  asdf shims runs once with the workspace account; native Claude Code 2.1.337 too. Claude
+  Code installed as a mise npm package fails the same way without squadrn (its postinstall
+  does not run under mise), so it says nothing about the shim.
 
 ## To check on a real machine
-- The background service started from the first session inherits its `SQUADRN_WORKSPACE`;
-  a later background session in another workspace on the same account is refused by the
-  launcher. Try `claude --bg` in two workspaces that share an account.
-- The working directory the launcher sees when agent view dispatches with `@<repo>`.
+- `guard-workspace` in a session dispatched with `@<repo>` from the agent view screen.
+- Whether a real Claude self-update works from a squadrn account folder (`claude doctor`
+  reports `install method: unknown` there); needs a signed-in account.
+- Shim and hook latency on macOS arm64: read the CI job `latency`.
 - A nested agent that the workspace does not allow (codex started from a Claude session in a
   Claude-only workspace) runs with the default account, because the depth variable is set.
 - `ANTHROPIC_CONFIG_DIR` is honored by Claude Code (already in the spec's list).
 - `CLAUDE_CODE_PLUGIN_DIRS` with two folders loads both plugins on the minimum version.
 - `processWrapper` pointing at `squadrn internal launch` (written by sync, next milestone).
 - `unshare -n` needs `sudo` on Ubuntu 24.04 runners; the job uses it.
-- Shim latency on Linux and macOS arm64, measured as above.
 
 ## Open from the self-review (spec behavior; propose before changing)
 - `SQUADRN_SHIM_DEPTH` stays in the agent's environment, as the spec asks ("child agent
@@ -107,10 +138,6 @@ lists `max` (profile is outside this milestone; code already refuses it).
   `internal.unexpected`. A fix (reset the depth when the inherited `SQUADRN_WORKSPACE`
   differs from the directory's, or count only shim-to-shim hops) changes observable
   behavior.
-- The help cache (sync, next milestone) marks every cached subcommand as non-session, but
-  `codex --help` also lists `exec`, `resume` and `review`, which open sessions; they would
-  lose the workspace `-c model=...`. Needs a session list in compat or a different cache
-  rule, decided with the sync milestone.
 - Unpack does not repair a damaged `core/<version>` (folder present without `plugins`, or
   `plugins` without `squadrn-core`), and crashed `.sqd-unpack-*` folders stay; sync can
   clean both.
