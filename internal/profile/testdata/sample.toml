@@ -1,10 +1,11 @@
-# The sample profile of docs/spec.md, with English comments only.
+#:schema https://raw.githubusercontent.com/hoangthaininh/squadrn-cli/main/schema/squadrn.schema.json
 schema = 1
 
 [defaults]
-secret_backend = "pass"            # pass | keychain | onepassword | env
+secret_backend = "pass"   # kept by AppendTable
 
-[account.acme-claude]              # Team account issued by Acme
+# Accounts are named after their owner
+[account.acme-claude]
 agent    = "claude"
 plan     = "team"
 auth     = "subscription"
@@ -12,16 +13,7 @@ identity = "dev@acme.com"
 
 [account.personal-claude]
 agent = "claude"
-plan  = "max"
-auth  = "subscription"
-
-[account.acme-claude-ci]
-agent = "claude"
-plan  = "api"
-auth  = "wif"
-
-[account.acme-codex]
-agent = "codex"
+plan  = "pro"
 auth  = "subscription"
 
 [account.acme-codex-ci]
@@ -31,60 +23,38 @@ secret = "pass:openai/acme-ci"
 
 [workspace.acme]
 dir    = "~/work/acme"
-client = "acme"
 claude = "acme-claude"
-codex  = "acme-codex"
-policy = "policies/acme.md"
+codex  = "acme-codex-ci"
 
 [workspace.acme.agent]
 toolchains = ["pnpm", "go"]
-model      = "sonnet"
-advisor    = "opus"
-effort     = "high"
-allow      = ["Bash(pnpm db:status *)"]
-domains    = ["github.com", "binaries.prisma.sh"]
+model      = "opusplan"
+allow      = ["Bash(pnpm db:status *)", "mcp__github__get_issue"]
+domains    = ["github.com", "*.npmjs.org"]
 
-[workspace.acme.gate]
-command = "pnpm -F api typecheck"
-timeout = "90s"
+[workspace.acme-old]
+dir    = "~/work/acme-old"
+claude = "acme-claude"
 
 [workspace.personal]
 dir    = "~/code"
 claude = "personal-claude"
 
 [workspace.personal.agent]
-toolchains    = ["bun"]
-tier          = "balanced"
-code_mode     = true
-cross_session = true
-
-[workspace.globex]
-dir    = "~/code/globex"
-client = "globex"
-claude = "personal-claude"
-policy = "policies/globex.md"
+tier    = "balanced"
+advisor = "sonnet"
 
 [tier.claude.pro]
-fast = "haiku"
+fast     = "haiku"
 balanced = "sonnet"
-deep = "sonnet"
-
-[tier.claude.max]
-fast = "haiku"
-balanced = "sonnet"
-deep = "best"
+deep     = "sonnet"
 
 [tier.claude.team]
-fast = "haiku"
+fast     = "haiku"
 balanced = "sonnet"
-deep = "best"
-
-[tier.claude.api]
-fast = "haiku"
-balanced = "sonnet"
-deep = "opus"
+deep     = "best"
 
 [tier.codex]
-fast = "gpt-6-luna"
+fast     = "gpt-6-luna"
 balanced = "gpt-6.2-sol"
-deep = "gpt-6.2-sol"
+deep     = "gpt-6.2-sol"

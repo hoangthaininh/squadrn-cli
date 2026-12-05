@@ -1,5 +1,5 @@
-// Package profile reads, validates and appends to squadrn.toml, the declarative profile that
-// maps workspaces (directory trees) to agent accounts.
+// Package profile reads, validates and appends tables to squadrn.toml, the profile that maps
+// workspaces to accounts.
 package profile
 
 import (
@@ -10,36 +10,27 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
 )
 
-// MaxSchema is the newest profile schema this binary reads.
+// MaxSchema is the newest profile schema this binary reads; it also reads the one before.
 const MaxSchema = 1
 
-// MinSchema is the oldest schema this squadrn still reads.
-const MinSchema = 1
-
-// Agent is a supported coding agent.
+// Agent names a coding agent: "claude" or "codex".
 type Agent string
 
-// Agents.
+// Auth is how an account signs in: "subscription", "api-key" or "wif".
+type Auth string
+
+// Tier is a capability level that maps to a model per plan: "fast", "balanced" or "deep".
+type Tier string
+
+// The values of Agent, Auth and Tier that a profile may use.
 const (
 	AgentClaude Agent = "claude"
 	AgentCodex  Agent = "codex"
-)
 
-// Auth is how an account signs in.
-type Auth string
-
-// Sign-in methods.
-const (
 	AuthSubscription Auth = "subscription"
 	AuthAPIKey       Auth = "api-key"
 	AuthWIF          Auth = "wif"
-)
 
-// Tier is a capability level that maps to a model per plan.
-type Tier string
-
-// Tiers.
-const (
 	TierFast     Tier = "fast"
 	TierBalanced Tier = "balanced"
 	TierDeep     Tier = "deep"
@@ -51,29 +42,31 @@ type Account struct {
 	Agent    Agent
 	Plan     string // Claude: pro | max | team | enterprise | api; Codex: optional
 	Auth     Auth
-	Secret   secret.Ref // set only when Auth is api-key
-	Identity string     // email claude auth status must report; empty: not checked
+	Secret   secret.Ref // set only when Auth is "api-key"
+	Identity string     // email that claude auth status must report; empty: not checked
 }
 
-// Gate overrides the typecheck gate of a workspace.
+// Gate is the optional [workspace.<name>.gate] table.
 type Gate struct {
-	Command string        // empty: the project's own "typecheck" script
+	Command string        // empty: the project's "typecheck" script
 	Timeout time.Duration // 0: [gate].default_timeout from config.toml
 }
 
 // Workspace is one [workspace.<name>] table.
 type Workspace struct {
 	Name   string
-	Dir    string // absolute, ~ expanded
-	Claude string // account name; empty: the agent is not allowed here
+	Dir    string // absolute, with ~ expanded
+	Claude string // account name; empty means the agent is not allowed here
 	Codex  string
 	Policy string
-	Client string // who owns the code here; empty: not compared with the account's owner
+	Client string // who owns the code; empty: not compared with the account's organization
 	Gate   Gate
 	Agent  AgentConfig
+
+	canonicalDir string // Dir with symlinks resolved, computed by Load
 }
 
-// AgentConfig is [workspace.<name>.agent], the per-project agent settings.
+// AgentConfig is the optional [workspace.<name>.agent] table.
 type AgentConfig struct {
 	Toolchains   []string // pnpm | npm | yarn | bun | go | uv
 	Tier         Tier     // main session model by tier when Model is empty
@@ -81,20 +74,18 @@ type AgentConfig struct {
 	Effort       string   // low | medium | high | xhigh | max; empty: not set
 	Advisor      string   // advisor model; empty: off
 	CodeMode     bool     // experimental, off by default
-	CrossSession bool     // let this workspace's sessions message each other
-	Allow        []string // permission rules added to the presets
-	Domains      []string // sandbox domains added to the presets
+	CrossSession bool     // lets the workspace's sessions message each other
+	Allow        []string // permission rules added to the preset
+	Domains      []string // sandbox domains added to the preset
 }
 
-// Profile is a validated squadrn.toml.
+// Profile is a loaded and validated squadrn.toml.
 type Profile struct {
 	Schema     int
 	Defaults   Defaults
 	Accounts   map[string]Account
 	Workspaces map[string]Workspace
-	Tiers      Tiers // Claude per plan, Codex shared
-
-	canonical map[string]string // workspace name to its canonical directory
+	Tiers      Tiers // Claude by plan, Codex shared
 }
 
 // Defaults is the [defaults] table.
@@ -102,25 +93,24 @@ type Defaults struct {
 	SecretBackend string // pass | keychain | onepassword | env
 }
 
-// Tiers maps capability levels to models.
+// Tiers maps tiers to model names.
 type Tiers struct {
 	Claude map[string]map[Tier]string // [tier.claude.<plan>]
 	Codex  map[Tier]string            // [tier.codex]
 }
 
-// Problem is one rule a profile breaks; Path is the dotted key, such as
-// "workspace.acme.claude", or empty for the file as a whole.
+// Problem is one rule a profile breaks. Path is the TOML key path, such as
+// "workspace.acme.claude", with control characters escaped; Message is a catalog sentence.
 type Problem struct{ Path, Message string }
 
-// ValidationError lists every problem of a profile, sorted by path; Load does not stop at
-// the first one. It unwraps to profile.invalid, so the printer shows its code.
+// ValidationError lists every problem of a profile, sorted by path. It unwraps to the
+// profile.invalid catalog error.
 type ValidationError struct{ Problems []Problem }
 
-func (e *ValidationError) Error() string { return e.code().Error() }
+// Error returns the first line of profile.invalid.
+func (e *ValidationError) Error() string { return e.Unwrap().Error() }
 
-// Unwrap returns profile.invalid with the number of problems.
-func (e *ValidationError) Unwrap() error { return e.code() }
-
-func (e *ValidationError) code() *msg.Error {
+// Unwrap returns the profile.invalid error, so callers can render it like any coded error.
+func (e *ValidationError) Unwrap() error {
 	return msg.New("profile.invalid", map[string]string{"count": strconv.Itoa(len(e.Problems))})
 }

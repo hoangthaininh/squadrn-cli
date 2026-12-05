@@ -1,83 +1,103 @@
 # Handoff: profile (M2)
 
 ## Goal
-`internal/profile`: load `squadrn.toml`, check every rule of "Hồ sơ: squadrn.toml" and report
-all problems at once, pick the workspace of a directory (INV-2), map a tier to a model, and
-append a table without touching the rest of the file. Next milestone: M3.
+Implement milestone M2 of docs/spec.md: `internal/profile` with `Load`, every validation rule,
+`WorkspaceFor`, `Model` and `AppendTable`, plus what it needs (`secret.Ref`, go-toml, the
+`profile.problem.*` strings, `fuzz.yml`). Next milestone: M3 (shim and workspace).
 
 ## Allowed files
-internal/{profile,secret}/*, internal/msg/catalog.go, internal/xdg/xdg.go and its test,
-.github/workflows/fuzz.yml, go.mod, go.sum, docs/spec.md, docs/adr/0013-*.md, HANDOFF.md.
+internal/profile/**, internal/secret/ref*.go, internal/xdg/xdg.go and its test,
+internal/msg/catalog.go, go.mod, go.sum, .github/workflows/fuzz.yml, docs/spec.md,
+docs/adr/0013-*.md, HANDOFF.md.
 
 ## Decisions and reasons
-Decided under the owner's delegation (ADR 0013, observable): problem sentences in
-`profile.problem.*`; parser reason kept for syntax errors, own sentence for type errors;
-unknown keys are problems; secret values never echoed; Pro may not name Opus in any tier
-nor in `agent.model`/`advisor` of a workspace on a Pro account; open rules include
-wildcard-and-root specifiers and `domain:*`; domains of one or more labels, optionally `*.`;
-every tier table needs all three tiers; `AppendTable` validates before writing, writes
-through a symlink and refuses a file saved meanwhile (`state.file_changed`); an
-unresolvable directory is compared as written; `secret_backend` defaults per platform.
+Approved (ADR 0013): per-problem sentences `profile.problem.*`; unknown keys are problems
+with their line; no Opus rule for Pro (dropped: the docs disagree, see ADR item 3); list
+entries named by index (`agent.allow[2]`); `dir` without control characters; a newer schema
+is the only problem; `agent.model` accepts `default`; open allow rules refused; domain shape (labels, optional `*.`, no
+scheme/path/port); every tier table needs fast, balanced and deep; `AppendTable` validates
+before one atomic write, writes through a symlink, keeps the mode, `state.file_changed` on a
+concurrent save; OS default secret backend; unresolvable dirs compared as written; Codex
+`wif` with any plan (Claude still needs `api`), with the spec's login row, shim unset list and
+verification entry; a syntax error is the single problem; JSON Schema generation moved to M9.
 
 Decided and recorded (no observable change):
-- New dependency `github.com/pelletier/go-toml/v2` (named by the spec), decoded with
-  `DisallowUnknownFields`, so unknown keys come with their position and decoding goes on.
-- `xdg` imports no internal package, as the spec's dependency rule says: `Home` returns the
-  sentinel `xdg.ErrNoHome` and callers report `state.no_home`. Spec contract updated.
-- `secret.Ref` and `Ref.Valid` only; resolving waits for M4.
-- Canonical workspace directories are computed once in `Load` (unexported), so
-  `WorkspaceFor` does no symlink resolution per workspace; ties on equal length (only possible
-  for the same directory, which validation rejects) break by name.
-- Problem paths are escaped where they are built (`validator.add`, unknown keys, type
-  errors), so a printer cannot forget; the fuzz target asserts no control character.
-- `AppendTable` reads content and mode from one open file and re-reads before the rename;
-  a test-only hook (`afterValidate`) simulates the concurrent save. A save landing between
-  the re-read and the rename is still lost: the window is microseconds, not the seconds
-  validation takes.
-- `WorkspaceFor` falls back to resolving `Workspace.Dir` for a Profile not built by `Load`.
-- Defaults: a Codex account's `plan` and a workspace's
-  `policy` and `client` are free text; a workspace with no agent keys is valid.
-- The toolchain list is fixed in code and `agent.model` is checked by shape only, until
-  `internal/compat` exists (M5).
-- Spec fixed: the sample gains `[tier.claude.api]` (its `acme-claude-ci` account uses plan
-  `api`); the fuzz corpus lives in each package's `testdata/fuzz/<Target>/`, where `go test`
-  reads it; `AppendTable`'s contract comment says validate-before-write.
-- `TestLoad_SpecSampleIsValid` parses the sample straight from docs/spec.md, so the two
-  cannot drift.
-- fuzz.yml: nightly and manual, one job per target, 60 s each, `-fuzzminimizetime 5s`
-  (minimizing at the default 60 s per new input ate the whole budget locally), failing input
-  uploaded as an artifact.
+- D1: `xdg.Home` returns the sentinel `xdg.ErrNoHome`; callers report `state.no_home`. xdg no
+  longer imports msg, as the dependency rule requires. Spec contract updated.
+- D2: the spec sample's `acme-claude-ci` (plan `api`) had no `[tier.claude.api]`; added one.
+  `TestLoad_SpecSampleParses` reads the TOML block from docs/spec.md and loads it.
+- D3: fuzz corpus lives in each package's `testdata/fuzz/<Target>/` (where `go test` reads
+  it); spec tree, fuzz paragraph and workflow table fixed. `fuzz.yml` uploads a failing input
+  as an artifact instead of committing it.
+- D4: canonical workspace dirs are computed once in `Load` (unexported field);
+  `WorkspaceFor` resolves `Workspace.Dir` itself for a Profile not built by `Load`, and breaks
+  equal-length ties by name so the answer never depends on map order.
+- D5: `Problem.Path` is escaped with `msg.Escape` when built, since table names are user input.
+- D6: `agent.model` / `agent.advisor` are checked by shape (aliases, `opusplan`, `claude-...`,
+  optional `[1m]`, and `default` for `agent.model` only); tier values accept
+  haiku/sonnet/opus/fable/best or a full name, without `[1m]`, as the spec lists. Toolchains
+  are a fixed list until compat (M5). Codex plan is any string; Codex tier values are
+  lowercase model tokens.
+- D7: a decoder error that is not a TOML problem becomes `internal.unexpected`.
+- Decoding: go-toml decodes into `map[string]any` (syntax and duplicate-key errors), then
+  squadrn walks the tree itself, so type errors are its own sentences and every value
+  problem is collected. Key lines come from go-toml's `unstable` parser, only when an unknown
+  key is found (keeps `Load` fast for the shim).
+- An account table with problems still counts as existing for workspace references, so a
+  bad `agent` does not also produce "account does not exist".
+- A duplicate directory is reported once, on the workspace whose name sorts later.
+- `gate.timeout` must be a Go duration greater than 0 (an explicit `"0s"` is refused).
+- `secret.Ref.Valid`: known prefix, non-empty rest, no spaces or control characters.
+- `AppendTable` separates the new table with exactly one blank line and ends it with a newline.
+- Test seam: `afterValidate` in append.go lets a test save the file mid-append.
+- Review of this implementation, fixed:
+  - A workspace with a bad `dir` stays in the profile, so the checks that span tables still
+    see it and every problem is reported at once; the duplicate-directory check skips a
+    missing or bad dir, so two bad dirs are not reported as the same directory.
+  - The schema check is the pure `schemaProblem(n, oldest, newest)`, so the range sentence
+    (`reads 1 to 2`), unreachable while `MaxSchema` is 1, is tested; with one readable
+    schema the sentence names it (`reads schema 1`).
+  - `TestLoad_EveryProblemKeyIsTested` fails when a `profile.problem.*` key appears in no
+    test of the package; it found the untested range sentence. The syntax test now builds
+    its pattern from the catalog sentence.
+  - `TestWorkspaceFor_INV2Property` creates half the directories, so resolved and unresolved
+    paths meet (macOS temp dirs sit behind the /var symlink).
+  - `fuzz.yml` minimizes for 5 s, not 30 s, which would eat the 60 s budget.
+  - Each new rule was mutation-checked: removing it fails `TestLoad_Rules`.
+- Taken from the earlier implementation (merged in #8, replaced by this one): list indexes
+  in problem paths, `default` for `agent.model`, the one-version schema sentence, and
+  `AppendTable` reading content and mode from one open file (`readWithMode`).
+- Spec fixed: `best` is "the same model as `opus`" (Model configuration alias table), not
+  "Fable if the organization has access"; `agent.model` lists `default`.
 
 ## Done and not done
-Done: every M2 deliverable and acceptance item.
-Not done (later): printing problems under `profile.invalid` (M9, with
-`sqd profile check`); model names against `agents.toml` (M5); JSON Schema generation
-(`schema/squadrn.schema.json`, its own milestone). Still open from foundation hardening:
-Printer write errors and primitives (before M3), the `go test -cover ./cmd/...` flake.
+Done: everything in the M2 row. Not done (later milestones): resolving secrets (M4),
+compat-backed model and toolchain lists (M5), callers of `Load`/`AppendTable` (M3, M9), JSON
+Schema (M9).
 
 ## Verification
-- `go test -cover ./internal/profile/`: 97.6% (needs 85%); secret 100%.
-- Accept and reject tests for every rule: `TestValidate_Rules` (90 cases), plus
-  `TestValidate_SecretValueIsNotEchoed`, `_RepeatedProblemsAreReportedOnce`, `_Dir`,
-  `_SameDirFoldsCaseOnDarwin`, `_UnknownAgentIsReportedOnce`, `TestLoad_TypeErrors`,
-  `TestLoad_EscapesProblemPaths`.
-- Review: two independent reviewers, a spec trace and /code-review; every confirmed finding
-  is fixed above or listed under risks.
-- `WorkspaceFor`: nested longest prefix, `acme` vs `acme-old`, symlink, case on darwin,
-  20 shuffled table orders (INV-2), outside every workspace.
-- `AppendTable`: comments kept byte for byte, separator cases, invalid result leaves the file
-  and directory untouched, mode kept, symlink kept, file saved meanwhile, missing file,
-  unreadable file, relative HOME.
-- `FuzzProfileLoad` ran 30 s, and 20 s without minimizing (1.17 M execs), with no failure.
+- `make check` (darwin/amd64): `0 issues.`, `No vulnerabilities found.`, all eight packages `ok`.
+- Coverage: profile 97.9%, secret 100.0%, xdg 94.9%, state 88.3% (85% required); msg 96.4%,
+  ui 97.4%, cli 96.8%.
+- Acceptance: `TestLoad_Rules` (every rule has accept and reject cases, enforced inside the
+  test); `TestAppendTable_KeepsEveryByteAndAddsTheTable`; `TestWorkspaceFor_IgnoresCaseOnMacOS`,
+  `TestWorkspaceFor_ResolvesSymlinks`, `TestLoad_SameDirIgnoresCaseOnMacOS`,
+  `TestLoad_SameDirThroughSymlink`; INV-2: `TestWorkspaceFor_INV2Property` (seed logged,
+  `-inv2.seed=<n>` reproduces; a mutation that prefers the shorter prefix makes it fail);
+  INV-6: `TestLoad_NeverEchoesSecretValue`.
+- `FuzzProfileLoad`: 60 s locally, about 3.3 million execs, no failure.
+- Throwaway benchmark (removed): `Load` of testdata/sample.toml plus one `WorkspaceFor`
+  is about 0.36 ms/op on darwin/amd64, far inside the shim's 10 ms budget.
 
 ## Risks for review
-- A Codex account with `auth = "wif"` and `plan = "api"` is accepted: the spec's rule holds
-  literally, but whether Codex has workload identity at all is unchecked (M7, with Codex docs).
-- `AppendTable` keeps CRLF content as is but appends with LF; `AppendTable` takes HOME from
-  the environment, as the spec signature `(path, table)` leaves no room for `home`.
-- ADR 0013 holds observable rule choices made under the owner's delegation ("tự quyết");
-  the owner should confirm them at PR review.
-- The Pro rule rests on the docs' statement that Opus is not available with Pro; the spec's
-  open question (log in to a Pro account, read /model) is still unanswered.
-- Foundation risks from the previous handoff still stand: case folding on case-sensitive
-  APFS, `open {install_url}` being macOS-only, Recover recording an unreadable step.
+- A syntax error's `Path` is usually empty (go-toml rarely knows the key); the message has
+  line and column.
+- `AppendTable` reads `HOME` itself (its signature has no home); a caller with a different
+  home in mind would validate `~` dirs against `HOME`.
+- The concurrent-save check compares bytes right before the rename; a save in the remaining
+  microseconds is still lost (same window as `state.Apply`).
+- Domains with a port are refused although Claude Code accepts `host:port`.
+- Pro and Opus: Model configuration says Pro defaults to Opus 5.5, Error reference still has
+  "Claude Opus is not available with the Claude Pro plan". No rule until a real Pro account
+  is checked (spec verification list).
+- Problem paths sort as text, so `allow[10]` comes before `allow[2]`.

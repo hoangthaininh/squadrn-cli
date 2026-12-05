@@ -1,34 +1,38 @@
 package profile
 
 import (
+	"path/filepath"
+
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
 // WorkspaceFor returns the workspace that owns dir: the one whose directory is the longest
-// prefix of dir, compared on canonical paths at directory boundaries (INV-2). The result
-// does not depend on the order of the tables in the profile.
+// prefix of dir, compared by whole directory names after resolving symlinks, and without
+// case on macOS (INV-2). The answer does not depend on the order of the tables.
 func (p *Profile) WorkspaceFor(dir string) (Workspace, bool) {
-	canonical, err := xdg.Canonical(dir)
-	if err != nil {
-		return Workspace{}, false
-	}
-	best, bestLen := "", -1
-	for name, w := range p.Workspaces {
-		root, ok := p.canonical[name]
-		if !ok && w.Dir != "" {
-			root = canonicalDir(w.Dir) // a Profile not built by Load
+	target := canonicalDir(dir)
+	if !filepath.IsAbs(target) {
+		if abs, err := filepath.Abs(target); err == nil {
+			target = abs
 		}
-		if root == "" || !xdg.Contains(root, canonical) {
+	}
+	var best Workspace
+	found := false
+	for name, ws := range p.Workspaces {
+		root := ws.canonicalDir
+		if root == "" {
+			// A Profile not built by Load has no precomputed directory.
+			root = canonicalDir(ws.Dir)
+		}
+		if !xdg.Contains(root, target) {
 			continue
 		}
-		// Equal lengths cannot both contain dir unless the roots are the same directory,
-		// which validation rejects; the name breaks the tie anyway, for determinism.
-		if len(root) > bestLen || len(root) == bestLen && name < best {
-			best, bestLen = name, len(root)
+		bestRoot := best.canonicalDir
+		switch {
+		case !found, len(root) > len(bestRoot), len(root) == len(bestRoot) && name < best.Name:
+			best, found = ws, true
+			best.Name, best.canonicalDir = name, root
 		}
 	}
-	if bestLen < 0 {
-		return Workspace{}, false
-	}
-	return p.Workspaces[best], true
+	return best, found
 }

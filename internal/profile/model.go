@@ -1,15 +1,15 @@
 package profile
 
-// Model returns the model for tier t on account a: [tier.claude.<plan>] for Claude
-// accounts, [tier.codex] for Codex. It reports false when the profile names none.
+// Model returns the model of tier t for account a: from [tier.claude.<plan>] for a Claude
+// account, from [tier.codex] for a Codex one. ok is false when the profile names none.
 func (p *Profile) Model(a Account, t Tier) (string, bool) {
-	var table map[Tier]string
+	var models map[Tier]string
 	switch a.Agent {
 	case AgentClaude:
-		table = p.Tiers.Claude[a.Plan]
+		models = p.Tiers.Claude[a.Plan]
 	case AgentCodex:
-		table = p.Tiers.Codex
+		models = p.Tiers.Codex
 	}
-	m, ok := table[t]
-	return m, ok
+	m, ok := models[t]
+	return m, ok && m != ""
 }

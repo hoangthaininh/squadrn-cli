@@ -1,127 +1,213 @@
 package profile
 
 import (
-	"bytes"
+	"cmp"
 	"errors"
 	"io/fs"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
 	toml "github.com/pelletier/go-toml/v2"
+	"github.com/pelletier/go-toml/v2/unstable"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
-	"github.com/hoangthaininh/squadrn-cli/internal/state"
 )
 
-// The file's shape, decoded strictly: a key not listed here is a problem.
-type rawProfile struct {
-	Schema    *int                    `toml:"schema"`
-	Defaults  rawDefaults             `toml:"defaults"`
-	Account   map[string]rawAccount   `toml:"account"`
-	Workspace map[string]rawWorkspace `toml:"workspace"`
-	Tier      rawTiers                `toml:"tier"`
-}
-
-type rawDefaults struct {
-	SecretBackend string `toml:"secret_backend"`
-}
-
-type rawAccount struct {
-	Agent    string `toml:"agent"`
-	Plan     string `toml:"plan"`
-	Auth     string `toml:"auth"`
-	Secret   string `toml:"secret"`
-	Identity string `toml:"identity"`
-}
-
-type rawWorkspace struct {
-	Dir    string   `toml:"dir"`
-	Client string   `toml:"client"`
-	Claude string   `toml:"claude"`
-	Codex  string   `toml:"codex"`
-	Policy string   `toml:"policy"`
-	Agent  rawAgent `toml:"agent"`
-	Gate   rawGate  `toml:"gate"`
-}
-
-type rawAgent struct {
-	Toolchains   []string `toml:"toolchains"`
-	Tier         string   `toml:"tier"`
-	Model        string   `toml:"model"`
-	Advisor      string   `toml:"advisor"`
-	Effort       string   `toml:"effort"`
-	CodeMode     bool     `toml:"code_mode"`
-	CrossSession bool     `toml:"cross_session"`
-	Allow        []string `toml:"allow"`
-	Domains      []string `toml:"domains"`
-}
-
-type rawGate struct {
-	Command string `toml:"command"`
-	Timeout string `toml:"timeout"`
-}
-
-type rawTiers struct {
-	Claude map[string]map[string]string `toml:"claude"`
-	Codex  map[string]string            `toml:"codex"`
-}
-
-// Load reads and validates the profile at path, expanding ~ with home. A missing file is
-// profile.not_found; a profile that breaks rules is a *ValidationError listing every problem.
+// Load reads and validates the profile at path; home expands "~" in workspace directories.
+// A rule violation returns a *ValidationError holding every problem, not only the first.
 func Load(path, home string) (*Profile, error) {
-	b, err := os.ReadFile(path) //nolint:gosec // the profile path comes from squadrn's own config
+	data, err := os.ReadFile(path) //nolint:gosec // the profile path is the user's own configuration
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, msg.New("profile.not_found", map[string]string{"path": path})
 	}
 	if err != nil {
-		return nil, state.IOError(msg.Text("io.read", nil), path, err)
+		return nil, readErr(path, err)
 	}
-	return parse(b, home)
+	return parse(data, home)
 }
 
-// parse decodes and validates the profile in b.
-func parse(b []byte, home string) (*Profile, error) {
-	var raw rawProfile
-	dec := toml.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
-	var problems []Problem
-	if err := dec.Decode(&raw); err != nil {
-		var strict *toml.StrictMissingError
+// parse decodes and validates a profile document.
+func parse(data []byte, home string) (*Profile, error) {
+	var raw map[string]any
+	if err := toml.Unmarshal(data, &raw); err != nil {
 		var de *toml.DecodeError
-		switch {
-		case errors.As(err, &strict): // unknown keys; decoding went on past them
-		case errors.As(err, &de):
-			// Syntax and type errors stop decoding, so nothing else can be checked.
-			return nil, &ValidationError{Problems: []Problem{decodeProblem(de)}}
-		default:
-			// The library misused or broken: a bug in squadrn, not a problem in the profile.
+		if !errors.As(err, &de) {
 			return nil, msg.New("internal.unexpected", map[string]string{"summary": err.Error()})
 		}
-		for _, e := range strict.Errors {
-			problems = append(problems, Problem{Path: msg.Escape(strings.Join(e.Key(), ".")), Message: msg.Text("profile.problem.unknown_key", nil)})
-		}
+		// The decoder stops at the first syntax error, so it is the only problem reported.
+		line, column := de.Position()
+		return nil, &ValidationError{Problems: []Problem{{
+			Path: keyPath(de.Key()),
+			Message: msg.Text("profile.problem.syntax", map[string]string{
+				"line":   strconv.Itoa(line),
+				"column": strconv.Itoa(column),
+				"reason": strings.TrimPrefix(de.Error(), "toml: "),
+			}),
+		}}}
 	}
-	v := &validator{home: home, problems: problems}
-	p := v.profile(&raw)
-	if len(v.problems) > 0 {
-		return nil, v.err()
+	d := &decoder{data: data, home: home}
+	p := d.profile(raw)
+	if len(d.problems) > 0 {
+		slices.SortFunc(d.problems, func(a, b Problem) int {
+			return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Message, b.Message))
+		})
+		return nil, &ValidationError{Problems: d.problems}
 	}
 	return p, nil
 }
 
-// decodeProblem turns a syntax or type error into a problem with its position. A type
-// error ("cannot decode ...", "cannot store ...") gets squadrn's own sentence, because the
-// library's names Go types; TestLoad_TypeErrors guards the library's wording.
-func decodeProblem(de *toml.DecodeError) Problem {
-	row, col := de.Position()
-	line, column := strconv.Itoa(row), strconv.Itoa(col)
-	reason := strings.TrimPrefix(de.Error(), "toml: ")
-	if strings.HasPrefix(reason, "cannot decode ") || strings.HasPrefix(reason, "cannot store ") {
-		return Problem{
-			Path:    msg.Escape(strings.Join(de.Key(), ".")),
-			Message: msg.Text("profile.problem.type", map[string]string{"line": line, "column": column}),
+// decoder turns the generic TOML tree into a Profile, collecting every problem on the way.
+type decoder struct {
+	data     []byte
+	home     string
+	problems []Problem
+	lines    map[string]int // first line of each key path, computed on the first unknown key
+}
+
+// keyPath joins key parts into a Problem.Path. Table names are user input, so control
+// characters are escaped here, once, for every consumer of the path.
+func keyPath(parts []string) string {
+	return msg.Escape(strings.Join(parts, "."))
+}
+
+func join(path []string, key string) []string {
+	return append(slices.Clip(path), key)
+}
+
+// item is the path of element i of the list under key, such as "allow[2]", so a problem
+// names the entry to fix.
+func item(path []string, key string, i int) []string {
+	return join(path, key+"["+strconv.Itoa(i)+"]")
+}
+
+func (d *decoder) add(path []string, message string) {
+	d.problems = append(d.problems, Problem{Path: keyPath(path), Message: message})
+}
+
+// table returns v as a table, or reports that it must be one.
+func (d *decoder) table(path []string, v any) (map[string]any, bool) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		d.add(path, msg.Text("profile.problem.not_table", nil))
+	}
+	return m, ok
+}
+
+// known reports every key of m outside allowed, with the line it is on.
+func (d *decoder) known(path []string, m map[string]any, allowed ...string) {
+	for k := range m {
+		if !slices.Contains(allowed, k) {
+			d.unknown(join(path, k))
 		}
 	}
-	return Problem{Message: msg.Text("profile.problem.syntax", map[string]string{"line": line, "column": column, "reason": reason})}
+}
+
+func (d *decoder) unknown(path []string) {
+	if d.lines == nil {
+		d.lines = keyLines(d.data)
+	}
+	d.add(path, msg.Text("profile.problem.unknown_key", map[string]string{
+		"line": strconv.Itoa(d.lines[strings.Join(path, "\x00")]),
+	}))
+}
+
+// str returns m[key] as a string; present is false when the key is absent or not a string,
+// the latter reported.
+func (d *decoder) str(path []string, m map[string]any, key string) (s string, present bool) {
+	v, ok := m[key]
+	if !ok {
+		return "", false
+	}
+	s, ok = v.(string)
+	if !ok {
+		d.add(join(path, key), msg.Text("profile.problem.not_string", nil))
+	}
+	return s, ok
+}
+
+// required is str that also reports a missing key.
+func (d *decoder) required(path []string, m map[string]any, key string) (string, bool) {
+	if _, ok := m[key]; !ok {
+		d.add(join(path, key), msg.Text("profile.problem.required", nil))
+		return "", false
+	}
+	return d.str(path, m, key)
+}
+
+func (d *decoder) boolean(path []string, m map[string]any, key string) bool {
+	v, ok := m[key]
+	if !ok {
+		return false
+	}
+	b, ok := v.(bool)
+	if !ok {
+		d.add(join(path, key), msg.Text("profile.problem.not_bool", nil))
+	}
+	return b
+}
+
+func (d *decoder) list(path []string, m map[string]any, key string) []string {
+	v, ok := m[key]
+	if !ok {
+		return nil
+	}
+	items, ok := v.([]any)
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		s, isString := item.(string)
+		if !isString {
+			ok = false
+			break
+		}
+		out = append(out, s)
+	}
+	if !ok {
+		d.add(join(path, key), msg.Text("profile.problem.not_list", nil))
+		return nil
+	}
+	return out
+}
+
+// keyLines maps each key path, parts joined with NUL, to the line where it first appears.
+// The document already decoded, so the parser cannot fail here.
+func keyLines(data []byte) map[string]int {
+	lines := map[string]int{}
+	var p unstable.Parser
+	p.Reset(data)
+	var prefix []string
+	record := func(path []string, n *unstable.Node) {
+		k := strings.Join(path, "\x00")
+		if _, ok := lines[k]; !ok {
+			lines[k] = p.Shape(n.Raw).Start.Line
+		}
+	}
+	var keyValue func(prefix []string, kv *unstable.Node)
+	keyValue = func(prefix []string, kv *unstable.Node) {
+		path := slices.Clip(prefix)
+		for it := kv.Key(); it.Next(); {
+			path = append(path, string(it.Node().Data))
+			record(path, it.Node())
+		}
+		if v := kv.Value(); v.Kind == unstable.InlineTable {
+			for it := v.Children(); it.Next(); {
+				keyValue(path, it.Node())
+			}
+		}
+	}
+	for p.NextExpression() {
+		e := p.Expression()
+		switch e.Kind {
+		case unstable.Table, unstable.ArrayTable:
+			prefix = nil
+			for it := e.Key(); it.Next(); {
+				prefix = append(prefix, string(it.Node().Data))
+				record(prefix, it.Node())
+			}
+		case unstable.KeyValue:
+			keyValue(prefix, e)
+		}
+	}
+	return lines
 }

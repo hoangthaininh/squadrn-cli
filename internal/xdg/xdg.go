@@ -17,9 +17,9 @@ type Dirs struct {
 	State  string // ~/.local/state/squadrn
 }
 
-// ErrNoHome means $HOME is empty or relative; callers report it as state.no_home. xdg uses
-// no other internal package, so it cannot build that error itself.
-var ErrNoHome = errors.New("HOME is not an absolute path")
+// ErrNoHome is returned by Home when $HOME is empty or relative; callers report it as
+// state.no_home. xdg imports no internal package, so the catalog error is not built here.
+var ErrNoHome = errors.New("home is not an absolute path")
 
 // Home returns $HOME, cleaned. An empty or relative value is ErrNoHome: every squadrn path
 // is built from it, and a relative one would put the lock, the manifest and backups under
