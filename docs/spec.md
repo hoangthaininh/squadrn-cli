@@ -148,7 +148,7 @@ Ba nguồn vào (lõi, hồ sơ, kho bí mật) đi qua một CLI để tạo ba
 | L1 Tri thức | Plugin lõi, AGENTS.md toàn cục, skill | `sync` |
 | L2 Định tuyến | Subagent Claude và custom agent Codex theo bậc và theo gói | `sync` |
 | L3 Thực thi | Chạy binary chính thức với đúng môi trường | shim, `run`, `account login` |
-| L4 Cưỡng chế | Hai hook, quy tắc quyền, sandbox | `internal hook` |
+| L4 Cưỡng chế | Ba hook, quy tắc quyền, sandbox | `internal hook` |
 | L5 Quan sát | Kiểm tra offline, không tiêu token | `doctor`, `version` |
 
 ## Công nghệ và cấu trúc mã
@@ -311,6 +311,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0013 | Quy tắc kiểm hồ sơ và cách `AppendTable` thêm bảng |
 | 0014 | Đối chiếu docs Claude Code và Codex: gói `ultra`, effort không có `max`, giá trị advisor và bậc, quy tắc quyền bị bỏ qua; mã `state.symlink`; lỗi I/O của stdin, stderr và JSON; `hint` và `note` trong JSON; sửa trợ giúp; shim bỏ đặt biến Codex; thêm hàm của Printer |
 | 0015 | Shim và workspace: `CLAUDE_CODE_PLUGIN_DIRS` đặt lên đầu, mã `workspace.not_synced` và `config.invalid`, shim dừng khi hồ sơ thiếu hay sai, ranh giới package và package `config`, tên account hay workspace lạ là `usage.invalid` có gợi ý, `run --account` ngoài workspace, định dạng `which`, `workspace show`, `statusline`, chuỗi `io.run`; shim luôn bỏ thư mục shim khỏi PATH và đặt độ sâu |
+| 0016 | Kiểm trên máy thật: INV-10 do hook `guard-workspace` trên `UserPromptSubmit` thực thi, launcher là lớp chặn sớm; `processWrapper` là chuỗi; compat có danh sách lệnh mở phiên đứng trước cache `--help`, cập nhật danh sách lệnh con |
 
 ### Hợp đồng mã nguồn
 
@@ -872,7 +873,7 @@ Thư mục `~/.local/share/squadrn/shims/` chứa hai liên kết `claude` và `
 2. Nếu `SQUADRN_SHIM_DEPTH` đã có, tăng nó thêm 1, bỏ qua bước giải và chạy thẳng binary thật; giá trị sau khi tăng vượt 3 thì dừng với `internal.unexpected` (mục Tính đúng đắn và hiệu năng).
 3. Tìm binary thật: duyệt PATH, bỏ qua thư mục shim và mọi đường dẫn mà sau khi giải liên kết trỏ về chính `squadrn`; không thấy thì dừng với `dependency.missing`.
 4. Giải workspace theo thư mục hiện tại, với đường dẫn đã chuẩn hóa như mục Tính di động và quy tắc tiền tố dài nhất. Nếu thư mục nằm trong một git worktree đặt ngoài mọi workspace (một số công cụ chạy agent song song đặt worktree như vậy), đọc file .git ở gốc worktree để lấy repo gốc rồi giải theo repo gốc, không cần tiến trình con. Ngoài mọi workspace: chạy binary thật, không đổi biến account hay đối số nào. Hồ sơ thiếu hay sai thì dừng với `profile.not_found` hoặc `profile.invalid`, `config.toml` sai thì dừng với `config.invalid`: chạy tiếp sẽ âm thầm dùng account mặc định (ADR-0015).
-5. Trong workspace: agent không có khóa trong workspace thì dừng với `workspace.agent_not_allowed`. Thư mục account, hay với Claude file tầng workspace, chưa có trên máy thì dừng với `workspace.not_synced` (ADR-0015). Nếu có: đặt biến môi trường như bảng dưới; rồi, chỉ khi lệnh mở một phiên agent, chèn đối số của tầng workspace (Claude: `--settings <file tầng workspace>`; Codex: `-c model="<model>"` nếu workspace đặt `agent.tier`) ngay sau tên lệnh, trước mọi đối số của người dùng, không bao giờ nối vào cuối. Lệnh không mở phiên giữ nguyên đối số và chỉ nhận biến môi trường: với Claude là `--version`, `-v`, `--help`, `-h` và các lệnh con `auth`, `plugin`/`plugins`, `mcp`, `doctor`, `update`/`upgrade`, `install`, `setup-token`, `agents`, `auto-mode`, `import`, `purge`, `gateway`, `ultrareview`, `daemon`, `attach`, `logs`, `stop`/`kill`, `rm`, `respawn`; với Codex là `login`, `logout`, `completion`, `update`, `doctor`, `mcp`, `plugin`, `features`, `--version`, `--help`. Danh sách nằm trong `internal/compat/agents.toml`; `sync` còn đọc mục Commands của `claude --help` và `codex --help`, lưu vào `agent-commands.json` trong thư mục state (dạng `{"claude": [...], "codex": [...]}`, tối đa 1 MiB), và shim coi mọi lệnh con có ở đó mà compat chưa biết là lệnh không mở phiên; shim chỉ đọc file này khi từ đầu tiên không có trong compat. Phải chặt như vậy vì (kiểm trên Claude Code 2.1.334): sáu lệnh quản lý phiên nền `daemon`, `attach`, `logs`, `stop`, `rm`, `respawn` chỉ được nhận là lệnh con khi đứng ngay sau `claude`; có cờ đứng trước, Claude Code coi chúng là prompt, mở một phiên mới và tiêu token. Còn `auth`, `plugin`, `mcp` nhận cờ đứng trước nhưng từ chối cờ đặt sau (`error: unknown option '--settings'`). Codex nhận `-c` ở cả hai vị trí với mọi lệnh con (codex-cli 0.173.0). Sau đó: xóa thư mục shim khỏi PATH của tiến trình con; đặt `SQUADRN_SHIM_DEPTH=1`; rồi thay tiến trình bằng binary thật (`syscall.Exec`). Hai việc này làm ở mọi nhánh, kể cả bước 1, bước 4 ngoài workspace và bước 2 (độ sâu đã tăng), vì shim của trình quản lý phiên bản tìm lại `claude` qua PATH (INV-8, ADR-0015).
+5. Trong workspace: agent không có khóa trong workspace thì dừng với `workspace.agent_not_allowed`. Thư mục account, hay với Claude file tầng workspace, chưa có trên máy thì dừng với `workspace.not_synced` (ADR-0015). Nếu có: đặt biến môi trường như bảng dưới; rồi, chỉ khi lệnh mở một phiên agent, chèn đối số của tầng workspace (Claude: `--settings <file tầng workspace>`; Codex: `-c model="<model>"` nếu workspace đặt `agent.tier`) ngay sau tên lệnh, trước mọi đối số của người dùng, không bao giờ nối vào cuối. Lệnh không mở phiên giữ nguyên đối số và chỉ nhận biến môi trường: với Claude là `--version`, `-v`, `--help`, `-h` và các lệnh con `accept-program`, `auth`, `plugin`/`plugins`, `mcp`, `doctor`, `update`/`upgrade`, `install`, `setup-token`, `agents`, `auto-mode`, `import`, `purge`, `gateway`, `ultrareview`, `daemon`, `attach`, `logs`, `stop`/`kill`, `rm`, `respawn`; với Codex là `login`, `logout`, `completion`, `update`, `doctor`, `mcp`, `plugin`, `features`, `app`, `app-server`, `remote-control`, `sandbox`, `debug`, `apply`, `queue`, `archive`, `unarchive`, `delete`, `migrate-rollouts`, `migrate-nfs-db`, `cloud`, `exec-server`, `help`, `--version`, `--help` (Claude Code 2.1.337, codex-cli 0.171.0; ADR-0016). Danh sách nằm trong `internal/compat/agents.toml`; `sync` còn đọc mục Commands của `claude --help` và `codex --help`, lưu vào `agent-commands.json` trong thư mục state (dạng `{"claude": [...], "codex": [...]}`, tối đa 1 MiB), Compat còn có danh sách lệnh con mở phiên (`session`): với Codex là `exec`, `review`, `resume`, `fork`, `agents`; với Claude hiện rỗng, vì Claude mở phiên bằng cờ và prompt chứ không bằng lệnh con. Shim quyết theo thứ tự: từ đầu tiên có trong `session` thì chèn đối số; có trong `non_session` thì giữ nguyên; có trong cache của `sync` thì giữ nguyên; còn lại coi là prompt và chèn. Danh sách `session` đứng trước cache vì mục Commands của `codex --help` liệt kê cả lệnh mở phiên. Shim chỉ đọc cache khi từ đầu tiên không có trong hai danh sách của compat. Mô tả lệnh trong mục Commands có thể xuống dòng, nên `sync` chỉ lấy tên ở dòng thụt lề đúng cột tên lệnh (ADR-0016). Phải chặt như vậy vì (kiểm trên Claude Code 2.1.334): sáu lệnh quản lý phiên nền `daemon`, `attach`, `logs`, `stop`, `rm`, `respawn` chỉ được nhận là lệnh con khi đứng ngay sau `claude`; có cờ đứng trước, Claude Code coi chúng là prompt, mở một phiên mới và tiêu token. Còn `auth`, `plugin`, `mcp` nhận cờ đứng trước nhưng từ chối cờ đặt sau (`error: unknown option '--settings'`). Codex nhận `-c` ở cả hai vị trí với mọi lệnh con (codex-cli 0.173.0). Sau đó: xóa thư mục shim khỏi PATH của tiến trình con; đặt `SQUADRN_SHIM_DEPTH=1`; rồi thay tiến trình bằng binary thật (`syscall.Exec`). Hai việc này làm ở mọi nhánh, kể cả bước 1, bước 4 ngoài workspace và bước 2 (độ sâu đã tăng), vì shim của trình quản lý phiên bản tìm lại `claude` qua PATH (INV-8, ADR-0015).
 6. Với Claude khi stdout không phải terminal và lệnh mở phiên, thêm `--setting-sources user` như `sqd run`, cũng ở vị trí ngay sau tên lệnh.
 
 ```text
@@ -911,7 +912,9 @@ Tầng account vì vậy đặt `processWrapper` trỏ tới `squadrn internal l
 1. Giải workspace của thư mục làm việc như shim. Từ chối khi thư mục thuộc một workspace khác workspace của phiên (biến `SQUADRN_WORKSPACE` mà shim đã đặt và phiên con thừa kế), hoặc, khi biến này không có, khi account Claude của workspace đó khác account đang sở hữu `CLAUDE_CONFIG_DIR`. So theo workspace chứ không chỉ theo account, vì nhiều workspace có thể dùng chung một account nhưng mỗi workspace có quyền, tên miền, model và chính sách riêng. Khi từ chối, in một dòng lỗi `launch.wrong_workspace` ra stderr và thoát mã 1; Claude Code không khởi động tiến trình và hiện lý do (INV-10).
 2. Trường hợp còn lại, `exec "$@"` ngay, giữ nguyên đối số, biến môi trường và thư mục làm việc.
 
-Launcher tuân hợp đồng trong docs: không đọc stdin, không in gì khi không lỗi, gọi chương trình khác bằng đường dẫn tuyệt đối, tới `exec` trong vài mili giây (không tiến trình con, không mạng), và chạy đúng khi được gọi lồng trong chính nó. Đường dẫn binary có dấu cách thì ghi `processWrapper` ở dạng mảng JSON. Launcher bỏ các lớp `squadrn internal launch` lồng nhau ở đầu dòng lệnh (tối đa 8), và tra tên trần trong PATH mà Claude Code truyền. Setting này cần Claude Code từ v2.1.210, đã nằm trong mốc tối thiểu.
+Kiểm trên máy thật (Claude Code 2.1.337, `docs/verification.md` mục 7) cho thấy bước 1 không đủ để giữ INV-10: Claude Code gọi launcher cho background service với thư mục làm việc là `$HOME`, và cho các tiến trình phiên "spare" chờ sẵn với thư mục làm việc là `/tmp/cc-daemon-<uid>/<id>/spare`; thư mục của phiên chỉ được gán khi spare được nhận, sau khi launcher đã chạy. Launcher vì vậy giữ bước 1 làm lớp chặn sớm cho tiến trình nào khởi động ngay trong thư mục của nó, còn INV-10 do hook `guard-workspace` của plugin lõi thực thi khi thư mục của phiên đã biết (ADR-0016): trên `UserPromptSubmit`, hook giải workspace của `cwd` trong input và so với workspace của phiên theo cùng quy tắc ở bước 1; khác thì chặn prompt bằng mã thoát 2, lý do là câu của `launch.wrong_workspace`. Phiên vào nhầm workspace vì vậy mở được nhưng không nhận được prompt nào, kể cả tin nhắn từ phiên khác. Launcher và hook dùng chung một hàm so khớp.
+
+Launcher tuân hợp đồng trong docs: không đọc stdin, không in gì khi không lỗi, gọi chương trình khác bằng đường dẫn tuyệt đối, tới `exec` trong vài mili giây (không tiến trình con, không mạng), và chạy đúng khi được gọi lồng trong chính nó. Giá trị `processWrapper` là một chuỗi, được đọc như danh sách đối số chứ không phải lệnh shell; đường dẫn binary có dấu cách thì viết danh sách dạng mảng JSON bên trong chuỗi, ví dụ `"[\"/path with space/squadrn\", \"internal\", \"launch\"]"` ([Corporate launcher](https://code.claude.com/docs/en/corporate-launcher)). Launcher bỏ các lớp `squadrn internal launch` lồng nhau ở đầu dòng lệnh (tối đa 8), và tra tên trần trong PATH mà Claude Code truyền. Setting này cần Claude Code từ v2.1.210, đã nằm trong mốc tối thiểu.
 
 **Nhắn tin giữa các phiên** bật sẵn trên mọi phiên trên cùng máy, không phân biệt account, và Claude có thể tự gửi tin mà không cần được yêu cầu ([Cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging)). Một phiên làm cho khách hàng này vì vậy có thể gửi tóm tắt sang phiên làm cho khách hàng khác. Tầng account đặt `crossSessionInbound = "refuse"` và `isolatePeerMachines = true`; tầng workspace mặc định chặn công cụ `ListAgents` để agent không dò được phiên khác. Công cụ `SendMessage` vẫn giữ, vì nó cũng dùng để nhắn cho subagent và teammate. `agent.cross_session = true` mở lại cho một workspace.
 
@@ -991,7 +994,7 @@ Mục này đặc tả những tính chất hệ thống phải giữ ở mọi 
 | INV-7 An toàn khi sập | Dừng đột ngột ở bất kỳ điểm nào trong `Apply` để mỗi file ở đúng một trong hai trạng thái cũ hoặc mới; lần chạy ghi tiếp theo tự hoàn tất hoặc báo rõ. | Test tiêm lỗi tại từng bước của `Apply` |
 | INV-8 Không đệ quy | Shim và launcher không bao giờ gọi lại chính chúng, kể cả khi agent được cài qua trình quản lý phiên bản. | `shim_no_recursion_with_version_manager.txtar` |
 | INV-9 Không mạng | Shim, launcher, hook, `sync` và `doctor` không mở kết nối mạng. | Chạy test trong network namespace rỗng trên Linux CI (`unshare -n`) |
-| INV-10 Không chạy chéo | Mọi tiến trình Claude Code khởi động trong thư mục thuộc workspace `W`, kể cả phiên nền, phiên agent view, Remote Control và teammate của agent team, chạy với cấu hình của chính `W`: thư mục cấu hình của account `W.claude` và file tầng workspace của `W`. Trường hợp ngược lại bị từ chối khởi động, kể cả khi hai workspace dùng chung một account. | `launch_refuses_cross_workspace.txtar`; thử thật với `claude --bg` và `@<repo>` trong agent view |
+| INV-10 Không chạy chéo | Mọi tiến trình Claude Code khởi động trong thư mục thuộc workspace `W`, kể cả phiên nền, phiên agent view, Remote Control và teammate của agent team, chạy với cấu hình của chính `W`: thư mục cấu hình của account `W.claude` và file tầng workspace của `W`. Trường hợp ngược lại bị từ chối khởi động, kể cả khi hai workspace dùng chung một account. | `launch_refuses_cross_workspace.txtar`, test dạng bảng của `guard-workspace`, và thử thật với `claude --bg` trong thư mục của workspace khác cùng account (ADR-0016) |
 
 ### An toàn khi sập: nhật ký ý định
 
@@ -1319,7 +1322,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `state.core_missing` | 1 | Shim không giải nén được plugin cho phiên bản đang chạy |
 | `internal.unexpected` | 1 | Lỗi không lường trước; thông báo kèm cách gửi báo lỗi với `sqd doctor --json` |
 | `auth.identity_mismatch` | 3 | Email đăng nhập khác identity trong hồ sơ |
-| `launch.wrong_workspace` | 1 | Launcher từ chối một tiến trình Claude Code khởi động trong thư mục của workspace khác (INV-10) |
+| `launch.wrong_workspace` | 1 | Launcher từ chối một tiến trình Claude Code khởi động trong thư mục của workspace khác, hoặc hook `guard-workspace` chặn prompt của một phiên như vậy (INV-10, ADR-0016) |
 
 ### Chuỗi thông điệp
 
@@ -1514,12 +1517,13 @@ Mặc định của Claude Code an toàn nhưng viết cho người dùng bất 
 | MCP | Không có | Chỉ khai báo trong subagent cần nó | Không đưa mô tả công cụ vào context chính |
 | Code intelligence, statusline | Không có | Khuyến nghị trong README; `sqd statusline` in dòng workspace và account để dùng làm statusline | Phụ thuộc lựa chọn của từng người |
 
-**Hook trong plugin lõi.** Hai hook, đều là lệnh `squadrn internal hook <tên>` viết bằng Go, đọc JSON từ stdin. Tên theo mẫu `<vai-trò>-<đối-tượng>`: `guard` chặn một hành động, `gate` chặn việc kết thúc. Định dạng mã và quy tắc riêng của từng framework, như bảo vệ thư mục migration, thuộc settings của từng dự án, không thuộc plugin lõi.
+**Hook trong plugin lõi.** Ba hook, đều là lệnh `squadrn internal hook <tên>` viết bằng Go, đọc JSON từ stdin. Tên theo mẫu `<vai-trò>-<đối-tượng>`: `guard` chặn một hành động, `gate` chặn việc kết thúc. Định dạng mã và quy tắc riêng của từng framework, như bảo vệ thư mục migration, thuộc settings của từng dự án, không thuộc plugin lõi.
 
 | Sự kiện | Hook | Việc làm |
 | --- | --- | --- |
 | `PreToolUse` trên `Bash` | `guard-bash` | Chặn lệnh phá hủy (xóa đệ quy `/` hoặc `~`, force push, tải về rồi đưa thẳng vào shell) bằng mã thoát 2, kèm lý do |
 | `Stop` | `gate-typecheck` | Không cho kết thúc khi lệnh gate của workspace còn lỗi; kiểm `stop_hook_active` để tránh vòng lặp |
+| `UserPromptSubmit` | `guard-workspace` | Chặn mọi prompt của phiên chạy trong thư mục thuộc workspace khác workspace của phiên, bằng mã thoát 2 với lý do `launch.wrong_workspace` (INV-10, ADR-0016) |
 
 Hook là lưới an toàn chống thao tác nhầm, không phải ranh giới bảo mật: một lệnh cố tình né mẫu (qua biến, `bash -c`, script trung gian) vẫn có thể lọt. Ranh giới thật là sandbox, quy tắc chặn của Claude Code và bảo vệ nhánh phía server. `gate-typecheck` chạy `[workspace.<tên>.gate].command` nếu có, mặc định là script `typecheck` của dự án; với monorepo lớn, nên chỉ định lệnh typecheck theo package thay vì toàn repo, vì cổng chạy ở mọi lượt. Toàn bộ test để CI lo.
 
@@ -1542,7 +1546,7 @@ Mục tiêu không phải bật mọi tính năng, mà là mọi tính năng đ�
 | Nhóm | Tính năng | Quyết định | Trong squadrn |
 | --- | --- | --- | --- |
 | Danh tính | Nhiều account qua `CLAUDE_CONFIG_DIR`; `claude auth login`, `logout`, `status` | Lõi | Shim, launcher, ghim `identity` |
-| Danh tính | Phiên nền, agent view, Remote Control, agent team | Dùng, có rào | Launcher qua `processWrapper` giữ đúng account (INV-10) |
+| Danh tính | Phiên nền, agent view, Remote Control, agent team | Dùng, có rào | Launcher qua `processWrapper` giữ đúng account; hook `guard-workspace` chặn phiên vào workspace khác (INV-10, ADR-0016) |
 | Danh tính | Nhắn tin giữa các phiên | Tắt mặc định | Tầng account từ chối nhận; mở theo workspace |
 | Danh tính | Deep link `claude-cli://` | Hạn chế | `disableDeepLinkRegistration` |
 | Cấu hình | Settings tầng user và `--settings`; quyền, sandbox, auto mode | Lõi | Tầng account và tầng workspace |
@@ -1554,7 +1558,7 @@ Mục tiêu không phải bật mọi tính năng, mà là mọi tính năng đ�
 | Model | Fast mode | Người dùng tự bật | Không quản lý, vì tốn hạn mức hơn |
 | Model | Prompt caching | Hướng dẫn | Đổi model giữa phiên làm mất cache; ưu tiên advisor hoặc `opusplan` thay vì `/model` liên tục |
 | Mở rộng | Plugin nạp từ biến môi trường | Lõi | `squadrn-core` qua `CLAUDE_CODE_PLUGIN_DIRS` |
-| Mở rộng | Hook, skill, subagent | Dùng tối thiểu | Hai hook, hai skill, ghi đè `Explore` |
+| Mở rộng | Hook, skill, subagent | Dùng tối thiểu | Ba hook, hai skill, ghi đè `Explore` |
 | Mở rộng | Lệnh có sẵn `/code-review`, `/simplify`, `/verify` | Dùng thay cho bản tự viết | Playbook và quy trình review |
 | Mở rộng | `claude plugin eval`, đo chi phí plugin | Dùng | Bộ eval năm ca; đo token plugin lõi mỗi bản phát hành |
 | Mở rộng | Mod | Không dùng ở 1.0 | Ứng viên sau 1.0 cho dòng hiển thị account |
@@ -1588,7 +1592,7 @@ Một rủi ro cách ly đã được tính đến: Claude Code tìm CLAUDE.md �
 
 ## Nội dung plugin lõi
 
-Plugin `squadrn-core` nhỏ có chủ đích: hai hook và hai skill. Thứ gì Claude Code đã có sẵn, như review với `/code-review`, thì dùng bản có sẵn. Mọi thứ gắn với dự án hay khách hàng thuộc repo dự án hoặc marketplace plugin của team, không thuộc plugin này.
+Plugin `squadrn-core` nhỏ có chủ đích: ba hook và hai skill. Thứ gì Claude Code đã có sẵn, như review với `/code-review`, thì dùng bản có sẵn. Mọi thứ gắn với dự án hay khách hàng thuộc repo dự án hoặc marketplace plugin của team, không thuộc plugin này.
 
 ```text
 internal/assets/plugins/squadrn-core/
@@ -1609,6 +1613,9 @@ internal/assets/plugins/squadrn-core/
     ],
     "Stop": [
       { "hooks": [{ "type": "command", "command": "{{.Binary}} internal hook gate-typecheck", "timeout": 180 }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "{{.Binary}} internal hook guard-workspace" }] }
     ]
   }
 }
@@ -2304,7 +2311,7 @@ Mọi giả định chưa được docs chính thức hoặc máy thật xác nh
 | claude plugin eval chạy được với plugin có hook gọi binary ngoài, và ngưỡng 0.8 thực tế với năm ca | Chạy make eval lần đầu, đọc báo cáo, chỉnh ngưỡng bằng ADR nếu cần | Đánh giá cấu hình agent |
 | Thứ tự ưu tiên nguồn xác thực của Claude Code, và việc đặt ANTHROPIC\_CONFIG\_DIR theo account tách được profile của ant auth login và đăng nhập Console không API key | Đã kiểm thứ tự trong docs Authentication và WIF reference (mục Shim). Còn lại: chạy claude auth status với hai ANTHROPIC\_CONFIG\_DIR khác nhau, mỗi thư mục có một profile, so trường authMethod; thử claude -p trong một job GitHub Actions dùng WIF | Làn tự động, Shim |
 | Gói Pro hiện có Opus hay Fable trong Claude Code không, để đặt bậc deep của gói Pro. Model configuration nói `default` của Pro là Opus 5.5, Error reference vẫn có lỗi "Claude Opus is not available with the Claude Pro plan"; hồ sơ không chặn Opus trên Pro cho tới khi có kết quả (ADR-0013) | Đăng nhập account Pro, mở /model, ghi lại danh sách model | Mô hình dữ liệu |
-| Launcher qua processWrapper bọc được phiên agent view dispatch bằng @\<repo>, và Claude Code hiện đúng lý do khi launcher thoát mã 1 | Mở claude agents trong workspace acme, dispatch vào một repo cá nhân, kiểm phiên bị từ chối kèm thông báo của squadrn | Launcher |
+| Launcher qua processWrapper bọc được phiên agent view dispatch bằng @\<repo> | Đã kiểm trên 2.1.337 (`docs/verification.md` mục 7): launcher được gọi cho background service (thư mục làm việc `$HOME`) và cho tiến trình spare (thư mục spare trong `/tmp`), không bao giờ với thư mục của phiên, nên không từ chối được phiên vào workspace khác. INV-10 chuyển sang hook `guard-workspace` (ADR-0016) | Launcher |
 | crossSessionInbound = accept trong file --settings ghi đè được giá trị refuse ở tầng account | Hai phiên trong workspace có cross\_session = true nhắn cho nhau được; phiên ở workspace khác không nhận | Launcher |
 | Setting claudeCode.claudeProcessWrapper của extension VS Code tồn tại và nhận đường dẫn tới shim; file khóa IDE nằm ở $CLAUDE\_CONFIG\_DIR/ide còn plugin IDE tìm ở \~/.claude/ide (theo tài liệu cộng đồng) | Đọc settings của extension; mở VS Code trong workspace, chạy /ide và kiểm xem diff | sqd ide, sync |
 | claude auth status có trường email và tên tổ chức khi account đăng nhập bằng claude.ai | Docs ([CLI reference](https://code.claude.com/docs/en/cli-reference)) không nêu tên trường nào của JSON này, nên trường nào cũng phải kiểm trên máy thật. Đã kiểm một phần: lệnh in JSON theo mặc định và có cờ --text; với token dài hạn, JSON chỉ có loggedIn, authMethod, apiProvider, configDirectory, loginExpiresAt, không có email. Còn lại: chạy ở account đăng nhập claude.ai, ghi tên các trường của cả hai dạng; nếu không có email thì ghim identity bằng dạng --text hoặc bỏ kiểm identity | Ghim identity |
@@ -2320,6 +2327,8 @@ Mọi giả định chưa được docs chính thức hoặc máy thật xác nh
 | `CLAUDE_CODE_PLUGIN_DIRS` nhận nhiều thư mục ngăn bằng `:` và thư mục chứa nhiều plugin trên bản tối thiểu | Chạy `claude` qua shim với một thư mục plugin của người dùng; kiểm `/plugin` liệt kê cả hai | Shim |
 | `unshare -n` cần `sudo` trên runner Ubuntu 24.04 (AppArmor chặn user namespace không đặc quyền) | Xem job `no-network` của CI | Kiểm thử và CI |
 | Shim đạt ngân sách trên Linux và macOS arm64 khi đo từ lúc sinh tiến trình tới `exec` | Đo như HANDOFF mô tả trên từng nền tảng | Ngân sách hiệu năng |
+| Hook `UserPromptSubmit` của plugin lõi chạy trong phiên nền và phiên agent view, và chặn được prompt đầu tiên truyền qua `claude --bg "<prompt>"` | Trong account đã đăng nhập, mở `claude --bg` trong thư mục của workspace khác cùng account; kiểm phiên hiện lý do `launch.wrong_workspace` và không tiêu token | Launcher |
+| `claude doctor` trong thư mục account mới báo `Config install method: unknown` kèm cảnh báo; tự cập nhật của Claude Code có phụ thuộc giá trị này không | Đã thấy trên 2.1.337 (`docs/verification.md` mục 1). Còn lại: theo dõi một lần tự cập nhật trong account do squadrn tạo | Adapter Claude Code |
 
 ## Rà soát theo vai trò
 
