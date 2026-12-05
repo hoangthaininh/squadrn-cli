@@ -65,8 +65,7 @@ func LoadManifest(stateDir string) (*Manifest, error) {
 	seen := make(map[[2]string]bool, len(mf.Entries))
 	for _, e := range mf.Entries {
 		key := [2]string{e.Path, e.JSONKey}
-		if !filepath.IsAbs(e.Path) || (e.Action != EntryCreated && e.Action != EntryModified) ||
-			!validHash(e.Before) || !validHash(e.After) || seen[key] {
+		if !validEntry(stateDir, e) || seen[key] {
 			return nil, invalid(path)
 		}
 		seen[key] = true
@@ -125,6 +124,31 @@ func (m *Manifest) record(c step) {
 	default:
 		m.Entries = append(m.Entries, Entry{Path: c.Path, Action: EntryModified, Before: c.Before, After: c.After, Backup: c.Backup})
 	}
+}
+
+// validEntry checks an entry the way record writes it: uninstall restores from Backup, so a
+// damaged manifest must not point it outside squadrn's backups.
+func validEntry(stateDir string, e Entry) bool {
+	if !cleanAbs(e.Path) || !validHash(e.Before) || !validHash(e.After) ||
+		e.Backup != "" && !underBackups(stateDir, e.Backup) {
+		return false
+	}
+	switch e.Action {
+	case EntryCreated:
+		return e.Before == "" && e.Backup == ""
+	case EntryModified:
+		return e.Before != ""
+	}
+	return false
+}
+
+// cleanAbs reports whether p is absolute and clean, the only form Apply records: "/a/../b"
+// or "/a//b" would escape the backups directory or slip past the duplicate check.
+func cleanAbs(p string) bool { return filepath.IsAbs(p) && filepath.Clean(p) == p }
+
+// underBackups reports whether p is a clean path under the backups directory of stateDir.
+func underBackups(stateDir, p string) bool {
+	return cleanAbs(p) && strings.HasPrefix(p, filepath.Join(stateDir, backupsDir)+string(os.PathSeparator))
 }
 
 func hashOf(b []byte) string {

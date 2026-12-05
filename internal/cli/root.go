@@ -29,7 +29,6 @@ type app struct {
 	getenv                func(string) string
 	color                 colorFlag
 	command               string // command path after "sqd", known once flags are parsed
-	helpErr               error  // a failed write of --help output
 	p                     *ui.Printer
 }
 
@@ -89,11 +88,11 @@ func Execute(args []string, stdin, stdout, stderr *os.File, getenv func(string) 
 	root.SetErr(stderr)
 	writes := state.Writes()
 	cmd, err := root.ExecuteC()
-	if cmd != nil {
+	if cmd != nil && cmd.Name() != cobra.ShellCompRequestCmd {
 		a.command = commandPath(cmd) // also for errors raised before any run hook
 	}
-	if err == nil {
-		err = a.helpErr
+	if err == nil && a.p != nil {
+		err = a.p.Err() // output lost to a full disk or a closed terminal is not success
 	}
 	return a.exit(err, writes)
 }
@@ -140,8 +139,14 @@ func (a *app) newRootCmd() *cobra.Command {
 		Args:          unknownCommand,
 		SilenceErrors: true,
 		SilenceUsage:  true,
-		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
+		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Name() == cobra.ShellCompRequestCmd {
+				// Cobra adds this hidden command on its own; shell completion has its own
+				// milestone, and until then the name is as unknown as any other.
+				return unknownCommand(cmd.Root(), []string{cmd.CalledAs()})
+			}
 			a.command = commandPath(cmd)
+			return nil
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
@@ -240,10 +245,53 @@ func unknownCommand(cmd *cobra.Command, args []string) error {
 	if !cmd.HasAvailableSubCommands() || cmd.ArgsLenAtDash() == 0 {
 		return usageWhy(cmd, msg.Text("usage.unexpected_argument", map[string]string{"name": name}), msg.Text("usage.why_argument", nil))
 	}
-	for _, s := range cmd.SuggestionsFor(name) {
-		if s != name && name != "" {
-			return usage(cmd, msg.Text("usage.unknown_command", map[string]string{"name": name}), s)
-		}
+	if s := suggestion(cmd, name); s != "" {
+		return usage(cmd, msg.Text("usage.unknown_command", map[string]string{"name": name}), s)
 	}
 	return usageWhy(cmd, msg.Text("usage.unknown_command", map[string]string{"name": name}), msg.Text("usage.why_command", nil))
+}
+
+// suggestion is the nearest command name to name, or "". Cobra's SuggestionsFor skips the
+// help command, so it is measured here the same way: Levenshtein distance or a prefix.
+func suggestion(cmd *cobra.Command, name string) string {
+	if name == "" {
+		return ""
+	}
+	for _, s := range cmd.SuggestionsFor(name) {
+		if s != name {
+			return s
+		}
+	}
+	const help = "help" // a subcommand of the root only
+	lower := strings.ToLower(name)
+	if cmd.HasParent() || name == help {
+		return ""
+	}
+	if strings.HasPrefix(help, lower) || levenshtein(lower, help) <= cmd.SuggestionsMinimumDistance {
+		return help
+	}
+	return ""
+}
+
+// levenshtein is the edit distance between a and b, in runes.
+func levenshtein(a, b string) int {
+	x, y := []rune(a), []rune(b)
+	row := make([]int, len(y)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := 1; i <= len(x); i++ {
+		prev := row[0]
+		row[0] = i
+		for j := 1; j <= len(y); j++ {
+			cur := row[j]
+			cost := 1
+			if x[i-1] == y[j-1] {
+				cost = 0
+			}
+			row[j] = min(row[j]+1, row[j-1]+1, prev+cost)
+			prev = cur
+		}
+	}
+	return row[len(y)]
 }

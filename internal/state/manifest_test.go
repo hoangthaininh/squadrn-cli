@@ -21,9 +21,9 @@ func TestLoadManifest_MissingIsEmpty(t *testing.T) {
 
 // INV-4: the same entries save to the same bytes, whatever order they were recorded in.
 func TestManifest_SaveIsDeterministic(t *testing.T) {
-	a := Entry{Path: "/b", Action: EntryCreated, After: hashOf([]byte("2"))}
-	b := Entry{Path: "/a", Action: EntryModified, Before: hashOf([]byte("0")), After: hashOf([]byte("1")), Backup: "/s/backups/x/a"}
 	dir1, dir2 := t.TempDir(), t.TempDir()
+	a := Entry{Path: "/b", Action: EntryCreated, After: hashOf([]byte("2"))}
+	b := Entry{Path: "/a", Action: EntryModified, Before: hashOf([]byte("0")), After: hashOf([]byte("1")), Backup: filepath.Join(dir1, backupsDir, "x", "a")}
 	m1 := &Manifest{dir: dir1, Entries: []Entry{a, b}}
 	m2 := &Manifest{dir: dir2, Entries: []Entry{b, a}}
 
@@ -53,13 +53,18 @@ func TestManifest_SaveIsDeterministic(t *testing.T) {
 
 func TestLoadManifest_UnreadableIsStateInvalid(t *testing.T) {
 	tests := map[string]string{
-		"not JSON":       "{",
-		"newer schema":   `{"schema_version": 99, "entries": []}`,
-		"unknown action": `{"schema_version": 1, "entries": [{"path": "/a", "action": "moved"}]}`,
-		"relative path":  `{"schema_version": 1, "entries": [{"path": "a", "action": "created"}]}`,
-		"bad hash":       `{"schema_version": 1, "entries": [{"path": "/a", "action": "created", "after": "md5:00"}]}`,
-		"duplicate path": `{"schema_version": 1, "entries": [{"path": "/a", "action": "created"}, {"path": "/a", "action": "created"}]}`,
-		"trailing data":  `{"schema_version": 1, "entries": []} {`,
+		"not JSON":                  "{",
+		"newer schema":              `{"schema_version": 99, "entries": []}`,
+		"unknown action":            `{"schema_version": 1, "entries": [{"path": "/a", "action": "moved"}]}`,
+		"relative path":             `{"schema_version": 1, "entries": [{"path": "a", "action": "created"}]}`,
+		"bad hash":                  `{"schema_version": 1, "entries": [{"path": "/a", "action": "created", "after": "md5:00"}]}`,
+		"duplicate path":            `{"schema_version": 1, "entries": [{"path": "/a", "action": "created"}, {"path": "/a", "action": "created"}]}`,
+		"trailing data":             `{"schema_version": 1, "entries": []} {`,
+		"unclean path":              `{"schema_version": 1, "entries": [{"path": "/a/../b", "action": "created"}]}`,
+		"created with a before":     `{"schema_version": 1, "entries": [{"path": "/a", "action": "created", "before": "` + hashOf(nil) + `"}]}`,
+		"modified without a before": `{"schema_version": 1, "entries": [{"path": "/a", "action": "modified"}]}`,
+		// uninstall restores from Backup, so it must stay inside squadrn's backups
+		"backup outside the backups": `{"schema_version": 1, "entries": [{"path": "/a", "action": "modified", "before": "` + hashOf(nil) + `", "backup": "/etc/passwd"}]}`,
 	}
 	for name, content := range tests {
 		t.Run(name, func(t *testing.T) {

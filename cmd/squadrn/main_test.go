@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,15 +18,59 @@ const cliPackage = "github.com/hoangthaininh/squadrn-cli/internal/cli"
 
 func TestMain(m *testing.M) {
 	testscript.Main(m, map[string]func(){
-		"sqd":     func() { os.Exit(run()) },
-		"squadrn": func() { os.Exit(run()) },
+		"sqd":     func() { isolateCoverage(); os.Exit(run()) },
+		"squadrn": func() { isolateCoverage(); os.Exit(run()) },
 	})
 }
 
 func TestScript(t *testing.T) {
+	if dir := os.Getenv("GOCOVERDIR"); dir != "" {
+		// Runs after the parallel scripts, so every child has exited.
+		t.Cleanup(func() { gatherCoverage(t, dir) })
+	}
 	testscript.Run(t, testscript.Params{
 		Dir: filepath.Join("..", "..", "testdata", "script"),
 	})
+}
+
+// Under -cover each child of this test binary writes its coverage at exit, the meta-data
+// first under a temporary name built from the clock alone; on macOS, whose clock counts
+// microseconds, two children exiting together pick the same name and one of them fails. A
+// directory per child avoids the clash; gatherCoverage moves the results back.
+func isolateCoverage() {
+	dir := os.Getenv("GOCOVERDIR")
+	if dir == "" {
+		return
+	}
+	own := filepath.Join(dir, childCoverPrefix+strconv.Itoa(os.Getpid()))
+	if err := os.Mkdir(own, 0o700); err == nil {
+		_ = os.Setenv("GOCOVERDIR", own)
+	}
+}
+
+const childCoverPrefix = "child-"
+
+// gatherCoverage moves the counters of every child into dir. The meta-data of a child is the
+// same file the test binary itself writes there at exit, so it is dropped.
+func gatherCoverage(t *testing.T, dir string) {
+	children, err := filepath.Glob(filepath.Join(dir, childCoverPrefix+"*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, child := range children {
+		counters, err := filepath.Glob(filepath.Join(child, "covcounters.*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range counters {
+			if err := os.Rename(c, filepath.Join(dir, filepath.Base(c))); err != nil {
+				t.Errorf("gather coverage: %v", err)
+			}
+		}
+		if err := os.RemoveAll(child); err != nil {
+			t.Errorf("gather coverage: %v", err)
+		}
+	}
 }
 
 func TestVersion_PrintsLdflagsValues(t *testing.T) {

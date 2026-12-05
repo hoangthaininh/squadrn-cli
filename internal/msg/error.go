@@ -19,6 +19,12 @@ func (e *Error) Error() string {
 	return what
 }
 
+// Known reports whether code is in the error catalog.
+func Known(code string) bool {
+	_, ok := codes[code]
+	return ok
+}
+
 // ExitCode returns the exit code for code; an unknown code is a runtime error (1).
 func ExitCode(code string) int {
 	if c, ok := codes[code]; ok {

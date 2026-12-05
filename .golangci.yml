@@ -43,7 +43,7 @@ linters:
   exclusions:
     generated: strict
     rules:
-      # Tests build and run binaries and write files under t.TempDir() by design.
+      # Tests build and run binaries and write files under t.TempDir() or GOCOVERDIR by design.
       - path: _test\.go$
         linters: [gosec]
-        text: "G204|G304|G702"
+        text: "G204|G304|G702|G703"

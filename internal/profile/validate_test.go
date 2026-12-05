@@ -98,6 +98,7 @@ func ruleCases() []ruleCase {
 		{"account.agent", "missing", with("[account.x-codex]\nauth = \"subscription\""), []Problem{problem("account.x-codex.agent", "profile.problem.required", nil)}},
 		{"account.agent", "unknown agent", with(strings.Replace(codexAccount, `"codex"`, `"gemini"`, 1)), []Problem{problem("account.x-codex.agent", "profile.problem.agent_choice", nil)}},
 
+		{"account.plan", "ultra", with("[account.u-claude]\nagent = \"claude\"\nplan = \"ultra\"\nauth = \"subscription\"", "[tier.claude.ultra]\nfast = \"haiku\"\nbalanced = \"sonnet\"\ndeep = \"fable\""), nil},
 		{"account.plan", "codex plan is free", with(codexAccount + `plan = "plus"`), nil},
 		{"account.plan", "claude without plan", with("[account.x-claude]\nagent = \"claude\"\nauth = \"subscription\""), []Problem{problem("account.x-claude.plan", "profile.problem.required", nil)}},
 		{"account.plan", "claude unknown plan", with("[account.x-claude]\nagent = \"claude\"\nplan = \"gold\"\nauth = \"subscription\""), []Problem{problem("account.x-claude.plan", "profile.problem.plan_choice", nil)}},
@@ -165,6 +166,7 @@ func ruleCases() []ruleCase {
 		{"agent.tier", "deep", with("[workspace.acme.agent]\ntier = \"deep\""), nil},
 		{"agent.tier", "unknown tier", with("[workspace.acme.agent]\ntier = \"turbo\""), []Problem{problem("workspace.acme.agent.tier", "profile.problem.tier_choice", nil)}},
 		{"agent.effort", "xhigh", with("[workspace.acme.agent]\neffort = \"xhigh\""), nil},
+		{"agent.effort", "max, which effortLevel refuses", with("[workspace.acme.agent]\neffort = \"max\""), []Problem{problem("workspace.acme.agent.effort", "profile.problem.effort_choice", nil)}},
 		{"agent.effort", "unknown level", with("[workspace.acme.agent]\neffort = \"extreme\""), []Problem{problem("workspace.acme.agent.effort", "profile.problem.effort_choice", nil)}},
 		{"agent.bool", "code_mode and cross_session", with("[workspace.acme.agent]\ncode_mode = true\ncross_session = false"), nil},
 		{"agent.bool", "string instead of bool", with("[workspace.acme.agent]\ncross_session = \"yes\""), []Problem{problem("workspace.acme.agent.cross_session", "profile.problem.not_bool", nil)}},
@@ -177,16 +179,22 @@ func modelCases() []ruleCase {
 	for _, m := range []string{"opusplan", "opusplan[1m]", "sonnet[1m]", "opus", "fable", "best", "haiku", "claude-sonnet-5", "claude-opus-4-1", "claude-sonnet-4-5-20250929", "default"} {
 		cases = append(cases, ruleCase{"agent.model", m, with("[workspace.acme.agent]\nmodel = \"" + m + "\""), nil})
 	}
-	for _, m := range []string{"gpt-5", "Sonnet", "claude-", "sonnet ", "sonnet[2m]"} {
+	for _, m := range []string{"gpt-5", "Sonnet", "claude-", "sonnet ", "sonnet[2m]", "haiku[1m]", "best[1m]", "fable[1m]"} {
 		cases = append(cases, ruleCase{"agent.model", m, with("[workspace.acme.agent]\nmodel = \"" + m + "\""),
 			[]Problem{problem("workspace.acme.agent.model", "profile.problem.claude_model", nil)}})
 	}
 	cases = append(cases,
 		ruleCase{"agent.model", "opusplan on a pro workspace", base + proProfile + "\n[workspace.me.agent]\nmodel = \"opusplan\"", nil},
 		ruleCase{"agent.advisor", "opus", with("[workspace.acme.agent]\nadvisor = \"opus\""), nil},
-		ruleCase{"agent.advisor", "default", with("[workspace.acme.agent]\nadvisor = \"default\""), []Problem{problem("workspace.acme.agent.advisor", "profile.problem.claude_model", nil)}},
-		ruleCase{"agent.advisor", "a Codex model", with("[workspace.acme.agent]\nadvisor = \"o3\""), []Problem{problem("workspace.acme.agent.advisor", "profile.problem.claude_model", nil)}},
 	)
+	// advisorModel takes fable, opus, sonnet or a full name (Settings reference, advisorModel).
+	for _, m := range []string{"sonnet", "fable", "claude-opus-5-5"} {
+		cases = append(cases, ruleCase{"agent.advisor", m, with("[workspace.acme.agent]\nadvisor = \"" + m + "\""), nil})
+	}
+	for _, m := range []string{"default", "o3", "haiku", "best", "opusplan", "opus[1m]"} {
+		cases = append(cases, ruleCase{"agent.advisor", m, with("[workspace.acme.agent]\nadvisor = \"" + m + "\""),
+			[]Problem{problem("workspace.acme.agent.advisor", "profile.problem.advisor_model", nil)}})
+	}
 	return cases
 }
 
@@ -196,6 +204,7 @@ func allowCases() []ruleCase {
 		"Bash(pnpm db:status *)", "Bash(npm run test:*)", "Read(./src/**)", "Edit(//srv/app/**)",
 		"WebFetch(domain:example.com)", "WebFetch(domain:*.example.com)", "Bash(* --version)",
 		"mcp__github__get_issue", "mcp__github__get_*", "mcp__plugin_my-plugin_db__query", "Agent(Explore)",
+		"Read(~/notes/**)", "Cd(//srv/app/**)", "Bash(path:x)", "Glob(./src/**)",
 	} {
 		cases = append(cases, ruleCase{"agent.allow", rule, with("[workspace.acme.agent]\nallow = ['" + rule + "']"), nil})
 	}
@@ -205,6 +214,17 @@ func allowCases() []ruleCase {
 	} {
 		cases = append(cases, ruleCase{"agent.allow", "open " + rule, with("[workspace.acme.agent]\nallow = ['" + rule + "']"),
 			[]Problem{problem("workspace.acme.agent.allow[0]", "profile.problem.open_rule", map[string]string{"rule": rule})}})
+	}
+	// Claude Code ignores a rule that names the main field (Permissions, "Match by input
+	// parameter"); other fields and look-alikes stay valid.
+	for _, rule := range []string{"Bash(command:rm *)", "PowerShell(command:Get-*)", "Read(file_path:/etc/*)", "Edit(file_path:x)", "Grep(path:src)", "WebFetch(url:https://x.dev)", "NotebookEdit(notebook_path:a.ipynb)"} {
+		cases = append(cases, ruleCase{"agent.allow", "main field " + rule, with("[workspace.acme.agent]\nallow = ['" + rule + "']"),
+			[]Problem{problem("workspace.acme.agent.allow[0]", "profile.problem.field_rule", map[string]string{"rule": rule})}})
+	}
+	// One leading slash anchors at the settings file, which squadrn keeps in its own folder.
+	for _, rule := range []string{"Read(/src/**)", "Edit(/x.ts)", "Cd(/tmp)"} {
+		cases = append(cases, ruleCase{"agent.allow", "anchored " + rule, with("[workspace.acme.agent]\nallow = ['" + rule + "']"),
+			[]Problem{problem("workspace.acme.agent.allow[0]", "profile.problem.anchored_rule", map[string]string{"rule": rule})}})
 	}
 	for _, rule := range []string{
 		"", "Bash( )", "Bash()", "bash(ls)", "Bash(ls", "Bash ls", "B*", "*", "mcp__github__get_issue(x)", "mcp__git hub__x",
@@ -231,17 +251,18 @@ func tierCases() []ruleCase {
 	codexTier := "[tier.codex]\nfast = \"gpt-6-luna\"\nbalanced = \"gpt-6.2-sol\"\ndeep = \"gpt-6.2-sol\""
 	return []ruleCase{
 		{"tier.claude", "complete table", base, nil},
-		{"tier.claude", "missing tier", replaced("deep     = \"best\"\n", ""), []Problem{problem("tier.claude.team.deep", "profile.problem.required", nil)}},
+		{"tier.claude", "missing tier", replaced("deep     = \"opus\"\n", ""), []Problem{problem("tier.claude.team.deep", "profile.problem.required", nil)}},
 		{"tier.claude", "unknown plan", with("[tier.claude.gold]\nfast = \"haiku\""), []Problem{problem("tier.claude.gold", "profile.problem.plan_choice", nil)}},
-		{"tier.claude", "unknown key", replaced("deep     = \"best\"\n", "deep     = \"best\"\nhuge = \"opus\"\n"), []Problem{problem("tier.claude.team.huge", "profile.problem.unknown_key", map[string]string{"line": "21"})}},
+		{"tier.claude", "unknown key", replaced("deep     = \"opus\"\n", "deep     = \"opus\"\nhuge = \"opus\"\n"), []Problem{problem("tier.claude.team.huge", "profile.problem.unknown_key", map[string]string{"line": "21"})}},
 		{"tier.model", "opus on pro", strings.Replace(base+proProfile, "deep     = \"sonnet\"", "deep     = \"opus\"", 1), nil},
-		{"tier.model", "full model name", replaced("deep     = \"best\"", "deep     = \"claude-opus-5-5\""), nil},
-		{"tier.model", "opusplan", replaced("deep     = \"best\"", "deep     = \"opusplan\""), []Problem{problem("tier.claude.team.deep", "profile.problem.tier_model", nil)}},
-		{"tier.model", "codex model", replaced("deep     = \"best\"", "deep     = \"gpt-6\""), []Problem{problem("tier.claude.team.deep", "profile.problem.tier_model", nil)}},
+		{"tier.model", "full model name", replaced("deep     = \"opus\"", "deep     = \"claude-opus-5-5\""), nil},
+		{"tier.model", "best, which subagents refuse", replaced("deep     = \"opus\"", "deep     = \"best\""), []Problem{problem("tier.claude.team.deep", "profile.problem.tier_model", nil)}},
+		{"tier.model", "opusplan", replaced("deep     = \"opus\"", "deep     = \"opusplan\""), []Problem{problem("tier.claude.team.deep", "profile.problem.tier_model", nil)}},
+		{"tier.model", "codex model", replaced("deep     = \"opus\"", "deep     = \"gpt-6\""), []Problem{problem("tier.claude.team.deep", "profile.problem.tier_model", nil)}},
 		{"tier.codex", "complete table", with(codexTier), nil},
 		{"tier.codex", "missing tier", with(strings.Replace(codexTier, "balanced = \"gpt-6.2-sol\"\n", "", 1)), []Problem{problem("tier.codex.balanced", "profile.problem.required", nil)}},
 		{"tier.codex", "bad name", with(strings.Replace(codexTier, "\"gpt-6-luna\"", "\"GPT 6\"", 1)), []Problem{problem("tier.codex.fast", "profile.problem.codex_model", nil)}},
-		{"tier.table", "tier.claude not a table", replaced("[tier.claude.team]\nfast     = \"haiku\"\nbalanced = \"sonnet\"\ndeep     = \"best\"\n", "[tier]\nclaude = 1\n"), []Problem{
+		{"tier.table", "tier.claude not a table", replaced("[tier.claude.team]\nfast     = \"haiku\"\nbalanced = \"sonnet\"\ndeep     = \"opus\"\n", "[tier]\nclaude = 1\n"), []Problem{
 			problem("account.acme-claude.plan", "profile.problem.no_tier", map[string]string{"plan": "team"}),
 			problem("tier.claude", "profile.problem.not_table", nil),
 		}},

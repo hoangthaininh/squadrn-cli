@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"golang.org/x/term"
@@ -32,16 +33,22 @@ type Options struct {
 	Getenv  func(string) string
 }
 
-// Printer writes all user-facing output.
+// Printer writes all user-facing output. Its methods may be called from several goroutines,
+// such as checks running in parallel: each line is written whole, under one lock.
 type Printer struct {
 	out, err    *os.File
 	in          *bufio.Reader
 	opts        Options
 	outColor    bool
 	errColor    bool
+	errTerm     bool // stderr is a terminal, so a progress line can be drawn and erased
 	interactive bool // stdin and stderr are terminals, so a question can be asked and answered
 	width       int  // wrap width for stderr
 	interrupts  func() (<-chan os.Signal, func())
+
+	mu       sync.Mutex
+	progress string // the progress line on stderr, redrawn after other output
+	failed   error  // the first failed write, as state.io_failed
 }
 
 // New returns a Printer for the given streams.
@@ -59,6 +66,7 @@ func newPrinter(stdout, stderr *os.File, opts Options, isTerm func(*os.File) boo
 		opts:        opts,
 		outColor:    colorEnabled(isTerm(stdout), opts.Color, opts.Getenv),
 		errColor:    colorEnabled(isTerm(stderr), opts.Color, opts.Getenv),
+		errTerm:     isTerm(stderr),
 		interactive: opts.Stdin != nil && isTerm(opts.Stdin) && isTerm(stderr),
 		width:       maxWidth,
 		interrupts:  notifyInterrupt,
@@ -84,7 +92,7 @@ func (p *Printer) Status(level, area, message string) {
 	if s, ok := levelStyles[level]; ok {
 		label = paint(p.outColor, s, label)
 	}
-	_, _ = fmt.Fprintf(p.out, "  %s %-7s %s\n", label, msg.Escape(area), msg.Escape(message))
+	_ = p.write(p.out, fmt.Sprintf("  %s %-7s %s\n", label, msg.Escape(area), msg.Escape(message)))
 }
 
 var levelStyles = map[string]style{"ok": green, "warn": yellow, "fail": red, "skip": dim}
@@ -98,10 +106,25 @@ func (p *Printer) Error(err error) {
 		_ = p.JSON(p.opts.Command, nil, []*msg.Error{e})
 		return
 	}
+	_ = p.write(p.err, p.threeParts(paint(p.errColor, red, msg.Text("error.label", nil)), e))
+}
+
+// Warn prints a problem that does not stop the command, in the three parts of an error under
+// the warning label, on stderr. Quiet and JSON modes print no warnings.
+func (p *Printer) Warn(e *msg.Error) {
+	if p.opts.JSON || p.opts.Quiet {
+		return
+	}
+	_ = p.write(p.err, p.threeParts(paint(p.errColor, yellow, msg.Text("warning.label", nil)), e))
+}
+
+// threeParts renders e after label: what happened, why, and the command to run or the note
+// that replaces it, wrapped to the terminal.
+func (p *Printer) threeParts(label string, e *msg.Error) string {
 	what, why, _ := msg.Render(e)
 	command, note := msg.RunParts(e)
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s\n", paint(p.errColor, red, msg.Text("error.label", nil)), what)
+	fmt.Fprintf(&b, "%s %s\n", label, what)
 	for _, line := range wrap(why, p.width-2) {
 		fmt.Fprintf(&b, "  %s\n", line)
 	}
@@ -110,11 +133,159 @@ func (p *Printer) Error(err error) {
 			fmt.Fprintf(&b, "  %s\n", line)
 		}
 	} else {
-		// Only the command is colored, so what looks runnable can be copied and run.
-		label := strings.TrimSpace(msg.Text("hint.run", map[string]string{"command": ""}))
-		fmt.Fprintf(&b, "  %s %s%s\n", paint(p.errColor, dim, label), paint(p.errColor, cyan, command), note)
+		fmt.Fprintf(&b, "  %s%s\n", hint(p.errColor, false, command), note)
 	}
-	_, _ = p.err.WriteString(b.String())
+	return b.String()
+}
+
+// hint renders "Run: <command>", or "Next: <command>" when next is true. Only the command is
+// colored, so what looks runnable can be copied and run.
+func hint(color, next bool, command string) string {
+	label := msg.Text("hint.run", map[string]string{"command": ""})
+	if next {
+		label = msg.Text("hint.next", map[string]string{"command": ""})
+	}
+	return paint(color, dim, strings.TrimSpace(label)) + " " + paint(color, cyan, command)
+}
+
+// Next ends a successful result with the command to run next, on stdout. Quiet and JSON modes
+// print nothing.
+func (p *Printer) Next(command string) {
+	if p.opts.JSON || p.opts.Quiet {
+		return
+	}
+	_ = p.write(p.out, hint(p.outColor, true, msg.Escape(command))+"\n")
+}
+
+// Verbose prints a detail line on stderr, only with --verbose and never in JSON mode.
+func (p *Printer) Verbose(line string) {
+	if !p.opts.Verbose || p.opts.JSON {
+		return
+	}
+	_ = p.write(p.err, paint(p.errColor, dim, msg.Escape(line))+"\n")
+}
+
+// Table prints rows under a header on stdout, columns aligned two spaces apart and the last
+// one not padded. Cells are escaped; pass paths through Path first. JSON mode prints nothing.
+func (p *Printer) Table(header []string, rows [][]string) {
+	if p.opts.JSON {
+		return
+	}
+	all := append([][]string{header}, rows...)
+	widths := make([]int, len(header))
+	for _, row := range all {
+		for i, cell := range row {
+			if i < len(widths) {
+				widths[i] = max(widths[i], utf8.RuneCountInString(msg.Escape(cell)))
+			}
+		}
+	}
+	var b strings.Builder
+	for _, row := range all {
+		for i, cell := range row {
+			if i >= len(widths) {
+				break
+			}
+			cell = msg.Escape(cell)
+			if i == len(widths)-1 || i == len(row)-1 {
+				b.WriteString(cell)
+				break
+			}
+			b.WriteString(cell + strings.Repeat(" ", widths[i]-utf8.RuneCountInString(cell)+2))
+		}
+		b.WriteString("\n")
+	}
+	_ = p.write(p.out, b.String())
+}
+
+// Help writes the text of a --help to stdout as it is, in every mode: the text comes from
+// the catalog and the command tree, never from the user.
+func (p *Printer) Help(text string) {
+	_ = p.write(p.out, text)
+}
+
+// Brand paints the product name cyan when stdout has color.
+func (p *Printer) Brand(name string) string {
+	return paint(p.outColor, cyan, name)
+}
+
+// Path shows path the way output does, with ~ for the home directory; it does not escape.
+func (p *Printer) Path(path string) string {
+	return xdg.Abbreviate(path, p.opts.Home)
+}
+
+// Progress shows text as the progress line on stderr while work runs, and returns the
+// function that erases it. The line is drawn only for a terminal user: never on a pipe, in
+// quiet or JSON mode. Other output erases it first and draws it again after.
+func (p *Printer) Progress(text string) (done func()) {
+	if !p.errTerm || p.opts.JSON || p.opts.Quiet {
+		return func() {}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.clearProgress()
+	p.progress = truncate(msg.Escape(text), p.width-1)
+	p.drawProgress()
+	return func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.clearProgress()
+		p.progress = ""
+	}
+}
+
+// Err returns the first write that failed, as state.io_failed, so a command whose output was
+// lost (a full disk, a closed terminal) does not exit 0. A closed pipe on stdout or stderr
+// ends the process with SIGPIPE before any error is returned, as for other Unix tools.
+func (p *Printer) Err() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.failed
+}
+
+// write writes s to f whole, under the lock, erasing the progress line first and drawing it
+// again after. It returns the error of this write and keeps the first one for Err.
+func (p *Printer) write(f *os.File, s string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.clearProgress()
+	_, err := f.WriteString(s)
+	p.drawProgress()
+	if err == nil {
+		return nil
+	}
+	stream := msg.Text("io.stdout", nil)
+	if f == p.err {
+		stream = msg.Text("io.stderr", nil)
+	}
+	err = msg.IOError(msg.Text("io.write", nil), stream, err)
+	if p.failed == nil {
+		p.failed = err
+	}
+	return err
+}
+
+// eraseLine moves to the start of the line and clears it (ANSI CR and EL).
+const eraseLine = "\r\x1b[K"
+
+func (p *Printer) clearProgress() {
+	if p.progress != "" {
+		_, _ = p.err.WriteString(eraseLine)
+	}
+}
+
+func (p *Printer) drawProgress() {
+	if p.progress != "" {
+		_, _ = p.err.WriteString(p.progress)
+	}
+}
+
+// truncate shortens s to width runes, so the progress line never wraps and can be erased.
+func truncate(s string, width int) string {
+	if width < 1 || utf8.RuneCountInString(s) <= width {
+		return s
+	}
+	return string([]rune(s)[:width])
 }
 
 func asMsg(err error) *msg.Error {

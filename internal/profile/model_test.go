@@ -10,7 +10,7 @@ func TestModel_PicksByAgentPlanAndTier(t *testing.T) {
 		want    string
 		ok      bool
 	}{
-		{"acme-claude", TierDeep, "best", true},
+		{"acme-claude", TierDeep, "opus", true},
 		{"acme-claude", TierFast, "haiku", true},
 		{"personal-claude", TierDeep, "sonnet", true},
 		{"acme-codex-ci", TierFast, "gpt-6-luna", true},

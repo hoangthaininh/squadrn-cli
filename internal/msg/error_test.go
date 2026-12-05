@@ -30,6 +30,7 @@ var specCodes = map[string]int{
 	"state.no_home":               1,
 	"state.io_failed":             1,
 	"state.file_changed":          1,
+	"state.symlink":               1,
 	"state.core_missing":          1,
 	"internal.unexpected":         1,
 	"auth.identity_mismatch":      3,
@@ -172,6 +173,9 @@ func TestEscape(t *testing.T) {
 		{"\x00\x1b[2J\x7f", `\x00\x1b[2J\x7f`},
 		{"\u009b31m", `\u009b31m`},
 		{"\u2066rtl\u2069", `\u2066rtl\u2069`},
+		{"a\u200eb\u200fc\u061cd", `a\u200eb\u200fc\u061cd`},
+		{"line\u2028para\u2029", `line\u2028para\u2029`},
+		{"zero\u200dwidth joiner stays", "zero\u200dwidth joiner stays"},
 		{"bad\xffutf8", `bad\xffutf8`},
 	}
 	for _, tt := range tests {

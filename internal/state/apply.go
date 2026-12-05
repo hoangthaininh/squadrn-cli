@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -98,7 +99,7 @@ func (pl Plan) apply(m *Manifest, opts ApplyOptions, crashPoint func(string) err
 // s too if the write landed before the error. Then it saves the manifest and removes the
 // journal. If the manifest cannot be saved, the journal stays for Recover to finish.
 func (m *Manifest) stop(s step, writing bool, cause error) error {
-	if current, err := hashFile(s.Path); writing && err == nil && current == s.After && s.After != s.Before {
+	if writing && s.landed() {
 		m.record(s)
 	}
 	if err := m.Save(); err != nil {
@@ -108,6 +109,20 @@ func (m *Manifest) stop(s step, writing bool, cause error) error {
 		return errors.Join(cause, err)
 	}
 	return cause
+}
+
+// landed reports whether the write of s reached the disk: the content is at its target hash
+// and, for a change of mode only, where the hash cannot tell, the mode is the target mode.
+func (s step) landed() bool {
+	current, err := hashFile(s.Path)
+	if err != nil || current != s.After {
+		return false
+	}
+	if s.After != s.Before {
+		return true
+	}
+	fi, err := os.Lstat(s.Path)
+	return err == nil && fi.Mode().Perm() == s.Mode.Perm()
 }
 
 // unchanged checks that the file still holds the content the plan was made from, so a save
@@ -133,8 +148,10 @@ func (pl Plan) steps(m *Manifest, opts ApplyOptions) ([]step, error) {
 	seen := make(map[string]bool, len(pl))
 	for _, c := range pl {
 		switch {
-		case !filepath.IsAbs(c.Path):
-			return nil, fmt.Errorf("change path %q is not absolute", c.Path)
+		case !cleanAbs(c.Path):
+			// Recover accepts only this form; anything else would leave a journal no later
+			// run could finish.
+			return nil, fmt.Errorf("change path %q is not absolute and clean", c.Path)
 		case c.JSONKey != "" || c.Symlink != "":
 			return nil, fmt.Errorf("change to %s: JSON keys and symlinks are not supported yet", c.Path)
 		case c.Action != ActionCreate && c.Action != ActionModify && c.Action != ActionDelete:
@@ -146,7 +163,7 @@ func (pl Plan) steps(m *Manifest, opts ApplyOptions) ([]step, error) {
 		seen[c.Path] = true
 		if fi, err := os.Lstat(c.Path); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
 			// Hashes and backups follow the link while the rename would replace it.
-			return nil, fmt.Errorf("change to %s: the path is a symlink, which is not supported yet", c.Path)
+			return nil, msg.New("state.symlink", map[string]string{"path": c.Path})
 		}
 		before, err := hashFile(c.Path)
 		if err != nil {
@@ -154,7 +171,7 @@ func (pl Plan) steps(m *Manifest, opts ApplyOptions) ([]step, error) {
 		}
 		s := step{Action: c.Action, Path: c.Path, Before: before}
 		if c.Action != ActionDelete {
-			s.Content, s.Mode, s.After = c.Content, c.Mode, hashOf(c.Content)
+			s.Content, s.Mode, s.After = c.Content, c.Mode.Perm(), hashOf(c.Content)
 			if s.Mode == 0 {
 				s.Mode = privateMode
 			}
@@ -176,18 +193,19 @@ func (s step) backup(overwrite bool) error {
 			return nil
 		}
 	}
-	b, err := os.ReadFile(s.Path)
+	b, mode, err := readWithMode(s.Path)
 	if err != nil {
 		return readErr(s.Path, err)
 	}
-	fi, err := os.Stat(s.Path)
-	if err != nil {
-		return readErr(s.Path, err)
+	// A save between the check and this read would put the user's new content in the backup
+	// under the old hash, and uninstall would later restore the wrong file.
+	if hashOf(b) != s.Before {
+		return msg.New("state.file_changed", map[string]string{"path": s.Path})
 	}
 	if err := mkdirAll(filepath.Dir(s.Backup), dirMode); err != nil {
 		return err
 	}
-	return WriteAtomic(s.Backup, b, fi.Mode().Perm())
+	return WriteAtomic(s.Backup, b, mode)
 }
 
 func (s step) write() error {
@@ -206,6 +224,22 @@ func (s step) write() error {
 		return err
 	}
 	return WriteAtomic(s.Path, s.Content, s.Mode)
+}
+
+// readWithMode reads a file and its permission bits from one open file, so both describe the
+// same file even if it is replaced meanwhile.
+func readWithMode(path string) ([]byte, fs.FileMode, error) {
+	f, err := os.Open(path) //nolint:gosec // path is a file named in squadrn's own plan or journal
+	if err != nil {
+		return nil, 0, err
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, 0, err
+	}
+	b, err := io.ReadAll(f)
+	return b, fi.Mode().Perm(), err
 }
 
 func removeJournal(stateDir string) error {

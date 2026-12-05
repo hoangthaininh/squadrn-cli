@@ -26,7 +26,7 @@ func (p *Printer) Plan(pl state.Plan) {
 		return
 	}
 	if len(pl) == 0 {
-		_, _ = p.out.WriteString(msg.Text("apply.nothing", nil) + "\n")
+		_ = p.write(p.out, msg.Text("apply.nothing", nil)+"\n")
 		return
 	}
 	sorted := slices.Clone(pl)
@@ -59,5 +59,5 @@ func (p *Printer) Plan(pl state.Plan) {
 		"modify": strconv.Itoa(counts[state.ActionModify]),
 		"delete": strconv.Itoa(counts[state.ActionDelete]),
 	}) + "\n")
-	_, _ = p.out.WriteString(b.String())
+	_ = p.write(p.out, b.String())
 }

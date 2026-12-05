@@ -305,6 +305,8 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0010 | Lấp chỗ trống của nền tảng: mã `state.invalid`, `plan.machine`, `apply.recovery_conflict`, chỉ hỏi khi stdin và stderr là terminal, bố cục `SQUADRN_HOME`, cờ toàn cục đến cùng lệnh đầu tiên dùng nó, khuôn trợ giúp, `--yes` trả lời cả xác nhận gõ tay (M1) |
 | 0011 | Làm cứng nền tảng: thoát ký tự điều khiển trong output, lỗi cú pháp qua catalog, `--quiet` không hỏi khi thiếu `--yes`, cờ màu đứng sau thắng, mã `state.no_home`, chỉ in `Cancelled; nothing was changed.` khi đúng là chưa ghi gì; so khớp đường dẫn chưa chuẩn hóa Unicode là giới hạn đã biết |
 | 0012 | Mã `state.io_failed` và `state.file_changed` thay `internal.unexpected` cho lỗi hệ thống khi đọc ghi file và cho file bị lưu giữa lúc `Apply` |
+| 0013 | Quy tắc kiểm hồ sơ và cách `AppendTable` thêm bảng |
+| 0014 | Đối chiếu docs Claude Code và Codex: gói `ultra`, effort không có `max`, giá trị advisor và bậc, quy tắc quyền bị bỏ qua; mã `state.symlink`; lỗi I/O của stdin, stderr và JSON; `hint` và `note` trong JSON; sửa trợ giúp; shim bỏ đặt biến Codex; thêm hàm của Printer |
 
 ### Hợp đồng mã nguồn
 
@@ -321,7 +323,7 @@ type Tier string  // "fast" | "balanced" | "deep"
 type Account struct {
     Name   string
     Agent  Agent
-    Plan   string     // Claude: pro | max | team | enterprise | api; Codex: tùy chọn
+    Plan   string     // Claude: pro | max | ultra | team | enterprise | api; Codex: tùy chọn
     Auth   Auth
     Secret   secret.Ref // chỉ có khi Auth == "api-key"
     Identity string     // email phải khớp claude auth status; rỗng: không kiểm
@@ -509,6 +511,8 @@ func Render(e *Error) (what, why, run string)
 func RunParts(e *Error) (command, note string) // lệnh của dòng Run: và phần chữ sau nó; command rỗng: note là câu giải thích
 func Escape(s string) string                   // ký tự điều khiển thành dạng thoát nhìn thấy được; fill gọi cho mọi giá trị
 func Text(key string, args map[string]string) string // chuỗi thường; dạng số ít khi đối số đếm bằng 1
+func Known(code string) bool                          // mã có trong danh mục
+func IOError(action, path string, err error) error    // state.io_failed với lý do của hệ thống; lỗi đã có mã giữ nguyên
 
 // internal/ui
 type Printer struct{ /* chế độ, màu, luồng ra */ }
@@ -529,6 +533,15 @@ func (p *Printer) ConfirmTyped(question, word string) (bool, error) // phải g�
 func (p *Printer) Error(err error)
 func (p *Printer) Cancelled() // "Cancelled; nothing was changed." lên stderr
 func (p *Printer) JSON(command string, data any, errs []*msg.Error) error
+func (p *Printer) Warn(e *msg.Error)               // ba phần dưới nhãn warning: lên stderr; im ở quiet và JSON
+func (p *Printer) Next(command string)             // dòng Next: lên stdout; im ở quiet và JSON
+func (p *Printer) Verbose(line string)             // dòng chi tiết lên stderr, chỉ với --verbose, không ở JSON
+func (p *Printer) Table(header []string, rows [][]string) // cột cách hai dấu cách, ô được thoát; im ở JSON
+func (p *Printer) Path(path string) string         // ~ thay thư mục home, không thoát
+func (p *Printer) Progress(text string) (done func()) // dòng tiến độ trên stderr, chỉ khi stderr là terminal
+func (p *Printer) Help(text string)                // nội dung --help lên stdout
+func (p *Printer) Brand(name string) string        // tên sản phẩm màu cyan khi stdout có màu
+func (p *Printer) Err() error                      // lần ghi hỏng đầu tiên, dạng state.io_failed; lệnh không thoát 0
 func ColorEnabled(f *os.File, flag string, getenv func(string) string) bool
 
 // internal/doctor
@@ -616,7 +629,7 @@ secret_backend = "pass"            # pass | keychain | onepassword | env
 # Account đặt theo chủ sở hữu (ai cấp và trả tiền), không theo khách hàng
 [account.acme-claude]              # account Team do công ty Acme cấp
 agent    = "claude"
-plan     = "team"                  # pro | max | team | enterprise | api
+plan     = "team"                  # pro | max | ultra | team | enterprise | api
 auth     = "subscription"          # subscription | api-key | wif
 identity = "dev@acme.com"          # tùy chọn: email phải khớp claude auth status
 
@@ -685,12 +698,12 @@ deep = "sonnet"
 [tier.claude.max]
 fast = "haiku"
 balanced = "sonnet"
-deep = "best"                      # cùng model với opus
+deep = "opus"                      # bậc cũng chọn model cho subagent, nơi không nhận best
 
 [tier.claude.team]
 fast = "haiku"
 balanced = "sonnet"
-deep = "best"
+deep = "opus"
 
 [tier.claude.api]                  # cho acme-claude-ci; mỗi gói đang dùng cần bảng của nó
 fast = "haiku"
@@ -713,9 +726,9 @@ Quy tắc kiểm khi nạp hồ sơ (ADR-0013). Mọi vấn đề được báo 
 - Tên account và workspace đúng mẫu; account Claude bắt buộc có `plan`; `auth = "api-key"` bắt buộc có `secret`, và `secret` phải là tham chiếu (`pass:`, `keychain:`, `op://`, `env:`); kiểu auth khác không được có `secret`.
 - Khóa `claude` và `codex` của workspace trỏ tới account có thật và đúng agent. Agent không có khóa trong workspace thì không được phép ở đó: shim và `sqd run` dừng với mã 5.
 - Workspace được phép lồng nhau; một thư mục thuộc workspace có thư mục là tiền tố dài nhất của nó, so theo ranh giới đường dẫn đã chuẩn hóa (nên `~/work/acme` và `~/work/acme-old` là hai thư mục khác nhau). `dir` không được chứa ký tự điều khiển. Hai workspace không được có cùng thư mục, so sau khi giải liên kết và, trên macOS, không phân biệt hoa thường. Thư mục mà máy này không giải được (thư mục cha không có quyền, một file chắn đường) được so như đã viết, không bị báo lỗi, vì một hồ sơ dùng chung cho nhiều máy. Nhờ vậy người để mọi dự án trong `~/code` vẫn gắn được riêng một thư mục khách hàng bên trong. Khóa `identity` của account, nếu có, là email mà `claude auth status` phải trả về: `account login` kiểm ngay sau khi đăng nhập, `doctor` kiểm mỗi lần chạy, để một lần đăng nhập nhầm phiên trình duyệt bị phát hiện thay vì âm thầm gắn sai danh tính.
-- Mỗi gói của account Claude phải có bảng `tier.claude.<gói>` tương ứng; mỗi bảng bậc (`tier.claude.<gói>` và `tier.codex`, bảng sau là tùy chọn) phải có đủ `fast`, `balanced` và `deep`. `agent.effort` là một trong `low`, `medium`, `high`, `xhigh`, `max`; `agent.model` và `agent.advisor` là bí danh hoặc tên model mà `internal/compat/agents.toml` biết (tới M5 chỉ kiểm hình dạng: bí danh, `opusplan` hay tên `claude-...`, có thể kèm `[1m]`; `agent.model` nhận cả `default`); `identity` là một địa chỉ email; `client` là chuỗi tự do. Với account Claude, `auth = "wif"` chỉ hợp lệ với `plan = "api"`; account Codex dùng `wif` với gói nào cũng được, hoặc không có gói, vì WIF của Codex (beta) chạy trong một workspace ChatGPT được quản lý ([OpenAI: Workload identity federation](https://developers.openai.com/api/docs/guides/workload-identity-federation)). Không agent nào nhận `secret` khi dùng `wif`.
-- `agent.toolchains` chỉ nhận `pnpm`, `npm`, `yarn`, `bun`, `go`, `uv`; `agent.tier` là `fast`, `balanced` hoặc `deep`; `agent.domains` là tên miền trần gồm một hay nhiều nhãn (kể cả `localhost` và punycode), có thể bắt đầu bằng `*.`, không có giao thức, đường dẫn hay cổng; `agent.allow` phải đúng cú pháp quy tắc quyền của Claude Code (`Tool` hoặc `Tool(mẫu)`, [Permissions](https://code.claude.com/docs/en/permissions), mục Permission rule syntax) và không được là quy tắc mở toàn bộ: tên công cụ trần (`Bash`), mẫu chỉ gồm ký tự đại diện và gốc đường dẫn (`Bash(*)`, `Bash(:*)`, `Read(//**)`, `Edit(~/**)`), `WebFetch(domain:*)`, server MCP trần (`mcp__github`) hay tên MCP có phần rỗng hoặc chỉ là ký tự đại diện (`mcp__github__*`). Tên MCP đầy đủ `mcp__<server>__<tool>` được đứng trần; quy tắc MCP không nhận mẫu trong ngoặc, vì Claude Code bỏ qua chúng. Mẫu rỗng như `Bash( )` là quy tắc sai.
-- `gate.timeout` là khoảng thời gian dạng Go (`"90s"`), lớn hơn 0 và không vượt 180 giây, là timeout của hook Stop trong plugin lõi.
+- Mỗi gói của account Claude phải có bảng `tier.claude.<gói>` tương ứng; mỗi bảng bậc (`tier.claude.<gói>` và `tier.codex`, bảng sau là tùy chọn) phải có đủ `fast`, `balanced` và `deep`. `plan` của account Claude là `pro`, `max`, `ultra`, `team`, `enterprise` hoặc `api` (ADR-0014). `agent.effort` là một trong `low`, `medium`, `high`, `xhigh`; `effortLevel` không nhận `max` ([Model configuration](https://code.claude.com/docs/en/model-config), mục Adjust effort level). `agent.model` và `agent.advisor` là bí danh hoặc tên model mà `internal/compat/agents.toml` biết; tới M5 chỉ kiểm hình dạng (ADR-0014): `agent.model` nhận `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan`, `default` hoặc tên `claude-...`, và `[1m]` chỉ đi sau `sonnet`, `opus`, `opusplan` hay một tên đầy đủ, như bảng bí danh của docs; `agent.advisor` nhận `fable`, `opus`, `sonnet` hoặc tên đầy đủ, các giá trị mà `advisorModel` chấp nhận ([Advisor](https://code.claude.com/docs/en/advisor)), không kèm `[1m]`; `identity` là một địa chỉ email; `client` là chuỗi tự do. Với account Claude, `auth = "wif"` chỉ hợp lệ với `plan = "api"`; account Codex dùng `wif` với gói nào cũng được, hoặc không có gói, vì WIF của Codex (beta) chạy trong một workspace ChatGPT được quản lý ([OpenAI: Workload identity federation](https://developers.openai.com/api/docs/guides/workload-identity-federation)). Không agent nào nhận `secret` khi dùng `wif`.
+- `agent.toolchains` chỉ nhận `pnpm`, `npm`, `yarn`, `bun`, `go`, `uv`; `agent.tier` là `fast`, `balanced` hoặc `deep`; `agent.domains` là tên miền trần gồm một hay nhiều nhãn (kể cả `localhost` và punycode), có thể bắt đầu bằng `*.`, không có giao thức, đường dẫn hay cổng (chặt hơn Claude Code, vốn nhận `host:port`; nới ra khi có nhu cầu thật); `agent.allow` phải đúng cú pháp quy tắc quyền của Claude Code (`Tool` hoặc `Tool(mẫu)`, [Permissions](https://code.claude.com/docs/en/permissions), mục Permission rule syntax) và không được là quy tắc mở toàn bộ: tên công cụ trần (`Bash`), mẫu chỉ gồm ký tự đại diện và gốc đường dẫn (`Bash(*)`, `Bash(:*)`, `Read(//**)`, `Edit(~/**)`), `WebFetch(domain:*)`, server MCP trần (`mcp__github`) hay tên MCP có phần rỗng hoặc chỉ là ký tự đại diện (`mcp__github__*`). Tên MCP đầy đủ `mcp__<server>__<tool>` được đứng trần; quy tắc MCP không nhận mẫu trong ngoặc, vì Claude Code bỏ qua chúng. Mẫu rỗng như `Bash( )` là quy tắc sai. Hai dạng Claude Code bỏ qua hoặc hiểu khác ý người viết cũng bị từ chối (ADR-0014): quy tắc ghi tên trường chính của công cụ (`Bash(command:rm *)`, `Read(file_path:...)`, `Grep(path:...)`, `NotebookEdit(notebook_path:...)`, `WebFetch(url:...)`), vì Claude Code bỏ qua chúng ([Permissions](https://code.claude.com/docs/en/permissions), mục Permission rule syntax); và mẫu `Read`, `Edit`, `Cd` bắt đầu bằng một dấu `/`, vì trong file `--settings` nó tính từ thư mục chứa file đó, tức thư mục của squadrn, không phải dự án; viết `./đường-dẫn`, `//đường/dẫn/tuyệt/đối` hoặc `~/đường-dẫn`.
+- `gate.timeout` là khoảng thời gian dạng Go (`"90s"`), lớn hơn 0 và không vượt 180 giây, là timeout mà squadrn đặt cho hook Stop trong `hooks.json` của plugin lõi (giá trị của squadrn, không phải giới hạn của Claude Code).
 
 ### Cấu hình agent theo workspace
 
@@ -728,7 +741,7 @@ Cấu hình Claude Code chia hai tầng, để phần an toàn không phụ thu�
 
 `sync` sinh file của tầng workspace từ bảng `[workspace.<tên>.agent]`; shim nạp nó bằng `claude --settings <file>`. Đây là tầng settings chính thức dành cho từng phiên, đứng trên settings của dự án và của người dùng ([Settings](https://code.claude.com/docs/en/settings)), nên không file nào phải ghi vào repo.
 
-File tầng workspace luôn chép lại nguyên các khóa an toàn của tầng account (quy tắc chặn, khóa chế độ bỏ qua quyền, `sandbox.enabled`, `claudeMdExcludes`). Docs nêu rõ thứ tự ưu tiên của tầng `--settings` nhưng không nói mảng được gộp hay thay thế; chép lại như vậy giữ cho quy tắc an toàn luôn có hiệu lực trong cả hai trường hợp. Ví dụ dưới chỉ hiện phần riêng của workspace.
+File tầng workspace luôn chép lại nguyên các khóa an toàn của tầng account (quy tắc chặn, khóa chế độ bỏ qua quyền, `sandbox.enabled`, `claudeMdExcludes`). Docs nói các khóa danh sách như `permissions.allow` được gộp giữa các file chứ không thay nhau ([Settings](https://code.claude.com/docs/en/settings), mục Lists merge instead of overriding), nên chép lại không cần cho hiệu lực; nó được giữ để file tầng workspace tự đủ khi đọc riêng, và để quy tắc an toàn vẫn đứng nếu một bản Claude Code sau đổi cách gộp. Ví dụ dưới chỉ hiện phần riêng của workspace.
 
 | Toolchain | Nhận diện bằng | Lệnh được phép | Lệnh gate mặc định | Tên miền mặc định |
 | --- | --- | --- | --- | --- |
@@ -741,7 +754,7 @@ File tầng workspace luôn chép lại nguyên các khóa an toàn của tầng
 
 - **Nhận diện chỉ xảy ra một lần, lúc `workspace add`:** lệnh quét thư mục workspace và các thư mục con tới hai cấp tìm lockfile, rồi ghi `toolchains` tường minh vào hồ sơ để người dùng xem và sửa. Không có suy đoán ngầm lúc chạy, trừ lệnh gate bên dưới.
 - **Lệnh gate chọn lúc chạy theo repo:** `gate-typecheck` dùng `[workspace.<tên>.gate].command` nếu có; nếu không, nó tìm lockfile gần nhất phía trên thư mục làm việc và dùng lệnh gate của preset tương ứng. Với preset JavaScript, lệnh chỉ chạy khi `package.json` có script `typecheck`. Không tìm được lệnh phù hợp thì cổng cho qua. Nhờ vậy một workspace chứa cả repo TypeScript lẫn Go vẫn có cổng đúng cho từng repo.
-- **Model mặc định:** `agent.model`, nếu đặt, được ghi thẳng vào khóa `model` của file tầng workspace và nhận mọi giá trị Claude Code chấp nhận, kể cả `opusplan` (Opus khi ở plan mode, tự chuyển sang Sonnet khi thực thi), `best` (cùng model với `opus`) và `default` (model mặc định của account). Nếu không đặt, `agent.tier` chọn model theo bậc và gói của account. Giá trị trong bảng `tier.claude.*` phải là `haiku`, `sonnet`, `opus`, `fable`, `best` hoặc tên model đầy đủ; không dùng `opusplan` ở đó vì giá trị bậc còn dùng cho subagent. Người dùng vẫn đổi được model trong phiên bằng `/model` ([Model configuration](https://code.claude.com/docs/en/model-config)). Phiên bản Claude Code tối thiểu trong `internal/compat/agents.toml` là v2.1.293, bản đầu tiên hỗ trợ cả ba model mà bí danh `haiku`, `sonnet`, `opus` đang trỏ tới (Haiku 5.5, Sonnet 5.5, Opus 5.5).
+- **Model mặc định:** `agent.model`, nếu đặt, được ghi thẳng vào khóa `model` của file tầng workspace và nhận mọi giá trị Claude Code chấp nhận, kể cả `opusplan` (Opus khi ở plan mode, tự chuyển sang Sonnet khi thực thi), `best` (cùng model với `opus`) và `default` (model mặc định của account). Nếu không đặt, `agent.tier` chọn model theo bậc và gói của account. Giá trị trong bảng `tier.claude.*` phải là `haiku`, `sonnet`, `opus`, `fable` hoặc tên model đầy đủ, không kèm `[1m]`; không dùng `best` hay `opusplan` ở đó vì giá trị bậc còn dùng cho subagent, mà khóa `model` của subagent chỉ nhận `sonnet`, `opus`, `haiku`, `fable`, tên đầy đủ hoặc `inherit` ([Subagents](https://code.claude.com/docs/en/sub-agents), ADR-0014). Người dùng vẫn đổi được model trong phiên bằng `/model` ([Model configuration](https://code.claude.com/docs/en/model-config)). Phiên bản Claude Code tối thiểu trong `internal/compat/agents.toml` là v2.1.293, bản đầu tiên hỗ trợ cả ba model mà bí danh `haiku`, `sonnet`, `opus` đang trỏ tới (Haiku 5.5, Sonnet 5.5, Opus 5.5).
 - **Codex:** `agent.tier` được truyền bằng cờ ghi đè cấu hình `-c model="<model>"`. Danh sách tên miền của Codex theo workspace chưa có ở 1.0, vì cần bật cả `network_access` lẫn `network_proxy` (mục Cấu hình nền Codex); mạng của Codex giữ tắt.
 
 Các khóa tùy chọn khác của `[workspace.<tên>.agent]`, đều ghi vào file tầng workspace:
@@ -820,6 +833,9 @@ CODEX_HOME=/home/you/.local/share/squadrn/accounts/codex/acme-codex
 #               ANTHROPIC_IDENTITY_TOKEN_FILE mà job CI đặt; không biến nào là bí mật
 # Với mọi account Codex trừ wif, bỏ đặt OPENAI_FEDERATION_RULE_ID và
 # OPENAI_IDENTITY_TOKEN_FILE, để biến WIF còn sót không đè lên account; wif giữ cả hai.
+# Với mọi account Codex, bỏ đặt CODEX_API_KEY và CODEX_ACCESS_TOKEN: Codex nhận key
+# và access token qua hai biến này, và một giá trị còn sót sẽ đè lên đăng nhập trong
+# CODEX_HOME của account (ADR-0014).
 ```
 
 Lý do: theo [Authentication](https://code.claude.com/docs/en/authentication), Claude Code chọn nguồn xác thực theo thứ tự biến chọn nhà cung cấp đám mây (`CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY`), `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY`, `apiKeyHelper`, `CLAUDE_CODE_OAUTH_TOKEN`, profile và biến Workload Identity Federation, cuối cùng mới tới đăng nhập subscription lưu trong `CLAUDE_CONFIG_DIR`; một biến đặt rỗng vẫn chiếm chỗ ưu tiên ([WIF reference](https://platform.claude.com/docs/en/manage-claude/wif-reference)). Biến nào còn sót trong shell, ví dụ `CLAUDE_CODE_OAUTH_TOKEN` từ `claude setup-token` của một script cá nhân, sẽ âm thầm đè lên account của mọi workspace, kể cả `apiKeyHelper` của account `api-key` (nó đứng sau `ANTHROPIC_API_KEY`). Hai nguồn nằm ngoài `CLAUDE_CONFIG_DIR` nên phải tách riêng: profile do `ant auth login` ghi và đăng nhập Console không tạo API key đều lưu trong thư mục cấu hình Anthropic (mặc định `~/.config/anthropic`), dùng chung cho mọi account, và một profile `oidc_federation` đang active xếp trên đăng nhập claude.ai. Shim vì vậy đặt `ANTHROPIC_CONFIG_DIR` riêng cho từng account (việc Claude Code tôn trọng biến này nằm trong danh sách xác minh). `doctor` cảnh báo khi shell có một trong các biến trên và khi `~/.config/anthropic` có profile đang active.
@@ -1050,7 +1066,7 @@ Màu chủ đạo là **cyan**: hợp chủ đề bầu trời của phi đội,
 
 | Vai trò | Kiểu ANSI | Dùng cho |
 | --- | --- | --- |
-| Chủ đạo | cyan (màu 6) | Lệnh trong dòng `Run:` và `Next:`, dấu `?` của câu hỏi, tên sản phẩm trong `--help` |
+| Chủ đạo | cyan (màu 6) | Lệnh trong dòng `Run:` và `Next:`, dấu `?` của câu hỏi, tên sản phẩm ở đầu dòng `Usage` của `--help` |
 | Thành công | green (màu 2) | Nhãn `ok`, ký hiệu `+` trong kế hoạch |
 | Cảnh báo | yellow (màu 3) | Nhãn `warn`, ký hiệu `~` trong kế hoạch |
 | Lỗi | red (màu 1) | Nhãn `fail`, tiền tố `error:`, ký hiệu `-` trong kế hoạch |
@@ -1147,7 +1163,7 @@ Các số phiên bản trong mẫu chỉ minh họa định dạng.
 
 ### Trợ giúp
 
-Mọi `--help` theo cùng một khuôn: một dòng mô tả, `Usage`, `Examples` (hai đến ba ví dụ thật, đặt trước danh sách cờ), `Flags`, và đường dẫn tới tài liệu. `sqd help <lệnh>` tương đương `sqd <lệnh> --help`. Gõ sai tên lệnh thì gợi ý tên gần nhất.
+Mọi `--help` theo cùng một khuôn: một dòng mô tả, `Usage`, `Examples` (hai đến ba ví dụ thật, đặt trước danh sách cờ), `Flags`, và đường dẫn tới tài liệu. `sqd help <lệnh>` tương đương `sqd <lệnh> --help`. Gõ sai tên lệnh thì gợi ý tên gần nhất, kể cả `help`. Đường dẫn tài liệu trỏ tới gốc README cho tới khi tài liệu có mục riêng cho từng lệnh (M12). Tên chương trình ở đầu dòng `Usage` là tên sản phẩm được tô cyan. Lệnh ẩn `__complete` mà cobra tự thêm bị coi là lệnh không biết cho tới khi `sqd completion` được làm (ADR-0014).
 
 ```text
 Apply the profile to this machine: core plugin, account directories, subagents, shims.
@@ -1183,7 +1199,8 @@ error: unknown command "wokspace"
   "ok": false,
   "data": { "checks": [] },
   "errors": [
-    { "code": "secret.unresolved", "message": "pass:openai/acme-ci not found", "hint": "sqd secret check" }
+    { "code": "secret.unresolved", "message": "secret pass:openai/acme-ci could not be resolved", "hint": "sqd secret check", "note": "" },
+    { "code": "agent.version_untested", "message": "claude 3.0.0 is outside the tested range 2.1.293 to 2.9.0", "hint": "sqd sync --force", "note": " after reading the squadrn release notes" }
   ]
 }
 ```
@@ -1191,6 +1208,7 @@ error: unknown command "wokspace"
 - Mọi lệnh có `--json` trả cùng vỏ này; `data` khác nhau theo lệnh và được ghi trong tài liệu tham chiếu.
 - Mã lỗi dạng `<miền>.<lý-do>` (`profile.invalid`, `secret.unresolved`, `auth.mismatch`) ổn định qua các bản phụ; câu chữ của `message` có thể đổi, mã thì không.
 - Mã thoát vẫn áp dụng như ở chế độ chữ, nên script có thể kiểm mã thoát mà không cần đọc JSON.
+- `hint` chỉ là lệnh, chạy được nguyên văn, rỗng khi không lệnh nào sửa được; `note` là phần chữ đi sau lệnh đó, hoặc câu giải thích thay cho nó khi `hint` rỗng. Một mã không có trong danh mục (lỗi của squadrn) được báo là `internal.unexpected`, nên script chỉ gặp mã trong danh mục (ADR-0014).
 
 ### Phần `data` theo lệnh
 
@@ -1232,6 +1250,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `state.no_home` | 1 | `HOME` rỗng hoặc không phải đường dẫn tuyệt đối (ADR-0011) |
 | `state.io_failed` | 1 | Đọc, ghi, xóa, tạo thư mục hay lấy khóa thất bại do hệ thống (không có quyền, hết chỗ, stdout đã đóng) (ADR-0012) |
 | `state.file_changed` | 1 | File bị lưu sau khi lập kế hoạch, trong lúc `Apply` đang chạy (ADR-0012) |
+| `state.symlink` | 1 | File cần sửa là một liên kết tượng trưng, loại squadrn chưa hỗ trợ (ADR-0014) |
 | `state.core_missing` | 1 | Shim không giải nén được plugin cho phiên bản đang chạy |
 | `internal.unexpected` | 1 | Lỗi không lường trước; thông báo kèm cách gửi báo lỗi với `sqd doctor --json` |
 | `auth.identity_mismatch` | 3 | Email đăng nhập khác identity trong hồ sơ |
@@ -1262,6 +1281,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `state.no_home` | `the HOME variable is not an absolute path` | squadrn keeps its files under your home directory and will not guess another place. | *Set HOME to your home directory, then run the command again.* |
 | `state.io_failed` | `could not {action} {path}: {reason}` | squadrn stopped there and recorded any changes it had already made. | *Fix the cause above, then run the command again.* |
 | `state.file_changed` | `{path} changed while squadrn was applying the plan` | It was saved after the plan was made, so squadrn left it as it is. | *Run the command again to plan from the current content.* |
+| `state.symlink` | `{path} is a symbolic link` | squadrn does not change linked files yet, so it changed nothing. | *Replace the link with a regular file to let squadrn manage it.* |
 | `state.core_missing` | `plugin files for squadrn {version} could not be written` | The shim tried to unpack them for this version and failed. | `sqd sync` |
 | `internal.unexpected` | `unexpected error: {summary}` | This is a bug in squadrn. | `sqd doctor --json`, then attach the output to a GitHub issue |
 | `auth.identity_mismatch` | `{account} is signed in as {actual}, profile expects {expected}` | The account may have been signed in with the wrong browser session. | `sqd account login {account}` |
@@ -1298,7 +1318,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài |
 
-Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.color_choices`, `usage.bool_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), câu cho từng vấn đề của `profile.invalid` (`profile.problem.*`, viết thường như dòng lỗi đầu, ADR-0013), động từ và tên luồng của `state.io_failed` (`io.read`, `io.write`, `io.delete`, `io.create`, `io.lock`, `io.chmod`, `io.stdout`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ).
+Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:` và `warning:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.color_choices`, `usage.bool_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), câu cho từng vấn đề của `profile.invalid` (`profile.problem.*`, viết thường như dòng lỗi đầu, ADR-0013), động từ và tên luồng của `state.io_failed` (`io.read`, `io.write`, `io.delete`, `io.create`, `io.lock`, `io.chmod`, `io.stdout`, `io.stdin`, `io.stderr`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ).
 
 ## Luồng lệnh chi tiết
 
@@ -2218,7 +2238,7 @@ Mọi giả định chưa được docs chính thức hoặc máy thật xác nh
 | Launcher qua processWrapper bọc được phiên agent view dispatch bằng @\<repo>, và Claude Code hiện đúng lý do khi launcher thoát mã 1 | Mở claude agents trong workspace acme, dispatch vào một repo cá nhân, kiểm phiên bị từ chối kèm thông báo của squadrn | Launcher |
 | crossSessionInbound = accept trong file --settings ghi đè được giá trị refuse ở tầng account | Hai phiên trong workspace có cross\_session = true nhắn cho nhau được; phiên ở workspace khác không nhận | Launcher |
 | Setting claudeCode.claudeProcessWrapper của extension VS Code tồn tại và nhận đường dẫn tới shim; file khóa IDE nằm ở $CLAUDE\_CONFIG\_DIR/ide còn plugin IDE tìm ở \~/.claude/ide (theo tài liệu cộng đồng) | Đọc settings của extension; mở VS Code trong workspace, chạy /ide và kiểm xem diff | sqd ide, sync |
-| claude auth status có trường email và tên tổ chức khi account đăng nhập bằng claude.ai | Đã kiểm một phần: lệnh in JSON theo mặc định và có cờ --text; với token dài hạn, JSON chỉ có loggedIn, authMethod, apiProvider, configDirectory, loginExpiresAt, không có email. Còn lại: chạy ở account đăng nhập claude.ai, ghi tên các trường của cả hai dạng; nếu không có email thì ghim identity bằng dạng --text hoặc bỏ kiểm identity | Ghim identity |
+| claude auth status có trường email và tên tổ chức khi account đăng nhập bằng claude.ai | Docs ([CLI reference](https://code.claude.com/docs/en/cli-reference)) không nêu tên trường nào của JSON này, nên trường nào cũng phải kiểm trên máy thật. Đã kiểm một phần: lệnh in JSON theo mặc định và có cờ --text; với token dài hạn, JSON chỉ có loggedIn, authMethod, apiProvider, configDirectory, loginExpiresAt, không có email. Còn lại: chạy ở account đăng nhập claude.ai, ghi tên các trường của cả hai dạng; nếu không có email thì ghim identity bằng dạng --text hoặc bỏ kiểm identity | Ghim identity |
 | advisorModel, effortLevel và env CLAUDE\_CODE\_EXPERIMENTAL\_CODE\_MODE có hiệu lực khi đặt trong file nạp bằng --settings | Đặt từng khóa trong tầng workspace, mở phiên qua shim, kiểm /status và dòng thông báo của Code Mode | Cấu hình agent theo workspace |
 | Lệnh con nào của claude và codex không mở phiên, và chúng nhận --settings, --setting-sources, -c ở vị trí nào | Đã kiểm trên Claude Code 2.1.334 và codex-cli 0.173.0; kết quả và danh sách ở bước 5 của mục Shim. Script kiểm chứng lặp lại phép thử với mọi bản mới bằng --help, không mở phiên | Shim |
 | Đường dẫn squadrn trên PATH sau brew install và brew upgrade vẫn trỏ tới binary mới, còn đường dẫn đã giải liên kết thì đổi | Đã kiểm trên Linux với liên kết kiểu Homebrew: os.Executable trả đường dẫn trong Cellar, đường dẫn này mất sau khi đổi phiên bản; exec.LookPath trả đường dẫn ổn định. Còn lại: lặp lại trên Mac mini trước và sau brew upgrade, vì os.Executable trên macOS có thể không giải liên kết | Sync, launcher, hook |
@@ -2354,7 +2374,7 @@ Vòng này đối chiếu phần cấu hình với chỉ mục docs chính thứ
 | --- | --- | --- | --- |
 | 1 | Biến `ANTHROPIC_AUTH_TOKEN` và các biến WIF còn sót trong shell được Claude Code ưu tiên hơn đăng nhập đã lưu, nên workspace subscription có thể chạy bằng danh tính khác | Cao | Shim bỏ đặt cả nhóm biến; `doctor` cảnh báo |
 | 2 | Bí danh `haiku` của bậc `fast` trỏ tới Haiku 5.5, cần Claude Code từ v2.1.293, trong khi mốc tối thiểu đang là v2.1.280 | Cao | Nâng mốc tối thiểu lên v2.1.293 |
-| 3 | Bậc `deep` ghi cứng `opus`, bỏ lỡ Fable là model mạnh nhất của Claude Code | Trung bình | `deep = "best"` cho gói Max; thêm `agent.model` nhận cả `opusplan` |
+| 3 | Bậc `deep` ghi cứng `opus`, bỏ lỡ Fable là model mạnh nhất của Claude Code | Trung bình | `deep` nhận `fable` cho gói có quyền Fable (`best` chỉ dùng ở `agent.model`, vì subagent không nhận nó); thêm `agent.model` nhận cả `opusplan` |
 | 4 | Làn CI trên GitHub Actions dùng API key lưu lâu dài trong khi đã có Workload Identity Federation | Trung bình | Kiểu `auth = "wif"`, rule ghim repo và nhánh; API key là phương án dự phòng |
 | 5 | Hai skill chưa có mô tả viết sẵn; `commit-message` thiếu ví dụ; eval chỉ chạy một model | Trung bình | Frontmatter theo hướng dẫn chính thức, ba ví dụ, eval chạy với Haiku, Sonnet, Opus |
 | 6 | Chưa có hướng dẫn tiết kiệm token khi dùng công cụ ngoài | Thấp | Thứ tự CLI, MCP kiểu Code Mode, MCP truyền thống; lọc output bằng script; ghi rõ phạm vi và giới hạn dữ liệu của programmatic tool calling |

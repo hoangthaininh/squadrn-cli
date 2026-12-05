@@ -196,10 +196,18 @@ func TestRecover_RejectsInvalidSteps(t *testing.T) {
 		"bad hash":       `{"schema_version": 1, "steps": [{"action": "create", "path": "/x", "after": "sha256:zz"}]}`,
 		"backup outside": `{"schema_version": 1, "steps": [{"action": "modify", "path": "/x", "backup": "/etc/x"}]}`,
 		"trailing data":  `{"schema_version": 1, "steps": []}]`,
+		// A damaged or edited journal must not write content other than the hash it records,
+		// nor strip a file's mode.
+		"content differs from its hash": `{"schema_version": 1, "steps": [{"action": "create", "path": "/x", "content": "eA==", "mode": 384, "after": "` + hashOf(nil) + `"}]}`,
+		"no mode":                       `{"schema_version": 1, "steps": [{"action": "create", "path": "/x", "after": "` + hashOf(nil) + `"}]}`,
+		"mode with a type bit":          `{"schema_version": 1, "steps": [{"action": "create", "path": "/x", "mode": 2147484032, "after": "` + hashOf(nil) + `"}]}`,
+		"delete with content":           `{"schema_version": 1, "steps": [{"action": "delete", "path": "/x", "content": "eA=="}]}`,
+		"backup without a before":       `{"schema_version": 1, "steps": [{"action": "modify", "path": "/x", "mode": 384, "after": "` + hashOf(nil) + `", "backup": "STATE/backups/x"}]}`,
 	}
 	for name, content := range tests {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
+			content = strings.ReplaceAll(content, "STATE", dir)
 			if err := os.WriteFile(filepath.Join(dir, journalFile), []byte(content), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -259,8 +267,9 @@ func TestApply_RefusesSymlinkTargets(t *testing.T) {
 
 	err := (Plan{{Action: ActionModify, Path: link, Content: []byte("x")}}).Apply(m, ApplyOptions{Stamp: stamp})
 
-	if err == nil {
-		t.Fatal("Apply would replace a symlink with a regular file")
+	var me *msg.Error
+	if !errors.As(err, &me) || me.Code != "state.symlink" || me.Args["path"] != link {
+		t.Fatalf("Apply() = %v, want state.symlink naming the link", err)
 	}
 	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		t.Fatal("the symlink was replaced")
@@ -548,4 +557,58 @@ func TestRemoveTemps_TakesTheDirectoryLiterally(t *testing.T) {
 	if content(t, filepath.Join(other, tempPrefix+"1")) != "" || stat(t, filepath.Join(other, tempPrefix+"1")) == nil {
 		t.Fatal("removeTemps touched another directory")
 	}
+}
+
+// A failed write of a mode-only change is recorded when the mode landed, since content
+// hashes cannot tell, so uninstall can restore the original mode.
+func TestStep_LandedSeesAModeOnlyChange(t *testing.T) {
+	path := aFile(t)
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	h := hashOf([]byte("x"))
+
+	if !(step{Path: path, Before: h, After: h, Mode: 0o400}).landed() {
+		t.Error("a mode-only change at its target mode did not count as landed")
+	}
+	if (step{Path: path, Before: h, After: h, Mode: 0o600}).landed() {
+		t.Error("a mode-only change at another mode counted as landed")
+	}
+	if !(step{Path: path, Before: hashOf(nil), After: h, Mode: 0o600}).landed() {
+		t.Error("a content change at its target hash did not count as landed")
+	}
+}
+
+// The backup holds exactly the content the plan was made from: a save just before it is
+// file_changed, not a backup of the user's new content under the old hash.
+func TestStep_BackupRefusesAFileChangedMeanwhile(t *testing.T) {
+	path := aFile(t)
+	s := step{Path: path, Before: hashOf([]byte("old")), Backup: filepath.Join(t.TempDir(), "b")}
+
+	err := s.backup(true)
+
+	var me *msg.Error
+	if !errors.As(err, &me) || me.Code != "state.file_changed" {
+		t.Fatalf("backup() = %v, want state.file_changed", err)
+	}
+	if _, err := os.Lstat(s.Backup); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a backup was written")
+	}
+}
+
+// A crash while the journal was written leaves its temp file, with the whole planned
+// content, in the state directory; the next Recover removes it even with no journal.
+func TestRecover_RemovesTempFilesInTheStateDir(t *testing.T) {
+	dir := t.TempDir()
+	leftover := filepath.Join(dir, tempPrefix+"journal")
+	if err := os.WriteFile(leftover, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := LoadManifest(dir)
+
+	if _, err := Recover(dir, m); err != nil {
+		t.Fatal(err)
+	}
+
+	assertNoTempFiles(t, dir)
 }

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -34,18 +33,23 @@ func newHelpCmd() *cobra.Command {
 }
 
 // renderHelp prints every --help in one layout: description, Usage, Examples, Commands,
-// Flags (local and global together) and a link to the docs. Cobra's help function returns
-// nothing, so a failed write is kept for Execute to report.
+// Flags (local and global together) and a link to the docs. It writes through the Printer,
+// which keeps a failed write for Execute to report, since cobra's help function returns
+// nothing.
 func (a *app) renderHelp(cmd *cobra.Command, _ []string) {
+	a.command = commandPath(cmd)
+	p := a.printer()
 	var b strings.Builder
 	b.WriteString(cmd.Short + "\n")
 
 	section(&b, msg.Text("help.usage", nil))
+	line := cmd.UseLine()
 	if cmd.HasAvailableSubCommands() {
-		b.WriteString("  " + msg.Text("help.usage_line", map[string]string{"command": cmd.CommandPath()}) + "\n")
-	} else {
-		fmt.Fprintf(&b, "  %s\n", cmd.UseLine())
+		line = msg.Text("help.usage_line", map[string]string{"command": cmd.CommandPath()})
 	}
+	// The usage line starts with the program name, the product name of the help.
+	name := cmd.Root().Name()
+	b.WriteString("  " + p.Brand(name) + strings.TrimPrefix(line, name) + "\n")
 
 	if cmd.Example != "" {
 		section(&b, msg.Text("help.examples", nil))
@@ -77,15 +81,10 @@ func (a *app) renderHelp(cmd *cobra.Command, _ []string) {
 		b.WriteString(flags.FlagUsages())
 	}
 
-	url := msg.Text("help.docs_url", nil)
-	if path := commandPath(cmd); path != "" {
-		url += "#" + strings.ReplaceAll(path, " ", "-")
-	}
-	b.WriteString("\n" + msg.Text("help.docs", map[string]string{"url": url}) + "\n")
+	// The README has no section per command yet; the link gains an anchor when it does.
+	b.WriteString("\n" + msg.Text("help.docs", map[string]string{"url": msg.Text("help.docs_url", nil)}) + "\n")
 
-	if _, err := io.WriteString(cmd.OutOrStdout(), b.String()); err != nil && a.helpErr == nil {
-		a.helpErr = stdoutErr(err)
-	}
+	p.Help(b.String())
 }
 
 func section(b *strings.Builder, title string) {

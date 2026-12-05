@@ -20,7 +20,7 @@ func copySample(t *testing.T, mode os.FileMode) (string, []byte) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "squadrn.toml")
-	if err := os.WriteFile(path, data, mode); err != nil { //nolint:gosec // path is under t.TempDir()
+	if err := os.WriteFile(path, data, mode); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(path, mode); err != nil {

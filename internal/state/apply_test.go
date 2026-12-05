@@ -145,9 +145,12 @@ func TestApply_RejectsChangesOutsideItsScope(t *testing.T) {
 	m, _ := LoadManifest(filepath.Join(dir, "state"))
 	tests := map[string]Change{
 		"relative path": {Action: ActionCreate, Path: "rel"},
-		"json key":      {Action: ActionModify, Path: filepath.Join(dir, "s.json"), JSONKey: "permissions.deny"},
-		"symlink":       {Action: ActionCreate, Path: filepath.Join(dir, "l"), Symlink: "/x"},
-		"unknown":       {Action: "move", Path: filepath.Join(dir, "x")},
+		// Recover accepts only clean paths, so these would leave a journal no run can finish.
+		"unclean path": {Action: ActionCreate, Path: filepath.Join(dir, "a") + "/../b"},
+		"double slash": {Action: ActionCreate, Path: dir + "//x"},
+		"json key":     {Action: ActionModify, Path: filepath.Join(dir, "s.json"), JSONKey: "permissions.deny"},
+		"symlink":      {Action: ActionCreate, Path: filepath.Join(dir, "l"), Symlink: "/x"},
+		"unknown":      {Action: "move", Path: filepath.Join(dir, "x")},
 	}
 	for name, c := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -195,3 +195,28 @@ func TestCanonical_RelativeDanglingLinkStartsFromItsRealDirectory(t *testing.T) 
 		t.Fatalf("Canonical() = %q unmounted, %q mounted, want %q", unmounted, mounted, want)
 	}
 }
+
+// ".." after a link leaves the link's target, as the kernel resolves it, not the directory
+// that holds the link; folding ".." first would name a different directory.
+func TestCanonical_DotDotAfterALinkLeavesItsTarget(t *testing.T) {
+	root := realTempDir(t)
+	for _, dir := range []string{"home", "other/dir", "other/x"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(root, "other", "dir"), filepath.Join(root, "home", "link")); err != nil {
+		t.Fatal(err)
+	}
+	tests := map[string]string{
+		"home/link/../x":              filepath.Join(root, "other", "x"),
+		"home/missing/../link/../x":   filepath.Join(root, "other", "x"),
+		"home/link/../missing/../x/y": filepath.Join(root, "other", "x", "y"),
+	}
+	for rel, want := range tests {
+		got, err := Canonical(root + "/" + rel)
+		if err != nil || got != want {
+			t.Errorf("Canonical(%s) = %q, %v; want %q", rel, got, err, want)
+		}
+	}
+}

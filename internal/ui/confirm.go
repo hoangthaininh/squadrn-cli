@@ -78,11 +78,11 @@ func (p *Printer) canAsk() error {
 
 // Cancelled tells the user that a cancelled question left their files as they were.
 func (p *Printer) Cancelled() {
-	_, _ = p.err.WriteString(msg.Text("cancelled", nil) + "\n")
+	_ = p.write(p.err, msg.Text("cancelled", nil)+"\n")
 }
 
 func (p *Printer) prompt(text string) {
-	_, _ = p.err.WriteString(paint(p.errColor, cyan, "?") + " " + text + " ")
+	_ = p.write(p.err, paint(p.errColor, cyan, "?")+" "+text+" ")
 }
 
 // readLine reads one answer. Ctrl+C while waiting cancels: the signal is caught only for the
@@ -105,15 +105,16 @@ func (p *Printer) readLine() (string, error) {
 			return r.line, nil
 		}
 		if r.err != nil {
-			_, _ = p.err.WriteString("\n")
+			_ = p.write(p.err, "\n")
 			if errors.Is(r.err, io.EOF) {
 				return "", ErrCancelled
 			}
-			return "", r.err
+			// A terminal that went away (EIO) is a system failure, not a bug in squadrn.
+			return "", msg.IOError(msg.Text("io.read", nil), msg.Text("io.stdin", nil), r.err)
 		}
 		return r.line, nil
 	case <-sig:
-		_, _ = p.err.WriteString("\n")
+		_ = p.write(p.err, "\n")
 		return "", ErrCancelled
 	}
 }

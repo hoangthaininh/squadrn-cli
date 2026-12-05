@@ -52,7 +52,7 @@ deep     = "sonnet"
 [tier.claude.team]
 fast     = "haiku"
 balanced = "sonnet"
-deep     = "best"
+deep     = "opus"
 
 [tier.codex]
 fast     = "gpt-6-luna"
