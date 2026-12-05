@@ -1,22 +1,32 @@
 # Facts about the agents that squadrn has checked against their docs and their binaries.
 # Version ranges arrive with the adapters; this file now lists what the shim needs.
+#
+# The shim decides per first argument: a "session" subcommand gets the workspace arguments;
+# a "non_session" one keeps its arguments as typed; a subcommand in sync's help cache keeps
+# them too; anything else is a prompt and gets them (ADR 0016).
 
 [claude]
 install_url = "https://code.claude.com/docs/en/setup"
-# Arguments that never open a session: the shim leaves them as typed and only sets the
-# environment (checked on Claude Code 2.1.334). Six background-session commands are
-# subcommands only right after "claude"; with a flag before them they become a prompt.
+# Arguments that never open a session (checked on Claude Code 2.1.337). Six background-session
+# commands are subcommands only right after "claude"; with a flag before them they become a
+# prompt.
 non_session = [
   "--version", "-v", "--help", "-h",
-  "auth", "plugin", "plugins", "mcp", "doctor", "update", "upgrade", "install",
-  "setup-token", "agents", "auto-mode", "import", "purge", "gateway", "ultrareview",
-  "daemon", "attach", "logs", "stop", "kill", "rm", "respawn",
+  "accept-program", "auth", "plugin", "plugins", "mcp", "doctor", "update", "upgrade",
+  "install", "setup-token", "agents", "auto-mode", "import", "purge", "gateway",
+  "ultrareview", "daemon", "attach", "logs", "stop", "kill", "rm", "respawn",
 ]
+# Claude opens sessions with flags and prompts, not with subcommands.
+session = []
 
 [codex]
 install_url = "https://learn.chatgpt.com/docs/codex/cli"
-# Codex accepts -c before and after every subcommand (codex-cli 0.173.0).
+# Codex accepts -c before and after every subcommand (codex-cli 0.171.0 and 0.173.0).
 non_session = [
   "login", "logout", "completion", "update", "doctor", "mcp", "plugin", "features",
-  "--version", "--help",
+  "app", "app-server", "remote-control", "sandbox", "debug", "apply", "queue", "archive",
+  "unarchive", "delete", "migrate-rollouts", "migrate-nfs-db", "cloud", "exec-server",
+  "help", "--version", "--help",
 ]
+# The Commands section of codex --help lists these next to the others; they open sessions.
+session = ["exec", "review", "resume", "fork", "agents"]

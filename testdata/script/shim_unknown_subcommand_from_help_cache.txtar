@@ -4,10 +4,17 @@ cd $HOME/work/acme
 exec claude workflows list
 stdout '^real claude args: workflows list$'
 
+# A session subcommand in the cache still gets the workspace model: compat's session list
+# outranks the cache, since codex --help lists both kinds together.
+exec codex exec 'fix it'
+stdout '^real codex args: -c model="gpt-6-luna" exec fix it$'
+exec codex newtool x
+stdout '^real codex args: newtool x$'
+
 # Without it in the cache the first word is a prompt, so the session gets the arguments.
 rm $HOME/.local/state/squadrn/agent-commands.json
 exec claude workflows list
 stdout '^real claude args: --settings \S+ --setting-sources user workflows list$'
 
 -- home/.local/state/squadrn/agent-commands.json --
-{"claude":["workflows"],"codex":["cloud"]}
+{"claude":["workflows"],"codex":["exec","review","newtool"]}
