@@ -1,0 +1,13 @@
+# A workspace that lists no account for an agent refuses to run it.
+machine
+cd $HOME/code
+! exec codex
+stderr '^error: codex is not configured for workspace "home"$'
+stderr 'SQUADRN_DISABLE=1'
+stderr '^  Run: sqd workspace show home$'
+! stdout .
+
+# SQUADRN_DISABLE=1 is the way out the message names.
+env SQUADRN_DISABLE=1
+exec codex
+stdout '^real codex args: $'

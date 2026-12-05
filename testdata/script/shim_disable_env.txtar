@@ -1,0 +1,10 @@
+# SQUADRN_DISABLE=1 runs the agent as typed even inside a workspace.
+machine
+env SQUADRN_DISABLE=1
+cd $HOME/work/acme
+exec claude -p hi
+stdout '^real claude args: -p hi$'
+! stdout '^CLAUDE_CONFIG_DIR='
+! stdout '^SQUADRN_WORKSPACE='
+! stdout '^PATH=.*squadrn/shims'
+! stderr .

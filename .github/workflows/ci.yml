@@ -73,3 +73,65 @@ jobs:
           bin=$(ls dist/squadrn_"$(go env GOOS)"_"$(go env GOARCH)"*/squadrn)
           "$bin" version | tee version.txt
           grep -Eq '^squadrn [^ ]+ \([0-9a-f]{40}, built [^ ]+\)$' version.txt
+
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: make cover
+        run: make cover
+
+  bench:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Compare hot-path benchmarks with the base branch
+        run: make bench BASE="origin/$GITHUB_BASE_REF"
+
+  # INV-9: the shim and the launcher open no connection. Test binaries are built with the
+  # network, then run in an empty network namespace as the runner user.
+  no-network:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build test binaries
+        run: |
+          mkdir -p bin
+          go test -c -o bin/shim.test ./internal/shim
+          go test -c -o bin/workspace.test ./internal/workspace
+          go test -c -o bin/script.test ./cmd/squadrn
+
+      - name: Run them without a network
+        run: |
+          user=$(id -un)
+          offline() { sudo unshare -n sudo -u "$user" env HOME="$HOME" PATH="$PATH" GOFLAGS=-mod=mod GOPROXY=off "$@"; }
+          offline sh -c '! ip link show | grep -q "state UP"'
+          (cd internal/shim && offline ../../bin/shim.test -test.short)
+          (cd internal/workspace && offline ../../bin/workspace.test -test.short)
+          (cd cmd/squadrn && offline ../../bin/script.test -test.run 'TestScript')

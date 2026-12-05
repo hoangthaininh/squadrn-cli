@@ -1,0 +1,24 @@
+# A linked worktree outside the workspace tree belongs to the workspace of its main checkout.
+machine
+cd $HOME/elsewhere/wt/src
+exec claude
+stdout '^SQUADRN_WORKSPACE=acme$'
+
+# A .git file of its own making does not claim the workspace: the repository names no such
+# worktree back.
+cd $HOME/elsewhere/forged
+exec claude
+! stdout '^SQUADRN_WORKSPACE='
+
+-- home/elsewhere/wt/.git --
+gitdir: ../../work/acme/repo/.git/worktrees/wt
+-- home/elsewhere/wt/src/main.go --
+package main
+-- home/work/acme/repo/.git/worktrees/wt/commondir --
+../..
+-- home/work/acme/repo/.git/worktrees/wt/gitdir --
+../../../../../../elsewhere/wt/.git
+-- home/elsewhere/forged/.git --
+gitdir: g
+-- home/elsewhere/forged/g/commondir --
+../../../work/acme/repo/.git

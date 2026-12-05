@@ -1,0 +1,13 @@
+# A subcommand compat does not know yet is found in the commands sync cached from --help.
+machine
+cd $HOME/work/acme
+exec claude workflows list
+stdout '^real claude args: workflows list$'
+
+# Without it in the cache the first word is a prompt, so the session gets the arguments.
+rm $HOME/.local/state/squadrn/agent-commands.json
+exec claude workflows list
+stdout '^real claude args: --settings \S+ --setting-sources user workflows list$'
+
+-- home/.local/state/squadrn/agent-commands.json --
+{"claude":["workflows"],"codex":["cloud"]}

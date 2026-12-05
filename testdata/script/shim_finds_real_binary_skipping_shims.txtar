@@ -1,0 +1,16 @@
+# A second copy of the shim earlier on PATH is skipped like the shim folder itself.
+machine
+mkdir $WORK/copy
+symlink $WORK/copy/claude -> $HOME/.local/share/squadrn/shims/claude
+env PATH=$HOME/.local/share/squadrn/shims:$WORK/copy:$WORK/fake:$PATH
+cd $HOME/work/acme
+exec claude
+stdout '^real claude args: '
+stdout '^SQUADRN_SHIM_DEPTH=1$'
+
+# With no real agent on PATH the shim says how to install it.
+env PATH=$HOME/.local/share/squadrn/shims:/usr/bin:/bin
+! exec claude
+stderr '^error: claude is not installed$'
+stderr '^  Run: open https://code.claude.com/docs/en/setup$'
+! stdout .

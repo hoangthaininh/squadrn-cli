@@ -1,0 +1,159 @@
+package cli
+
+import (
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+)
+
+func (a *app) newWorkspaceCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "workspace",
+		Short:   msg.Text("help.workspace.short", nil),
+		Example: msg.Text("help.workspace.examples", nil),
+		Args:    unknownCommand,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cmd.Help()
+		},
+	}
+	cmd.AddCommand(a.newWorkspaceListCmd(), a.newWorkspaceShowCmd())
+	return cmd
+}
+
+func (a *app) newWorkspaceListCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "list",
+		Short:   msg.Text("help.workspace.list.short", nil),
+		Example: msg.Text("help.workspace.list.examples", nil),
+		Args:    unknownCommand,
+		RunE: func(*cobra.Command, []string) error {
+			return a.runWorkspaceList()
+		},
+	}
+	a.jsonFlag(cmd)
+	return cmd
+}
+
+func (a *app) runWorkspaceList() error {
+	m, err := a.machine()
+	if err != nil {
+		return err
+	}
+	p := a.printer()
+	names := slices.Sorted(maps.Keys(m.Profile.Workspaces))
+	if a.json {
+		list := make([]map[string]any, 0, len(names))
+		for _, name := range names {
+			ws := m.Profile.Workspaces[name]
+			list = append(list, map[string]any{"name": ws.Name, "dir": ws.Dir, "claude": nullable(ws.Claude), "codex": nullable(ws.Codex)})
+		}
+		return p.JSON(a.command, map[string]any{"workspaces": list}, nil)
+	}
+	none := msg.Text("field.none", nil)
+	rows := make([][]string, 0, len(names))
+	for _, name := range names {
+		ws := m.Profile.Workspaces[name]
+		rows = append(rows, []string{ws.Name, p.Path(ws.Dir), orNone(ws.Claude, none), orNone(ws.Codex, none)})
+	}
+	p.Table([]string{msg.Text("field.name", nil), msg.Text("field.dir", nil), msg.Text("field.claude", nil), msg.Text("field.codex", nil)}, rows)
+	return nil
+}
+
+func (a *app) newWorkspaceShowCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "show <name>",
+		Short:   msg.Text("help.workspace.show.short", nil),
+		Example: msg.Text("help.workspace.show.examples", nil),
+		Args:    nameArg,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.runWorkspaceShow(cmd, args[0])
+		},
+	}
+	a.jsonFlag(cmd)
+	return cmd
+}
+
+// nameArg takes exactly one workspace name.
+func nameArg(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return usageWhy(cmd, msg.Text("usage.missing_workspace", nil), msg.Text("usage.why_workspace", nil))
+	}
+	if len(args) > 1 {
+		return usageWhy(cmd, msg.Text("usage.unexpected_argument", map[string]string{"name": args[1]}), msg.Text("usage.why_argument", nil))
+	}
+	return nil
+}
+
+// runWorkspaceShow shows one workspace of the profile.
+func (a *app) runWorkspaceShow(cmd *cobra.Command, name string) error {
+	m, err := a.machine()
+	if err != nil {
+		return err
+	}
+	ws, ok := m.Profile.Workspaces[name]
+	if !ok {
+		detail := msg.Text("usage.unknown_workspace", map[string]string{"name": name})
+		if s := nearest(name, slices.Collect(maps.Keys(m.Profile.Workspaces))); s != "" {
+			return usage(cmd, detail, s)
+		}
+		return usageWhy(cmd, detail, msg.Text("usage.why_workspace", nil))
+	}
+	settings := ""
+	if ws.Claude != "" {
+		settings = agent.SettingsFile(m.Dirs, ws.Name)
+	}
+	p := a.printer()
+	if a.json {
+		return p.JSON(a.command, map[string]any{"workspace": workspaceJSON(ws, settings)}, nil)
+	}
+	p.Table(showRows(ws, settings, p.Path, msg.Text("field.none", nil)))
+	return nil
+}
+
+func workspaceJSON(ws profile.Workspace, settings string) map[string]any {
+	c := ws.Agent
+	return map[string]any{
+		"name": ws.Name, "dir": ws.Dir, "claude": nullable(ws.Claude), "codex": nullable(ws.Codex),
+		"policy": ws.Policy, "client": nullable(ws.Client),
+		"agent": map[string]any{
+			"toolchains": nonNil(c.Toolchains), "tier": nullable(string(c.Tier)), "model": nullable(c.Model),
+			"effort": nullable(c.Effort), "advisor": nullable(c.Advisor),
+			"allow": nonNil(c.Allow), "domains": nonNil(c.Domains),
+		},
+		"settings_file": nullable(settings),
+	}
+}
+
+func showRows(ws profile.Workspace, settings string, path func(string) string, none string) ([]string, [][]string) {
+	c := ws.Agent
+	row := func(label, value string) []string { return []string{label, orNone(value, none)} }
+	return row(msg.Text("field.workspace", nil), ws.Name), [][]string{
+		row(strings.ToLower(msg.Text("field.dir", nil)), path(ws.Dir)),
+		row(strings.ToLower(msg.Text("field.claude", nil)), ws.Claude),
+		row(strings.ToLower(msg.Text("field.codex", nil)), ws.Codex),
+		row(msg.Text("field.policy", nil), ws.Policy),
+		row(msg.Text("field.client", nil), ws.Client),
+		row(msg.Text("field.toolchains", nil), strings.Join(c.Toolchains, ", ")),
+		row(msg.Text("field.tier", nil), string(c.Tier)),
+		row(msg.Text("field.model", nil), c.Model),
+		row(msg.Text("field.effort", nil), c.Effort),
+		row(msg.Text("field.advisor", nil), c.Advisor),
+		row(msg.Text("field.allow", nil), strings.Join(c.Allow, ", ")),
+		row(msg.Text("field.domains", nil), strings.Join(c.Domains, ", ")),
+		row(msg.Text("field.settings", nil), path(settings)),
+	}
+}
+
+// nullable is nil for an empty value, so JSON shows null for what is not set.
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}

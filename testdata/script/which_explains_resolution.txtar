@@ -1,0 +1,37 @@
+# sqd which says what the shim would do here and why, without running the agent.
+machine
+cd $HOME/work/acme/api
+exec sqd which claude
+stdout '^claude runs with account acme-claude of workspace acme\.$'
+stdout '^workspace +acme$'
+stdout '^account +acme-claude$'
+stdout '^binary +\S+/fake/claude$'
+stdout '^settings +~/.local/share/squadrn/workspaces/acme/settings.json$'
+stdout '^args +--settings \S+ --setting-sources user$'
+stdout '^env +[A-Z_]+'
+stdout '^ +CLAUDE_CONFIG_DIR=~/.local/share/squadrn/accounts/claude/acme-claude$'
+stdout '^ +unset ANTHROPIC_API_KEY$'
+stdout '^reason +workspace$'
+! stdout '^real claude'
+
+exec sqd which codex --json
+stdout '"agent": "codex"'
+stdout '"workspace": "acme"'
+stdout '"account": "acme-codex"'
+stdout '"real_binary": "\S+/fake/codex"'
+stdout '"settings_file": null'
+stdout '"reason": "workspace"'
+stdout '"ok": true'
+
+# A workspace that does not allow the agent is an answer, not a failure.
+cd $HOME/code
+exec sqd which codex
+stdout '^Workspace home does not allow codex, so the shim stops\.$'
+stdout '^reason +not_allowed$'
+
+# A workspace not set up on this machine is explained, then reported.
+rm $HOME/.local/share/squadrn/accounts/claude/home-claude
+! exec sqd which claude
+stdout '^reason +workspace$'
+stderr '^error: workspace "home" is not set up on this machine$'
+stderr '^  Run: sqd sync$'

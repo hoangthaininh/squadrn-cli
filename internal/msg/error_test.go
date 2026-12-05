@@ -20,6 +20,8 @@ var specCodes = map[string]int{
 	"profile.history_rewritten":   1,
 	"workspace.not_found":         1,
 	"workspace.agent_not_allowed": 5,
+	"workspace.not_synced":        1,
+	"config.invalid":              1,
 	"account.exists":              1,
 	"account.in_profile":          1,
 	"auth.mismatch":               3,

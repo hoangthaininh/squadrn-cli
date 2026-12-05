@@ -1,0 +1,34 @@
+# sqd run without a terminal, as in a script, loads only the user's own settings.
+machine
+cd $HOME/work/acme
+exec sqd run claude -- -p hi
+stdout '^real claude args: --settings \S+/workspaces/acme/settings.json --setting-sources user -p hi$'
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+
+# sqd run is asked for explicitly, so SQUADRN_DISABLE does not apply.
+env SQUADRN_DISABLE=1
+exec sqd run claude -- -p hi
+stdout '^SQUADRN_WORKSPACE=acme$'
+env SQUADRN_DISABLE=
+
+# Outside every workspace it needs an account.
+cd $HOME/elsewhere
+! exec sqd run claude
+stderr '^error: no workspace contains \S+/elsewhere$'
+exec sqd run claude --account home-claude -- -p hi
+stdout '^real claude args: --setting-sources user -p hi$'
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/home-claude$'
+! stdout '^SQUADRN_WORKSPACE='
+
+# Names are checked before anything runs.
+! exec sqd run claude --account home-claud
+stderr '^error: unknown account "home-claud"$'
+stderr 'Did you mean "home-claude"\?'
+! exec sqd run codex --account home-claude
+stderr '^error: account "home-claude" is a claude account$'
+! exec sqd run gemini
+stderr '^error: unknown agent "gemini"$'
+! exec sqd run
+stderr '^error: missing agent name$'
+! exec sqd run claude extra
+stderr '^error: unexpected argument "extra"$'

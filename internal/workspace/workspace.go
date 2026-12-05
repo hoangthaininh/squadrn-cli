@@ -1,0 +1,137 @@
+// Package workspace answers what the shim needs for a directory: the workspace that owns
+// it, the account of each agent there, and the environment and arguments to run it with.
+package workspace
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/agent/claude"
+	"github.com/hoangthaininh/squadrn-cli/internal/agent/codex"
+	"github.com/hoangthaininh/squadrn-cli/internal/config"
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
+)
+
+// ProfileFile is the name of the profile inside the profile directory.
+const ProfileFile = "squadrn.toml"
+
+// ProfilePath locates squadrn.toml: SQUADRN_PROFILE_DIR when absolute (after ~), then
+// profile_dir in config.toml, then the profile folder in squadrn's config directory.
+func ProfilePath(dirs xdg.Dirs, home string, getenv func(string) string) (string, error) {
+	if dir := xdg.Expand(getenv("SQUADRN_PROFILE_DIR"), home); filepath.IsAbs(dir) {
+		return filepath.Join(filepath.Clean(dir), ProfileFile), nil
+	}
+	cfg, err := config.Load(filepath.Join(dirs.Config, config.FileName), home)
+	if err != nil {
+		return "", err
+	}
+	if cfg.ProfileDir != "" {
+		return filepath.Join(cfg.ProfileDir, ProfileFile), nil
+	}
+	return filepath.Join(dirs.Config, "profile", ProfileFile), nil
+}
+
+// Machine is a loaded profile on one machine, for one squadrn version.
+type Machine struct {
+	Profile *profile.Profile
+	Dirs    xdg.Dirs
+	Version string // names the core plugin folder
+}
+
+// launcher is the part of agent.Adapter the shim uses.
+type launcher interface {
+	Name() string
+	Env(a profile.Account, w profile.Workspace) []agent.EnvVar
+	LaunchArgs(a profile.Account, w profile.Workspace) []string
+}
+
+func (m Machine) adapter(a profile.Agent) launcher {
+	if a == profile.AgentCodex {
+		return codex.New(m.Dirs, m.Profile.Tiers.Codex)
+	}
+	return claude.New(m.Dirs, m.Version)
+}
+
+// Resolve returns the workspace that owns dir: the longest matching prefix (INV-2). A dir in
+// a git worktree kept outside every workspace, as tools that run agents in parallel do,
+// resolves by the repository the worktree belongs to.
+func (m Machine) Resolve(dir string) (profile.Workspace, bool) {
+	if ws, ok := m.Profile.WorkspaceFor(dir); ok {
+		return ws, true
+	}
+	if repo, ok := MainRepo(dir); ok {
+		return m.Profile.WorkspaceFor(repo)
+	}
+	return profile.Workspace{}, false
+}
+
+// Account returns the account of agent a in ws; false when ws does not allow a.
+func (m Machine) Account(ws profile.Workspace, a profile.Agent) (profile.Account, bool) {
+	name := ws.Claude
+	if a == profile.AgentCodex {
+		name = ws.Codex
+	}
+	if name == "" {
+		return profile.Account{}, false
+	}
+	acct, ok := m.Profile.Accounts[name]
+	return acct, ok
+}
+
+// Env is every variable the shim sets for ws, for each agent the workspace allows: a
+// nested agent (Claude Code running codex) no longer passes through the shim, since its
+// folder is gone from PATH, and must still find its own account. A ws with no name, as for
+// sqd run --account outside a workspace, unsets SQUADRN_WORKSPACE.
+func (m Machine) Env(ws profile.Workspace) []agent.EnvVar {
+	var vars []agent.EnvVar
+	if ws.Name != "" {
+		vars = append(vars, agent.Set("SQUADRN_WORKSPACE", ws.Name))
+	} else {
+		vars = append(vars, agent.Unset("SQUADRN_WORKSPACE"))
+	}
+	for _, a := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+		if acct, ok := m.Account(ws, a); ok {
+			vars = append(vars, m.adapter(a).Env(acct, ws)...)
+		}
+	}
+	return vars
+}
+
+// LaunchArgs are the arguments put right after the agent's name when a command opens a
+// session. A ws with no name has no workspace layer of settings.
+func (m Machine) LaunchArgs(ws profile.Workspace, a profile.Agent) []string {
+	acct, ok := m.Account(ws, a)
+	if !ok || (a == profile.AgentClaude && ws.Name == "") {
+		return nil
+	}
+	return m.adapter(a).LaunchArgs(acct, ws)
+}
+
+// CheckSynced reports workspace.not_synced when a file the agent needs in ws is missing on
+// this machine: the account directory, and for Claude the workspace layer of settings,
+// without which a session would run without the workspace's rules (INV-10).
+func (m Machine) CheckSynced(ws profile.Workspace, a profile.Agent) error {
+	acct, ok := m.Account(ws, a)
+	if !ok {
+		return nil
+	}
+	paths := []string{agent.AccountDir(m.Dirs, acct)}
+	if a == profile.AgentClaude && ws.Name != "" {
+		paths = append(paths, agent.SettingsFile(m.Dirs, ws.Name))
+	}
+	for _, path := range paths {
+		_, err := os.Stat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			return msg.New("workspace.not_synced", map[string]string{"workspace": ws.Name, "path": path})
+		}
+		if err != nil {
+			return msg.IOError(msg.Text("io.read", nil), path, err)
+		}
+	}
+	return nil
+}

@@ -1,0 +1,16 @@
+# Each workspace loads its own layer of Claude Code settings.
+machine
+cd $HOME/work/acme
+exec claude
+stdout '^real claude args: --settings \S+/workspaces/acme/settings.json '
+cd $HOME/code
+exec claude
+stdout '^real claude args: --settings \S+/workspaces/home/settings.json '
+
+# Without the file the workspace is not set up, and the shim stops instead of running
+# the session without it.
+rm $HOME/.local/share/squadrn/workspaces/home/settings.json
+! exec claude
+stderr '^error: workspace "home" is not set up on this machine$'
+stderr '^  Run: sqd sync$'
+! stdout .

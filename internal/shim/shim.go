@@ -1,0 +1,272 @@
+// Package shim is the mode the binary runs in when called as claude or codex: it picks the
+// account of the workspace that owns the current directory and replaces itself with the
+// agent's real binary. It never starts a child process, opens the network or reads the
+// manifest; its only write is unpacking the core plugin of its own version.
+package shim
+
+import (
+	"errors"
+	"os"
+	"slices"
+	"strconv"
+	"syscall"
+
+	"golang.org/x/term"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/compat"
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/ui"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
+)
+
+// maxDepth is how many shims may call each other before the shim stops: a loop that never
+// increments would never reach it.
+const maxDepth = 3
+
+// pluginDirsVar is the variable that points Claude Code at the core plugin.
+const pluginDirsVar = "CLAUDE_CODE_PLUGIN_DIRS"
+
+// Request is one run of the shim, or of sqd run and sqd which, with everything it reads
+// from the operating system, so tests replace it.
+type Request struct {
+	Agent     string   // "claude" or "codex"
+	Args      []string // the user's arguments after the agent's name
+	Environ   []string
+	Getenv    func(string) string
+	Cwd       string
+	Self      string // this executable
+	StdoutTTY bool
+	Version   string // names the core plugin folder of this binary
+	// Explicit is sqd run: SQUADRN_DISABLE and SQUADRN_SHIM_DEPTH do not apply, and a
+	// directory outside every workspace stops with workspace.not_found unless Account is set.
+	Explicit bool
+	Account  string // sqd run --account: this account instead of the workspace's
+}
+
+// process is a Request that execs; the launcher uses the same fields.
+type process struct {
+	Request
+	exec func(path string, argv, env []string) error
+}
+
+// Main runs the shim for the agent name with the user's args and returns an exit code; on
+// success it does not return, since the process becomes the agent. version names the core
+// plugin folder of this binary.
+func Main(name, version string, args []string) int {
+	if err := Exec(NewRequest(name, version, args)); err != nil {
+		return report(err, os.Getenv)
+	}
+	return 0
+}
+
+// NewRequest reads the running process into a Request.
+func NewRequest(name, version string, args []string) Request {
+	self, _ := os.Executable()
+	cwd, _ := os.Getwd()
+	return Request{
+		Agent: name, Args: args, Environ: os.Environ(), Getenv: os.Getenv, Cwd: cwd, Self: self,
+		StdoutTTY: term.IsTerminal(int(os.Stdout.Fd())), Version: version,
+	}
+}
+
+// Exec plans r, unpacks the core plugin when a Claude session needs it, and replaces the
+// process with the agent. It returns only on failure.
+func Exec(r Request) error {
+	return process{Request: r, exec: syscall.Exec}.run()
+}
+
+// report prints err on stderr in the three parts of every squadrn error and returns its
+// exit code. The shim prints nothing else, so it never mixes with the agent's output.
+func report(err error, getenv func(string) string) int {
+	ui.New(os.Stdout, os.Stderr, ui.Options{Color: "auto", Getenv: getenv}).Error(err)
+	var e *msg.Error
+	if errors.As(err, &e) {
+		return msg.ExitCode(e.Code)
+	}
+	return 1
+}
+
+// Plan is what the shim decided: the binary, its arguments and its environment, and why.
+type Plan struct {
+	Binary       string
+	Argv         []string // argv[0] is Binary
+	Env          []string
+	Workspace    profile.Workspace
+	Account      string
+	Vars         []agent.EnvVar // the variables set or unset for the workspace
+	Inserted     []string       // the arguments put right after the agent's name
+	SettingsFile string         // the workspace layer of Claude settings, when loaded
+	Reason       string
+}
+
+// Reasons of a Plan; sqd which reports the first four.
+const (
+	ReasonWorkspace  = "workspace"
+	ReasonOutside    = "outside_workspace"
+	ReasonDisabled   = "disabled"
+	ReasonNotAllowed = "not_allowed"
+	reasonNested     = "nested"
+)
+
+func (pr process) run() error {
+	pl, err := Resolve(pr.Request)
+	if err != nil {
+		return err
+	}
+	// Every plan that points Claude Code at the core plugin needs it, also codex in a
+	// workspace that allows claude (a nested claude inherits the variable) and run --account.
+	if slices.ContainsFunc(pl.Vars, func(v agent.EnvVar) bool { return v.Name == pluginDirsVar }) {
+		if err := Unpack(pr.dirs(), pr.Version); err != nil {
+			return err
+		}
+	}
+	if err := pr.exec(pl.Binary, pl.Argv, pl.Env); err != nil {
+		return msg.IOError(msg.Text("io.run", nil), pl.Binary, err)
+	}
+	return nil
+}
+
+func (r Request) dirs() xdg.Dirs {
+	home, _ := xdg.Home(r.Getenv)
+	return xdg.DirsFor(home, r.Getenv)
+}
+
+// Resolve runs the six steps of the shim up to exec. The Plan holds what is known when an
+// error stops it (after workspace.agent_not_allowed, the workspace), for sqd which.
+//
+// Every branch removes the shim folder from PATH and sets SQUADRN_SHIM_DEPTH, even where the
+// account is left alone: a version manager's own shim that looks claude up on PATH would
+// otherwise reach this shim again forever (INV-8).
+func Resolve(r Request) (Plan, error) {
+	home, homeErr := xdg.Home(r.Getenv)
+	dirs := xdg.DirsFor(home, r.Getenv)
+	shimDir := ""
+	if homeErr == nil {
+		shimDir = agent.ShimDir(dirs)
+	}
+	binary, err := RealBinary(r.Agent, r.Getenv("PATH"), shimDir, r.Self)
+	pl := Plan{Binary: binary, Argv: append([]string{binary}, r.Args...)}
+	if err != nil {
+		return pl, err
+	}
+	guard := func(depth int, vars []agent.EnvVar) []string {
+		vars = append(vars,
+			agent.Set("PATH", StripPath(r.Getenv("PATH"), shimDir)),
+			agent.Set("SQUADRN_SHIM_DEPTH", strconv.Itoa(depth)))
+		return workspace.Apply(r.Environ, vars)
+	}
+
+	// Step 1: the user asked for the agent as it is.
+	if !r.Explicit && r.Getenv("SQUADRN_DISABLE") == "1" {
+		pl.Reason, pl.Env = ReasonDisabled, guard(1, nil)
+		return pl, nil
+	}
+	// Step 2: a shim below this one already chose; count the hop and run the agent.
+	if v := r.Getenv("SQUADRN_SHIM_DEPTH"); !r.Explicit && v != "" {
+		depth, err := strconv.Atoi(v)
+		if err != nil || depth < 1 {
+			depth = 1
+		}
+		depth++
+		if depth > maxDepth {
+			return pl, msg.New("internal.unexpected", map[string]string{
+				"summary": msg.Text("shim.recursion", map[string]string{"agent": r.Agent, "depth": strconv.Itoa(depth)}),
+			})
+		}
+		pl.Reason, pl.Env = reasonNested, guard(depth, nil)
+		return pl, nil
+	}
+	if homeErr != nil {
+		return pl, msg.New("state.no_home", nil)
+	}
+	// Step 4: the workspace of the current directory. A missing or broken profile stops the
+	// shim: running the agent as it is would quietly use the default account.
+	m, err := Load(dirs, home, r.Getenv, r.Version)
+	if err != nil {
+		return pl, err
+	}
+	a := profile.Agent(r.Agent)
+	ws, inside := m.Resolve(r.Cwd)
+	if r.Account != "" {
+		acct, ok := m.Profile.Accounts[r.Account]
+		if !ok || acct.Agent != a {
+			return pl, msg.New("usage.invalid", map[string]string{
+				"detail":  msg.Text("usage.unknown_account", map[string]string{"name": r.Account}),
+				"command": "run",
+				"why":     msg.Text("usage.why_account", nil),
+			})
+		}
+		if !inside {
+			ws = profile.Workspace{}
+		}
+		if a == profile.AgentClaude {
+			ws.Claude = acct.Name
+		} else {
+			ws.Codex = acct.Name
+		}
+	} else if !inside {
+		if r.Explicit {
+			return pl, msg.New("workspace.not_found", map[string]string{"dir": r.Cwd})
+		}
+		pl.Reason, pl.Env = ReasonOutside, guard(1, nil)
+		return pl, nil
+	}
+	pl.Workspace = ws
+	// Step 5: the agent must be allowed there and set up on this machine.
+	acct, ok := m.Account(ws, a)
+	if !ok {
+		pl.Reason = ReasonNotAllowed
+		return pl, msg.New("workspace.agent_not_allowed", map[string]string{"agent": r.Agent, "workspace": ws.Name})
+	}
+	pl.Account = acct.Name
+	pl.Vars = m.Env(ws)
+	pl.Reason = ReasonWorkspace
+	if opensSession(r.Agent, r.Args, dirs.State) {
+		pl.Inserted = m.LaunchArgs(ws, a)
+		if a == profile.AgentClaude && ws.Name != "" {
+			pl.SettingsFile = agent.SettingsFile(dirs, ws.Name)
+		}
+		// Step 6: without a terminal, as in scripts, only the user's own settings load.
+		if a == profile.AgentClaude && !r.StdoutTTY {
+			pl.Inserted = append(pl.Inserted, "--setting-sources", "user")
+		}
+	}
+	pl.Argv = slices.Concat([]string{binary}, pl.Inserted, r.Args)
+	pl.Env = guard(1, pl.Vars)
+	return pl, m.CheckSynced(ws, a)
+}
+
+// Load reads the profile this machine uses.
+func Load(dirs xdg.Dirs, home string, getenv func(string) string, version string) (workspace.Machine, error) {
+	path, err := workspace.ProfilePath(dirs, home, getenv)
+	if err != nil {
+		return workspace.Machine{}, err
+	}
+	p, err := profile.Load(path, home)
+	if err != nil {
+		return workspace.Machine{}, err
+	}
+	return workspace.Machine{Profile: p, Dirs: dirs, Version: version}, nil
+}
+
+// opensSession reports whether the agent's arguments open a session, so the workspace
+// arguments may go in front of them. A command known not to open one keeps its arguments
+// as typed: compat lists them, and sync caches the subcommands of each agent's --help in
+// the state directory, read only for a first word that compat does not know.
+func opensSession(name string, args []string, stateDir string) bool {
+	if len(args) == 0 {
+		return true
+	}
+	first := args[0]
+	a, _ := compat.For(name)
+	if a.IsNonSession(first) {
+		return false
+	}
+	if first == "" || first[0] == '-' {
+		return true
+	}
+	return !slices.Contains(cachedCommands(stateDir, name), first)
+}

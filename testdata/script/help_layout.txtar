@@ -21,7 +21,12 @@ Examples:
   sqd help version  Show help for one command
 
 Commands:
-  version  Print the squadrn version
+  env         Print the environment the shim sets in this directory
+  run         Run an agent with the account of this workspace
+  statusline  Print the workspace and account of this Claude Code session
+  version     Print the squadrn version
+  which       Explain what the shim does for an agent in this directory
+  workspace   Show the workspaces of the profile
 
 Flags:
       --color when   When to use color: auto, always or never (default auto)

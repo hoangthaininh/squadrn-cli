@@ -1,0 +1,10 @@
+# Without SQUADRN_WORKSPACE, as when the background service started without a shim, the
+# launcher compares the account of the session with the workspace's.
+machine
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+cd $HOME/work/shared
+exec sqd internal launch $WORK/fake/claude
+stdout '^real claude args: $'
+cd $HOME/code
+! exec sqd internal launch $WORK/fake/claude
+stderr 'belongs to workspace "home", this session runs for "acme-claude"'

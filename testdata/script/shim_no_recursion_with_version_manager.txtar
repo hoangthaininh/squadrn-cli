@@ -1,0 +1,26 @@
+# A version manager's shim that puts the squadrn shim folder back on PATH reaches the squadrn
+# shim again: the second shim counts the hop and runs the agent as the first one set it up.
+machine
+env SQ_SHIMS=$HOME/.local/share/squadrn/shims
+mkdir $WORK/vm
+cp $WORK/vm-claude $WORK/vm/claude
+chmod 0755 $WORK/vm/claude
+env PATH=$SQ_SHIMS:$WORK/vm:$WORK/fake:$PATH
+cd $HOME/work/acme
+exec claude hi
+stdout '^real claude args: --settings \S+ --setting-sources user hi$'
+stdout '^SQUADRN_SHIM_DEPTH=2$'
+stdout '^SQUADRN_WORKSPACE=acme$'
+
+# One that also finds itself first loops; the shim stops it.
+cp $WORK/vm-loop $WORK/vm/claude
+! exec claude hi
+stderr 'the claude shim called itself 4 times in a row'
+! stdout 'real claude'
+
+-- vm-claude --
+#!/bin/sh
+PATH="$SQ_SHIMS:$WORK/fake:$PATH" exec claude "$@"
+-- vm-loop --
+#!/bin/sh
+PATH="$SQ_SHIMS:$WORK/vm:$PATH" exec claude "$@"

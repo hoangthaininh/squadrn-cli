@@ -1,0 +1,24 @@
+# sqd workspace list shows every workspace; show shows one.
+machine
+exec sqd workspace list
+stdout '^NAME +DIR +CLAUDE +CODEX$'
+stdout '^acme +~/work/acme +acme-claude +acme-codex$'
+stdout '^home +~/code +home-claude +-$'
+exec sqd workspace list --json
+stdout '"name": "acme"'
+stdout '"codex": null'
+
+exec sqd workspace show acme
+stdout '^workspace +acme$'
+stdout '^dir +~/work/acme$'
+stdout '^tier +fast$'
+stdout '^settings +~/.local/share/squadrn/workspaces/acme/settings.json$'
+exec sqd workspace show acme --json
+stdout '"tier": "fast"'
+stdout '"settings_file": "\S+/workspaces/acme/settings.json"'
+
+! exec sqd workspace show acm
+stderr '^error: unknown workspace "acm"$'
+stderr 'Did you mean "acme"\?'
+! exec sqd workspace show
+stderr '^error: missing workspace name$'

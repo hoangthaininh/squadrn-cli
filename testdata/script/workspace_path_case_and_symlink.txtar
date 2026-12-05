@@ -1,0 +1,11 @@
+# A link into a workspace resolves to the workspace of its target.
+machine
+symlink $WORK/link -> $HOME/work/acme
+cd $WORK/link/api
+exec claude
+stdout '^SQUADRN_WORKSPACE=acme$'
+
+# On a case-insensitive file system another spelling of the folder is the same folder.
+[darwin] cd $HOME/WORK/Acme
+[darwin] exec claude
+[darwin] stdout '^SQUADRN_WORKSPACE=acme$'

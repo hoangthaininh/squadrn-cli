@@ -1,0 +1,13 @@
+# The launcher runs Claude Code's command line and environment exactly as given, flags
+# included, and looks a bare name up on PATH.
+machine
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=/given/dir
+cd $HOME/work/acme
+exec sqd internal launch $WORK/fake/claude --print 'two words' --help -- x
+stdout '^real claude args: --print two words --help -- x$'
+stdout '^CLAUDE_CONFIG_DIR=/given/dir$'
+! stdout '^SQUADRN_SHIM_DEPTH='
+! stderr .
+env PATH=$WORK/fake:$PATH
+exec sqd internal launch codex exec
+stdout '^real codex args: exec$'

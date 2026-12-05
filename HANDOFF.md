@@ -1,75 +1,122 @@
-# Handoff: foundation and profile review
+# Handoff: shim and workspace
 
 ## Goal
-Review what M0, M1 and M2 shipped against the spec and the current Claude Code and Codex
-docs, and fix what the review found. No new milestone work. Next milestone: M3 (shim and
-workspace).
+Build the shim and workspace milestone of the spec: `workspace` builds the environment, the
+shim runs its six steps with anti-recursion and unpacks the core plugin, the launcher behind
+`processWrapper` (INV-10), and the commands `which`, `statusline`, `env`, `run`,
+`workspace list` and `workspace show`. Next milestone: sync.
 
 ## Allowed files
-cmd/squadrn/main_test.go, internal/{cli,msg,ui,state,xdg,profile}/**, testdata/script/**,
-.golangci.yml, docs/spec.md, docs/adr/0014-*.md, HANDOFF.md.
+cmd/squadrn/**, internal/{agent,assets,cli,compat,config,msg,shim,workspace}/**,
+testdata/script/**, scripts/{check-coverage,bench-compare}.sh, Makefile,
+.github/workflows/ci.yml, docs/spec.md, docs/adr/0015-*.md, HANDOFF.md.
 
 ## Decisions and reasons
-Approved (ADR 0014; the owner delegated the choices on 2026-12-05):
-- Profile rules from the docs: `ultra` plan; effort without `max`; tier values without
-  `best` or `[1m]`; `[1m]` only after `sonnet`, `opus`, `opusplan` or a full name;
-  `agent.advisor` limited to `fable`, `opus`, `sonnet` or a full name; allow rules that name
-  the main field or start with a single `/` on `Read`/`Edit`/`Cd` are refused.
-- `state.symlink` instead of `internal.unexpected` when `Apply` meets a linked file.
-- Stream failures are `state.io_failed`: stdin read while asking, stdout/stderr writes
-  (JSON, `--help`, every Printer line); `Printer.Err` keeps the first and the command exits 1.
-- JSON `hint` is the command only; the prose goes to `note`; an unknown code is
-  `internal.unexpected`.
-- Help: `help` can be suggested; the Docs line links the README root; the program name in the
-  Usage line is cyan; cobra's hidden `__complete` is an unknown command until completion.
-- Shim (spec only, M3): unset `CODEX_API_KEY` and `CODEX_ACCESS_TOKEN` for Codex accounts.
-- Printer primitives `Warn`, `Next`, `Verbose`, `Table`, `Path`, `Progress`, `Help`,
-  `Brand`, `Err`; `msg.Known`; `msg.IOError` moved from state so ui does not import state.
+Approved (ADR 0015, owner on 2026-12-05):
+- `CLAUDE_CODE_PLUGIN_DIRS`: squadrn's folder first, the user's entries kept after it.
+- New codes `workspace.not_synced` and `config.invalid`; the shim fails closed on a missing
+  or invalid profile or config.
+- Package boundaries: shim also uses assets, compat, ui; `internal/assets` has only
+  `plugin.json`; `agent/claude` and `agent/codex` have only the env and launch arguments;
+  new package `internal/config` (only `profile_dir`).
+- Unknown account or workspace names are `usage.invalid` with a suggestion;
+  `run --account` works outside a workspace; formats of `which`, `workspace show`,
+  `statusline` (`{workspace} ({account})`, ASCII instead of `·`); string `io.run`.
+
+To confirm (ADR 0015 item 10): with `SQUADRN_DISABLE=1` and outside every workspace the
+shim still removes its own folder from `PATH` and sets `SQUADRN_SHIM_DEPTH=1`; account
+variables and arguments stay untouched. The spec's "unchanged" contradicts its own
+anti-recursion rule (INV-8).
+
+Small additions inside item 6, not listed in the approved proposals: the details
+`missing agent name` and `missing workspace name` for a missing argument.
 
 Decided and recorded (no observable change):
-- Coverage flake in `cmd/squadrn` under `-cover`: Go's runtime names the meta-data temp file
-  from the clock alone, and macOS's microsecond clock lets two testscript children collide.
-  Each child now writes to `GOCOVERDIR/child-<pid>`; `TestScript` gathers the counters after
-  the scripts and drops the child meta-data (the test binary writes the same file).
-- state: the manifest and the journal are validated symmetrically (clean absolute paths,
-  hashes, backups under `<state>/backups/`, created/modified/delete invariants, content
-  matching its hash, permission bits only); `Recover` removes temp files first, also with
-  no journal; a mode-only change counts as landed only at its target mode; `backup` reads
-  content and mode from one open file and refuses a file changed since the plan.
-- `xdg.Canonical` resolves name by name like the kernel, so `link/..` is the parent of the
-  link's target, not of the link; the link count is capped (ELOOP).
-- `msg.Escape` also escapes LRM, RLM, ALM and the line and paragraph separators.
-- `TestCatalog_MatchesSpecTexts` reads the spec's text table and checks every string
-  exactly (it replaced a list of keys); `TestHelp_FitsEightyColumns` walks the command tree.
-- testscript `sqd_unknown_command.txtar` renamed `root_unknown_command.txtar`.
-- `.golangci.yml`: gosec G703 (taint path) excluded in tests, like G304; two `nolint`
-  directives it made redundant were removed.
-- Spec text fixed: lists merge across settings files (Settings, "Lists merge instead of
-  overriding"), so copying the safety keys is kept for a self-contained file, not for
-  effect; the 180 s gate cap is squadrn's own `hooks.json` value; domains with a port are
-  stricter than Claude Code; `claude auth status` fields are undocumented (verification
-  list); ADR table gained rows 0013 and 0014.
-- Writers that do not hold the state lock (the shim in M3) must use their own temp prefix,
-  since `Recover` removes `tempPrefix` files in the state and backup folders.
+- `shim.Main(name, version, args)`: the version names the core plugin folder; `cli.Version()`
+  provides it, so the shim does not import `cli`.
+- Step order in code: `RealBinary` runs first, so `sqd which` can report the binary in every
+  branch; `CheckSynced` runs last, so `which` can show the plan before the error. The order
+  seen from outside is the spec's.
+- The help cache is `agent-commands.json` in the state folder, read only when the first word
+  is not in compat, at most 1 MiB. The performance row "reads only two files" holds on the
+  common path.
+- `--json` is a local flag of `env`, `which`, `workspace list`, `workspace show`;
+  `env --format json` turns it on. Global `--json` waits for the milestone that adds it.
+- `cli` has an `exitCode` error for commands that already printed their failure (the
+  launcher and `which --json`).
+- `agent.All()` is not written yet: the adapters are not complete, and `agent` cannot import
+  `agent/claude` without a cycle; it belongs with the adapter milestone.
+- testscript copies the test binary under each command name, so a `machine` command in
+  `cmd/squadrn/main_test.go` builds the machine of every shim script: temporary HOME,
+  profile, account folders, settings files, shim links to the copied binaries, fake agents
+  that print their arguments and environment.
+- From the self-review: the shim unpacks the core plugin for every plan that sets
+  `CLAUDE_CODE_PLUGIN_DIRS` (also `codex` in a workspace that allows claude and
+  `run --account`), not only Claude in a named workspace; an external worktree counts only
+  when its git directory sits in the repository's `worktrees` folder and names the worktree
+  back, as git does, so a forged `.git` file cannot claim a workspace; core plugin folders of
+  other squadrn versions are dropped from an inherited `CLAUDE_CODE_PLUGIN_DIRS`
+  (`EnvVar.Stale`); the launcher's `~/.claude` moved to `field.default_config_dir`;
+  `make bench` fails when benchmarks break or disappear; `make cover` shows failing tests.
+- Spec fixes: effort values without `max` left from ADR 0014 (contract comment, sample,
+  agent table).
+- New CI jobs: `coverage` (`make cover`), `bench` on pull requests (`make bench`, benchstat
+  pinned, skipped while main has no benchmark), `no-network` (test binaries built with the
+  network, then run under `sudo unshare -n` as the runner user).
 
 ## Done and not done
-Done: every item above. Not done: SIGKILL-while-holding-the-lock test (optional); shim
-behavior itself (M3); README sections per command and the Docs anchors (M12).
+Done: everything in the milestone row; every script of the groups shim, env, run, which, the
+workspace group except `login_detects_identity_mismatch.txtar` (needs `account login`), the
+launcher scripts and `statusline_prints_workspace_and_account.txtar`.
+Not done: the `profile.Workspace.Agent.Effort` comment in `internal/profile/model.go` still
+lists `max` (profile is outside this milestone; code already refuses it).
 
 ## Verification
-- `make check` (darwin/amd64): `0 issues.`, `No vulnerabilities found.`, all eight packages `ok`.
-- Coverage: cli 96.8%, msg 95.0%, ui 97.8%, state 89.0%, xdg 96.9%, profile 98.0%,
-  secret 100.0%; `cmd/squadrn` under `-cover` passed three reruns in a row.
-- Fuzz: `FuzzProfileLoad` 30 s, `FuzzCanonicalPath` 15 s, `FuzzEscape` 10 s, no failure.
-- Mutation checks, each made a test fail: field rule, anchored rule, `help` prefix
-  suggestion, `__complete` rejection, `Printer.Err` wiring in `Execute`, mode-only landed
-  check, new escaped runes, unknown JSON code mapping, first-write-failure tracking.
+- `make check` (darwin/amd64): `0 issues.`, `No vulnerabilities found.`, all 16 packages `ok`.
+- `make cover`: xdg 96.9%, profile 98.0%, shim 92.7%, state 89.0%, secret 100.0%, total
+  94.9%.
+- `BenchmarkShimResolve`: about 255 µs/op, 45 KB, 406 allocs. `TestShim_LatencyBudget`:
+  median 0.26 ms, p99 0.57 ms over 500 in-process runs.
+- Whole process, measured from spawn with the built binary and `/usr/bin/true` as the real
+  agent, 500 runs each: running true directly has a median of 6.97 ms; through the shim in a
+  workspace, 14.40 ms (p99 21.18 ms). The shim adds 7.4 ms median before exec, of which a
+  Go binary that only execs true already costs 3.2 ms. The first run after a build is slower
+  (cold page cache: profile package init 5.9 ms, 0.25 ms warm).
+- `make bench BASE=HEAD`: skips, main has no benchmark yet. The slowdown check was tested on
+  a doctored result (fails at +99900%, passes on equal runs).
+- `actionlint .github/workflows/ci.yml`: no findings. The `no-network` job has not run yet.
+
+## To check on a real machine
+- The background service started from the first session inherits its `SQUADRN_WORKSPACE`;
+  a later background session in another workspace on the same account is refused by the
+  launcher. Try `claude --bg` in two workspaces that share an account.
+- The working directory the launcher sees when agent view dispatches with `@<repo>`.
+- A nested agent that the workspace does not allow (codex started from a Claude session in a
+  Claude-only workspace) runs with the default account, because the depth variable is set.
+- `ANTHROPIC_CONFIG_DIR` is honored by Claude Code (already in the spec's list).
+- `CLAUDE_CODE_PLUGIN_DIRS` with two folders loads both plugins on the minimum version.
+- `processWrapper` pointing at `squadrn internal launch` (written by sync, next milestone).
+- `unshare -n` needs `sudo` on Ubuntu 24.04 runners; the job uses it.
+- Shim latency on Linux and macOS arm64, measured as above.
+
+## Open from the self-review (spec behavior; propose before changing)
+- `SQUADRN_SHIM_DEPTH` stays in the agent's environment, as the spec asks ("child agent
+  processes inherit the environment without resolving again"). A shell or IDE started from
+  a session that puts the shim folder back on `PATH` then skips resolution: `cd` to another
+  workspace and `claude` keeps the first account, and three such levels stop with
+  `internal.unexpected`. A fix (reset the depth when the inherited `SQUADRN_WORKSPACE`
+  differs from the directory's, or count only shim-to-shim hops) changes observable
+  behavior.
+- The help cache (sync, next milestone) marks every cached subcommand as non-session, but
+  `codex --help` also lists `exec`, `resume` and `review`, which open sessions; they would
+  lose the workspace `-c model=...`. Needs a session list in compat or a different cache
+  rule, decided with the sync milestone.
+- Unpack does not repair a damaged `core/<version>` (folder present without `plugins`, or
+  `plugins` without `squadrn-core`), and crashed `.sqd-unpack-*` folders stay; sync can
+  clean both.
 
 ## Risks for review
-- Profiles that used `effort = "max"`, `best` in a tier, `haiku[1m]`, an advisor outside the
-  list, a main-field rule or a `/path` rule now fail to load. None of these worked as
-  written in Claude Code.
-- A closed pipe on stdout or stderr still ends the process with SIGPIPE before `Err` sees
-  it, as for other Unix tools; `Err` covers full disks and closed descriptors.
-- `Progress` draws on stderr only when stderr is a terminal; nothing calls it yet.
-- Pro and Opus: still no rule (ADR 0013 item 3).
+- The shim stops on a broken profile in every workspace and outside them; a typo in the
+  profile blocks `claude` until fixed or `SQUADRN_DISABLE=1`.
+- Benchmarks on shared CI runners are noisy; the gate needs significance and +20%.
+- `workspace_path_case_and_symlink.txtar` checks another spelling only on macOS.

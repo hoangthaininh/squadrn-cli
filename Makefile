@@ -1,6 +1,6 @@
 GOVULNCHECK_VERSION := v1.10.0
 
-.PHONY: check test build install-local verify
+.PHONY: check test cover bench build install-local verify
 
 check:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
@@ -12,6 +12,17 @@ check:
 
 test:
 	go test -race ./...
+
+# Coverage of every package from every test, testscript children included.
+cover:
+	@go test -race -coverpkg=./... -coverprofile=coverage.out ./... >coverage.log; status=$$?; \
+		grep -v '^ok' coverage.log; exit $$status
+	bash scripts/check-coverage.sh coverage.out
+
+# Hot-path benchmarks against BASE, failing when one is more than 20% slower.
+BASE ?= origin/main
+bench:
+	bash scripts/bench-compare.sh $(BASE)
 
 build:
 	goreleaser build --snapshot --clean

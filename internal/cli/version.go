@@ -65,6 +65,13 @@ func resolveBuild(ld build, info *debug.BuildInfo, ok bool) build {
 	return b
 }
 
+// Version is the version of this binary: ldflags, then module data, else "dev". It names
+// the core plugin folder the shim unpacks.
+func Version() string {
+	info, ok := debug.ReadBuildInfo()
+	return resolveBuild(build{version: version, commit: commit, builtAt: builtAt}, info, ok).version
+}
+
 func newVersionCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "version",

@@ -1,0 +1,26 @@
+# Outside every workspace sqd env prints nothing and succeeds, so eval "$(sqd env)" is safe.
+machine
+cd $HOME/elsewhere
+exec sqd env
+! stdout .
+! stderr .
+exec sqd env --json
+stdout '"workspace": null'
+stdout '"env": \{\}'
+
+# Inside one it prints what the shim sets, for sh and for fish.
+cd $HOME/work/acme
+exec sqd env
+stdout '^export SQUADRN_WORKSPACE=''acme''$'
+stdout '^export CLAUDE_CONFIG_DIR=''\S+/accounts/claude/acme-claude''$'
+stdout '^export CODEX_HOME=''\S+/accounts/codex/acme-codex''$'
+stdout '^unset ANTHROPIC_API_KEY$'
+exec sqd env --format fish
+stdout '^set -gx SQUADRN_WORKSPACE ''acme''$'
+stdout '^set -e ANTHROPIC_API_KEY$'
+exec sqd env --format json
+stdout '"SQUADRN_WORKSPACE": "acme"'
+stdout '"ANTHROPIC_API_KEY": null'
+! exec sqd env --format csh
+stderr 'invalid value "csh" for --format'
+stderr 'Use sh, fish or json.'
