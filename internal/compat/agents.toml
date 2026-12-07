@@ -1,5 +1,5 @@
 # Facts about the agents that squadrn has checked against their docs and their binaries.
-# Version ranges arrive with the adapters; this file now lists what the shim needs.
+# Outside the tested range, doctor warns and sync stops unless --force is given.
 #
 # The shim decides per first argument: a "session" subcommand gets the workspace arguments;
 # a "non_session" one keeps its arguments as typed; a subcommand in sync's help cache keeps
@@ -7,6 +7,17 @@
 
 [claude]
 install_url = "https://code.claude.com/docs/en/setup"
+# 2.1.293 is the first release that supports the three models the haiku, sonnet and opus
+# aliases point to; 2.1.337 is the newest release checked on a real machine.
+min_version = "2.1.293"
+max_version = "2.1.337"
+# Every settings.json key squadrn writes, in the account file or the workspace layer.
+# claude doctor does not report unknown keys, so this list is what docscheck follows.
+settings_keys = [
+  "$schema", "apiKeyHelper", "advisorModel", "claudeMdExcludes", "crossSessionInbound",
+  "disableDeepLinkRegistration", "effortLevel", "env", "isolatePeerMachines", "model",
+  "permissions", "processWrapper", "sandbox",
+]
 # Arguments that never open a session (checked on Claude Code 2.1.337). Six background-session
 # commands are subcommands only right after "claude"; with a flag before them they become a
 # prompt.
@@ -19,8 +30,19 @@ non_session = [
 # Claude opens sessions with flags and prompts, not with subcommands.
 session = []
 
+# Model aliases (Model configuration, alias table; Subagents, frontmatter; Advisor). A full
+# name starting with claude- is accepted everywhere a model is.
+[claude.models]
+tier = ["haiku", "sonnet", "opus", "fable"]          # tier tables and subagent model fields
+session = ["best", "opusplan", "default"]            # the model setting also takes these
+long_context = ["sonnet", "opus", "opusplan"]        # may carry the [1m] suffix
+advisor = ["fable", "opus", "sonnet"]                # what advisorModel takes
+
 [codex]
 install_url = "https://learn.chatgpt.com/docs/codex/cli"
+# The releases checked on a real machine: 0.171.0 and 0.173.0 on macOS, 0.174.0 in Docker.
+min_version = "0.171.0"
+max_version = "0.174.0"
 # Codex accepts -c before and after every subcommand (codex-cli 0.171.0 and 0.173.0).
 non_session = [
   "login", "logout", "completion", "update", "doctor", "mcp", "plugin", "features",

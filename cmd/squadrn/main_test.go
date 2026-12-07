@@ -186,8 +186,30 @@ func TestVersion_PrintsLdflagsValues(t *testing.T) {
 		t.Fatalf("squadrn version: %v", err)
 	}
 
-	want := "squadrn 1.2.3 (abc1234, built 2026-12-04T10:00:00Z)\n"
+	// A release build outside Homebrew's Cellar came from the install script.
+	tested := "Tested with Claude Code 2.1.293 to 2.1.337 and Codex 0.171.0 to 0.174.0\n"
+	want := "squadrn 1.2.3 (abc1234, built 2026-12-04T10:00:00Z)\n" + tested +
+		"Update with: curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh\n"
 	if string(out) != want {
 		t.Fatalf("squadrn version = %q, want %q", out, want)
+	}
+
+	// The same binary reached through a link into a Cellar folder updates with brew.
+	cellar := filepath.Join(t.TempDir(), "Cellar", "squadrn", "1.2.3", "bin")
+	if err := os.MkdirAll(cellar, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(bin, filepath.Join(cellar, filepath.Base(bin))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(cellar, filepath.Base(bin)), bin); err != nil {
+		t.Fatal(err)
+	}
+	out, err = exec.CommandContext(ctx, bin, "version").Output()
+	if err != nil {
+		t.Fatalf("squadrn version: %v", err)
+	}
+	if !strings.HasSuffix(string(out), tested+"Update with: brew upgrade squadrn\n") {
+		t.Fatalf("squadrn version from the Cellar = %q", out)
 	}
 }

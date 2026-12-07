@@ -10,7 +10,7 @@ import (
 // Patterns name every directory: files and folders starting with a dot need "all:", and
 // evals/ is left out on purpose (spec "Đánh giá cấu hình agent").
 //
-//go:embed all:plugins/squadrn-core/.claude-plugin plugins/squadrn-core/hooks
+//go:embed all:plugins/squadrn-core/.claude-plugin plugins/squadrn-core/hooks plugins/squadrn-core/skills
 var files embed.FS
 
 // Plugins is the folder of plugins, holding squadrn-core/. A file ending in .tmpl is a

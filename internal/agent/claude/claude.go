@@ -13,11 +13,12 @@ import (
 type Claude struct {
 	dirs    xdg.Dirs
 	version string
+	host    agent.Host
 }
 
 // New returns the adapter; version names the core plugin folder of the running binary.
-func New(dirs xdg.Dirs, version string) *Claude {
-	return &Claude{dirs: dirs, version: version}
+func New(dirs xdg.Dirs, version string, host agent.Host) *Claude {
+	return &Claude{dirs: dirs, version: version, host: host}
 }
 
 // Name is the agent's command name.

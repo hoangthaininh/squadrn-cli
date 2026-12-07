@@ -2,13 +2,70 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/hoangthaininh/squadrn-cli/internal/compat"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
+
+// Install methods, as sqd version --json names them.
+const (
+	methodHomebrew  = "homebrew"
+	methodInstaller = "installer"
+	methodSource    = "source"
+)
+
+// updateCommands are what a user runs to update, by install method (spec "Homebrew và cập
+// nhật"). There is no self-update: the install script checks checksums and signatures. A
+// build from source is updated the way it was built, so it has no entry.
+var updateCommands = map[string]string{
+	methodHomebrew:  "brew upgrade squadrn",
+	methodInstaller: "curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh",
+}
+
+// installMethod tells how this binary was installed: Homebrew keeps it in its Cellar,
+// whatever flags the formula built it with; a release build, from the install script,
+// carries the version in ldflags; anything else (go install, go build) was built from
+// source. exe is the binary with links resolved.
+func installMethod(ldflagsVersion, exe string) string {
+	switch {
+	case strings.Contains(filepath.ToSlash(exe), "/Cellar/squadrn/"):
+		return methodHomebrew
+	case ldflagsVersion == "":
+		return methodSource
+	}
+	return methodInstaller
+}
+
+// executable is the running binary with links resolved; "" when unknown.
+func executable() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		return resolved
+	}
+	return exe
+}
+
+type versionRange struct {
+	Min string `json:"min"`
+	Max string `json:"max"`
+}
+
+type versionData struct {
+	Version       string                  `json:"version"`
+	Commit        string                  `json:"commit"`
+	BuiltAt       string                  `json:"built_at"`
+	InstallMethod string                  `json:"install_method"`
+	Tested        map[string]versionRange `json:"tested"`
+}
 
 // Set at build time with -ldflags "-X github.com/hoangthaininh/squadrn-cli/internal/cli.version=...".
 var (
@@ -72,17 +129,44 @@ func Version() string {
 	return resolveBuild(build{version: version, commit: commit, builtAt: builtAt}, info, ok).version
 }
 
-func newVersionCmd() *cobra.Command {
-	return &cobra.Command{
+func (a *app) newVersionCmd() *cobra.Command {
+	cmd := &cobra.Command{
 		Use:     "version",
 		Short:   msg.Text("help.version.short", nil),
 		Example: msg.Text("help.version.examples", nil),
 		Args:    unknownCommand,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			info, ok := debug.ReadBuildInfo()
-			b := resolveBuild(build{version: version, commit: commit, builtAt: builtAt}, info, ok)
-			_, err := fmt.Fprintln(cmd.OutOrStdout(), b.line())
-			return stdoutErr(err)
+			return a.runVersion(cmd)
 		},
 	}
+	a.jsonFlag(cmd)
+	return cmd
+}
+
+// runVersion prints the version, the agent releases this build was tested with, and how
+// to update it given how it was installed.
+func (a *app) runVersion(cmd *cobra.Command) error {
+	info, ok := debug.ReadBuildInfo()
+	b := resolveBuild(build{version: version, commit: commit, builtAt: builtAt}, info, ok)
+	claude, _ := compat.For("claude")
+	codex, _ := compat.For("codex")
+	method := installMethod(version, executable())
+	if a.json {
+		return a.printer().JSON("version", versionData{
+			Version: b.version, Commit: b.commit, BuiltAt: b.builtAt, InstallMethod: method,
+			Tested: map[string]versionRange{
+				"claude": {Min: claude.MinVersion, Max: claude.MaxVersion},
+				"codex":  {Min: codex.MinVersion, Max: codex.MaxVersion},
+			},
+		}, nil)
+	}
+	lines := []string{b.line(), msg.Text("version.tested", map[string]string{
+		"claude_min": claude.MinVersion, "claude_max": claude.MaxVersion,
+		"codex_min": codex.MinVersion, "codex_max": codex.MaxVersion,
+	})}
+	if c, ok := updateCommands[method]; ok {
+		lines = append(lines, msg.Text("version.update", map[string]string{"command": c}))
+	}
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), strings.Join(lines, "\n"))
+	return stdoutErr(err)
 }

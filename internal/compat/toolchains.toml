@@ -1,0 +1,49 @@
+# Presets of each toolchain (spec "Cấu hình agent theo workspace"). A new toolchain is one
+# more table here and a test; no code changes.
+#
+# lockfiles: files whose presence names the toolchain, found by workspace add
+# allow:     permission rules added to the workspace layer
+# gate:      default command of the gate-typecheck hook
+# domains:   sandbox network domains added to the workspace layer
+
+[[toolchain]]
+name = "pnpm"
+lockfiles = ["pnpm-lock.yaml"]
+allow = ["Bash(pnpm test *)", "Bash(pnpm lint *)", "Bash(pnpm typecheck *)"]
+gate = "pnpm typecheck"
+domains = ["registry.npmjs.org"]
+
+[[toolchain]]
+name = "npm"
+lockfiles = ["package-lock.json"]
+allow = ["Bash(npm test *)", "Bash(npm run lint *)", "Bash(npm run typecheck *)"]
+gate = "npm run typecheck"
+domains = ["registry.npmjs.org"]
+
+[[toolchain]]
+name = "yarn"
+lockfiles = ["yarn.lock"]
+allow = ["Bash(yarn test *)", "Bash(yarn lint *)", "Bash(yarn typecheck *)"]
+gate = "yarn typecheck"
+domains = ["registry.yarnpkg.com", "registry.npmjs.org"]
+
+[[toolchain]]
+name = "bun"
+lockfiles = ["bun.lock", "bun.lockb"]
+allow = ["Bash(bun test *)", "Bash(bun run lint *)", "Bash(bun run typecheck *)"]
+gate = "bun run typecheck"
+domains = ["registry.npmjs.org"]
+
+[[toolchain]]
+name = "go"
+lockfiles = ["go.mod"]
+allow = ["Bash(go test *)", "Bash(go vet *)", "Bash(go build *)"]
+gate = "go vet ./..."
+domains = ["proxy.golang.org", "sum.golang.org"]
+
+[[toolchain]]
+name = "uv"
+lockfiles = ["uv.lock"]
+allow = ["Bash(uv run pytest *)", "Bash(uv run ruff *)", "Bash(uv run mypy *)"]
+gate = "uv run mypy ."
+domains = ["pypi.org", "files.pythonhosted.org"]

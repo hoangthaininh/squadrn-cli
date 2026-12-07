@@ -329,3 +329,14 @@ codex = "acme-codex"
 		t.Errorf("an agent without an account: %v", err)
 	}
 }
+
+func TestMachine_AdaptersInFixedOrder(t *testing.T) {
+	m := load(t, t.TempDir(), "")
+	var names []string
+	for _, a := range m.Adapters() {
+		names = append(names, a.Name())
+	}
+	if !slices.Equal(names, []string{"claude", "codex"}) {
+		t.Errorf("Adapters = %v, want claude then codex", names)
+	}
+}

@@ -94,3 +94,32 @@ func TestBuild_LineUsesCatalogFormat(t *testing.T) {
 		t.Fatalf("line() = %q, want %q", got, want)
 	}
 }
+
+// The install method decides the update line: Homebrew keeps the binary in its Cellar, a
+// release build carries ldflags, anything else was built from source.
+func TestInstallMethod(t *testing.T) {
+	cases := []struct {
+		name      string
+		ldflags   string
+		exe       string
+		want      string
+		hasUpdate bool
+	}{
+		{"homebrew on Apple silicon", "1.2.0", "/opt/homebrew/Cellar/squadrn/1.2.0/bin/squadrn", "homebrew", true},
+		{"homebrew on Linux", "1.2.0", "/home/linuxbrew/.linuxbrew/Cellar/squadrn/1.2.0/bin/squadrn", "homebrew", true},
+		{"install script", "1.2.0", "/home/you/.local/bin/squadrn", "installer", true},
+		{"go install", "", "/home/you/go/bin/squadrn", "source", false},
+		{"a formula built without ldflags", "", "/opt/homebrew/Cellar/squadrn/1.2.0/bin/squadrn", "homebrew", true},
+		{"go build in the repo", "", "/home/you/src/squadrn-cli/squadrn", "source", false},
+		{"a Cellar folder of another formula", "1.2.0", "/opt/homebrew/Cellar/squadrn-tools/1/bin/squadrn", "installer", true},
+	}
+	for _, c := range cases {
+		got := installMethod(c.ldflags, c.exe)
+		if got != c.want {
+			t.Errorf("%s: installMethod = %q, want %q", c.name, got, c.want)
+		}
+		if _, ok := updateCommands[got]; ok != c.hasUpdate {
+			t.Errorf("%s: update command present = %v, want %v", c.name, ok, c.hasUpdate)
+		}
+	}
+}

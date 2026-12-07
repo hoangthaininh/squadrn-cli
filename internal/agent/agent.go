@@ -40,6 +40,21 @@ func Set(name, value string) EnvVar { return EnvVar{Name: name, Value: &value} }
 // Unset removes the variable name.
 func Unset(name string) EnvVar { return EnvVar{Name: name} }
 
+// Host is what an adapter needs from the machine beyond the profile, gathered by the
+// caller so that adapters hold no global state and Plan stays a pure function.
+type Host struct {
+	Home string // the user's home directory, absolute
+	// Binary is the stable path of squadrn written into processWrapper, apiKeyHelper and
+	// hooks: the one found on PATH, links not resolved, so a Homebrew upgrade keeps it valid.
+	Binary string
+	// Instructions is the profile's AGENTS.md, nil when the profile has none.
+	Instructions []byte
+	// Environ is the environment agent commands start from, before the account's variables.
+	Environ []string
+	// Find returns the agent's real binary, skipping squadrn's shims.
+	Find func(name string) (string, error)
+}
+
 // Terminal is where an interactive agent command reads and writes.
 type Terminal struct {
 	In       io.Reader
@@ -49,9 +64,9 @@ type Terminal struct {
 // ErrUnsupported is returned by an adapter for a feature its agent does not have.
 var ErrUnsupported = errors.New("not supported by this agent")
 
-// Adapter hides every difference between agents (spec "Giao diện adapter"). The shim needs
-// only Name, Env and LaunchArgs; Detect, Plan, Login and Status come with the adapters'
-// milestone, so no type implements the whole interface yet.
+// Adapter hides every difference between agents (spec "Giao diện adapter"). Plan returns
+// the files an account should have, every change a create; sync compares them with the
+// manifest and the disk to decide what to create, modify or delete.
 type Adapter interface {
 	Name() string
 	Detect(ctx context.Context) (Install, error)

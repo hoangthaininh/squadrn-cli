@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -19,7 +20,7 @@ func TestEnv_SetsHomeAndUnsetsCredentials(t *testing.T) {
 		{profile.AuthAPIKey, []string{"CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_FEDERATION_RULE_ID", "OPENAI_IDENTITY_TOKEN_FILE"}},
 		{profile.AuthWIF, []string{"CODEX_API_KEY", "CODEX_ACCESS_TOKEN"}},
 	} {
-		vars := New(dirs, nil).Env(profile.Account{Name: "acme-codex", Agent: profile.AgentCodex, Auth: tt.auth}, profile.Workspace{})
+		vars := New(dirs, nil, agent.Host{}).Env(profile.Account{Name: "acme-codex", Agent: profile.AgentCodex, Auth: tt.auth}, profile.Workspace{})
 		var unset []string
 		for _, v := range vars[1:] {
 			if v.Value != nil {
@@ -34,7 +35,7 @@ func TestEnv_SetsHomeAndUnsetsCredentials(t *testing.T) {
 }
 
 func TestLaunchArgs_OverridesModelOnlyForATier(t *testing.T) {
-	c := New(dirs, map[profile.Tier]string{profile.TierFast: "gpt-6-luna"})
+	c := New(dirs, map[profile.Tier]string{profile.TierFast: "gpt-6-luna"}, agent.Host{})
 	tests := []struct {
 		tier profile.Tier
 		want []string

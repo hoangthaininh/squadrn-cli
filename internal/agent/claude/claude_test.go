@@ -24,7 +24,7 @@ func values(vars []agent.EnvVar) (set map[string]string, unset []string) {
 }
 
 func TestEnv_PointsAtTheAccount(t *testing.T) {
-	set, _ := values(New(dirs, "1.2.3").Env(profile.Account{Name: "acme-claude", Agent: profile.AgentClaude}, profile.Workspace{}))
+	set, _ := values(New(dirs, "1.2.3", agent.Host{}).Env(profile.Account{Name: "acme-claude", Agent: profile.AgentClaude}, profile.Workspace{}))
 
 	want := map[string]string{
 		"CLAUDE_CONFIG_DIR":       "/d/accounts/claude/acme-claude",
@@ -41,7 +41,7 @@ func TestEnv_PointsAtTheAccount(t *testing.T) {
 func TestEnv_UnsetsCredentialVarsByAuth(t *testing.T) {
 	wif := []string{"ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_SERVICE_ACCOUNT_ID", "ANTHROPIC_WORKSPACE_ID", "ANTHROPIC_IDENTITY_TOKEN_FILE"}
 	for _, auth := range []profile.Auth{profile.AuthSubscription, profile.AuthAPIKey, profile.AuthWIF} {
-		_, unset := values(New(dirs, "1").Env(profile.Account{Name: "a", Agent: profile.AgentClaude, Auth: auth}, profile.Workspace{}))
+		_, unset := values(New(dirs, "1", agent.Host{}).Env(profile.Account{Name: "a", Agent: profile.AgentClaude, Auth: auth}, profile.Workspace{}))
 		for _, name := range credentialVars {
 			kept := auth == profile.AuthWIF && slices.Contains(wif, name)
 			if slices.Contains(unset, name) == kept {
@@ -52,7 +52,7 @@ func TestEnv_UnsetsCredentialVarsByAuth(t *testing.T) {
 }
 
 func TestEnv_PluginDirIsAList(t *testing.T) {
-	for _, v := range New(dirs, "1").Env(profile.Account{Name: "a"}, profile.Workspace{}) {
+	for _, v := range New(dirs, "1", agent.Host{}).Env(profile.Account{Name: "a"}, profile.Workspace{}) {
 		if v.List != (v.Name == "CLAUDE_CODE_PLUGIN_DIRS") {
 			t.Errorf("%s: List = %v", v.Name, v.List)
 		}
@@ -60,11 +60,11 @@ func TestEnv_PluginDirIsAList(t *testing.T) {
 }
 
 func TestLaunchArgs_LoadsTheWorkspaceSettings(t *testing.T) {
-	got := New(dirs, "1").LaunchArgs(profile.Account{}, profile.Workspace{Name: "acme"})
+	got := New(dirs, "1", agent.Host{}).LaunchArgs(profile.Account{}, profile.Workspace{Name: "acme"})
 	if !slices.Equal(got, []string{"--settings", "/d/workspaces/acme/settings.json"}) {
 		t.Fatalf("LaunchArgs() = %q", got)
 	}
-	if New(dirs, "1").Name() != "claude" {
+	if New(dirs, "1", agent.Host{}).Name() != "claude" {
 		t.Fatal("Name() is not claude")
 	}
 }
