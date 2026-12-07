@@ -110,6 +110,9 @@ func ruleCases() []ruleCase {
 		{"account.secret", "api-key with a reference", with("[account.x-codex]\nagent = \"codex\"\nauth = \"api-key\"\nsecret = \"op://vault/openai/key\""), nil},
 		{"account.secret", "api-key without secret", with("[account.x-codex]\nagent = \"codex\"\nauth = \"api-key\""), []Problem{problem("account.x-codex.secret", "profile.problem.required", nil)}},
 		{"account.secret", "api-key with a value", with("[account.x-codex]\nagent = \"codex\"\nauth = \"api-key\"\nsecret = \"sk-123\""), []Problem{problem("account.x-codex.secret", "profile.problem.secret_ref", nil)}},
+		{"account.secret", "keychain without an account part", with("[account.x-codex]\nagent = \"codex\"\nauth = \"api-key\"\nsecret = \"keychain:squadrn\""), []Problem{problem("account.x-codex.secret", "profile.problem.secret_ref", nil)}},
+		{"account.secret", "pass path read as a flag", with("[account.x-codex]\nagent = \"codex\"\nauth = \"api-key\"\nsecret = \"pass:-c\""), []Problem{problem("account.x-codex.secret", "profile.problem.secret_ref", nil)}},
+		{"account.secret", "1Password names with spaces", with("[account.x-codex]\nagent = \"codex\"\nauth = \"api-key\"\nsecret = \"op://Dev/OpenAI CI/credential\""), nil},
 		{"account.secret", "subscription with secret", with(codexAccount + `secret = "pass:x"`), []Problem{problem("account.x-codex.secret", "profile.problem.secret_unused", nil)}},
 		{"account.secret", "wif with secret", with("[account.x-codex]\nagent = \"codex\"\nauth = \"wif\"\nsecret = \"pass:x\""), []Problem{problem("account.x-codex.secret", "profile.problem.secret_unused", nil)}},
 

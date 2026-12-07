@@ -23,6 +23,7 @@ Examples:
 Commands:
   env         Print the environment the shim sets in this directory
   run         Run an agent with the account of this workspace
+  secret      Check the secret references of the profile
   statusline  Print the workspace and account of this Claude Code session
   version     Print the squadrn version
   which       Explain what the shim does for an agent in this directory

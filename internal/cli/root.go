@@ -179,7 +179,7 @@ func (a *app) newRootCmd() *cobra.Command {
 		return flagError(cmd, err)
 	})
 	root.AddCommand(newVersionCmd(), a.newEnvCmd(), a.newRunCmd(), a.newWhichCmd(), a.newStatuslineCmd(),
-		a.newWorkspaceCmd(), a.newInternalCmd())
+		a.newWorkspaceCmd(), a.newSecretCmd(), a.newInternalCmd())
 	return root
 }
 

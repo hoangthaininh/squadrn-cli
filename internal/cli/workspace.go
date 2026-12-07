@@ -81,8 +81,18 @@ func (a *app) newWorkspaceShowCmd() *cobra.Command {
 
 // nameArg takes exactly one workspace name.
 func nameArg(cmd *cobra.Command, args []string) error {
+	return oneArg(cmd, args, msg.Text("usage.missing_workspace", nil), msg.Text("usage.why_workspace", nil))
+}
+
+// accountArg takes exactly one account name.
+func accountArg(cmd *cobra.Command, args []string) error {
+	return oneArg(cmd, args, msg.Text("usage.missing_account", nil), msg.Text("usage.why_account", nil))
+}
+
+// oneArg takes exactly one argument; missing and why describe what is missing.
+func oneArg(cmd *cobra.Command, args []string, missing, why string) error {
 	if len(args) == 0 {
-		return usageWhy(cmd, msg.Text("usage.missing_workspace", nil), msg.Text("usage.why_workspace", nil))
+		return usageWhy(cmd, missing, why)
 	}
 	if len(args) > 1 {
 		return usageWhy(cmd, msg.Text("usage.unexpected_argument", map[string]string{"name": args[1]}), msg.Text("usage.why_argument", nil))

@@ -37,5 +37,13 @@ func (a *app) newInternalCmd() *cobra.Command {
 			return nil
 		},
 	})
+	cmd.AddCommand(&cobra.Command{
+		Use:    "secret-resolve <account>",
+		Hidden: true,
+		Args:   accountArg,
+		RunE: func(c *cobra.Command, args []string) error {
+			return a.runSecretResolve(c, args[0])
+		},
+	})
 	return cmd
 }
