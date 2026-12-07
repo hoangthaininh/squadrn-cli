@@ -20,7 +20,8 @@ import (
 const exitCheckFailed = 3
 
 // stdoutIsPipe reports whether f is a pipe or a socket, the only places secret-resolve
-// writes to: a terminal shows the key, a file keeps it. Tests replace it.
+// writes to: a terminal shows the key, a file keeps it. Sockets must stay accepted:
+// Claude Code 2.1.337 on macOS hands apiKeyHelper a socketpair, not a pipe. Tests replace it.
 var stdoutIsPipe = func(f *os.File) bool {
 	fi, err := f.Stat()
 	return err == nil && fi.Mode()&(os.ModeNamedPipe|os.ModeSocket) != 0

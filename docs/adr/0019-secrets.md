@@ -89,7 +89,12 @@ The owner delegated these decisions on 2026-12-07.
   - `apiKeyHelper` set to `squadrn internal secret-resolve <account>` makes Claude Code
     send the value as `X-Api-Key` and `Authorization: Bearer`, as the docs say;
   - on a real pty the command refuses with exit 2 and prints no value; the testscript checks
-    the same for a redirect to a file.
+    the same for a redirect to a file;
+  - the stdout Claude Code gives `apiKeyHelper` is a socket (a socketpair), not a pipe, so
+    the check must accept sockets. A cross-review suggested pipes only; that would refuse
+    Claude Code itself. Accepting sockets is not a hole: whoever can run `secret-resolve`
+    can already run the backend program, and the check only guards against a key shown on
+    a screen or left in a file by mistake.
 - Checked on macOS with the real `pass` (throwaway GnuPG home and store) and `security` (a
   fake login-keychain item, removed afterwards): a reference shared by two accounts runs
   its program once, and nothing a backend prints reaches the user.
