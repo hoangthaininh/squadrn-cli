@@ -90,6 +90,9 @@ The owner delegated these decisions on 2026-12-07.
     send the value as `X-Api-Key` and `Authorization: Bearer`, as the docs say;
   - on a real pty the command refuses with exit 2 and prints no value; the testscript checks
     the same for a redirect to a file.
+- Checked on macOS with the real `pass` (throwaway GnuPG home and store) and `security` (a
+  fake login-keychain item, removed afterwards): a reference shared by two accounts runs
+  its program once, and nothing a backend prints reaches the user.
 - Spec sections updated:
   - the code layout and the `secret` contract;
   - the INV-6 row;
