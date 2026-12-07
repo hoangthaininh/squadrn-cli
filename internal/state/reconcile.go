@@ -76,6 +76,16 @@ func Reconcile(desired Plan, m *Manifest, scope func(path string) bool) (Plan, [
 		}
 	}
 	m.Entries = slices.DeleteFunc(m.Entries, func(e Entry) bool { return slices.Contains(r.stale, e) })
+	for i, c := range r.plan {
+		if c.Do != nil {
+			continue
+		}
+		cur, err := readCurrent(c.Path)
+		if err != nil {
+			return nil, nil, err
+		}
+		r.plan[i].Planned, r.plan[i].Before = true, cur.hash()
+	}
 	return r.plan, r.notices, nil
 }
 

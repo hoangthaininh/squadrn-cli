@@ -748,3 +748,32 @@ func TestReconcile_InvalidJSONReasonIsFromTheCatalog(t *testing.T) {
 		}
 	}
 }
+
+// A save between the plan and Apply, such as /model while the user reads the plan, stops
+// Apply before it writes: the merged document was built from the older content.
+func TestApply_RefusesAPathChangedSinceThePlan(t *testing.T) {
+	for name, setup := range map[string]string{"existing": `{"model":"opus"}`, "new": ""} {
+		t.Run(name, func(t *testing.T) {
+			e := newReconcileEnv(t)
+			if setup != "" {
+				e.write("settings.json", setup)
+			}
+			m := e.manifest()
+			pl, _, err := Reconcile(keyChanges(e.path("settings.json"), managedKeys), m, everywhere)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.write("settings.json", `{"model":"sonnet"}`)
+
+			err = pl.Apply(m, ApplyOptions{Stamp: stamp})
+
+			var me *msg.Error
+			if !errors.As(err, &me) || me.Code != "state.file_changed" {
+				t.Fatalf("Apply() = %v, want state.file_changed", err)
+			}
+			if content(t, e.path("settings.json")) != `{"model":"sonnet"}` {
+				t.Error("Apply overwrote the save made after the plan")
+			}
+		})
+	}
+}

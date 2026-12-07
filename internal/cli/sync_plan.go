@@ -235,7 +235,7 @@ func (in syncInput) core(files map[string][]byte) state.Plan {
 	coreDir := filepath.Join(dirs.Data, "core")
 	var pl state.Plan
 	versionDir := filepath.Join(coreDir, version)
-	if !sameTree(agent.CoreDir(dirs, version), files) {
+	if !shim.CoreHolds(dirs, version, files) {
 		action := state.ActionCreate
 		if _, err := os.Lstat(versionDir); err == nil {
 			action = state.ActionModify
@@ -276,33 +276,6 @@ func (in syncInput) core(files map[string][]byte) state.Plan {
 	}
 	return pl
 }
-
-// sameTree reports whether dir holds exactly files, by slash-separated path.
-func sameTree(dir string, files map[string][]byte) bool {
-	seen := 0
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, _ := filepath.Rel(dir, path)
-		want, ok := files[filepath.ToSlash(rel)]
-		if !ok || !d.Type().IsRegular() {
-			return errDiffers
-		}
-		got, err := os.ReadFile(path) //nolint:gosec // squadrn's own core folder
-		if err != nil || !bytes.Equal(got, want) {
-			return errDiffers
-		}
-		seen++
-		return nil
-	})
-	return err == nil && seen == len(files)
-}
-
-var errDiffers = errors.New("differs")
 
 // removeTree removes an old version's folder by renaming it aside first, so a crash never
 // leaves half a plugin under a version name.

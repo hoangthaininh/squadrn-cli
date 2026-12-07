@@ -66,7 +66,37 @@ func PluginFiles(binary string) (map[string][]byte, error) {
 // there, so a shim starting meanwhile sees the old plugin or the new one, never part of it.
 // Between the two renames the folder is missing: a shim starting then unpacks it itself.
 func WriteCore(dirs xdg.Dirs, version string, files map[string][]byte) error {
-	return placeCore(agent.CoreDir(dirs, version), files, true)
+	target := agent.CoreDir(dirs, version)
+	for range 2 {
+		if err := placeCore(target, files, true); err != nil {
+			return err
+		}
+		if CoreHolds(dirs, version, files) {
+			return nil
+		}
+		// a shim unpacked another plugin into the gap between the renames: replace it again
+	}
+	return errors.New("the core plugin folder keeps changing")
+}
+
+// CoreHolds reports whether core/<version>/plugins holds exactly files, as PluginFiles
+// names them.
+func CoreHolds(dirs xdg.Dirs, version string, files map[string][]byte) bool {
+	dir := agent.CoreDir(dirs, version)
+	seen := 0
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, path)
+		got, err := os.ReadFile(path) //nolint:gosec // squadrn's own core folder
+		if want, ok := files[filepath.ToSlash(rel)]; err != nil || !ok || !bytes.Equal(got, want) {
+			return errors.New("differs")
+		}
+		seen++
+		return nil
+	})
+	return err == nil && seen == len(files)
 }
 
 func placeCore(target string, files map[string][]byte, replace bool) error {

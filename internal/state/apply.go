@@ -201,6 +201,9 @@ func (pl Plan) steps(m *Manifest, opts ApplyOptions) ([]step, error) {
 		if err != nil {
 			return nil, err
 		}
+		if c.Planned && before != c.Before && !opts.DryRun {
+			return nil, msg.New("state.file_changed", map[string]string{"path": c.Path})
+		}
 		s := step{Action: c.Action, Path: c.Path, Before: before, Keys: c.Keys}
 		switch {
 		case c.Action == ActionDelete:

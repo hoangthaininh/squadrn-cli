@@ -38,7 +38,12 @@ type Change struct {
 	// Do applies a change to a path squadrn alone owns, outside the manifest and the
 	// journal, such as the core plugin folder or a shim link. It must be atomic on its own,
 	// so a crash leaves the old state or the new one, and the next plan repeats it.
-	Do      func() error
+	Do func() error
+	// Planned marks a change Reconcile made from the disk; Before is the hash of what the
+	// path held then ("" for nothing). Apply refuses it with state.file_changed if the path
+	// changed since, such as a save while the user was reading the plan.
+	Planned bool
+	Before  string
 	Account string // for display only
 }
 

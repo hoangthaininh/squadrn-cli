@@ -87,6 +87,15 @@ Not done, by design: `self uninstall` (M10), which will reuse the manifest's key
   - JSON reasons of `config.invalid` and core write errors go through the catalog.
   The core-rename race and the `os.Executable` failure have no test: neither can be
   triggered from a test without fault hooks in `shim`.
+- Codex cross-review (`codex exec -s read-only`, effort high) of da836f4: two findings,
+  both fixed:
+  - high: a save to `settings.json` while the user read the plan was overwritten by the
+    stale merged document. Reconcile now records the hash it planned from
+    (`Change.Planned`, `Change.Before`), and Apply refuses a changed path with
+    `state.file_changed`. Tested by `TestApply_RefusesAPathChangedSinceThePlan`.
+  - medium: when a shim unpacked another plugin into the gap of a core replacement, it
+    counted as done. `WriteCore` now checks the folder (`shim.CoreHolds`) and replaces it
+    once more, else fails.
 - Real binaries, temporary config folders, network denied with `sandbox-exec`, no
   credentials read, no tokens spent: `claude --help` (2.1.337) and `codex --help`
   (0.171.0) exit 0; the parser reads their real Commands sections correctly.

@@ -13,6 +13,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/agent/agenttest"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/shim"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
@@ -73,7 +74,7 @@ func TestSyncCore_KeepsThePreviousVersionAndRemovesOlder(t *testing.T) {
 			t.Errorf("core/%s exists = %v, want %v", name, err == nil, want)
 		}
 	}
-	if !sameTree(agent.CoreDir(dirs, "1.2.0"), files) {
+	if !shim.CoreHolds(dirs, "1.2.0", files) {
 		t.Error("this version's plugin not written")
 	}
 	if again := in.core(files); len(again) != 0 {
@@ -106,7 +107,7 @@ func TestSyncCore_ReplacesAStalePlugin(t *testing.T) {
 	if err := pl.Apply(mustManifest(t), state.ApplyOptions{Stamp: testStamp}); err != nil {
 		t.Fatal(err)
 	}
-	if !sameTree(agent.CoreDir(dirs, "dev"), fresh) {
+	if !shim.CoreHolds(dirs, "dev", fresh) {
 		t.Error("plugin not replaced")
 	}
 }
