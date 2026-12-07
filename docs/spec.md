@@ -207,8 +207,7 @@ squadrn-cli/
     agent/                      # giao diện Adapter và kiểu dùng chung
       claude/                   # adapter Claude Code
       codex/                    # adapter Codex
-    secret/                     # giao diện Resolver và các backend
-      pass/  keychain/  onepassword/  env/
+    secret/                     # Ref, Value, Resolver; bốn backend là file trong package (ADR-0019)
     state/                      # manifest, sao lưu, ghi nguyên tử, khóa tiến trình
     hook/                       # guard-workspace, guard-bash, gate-typecheck
     doctor/                     # kiểm tra offline
@@ -314,6 +313,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0016 | Kiểm trên máy thật: INV-10 do hook `guard-workspace` trên `UserPromptSubmit` thực thi, launcher là lớp chặn sớm; `processWrapper` là chuỗi; compat có danh sách lệnh mở phiên đứng trước cache `--help`, cập nhật danh sách lệnh con |
 | 0017 | Hook `guard-workspace` có trước mốc hook: package `internal/hook` chỉ có hook này, lệnh `internal hook`, shim sinh `hooks.json` khi giải nén; hồ sơ hỏng thì chặn, đầu vào lạ thì cho qua, tên hook lạ thì chặn; xác nhận mục 10 của ADR-0015 |
 | 0018 | Shim đặt lại độ sâu và giải lại khi thư mục hiện tại thuộc workspace khác `SQUADRN_WORKSPACE` thừa kế; ngoài mọi workspace thì không |
+| 0019 | Bí mật: backend là file trong package `secret`; `Value` giữ byte sau closure; dạng tham chiếu chặt hơn và `op://` nhận dấu cách; định dạng `secret check`; `secret-resolve` chỉ ghi vào pipe, từ chối terminal và file bằng `usage.invalid`; INV-6 có ngoại lệ cho stdout của `secret-resolve` |
 
 ### Hợp đồng mã nguồn
 
@@ -474,16 +474,26 @@ func All() []Adapter // claude rồi codex, thứ tự cố định
 ```go
 // internal/secret
 type Ref string // "pass:...", "keychain:...", "op://...", "env:..."
-func (r Ref) Valid() bool // đúng tiền tố, phần sau không rỗng, không khoảng trắng hay ký tự điều khiển
+func (r Ref) Valid() bool      // đúng dạng của backend (mục Kho bí mật), không ký tự điều khiển
+func (r Ref) Backend() string  // "pass" | "keychain" | "onepassword" | "env" | ""
 
-type Value struct{ b []byte }
-func (Value) String() string   // luôn trả "[redacted]", kể cả khi bị %v hay %+v
-func (v Value) Reveal() []byte // chỉ dùng để ghi vào stdin hoặc env của tiến trình con
+type Value struct{ /* bytes sau một closure, không lộ qua reflection (ADR-0019) */ }
+func (Value) String() string   // luôn trả "[redacted]"; Format, GoString, MarshalText, LogValue cũng vậy
+func (v Value) Reveal() []byte // chỉ dùng để ghi vào stdin hoặc env của tiến trình con, hay pipe của secret-resolve
+func (v Value) Wipe()          // ghi đè bằng số 0, áp cho mọi bản sao
 
 type Resolver interface {
     Resolve(ctx context.Context, r Ref) (Value, error)
 }
 func For(r Ref) (Resolver, error) // chọn backend theo tiền tố
+
+const Timeout = 30 * time.Second // giới hạn một lần giải, kể cả lời nhắc mật khẩu
+type Error struct {               // không bao giờ chứa giá trị hay output của backend
+    Ref     Ref
+    Backend string
+    Program string // chương trình đã chạy; rỗng với env
+    Reason  error  // ErrInvalid, ErrNotInstalled, ErrTimeout, ErrEmpty, ErrUnset, ErrTooLarge, ErrInterrupted, *ExitError
+}
 ```
 
 ```go
@@ -993,7 +1003,7 @@ Mục này đặc tả những tính chất hệ thống phải giữ ở mọi 
 | INV-3 Lũy đẳng | `sync` chạy lần hai ngay sau lần một cho kế hoạch rỗng. | `sync_idempotent.txtar` |
 | INV-4 Tất định | Kế hoạch chỉ phụ thuộc hồ sơ, manifest, trạng thái file và phiên bản binary; cùng đầu vào cho cùng kế hoạch, sắp theo đường dẫn. | Lập kế hoạch hai lần, so từng byte |
 | INV-5 Khả hồi | `self uninstall` sau khi cài trả mọi đường dẫn được quản lý về trạng thái trước khi cài. | `uninstall_restores_home.txtar` |
-| INV-6 Kín bí mật | Không giá trị bí mật nào xuất hiện trong stdout, stderr, file do công cụ ghi, hay đối số tiến trình. | Test quét output, file sinh ra, và `/proc/<pid>/cmdline` trên Linux |
+| INV-6 Kín bí mật | Không giá trị bí mật nào xuất hiện trong stdout, stderr, file do công cụ ghi, hay đối số tiến trình. Ngoại lệ duy nhất là stdout của `internal secret-resolve` khi stdout là pipe: đó là kênh trao key cho `apiKeyHelper` (ADR-0019). | Test quét output, file sinh ra, và `/proc/<pid>/cmdline` trên Linux |
 | INV-7 An toàn khi sập | Dừng đột ngột ở bất kỳ điểm nào trong `Apply` để mỗi file ở đúng một trong hai trạng thái cũ hoặc mới; lần chạy ghi tiếp theo tự hoàn tất hoặc báo rõ. | Test tiêm lỗi tại từng bước của `Apply` |
 | INV-8 Không đệ quy | Shim và launcher không bao giờ gọi lại chính chúng, kể cả khi agent được cài qua trình quản lý phiên bản. | `shim_no_recursion_with_version_manager.txtar` |
 | INV-9 Không mạng | Shim, launcher, hook, `sync` và `doctor` không mở kết nối mạng. | Chạy test trong network namespace rỗng trên Linux CI (`unshare -n`) |
@@ -1381,6 +1391,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `hint.next` | `Next: {command}` | Bước tiếp theo khi không có lỗi |
 | `hint.run` | `Run: {command}` | Lệnh sửa sau lỗi hoặc cảnh báo |
 | `doctor.summary` | `{fail} failures, {warn} warnings` | Dòng cuối của `doctor` |
+| `secret.check_summary` | `{fail} of {count} secret references could not be resolved` | Dòng cuối của `secret check` khi có lỗi |
+| `secret.check_clean` | `All {count} secret references resolved.` | Dòng cuối của `secret check` khi mọi tham chiếu giải được |
+| `secret.check_none` | `The profile has no secret references.` | `secret check` với hồ sơ không có account `api-key` |
 | `doctor.clean` | `All checks passed.` | `doctor` không có cảnh báo hay lỗi |
 | `init.path_confirm` | `Add this line to {file}?` | Trước khi thêm dòng PATH của shim |
 | `init.new_shell` | `Open a new shell to start using the shims.` | Sau khi thêm dòng PATH |
@@ -1391,7 +1404,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài |
 
-Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:` và `warning:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết, `usage.unknown_account`, `usage.unknown_workspace`, `usage.unknown_agent`, `usage.wrong_agent_account`, `usage.missing_agent`, `usage.missing_workspace`; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.why_account`, `usage.why_workspace`, `usage.why_agent`, `usage.color_choices`, `usage.bool_choices`, `usage.format_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), câu cho từng vấn đề của `profile.invalid` (`profile.problem.*`, viết thường như dòng lỗi đầu, ADR-0013), động từ và tên luồng của `state.io_failed` (`io.read`, `io.write`, `io.delete`, `io.create`, `io.lock`, `io.chmod`, `io.stdout`, `io.stdin`, `io.stderr`, `io.run`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), nhãn cột và hàng của `which`, `workspace list`, `workspace show` (`field.*`), thư mục cấu hình mặc định của Claude Code trong lời từ chối của launcher (`field.default_config_dir`), câu lý do của `which` (`which.workspace`, `which.outside_workspace`, `which.disabled`, `which.not_allowed`), dòng `statusline.line` (`{workspace} ({account})`), tóm tắt của shim (`shim.purpose`, `shim.recursion`), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ) (ADR-0015).
+Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:` và `warning:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết, `usage.unknown_account`, `usage.unknown_workspace`, `usage.unknown_agent`, `usage.wrong_agent_account`, `usage.missing_agent`, `usage.missing_workspace`, `usage.missing_account`, `usage.no_secret`, `usage.secret_not_pipe`; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.why_account`, `usage.why_workspace`, `usage.why_agent`, `usage.why_no_secret`, `usage.why_secret_not_pipe`, `usage.color_choices`, `usage.bool_choices`, `usage.format_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), câu cho từng vấn đề của `profile.invalid` (`profile.problem.*`, viết thường như dòng lỗi đầu, ADR-0013), động từ và tên luồng của `state.io_failed` (`io.read`, `io.write`, `io.delete`, `io.create`, `io.lock`, `io.chmod`, `io.stdout`, `io.stdin`, `io.stderr`, `io.run`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), nhãn cột và hàng của `which`, `workspace list`, `workspace show` (`field.*`), thư mục cấu hình mặc định của Claude Code trong lời từ chối của launcher (`field.default_config_dir`), câu lý do của `which` (`which.workspace`, `which.outside_workspace`, `which.disabled`, `which.not_allowed`), dòng `statusline.line` (`{workspace} ({account})`), tóm tắt của shim (`shim.purpose`, `shim.recursion`), dòng tiến độ và dòng `fail` của `secret check` (`secret.progress`, `secret.check_line`) cùng lý do theo loại lỗi (`secret.reason.*`, ADR-0019), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ) (ADR-0015).
 
 ## Luồng lệnh chi tiết
 
@@ -1796,9 +1809,11 @@ Hồ sơ chỉ chứa tham chiếu; công cụ giải tham chiếu ngay trước
 | `op://Dev/OpenAI CI/credential` | 1Password CLI | `op read "op://Dev/OpenAI CI/credential"` | Cả hai, nếu dùng 1Password |
 | `env:OPENAI_CI_KEY` | Biến môi trường | Đọc biến | CI, nơi hệ thống CI đã cấp bí mật |
 
+- Dạng hợp lệ, kiểm khi nạp hồ sơ (ADR-0019): `pass:<đường-dẫn>` tương đối trong kho, không phần rỗng, `.` hay `..`, không bắt đầu bằng `-`; `keychain:<service>/<account>`, hai phần không rỗng, account được chứa `/`; `op://<vault>/<item>/[<section>/]<field>`, như tham chiếu bí mật của 1Password; `env:<TÊN>` là tên biến hợp lệ. Tên trong `pass:`, `keychain:` và `op://` được chứa dấu cách thường nhưng không ở hai đầu; không tham chiếu nào có ký tự điều khiển.
 - Giá trị chỉ đi qua stdin hoặc biến môi trường của đúng tiến trình con, không qua đối số dòng lệnh, file tạm hay log.
-- `sqd secret check` in `ok` hoặc `fail` cho từng tham chiếu, không in giá trị.
-- `squadrn internal secret-resolve` là lệnh nội bộ cho `apiKeyHelper`; nó từ chối chạy khi stdout là terminal.
+- Chương trình của backend chạy với môi trường của tiến trình, stdin rỗng và stderr bị bỏ: chỉ stdout mang giá trị, và không gì backend in ra lọt qua squadrn. Mỗi lần giải tối đa 30 giây, output tối đa 1 MiB; `pass` lấy dòng đầu, các backend khác bỏ một ký tự xuống dòng cuối; giá trị rỗng là lỗi.
+- `sqd secret check` giải mỗi tham chiếu một lần (một tham chiếu dùng chung cho nhiều account chỉ hỏi mật khẩu một lần), in mỗi account một dòng `ok` hoặc `fail` kèm lý do lấy từ loại lỗi (`pass exited with status 1`, `op is not installed`, `the value is empty`), rồi một dòng tóm tắt đếm tham chiếu, không đếm account; có tham chiếu không giải được thì thoát 3, mỗi tham chiếu đó thêm một lỗi `secret.unresolved` vào JSON. Không in giá trị.
+- `squadrn internal secret-resolve <account>` là lệnh nội bộ cho `apiKeyHelper`: in giá trị không kèm xuống dòng. Nó chỉ ghi vào pipe hay socket, nơi `apiKeyHelper` đọc: stdout là terminal (key hiện lên màn hình) hay file (key nằm trên đĩa) thì từ chối với `usage.invalid` (ADR-0019). Chương trình backend bị ngắt bởi tín hiệu là `ErrInterrupted`. Claude Code chạy helper qua `/bin/sh`, gửi output trong cả `X-Api-Key` và `Authorization: Bearer`, cache 5 phút và chạy lại khi gặp 401 hay 403 ([Settings reference § apiKeyHelper](https://code.claude.com/docs/en/settings-reference.md)); sync quote đường dẫn binary cho shell.
 - Công cụ không tạo hay xoay vòng bí mật; việc đó thuộc người dùng và kho bí mật của họ.
 
 ## Vận hành thực chiến

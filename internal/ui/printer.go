@@ -157,6 +157,15 @@ func (p *Printer) Next(command string) {
 	_ = p.write(p.out, hint(p.outColor, true, msg.Escape(command))+"\n")
 }
 
+// Line prints a summary line on stdout, such as the count at the end of a check. Quiet and
+// JSON modes print nothing.
+func (p *Printer) Line(text string) {
+	if p.opts.JSON || p.opts.Quiet {
+		return
+	}
+	_ = p.write(p.out, msg.Escape(text)+"\n")
+}
+
 // Verbose prints a detail line on stderr, only with --verbose and never in JSON mode.
 func (p *Printer) Verbose(line string) {
 	if !p.opts.Verbose || p.opts.JSON {
