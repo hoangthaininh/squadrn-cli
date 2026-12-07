@@ -1,0 +1,38 @@
+# Without a terminal sync needs --yes, and says so before writing anything.
+fresh
+! exec sqd sync
+stderr '^error: confirmation needed but no terminal is attached$'
+stderr '^  Run: sqd sync --yes$'
+! exists $HOME/.local/share/squadrn/accounts
+
+# With --yes it applies the plan it printed.
+exec sqd sync --yes
+stdout '^Plan for account acme-claude$'
+stdout '^Applied 22 changes\.$'
+! stderr .
+
+# Shims, core plugin, account files and links, workspace layers, the manifest.
+exists $HOME/.local/share/squadrn/shims/claude
+exists $HOME/.local/share/squadrn/core/dev/plugins/squadrn-core/hooks/hooks.json
+grep '^name: Explore$' $HOME/.local/share/squadrn/accounts/claude/acme-claude/agents/Explore.md
+grep '^model: haiku$' $HOME/.local/share/squadrn/accounts/claude/acme-claude/agents/Explore.md
+grep '"processWrapper": "/\S+/(sqd|squadrn) internal launch"' $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+grep '"Read\(.env\*\)"' $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+grep '^# Managed by squadrn' $HOME/.local/share/squadrn/accounts/codex/acme-codex/config.toml
+exec sh -c 'test -L "$HOME/.local/share/squadrn/accounts/claude/acme-claude/ide"'
+exists $HOME/.agents/skills/squadrn-handoff/SKILL.md
+grep '"json_key": "permissions.deny\[\\"Read\(.env\*\)\\"\]"' $HOME/.local/state/squadrn/manifest.json
+! exists $HOME/.local/state/squadrn/journal.json
+
+# The machine now runs agents through the shims.
+cd $HOME/work/acme
+exec claude
+stdout '^real claude args: --settings \S+/workspaces/acme/settings.json '
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+
+# --json reports every change and the count applied.
+cd $WORK
+rm $HOME/.local/share/squadrn/accounts/claude/home-claude/agents/Explore.md
+exec sqd sync --yes --json
+stdout '"applied": 1'
+stdout '"account": "home-claude"'

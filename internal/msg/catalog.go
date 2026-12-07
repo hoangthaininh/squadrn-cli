@@ -122,6 +122,9 @@ var texts = map[string]text{
 	"apply.dry_run":           {kind: kindSentence, parts: ps("Dry run: nothing was changed.")},
 	"apply.recovered":         {kind: kindSentence, parts: []phrase{plural("count", "Finished {count} change left by an interrupted run.", "Finished {count} changes left by an interrupted run.")}},
 	"apply.recovery_conflict": {kind: kindDetail, parts: ps("{path} changed during an interrupted run; left as is")},
+	"apply.kept":              {kind: kindDetail, parts: ps("{path} was changed outside squadrn; left as is")},
+	"apply.kept_key":          {kind: kindDetail, parts: ps("{key} in {path} was changed outside squadrn; left as is")},
+	"apply.replaced":          {kind: kindDetail, parts: ps("{path} was changed outside squadrn; it is regenerated and the old file kept in a backup")},
 	"cancelled":               {kind: kindSentence, parts: ps("Cancelled; nothing was changed.")},
 	"hint.next":               {kind: kindLabel, parts: ps("Next: {command}")},
 	"hint.run":                {kind: kindLabel, parts: ps("Run: {command}")},
@@ -158,6 +161,12 @@ var texts = map[string]text{
 	"io.stdin":  {kind: kindDetail, parts: ps("standard input")},
 	"io.stderr": {kind: kindDetail, parts: ps("standard error")},
 	"io.run":    {kind: kindValue, parts: ps("run")},
+
+	// Reasons of config.invalid for a JSON file sync merges keys into (ADR 0021).
+	"json.syntax":     {kind: kindDetail, parts: ps("invalid JSON at byte {offset}")},
+	"json.truncated":  {kind: kindDetail, parts: ps("the JSON ends too early")},
+	"json.trailing":   {kind: kindDetail, parts: ps("data follows the JSON value")},
+	"json.not_object": {kind: kindDetail, parts: ps("the file is not a JSON object")},
 
 	"confirm.no_terminal": {kind: kindDetail, parts: ps("no terminal is attached")},
 	"confirm.json":        {kind: kindDetail, parts: ps("--json never asks")},
@@ -250,6 +259,13 @@ var texts = map[string]text{
 	"help.help.short":       {kind: kindSentence, parts: ps("Show help for a command.")},
 	"help.help.examples":    {kind: kindExamples, parts: ps("sqd help          List all commands\nsqd help version  Show help for one command")},
 	"help.flag.json":        {kind: kindLabel, parts: ps("Print one JSON object for scripts")},
+	"help.flag.dry_run":     {kind: kindLabel, parts: ps("Show changes without making them")},
+	"help.flag.force":       {kind: kindLabel, parts: ps("Allow an agent version outside the tested range")},
+	"help.flag.workspace":   {kind: kindLabel, parts: ps("Limit to one workspace")},
+	"help.flag.yes":         {kind: kindLabel, parts: ps("Answer yes to confirmations")},
+	"help.flag.quiet":       {kind: kindLabel, parts: ps("Print only errors")},
+	"help.sync.short":       {kind: kindSentence, parts: ps("Apply the profile to this machine: shims, plugin, account files.")},
+	"help.sync.examples":    {kind: kindExamples, parts: ps("sqd sync --dry-run         Show what would change\nsqd sync --workspace acme  Apply only one workspace")},
 	"help.flag.format":      {kind: kindLabel, parts: ps("Output syntax: sh, fish or json")},
 	"help.flag.account":     {kind: kindLabel, parts: ps("Use this account instead of the workspace's")},
 

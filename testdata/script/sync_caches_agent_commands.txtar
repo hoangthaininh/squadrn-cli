@@ -1,0 +1,13 @@
+# Sync stores the subcommands each agent lists in --help; a wrapped description adds no
+# command, and an alias adds both names.
+fresh
+exec sqd sync --yes
+cmp $HOME/.local/state/squadrn/agent-commands.json want.json
+
+# The shim then keeps the arguments of a subcommand compat does not know.
+cd $HOME/work/acme
+exec claude workflows list
+stdout '^real claude args: workflows list$'
+
+-- want.json --
+{"claude":["agents","plugin","plugins","workflows"],"codex":["agents","plugin","plugins","workflows"]}

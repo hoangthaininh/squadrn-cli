@@ -24,6 +24,10 @@ type step struct {
 	Before  string      `json:"before,omitempty"` // hash before; empty: absent
 	After   string      `json:"after,omitempty"`  // hash after; empty: absent
 	Backup  string      `json:"backup,omitempty"` // where the before-content is copied
+	Link    string      `json:"link,omitempty"`   // target, for a symlink
+	Keys    []Key       `json:"keys,omitempty"`   // the JSON keys recorded instead of the file
+
+	do func() error // a Do change: applied in order, never journaled
 }
 
 type journal struct {
@@ -31,13 +35,18 @@ type journal struct {
 	Steps  []step `json:"steps"`
 }
 
+// ErrInterrupted is returned by Apply when opts.Done closed between two steps.
+var ErrInterrupted = errors.New("apply interrupted")
+
 // Apply writes the plan through the intent journal (INV-7): it records every change with its
-// before and target hashes, backs up and writes each file atomically, saves the manifest and
-// then removes the journal. The caller holds the lock and has run Recover. With DryRun it
-// only validates. Each path appears once; JSON keys, symlinks and paths that are symlinks are
-// not supported yet. If a write fails, or a file changed since the plan was made, Apply stops
-// there: the changes already made stay recorded in the manifest, the rest are left undone,
-// and the journal is removed, so the next command is not blocked by it.
+// before and target hashes, backs up and writes each file or link atomically, saves the
+// manifest and then removes the journal. The caller holds the lock and has run Recover. With
+// DryRun it only validates. Each path appears once; a file change to a path that is a symlink
+// is refused, and so is a JSONKey change, which Reconcile folds into its file. A Do change
+// runs in its place in the order, outside the journal. If a write fails, a file changed since
+// the plan was made, or opts.Done closes, Apply stops there: the changes already made stay
+// recorded in the manifest, the rest are left undone, and the journal is removed, so the next
+// command is not blocked by it.
 func (pl Plan) Apply(m *Manifest, opts ApplyOptions) error {
 	return pl.apply(m, opts, func(string) error { return nil })
 }
@@ -56,7 +65,7 @@ func (pl Plan) apply(m *Manifest, opts ApplyOptions, crashPoint func(string) err
 	if err := mkdirAll(m.dir, dirMode); err != nil {
 		return err
 	}
-	b, err := json.Marshal(journal{Schema: stateSchema, Steps: steps})
+	b, err := json.Marshal(journal{Schema: stateSchema, Steps: journaled(steps)})
 	if err != nil {
 		return err
 	}
@@ -67,6 +76,19 @@ func (pl Plan) apply(m *Manifest, opts ApplyOptions, crashPoint func(string) err
 		return err
 	}
 	for _, s := range steps {
+		if interrupted(opts.Done) {
+			return m.halt(ErrInterrupted)
+		}
+		if s.do != nil {
+			if err := s.do(); err != nil {
+				return m.halt(err)
+			}
+			writes.Add(1)
+			if err := crashPoint("do:" + s.Path); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := s.unchanged(); err != nil {
 			return m.stop(s, false, err)
 		}
@@ -102,6 +124,11 @@ func (m *Manifest) stop(s step, writing bool, cause error) error {
 	if writing && s.landed() {
 		m.record(s)
 	}
+	return m.halt(cause)
+}
+
+// halt saves the manifest and removes the journal, then returns cause.
+func (m *Manifest) halt(cause error) error {
 	if err := m.Save(); err != nil {
 		return errors.Join(cause, err)
 	}
@@ -118,7 +145,7 @@ func (s step) landed() bool {
 	if err != nil || current != s.After {
 		return false
 	}
-	if s.After != s.Before {
+	if s.After != s.Before || s.Link != "" {
 		return true
 	}
 	fi, err := os.Lstat(s.Path)
@@ -152,8 +179,8 @@ func (pl Plan) steps(m *Manifest, opts ApplyOptions) ([]step, error) {
 			// Recover accepts only this form; anything else would leave a journal no later
 			// run could finish.
 			return nil, fmt.Errorf("change path %q is not absolute and clean", c.Path)
-		case c.JSONKey != "" || c.Symlink != "":
-			return nil, fmt.Errorf("change to %s: JSON keys and symlinks are not supported yet", c.Path)
+		case c.JSONKey != "":
+			return nil, fmt.Errorf("change to %s: a JSON key must go through Reconcile", c.Path)
 		case c.Action != ActionCreate && c.Action != ActionModify && c.Action != ActionDelete:
 			return nil, fmt.Errorf("change to %s: unknown action %q", c.Path, c.Action)
 		case seen[c.Path]:
@@ -161,23 +188,36 @@ func (pl Plan) steps(m *Manifest, opts ApplyOptions) ([]step, error) {
 			return nil, fmt.Errorf("plan changes %s twice", c.Path)
 		}
 		seen[c.Path] = true
-		if fi, err := os.Lstat(c.Path); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
-			// Hashes and backups follow the link while the rename would replace it.
+		if c.Do != nil {
+			steps = append(steps, step{Action: c.Action, Path: c.Path, do: c.Do})
+			continue
+		}
+		if fi, err := os.Lstat(c.Path); err == nil && fi.Mode()&fs.ModeSymlink != 0 &&
+			c.Action != ActionDelete && c.Symlink == "" {
+			// The rename would replace the link, not write the file it points to.
 			return nil, msg.New("state.symlink", map[string]string{"path": c.Path})
 		}
 		before, err := hashFile(c.Path)
 		if err != nil {
 			return nil, err
 		}
-		s := step{Action: c.Action, Path: c.Path, Before: before}
-		if c.Action != ActionDelete {
+		if c.Planned && before != c.Before && !opts.DryRun {
+			return nil, msg.New("state.file_changed", map[string]string{"path": c.Path})
+		}
+		s := step{Action: c.Action, Path: c.Path, Before: before, Keys: c.Keys}
+		switch {
+		case c.Action == ActionDelete:
+		case c.Symlink != "":
+			s.Link, s.After = c.Symlink, linkHash(c.Symlink)
+		default:
 			s.Content, s.Mode, s.After = c.Content, c.Mode.Perm(), hashOf(c.Content)
 			if s.Mode == 0 {
 				s.Mode = privateMode
 			}
 		}
-		// Back up what squadrn did not write itself; its own content can be regenerated.
-		if before != "" && m.entry(c.Path).After != before {
+		// Back up what squadrn did not write itself; its own content can be regenerated. A file
+		// of merged keys is the user's: squadrn changes only its keys, which the manifest holds.
+		if before != "" && len(c.Keys) == 0 && m.entry(c.Path).After != before {
 			s.Backup = filepath.Join(backupRoot, strings.TrimPrefix(c.Path, string(os.PathSeparator)))
 		}
 		steps = append(steps, s)
@@ -193,19 +233,22 @@ func (s step) backup(overwrite bool) error {
 			return nil
 		}
 	}
-	b, mode, err := readWithMode(s.Path)
+	cur, err := readCurrent(s.Path)
 	if err != nil {
-		return readErr(s.Path, err)
+		return err
 	}
 	// A save between the check and this read would put the user's new content in the backup
 	// under the old hash, and uninstall would later restore the wrong file.
-	if hashOf(b) != s.Before {
+	if cur.hash() != s.Before || cur.dir {
 		return msg.New("state.file_changed", map[string]string{"path": s.Path})
 	}
 	if err := mkdirAll(filepath.Dir(s.Backup), dirMode); err != nil {
 		return err
 	}
-	return WriteAtomic(s.Backup, b, mode)
+	if cur.link {
+		return Link(s.Backup, cur.target)
+	}
+	return WriteAtomic(s.Backup, cur.data, cur.mode)
 }
 
 func (s step) write() error {
@@ -220,10 +263,33 @@ func (s step) write() error {
 		writes.Add(1)
 		return syncDir(filepath.Dir(s.Path))
 	}
+	if s.Link != "" {
+		return Link(s.Path, s.Link)
+	}
 	if err := mkdirAll(filepath.Dir(s.Path), dirMode); err != nil {
 		return err
 	}
 	return WriteAtomic(s.Path, s.Content, s.Mode)
+}
+
+// journaled leaves out the Do steps, which the journal cannot repeat.
+func journaled(steps []step) []step {
+	out := make([]step, 0, len(steps))
+	for _, s := range steps {
+		if s.do == nil {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func interrupted(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
 }
 
 // readWithMode reads a file and its permission bits from one open file, so both describe the

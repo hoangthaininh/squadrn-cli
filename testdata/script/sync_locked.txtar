@@ -1,0 +1,10 @@
+# Only one write command at a time: sync waits for the lock, then stops without writing.
+fresh
+holdlock
+! exec sqd sync --yes
+stderr '^error: another squadrn command is changing this machine$'
+! exists $HOME/.local/share/squadrn
+
+# A dry run takes no lock.
+exec sqd sync --dry-run
+stdout '^Dry run: nothing was changed\.$'

@@ -29,6 +29,7 @@ type app struct {
 	getenv                func(string) string
 	color                 colorFlag
 	json                  bool   // --json, on the commands that have it
+	yes, quiet            bool   // --yes and --quiet, on the commands that have them
 	command               string // command path after "sqd", known once flags are parsed
 	p                     *ui.Printer
 }
@@ -133,6 +134,8 @@ func (a *app) printer() *ui.Printer {
 			Stdin:   a.stdin,
 			Color:   string(a.color),
 			JSON:    a.json,
+			Quiet:   a.quiet,
+			Yes:     a.yes,
 			Command: a.command,
 			Home:    a.getenv("HOME"),
 			Getenv:  a.getenv,
@@ -178,7 +181,7 @@ func (a *app) newRootCmd() *cobra.Command {
 		a.command = commandPath(cmd)
 		return flagError(cmd, err)
 	})
-	root.AddCommand(a.newVersionCmd(), a.newEnvCmd(), a.newRunCmd(), a.newWhichCmd(), a.newStatuslineCmd(),
+	root.AddCommand(a.newVersionCmd(), a.newSyncCmd(), a.newEnvCmd(), a.newRunCmd(), a.newWhichCmd(), a.newStatuslineCmd(),
 		a.newWorkspaceCmd(), a.newSecretCmd(), a.newInternalCmd())
 	return root
 }

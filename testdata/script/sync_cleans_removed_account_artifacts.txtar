@@ -1,0 +1,49 @@
+# An account and a workspace dropped from the profile lose what sync wrote for them, but the
+# account's folder, which holds its login and history, stays.
+fresh
+exec sqd sync --yes
+cp profile.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes
+stdout '^  - ~/.local/share/squadrn/accounts/claude/globex-claude/agents/Explore.md$'
+stdout '^  - ~/.local/share/squadrn/accounts/claude/globex-claude/ide$'
+stdout '^  ~ ~/.local/share/squadrn/accounts/claude/globex-claude/settings.json  \(claudeMdExcludes, .*processWrapper'
+stdout '^  - ~/.local/share/squadrn/workspaces/globex/settings.json$'
+! exists $HOME/.local/share/squadrn/accounts/claude/globex-claude/agents/Explore.md
+! exists $HOME/.local/share/squadrn/accounts/claude/globex-claude/ide
+! exists $HOME/.local/share/squadrn/workspaces/globex/settings.json
+exists $HOME/.local/share/squadrn/accounts/claude/globex-claude
+! grep processWrapper $HOME/.local/share/squadrn/accounts/claude/globex-claude/settings.json
+
+# Without a Codex account the Codex files and the shared skills go too.
+stdout '^  - ~/.local/share/squadrn/accounts/codex/acme-codex/config.toml$'
+stdout '^  - ~/.agents/skills/squadrn-handoff/SKILL.md$'
+! exists $HOME/.agents/skills/squadrn-handoff/SKILL.md
+
+exec sqd sync --yes
+stdout '^Nothing to change\.$'
+
+-- profile.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.home-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "acme-claude"
+[workspace.acme.agent]
+tier = "fast"
+[workspace.shared]
+dir    = "~/work/shared"
+claude = "acme-claude"
+[workspace.home]
+dir    = "~/code"
+claude = "home-claude"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"

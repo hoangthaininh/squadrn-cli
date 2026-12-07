@@ -149,7 +149,6 @@ func TestApply_RejectsChangesOutsideItsScope(t *testing.T) {
 		"unclean path": {Action: ActionCreate, Path: filepath.Join(dir, "a") + "/../b"},
 		"double slash": {Action: ActionCreate, Path: dir + "//x"},
 		"json key":     {Action: ActionModify, Path: filepath.Join(dir, "s.json"), JSONKey: "permissions.deny"},
-		"symlink":      {Action: ActionCreate, Path: filepath.Join(dir, "l"), Symlink: "/x"},
 		"unknown":      {Action: "move", Path: filepath.Join(dir, "x")},
 	}
 	for name, c := range tests {

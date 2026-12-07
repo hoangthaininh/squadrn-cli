@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/rogpeppe/go-internal/testscript"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
 )
 
 const cliPackage = "github.com/hoangthaininh/squadrn-cli/internal/cli"
@@ -31,8 +33,10 @@ func TestScript(t *testing.T) {
 		t.Cleanup(func() { gatherCoverage(t, dir) })
 	}
 	testscript.Run(t, testscript.Params{
-		Dir:  filepath.Join("..", "..", "testdata", "script"),
-		Cmds: map[string]func(*testscript.TestScript, bool, []string){"machine": cmdMachine},
+		Dir: filepath.Join("..", "..", "testdata", "script"),
+		Cmds: map[string]func(*testscript.TestScript, bool, []string){
+			"machine": cmdMachine, "fresh": cmdFresh, "holdlock": cmdHoldLock,
+		},
 	})
 }
 
@@ -118,6 +122,72 @@ func cmdMachine(ts *testscript.TestScript, neg bool, args []string) {
 	}
 	ts.Setenv("HOME", home)
 	ts.Setenv("PATH", strings.Join([]string{shims, fake, bin, "/usr/bin", "/bin"}, string(os.PathListSeparator)))
+}
+
+// versionedAgent stands in for a real agent that sync detects: --version and --help answer
+// like the real ones (the help's Commands section has a wrapped description and an alias),
+// anything else prints its arguments and environment. FAKE_CLAUDE_VERSION and FAKE_CODEX_VERSION override
+// the versions, which default to ones compat has tested.
+const versionedAgent = `#!/bin/sh
+name=$(basename "$0")
+case "$1" in
+--version)
+	if [ "$name" = claude ]; then echo "${FAKE_CLAUDE_VERSION:-2.1.337} (Claude Code)"; else echo "codex-cli ${FAKE_CODEX_VERSION:-0.171.0}"; fi ;;
+--help)
+	cat <<'HELP'
+Usage: agent [options] [command] [prompt]
+
+Options:
+  -h, --help              Show help
+
+Commands:
+  agents [options]        List configured agents
+  plugin|plugins          Manage plugins; this description wraps
+                          onto a second line
+  workflows               Run workflows
+
+HELP
+	;;
+*) echo "real $name args: $*"; env | sort ;;
+esac
+`
+
+// cmdFresh sets up a machine before its first sync, under HOME=$WORK/home: the profile of
+// cmdMachine and the workspace folders, nothing of squadrn's own. Fake agents that answer
+// --version and --help are in $WORK/fake. PATH is the shim folder (empty until sync makes
+// the links), the fake agents, then the folder of the test commands.
+func cmdFresh(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 0 {
+		ts.Fatalf("usage: fresh")
+	}
+	home := ts.MkAbs("home")
+	profile := filepath.Join(home, ".config", "squadrn", "profile", "squadrn.toml")
+	ts.Check(os.MkdirAll(filepath.Dir(profile), 0o700))
+	ts.Check(os.WriteFile(profile, []byte(machineProfile), 0o600))
+	for _, dir := range []string{"work/acme/api", "work/acme/globex", "work/shared", "code"} {
+		ts.Check(os.MkdirAll(filepath.Join(home, dir), 0o700))
+	}
+	fake := ts.MkAbs("fake")
+	ts.Check(os.MkdirAll(fake, 0o700))
+	for _, name := range []string{"claude", "codex"} {
+		ts.Check(os.WriteFile(filepath.Join(fake, name), []byte(versionedAgent), 0o755)) //nolint:gosec // a test program
+	}
+	sqd, err := exec.LookPath("sqd")
+	ts.Check(err)
+	shims := filepath.Join(home, ".local", "share", "squadrn", "shims")
+	ts.Setenv("HOME", home)
+	ts.Setenv("PATH", strings.Join([]string{shims, fake, filepath.Dir(sqd), "/usr/bin", "/bin"}, string(os.PathListSeparator)))
+}
+
+// cmdHoldLock takes squadrn's process lock in $HOME/.local/state/squadrn until the script
+// ends, as another sync running would.
+func cmdHoldLock(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 0 {
+		ts.Fatalf("usage: holdlock")
+	}
+	release, err := state.Lock(filepath.Join(ts.Getenv("HOME"), ".local", "state", "squadrn"), 0)
+	ts.Check(err)
+	ts.Defer(release)
 }
 
 // Under -cover each child of this test binary writes its coverage at exit, the meta-data

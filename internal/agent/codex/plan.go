@@ -24,8 +24,12 @@ func (c *Codex) Plan(a profile.Account, _ profile.Profile) []state.Change {
 	file := func(rel string, content []byte) state.Change {
 		return state.Change{Action: state.ActionCreate, Path: filepath.Join(home, rel), Content: content, Mode: fileMode, Account: a.Name}
 	}
+	config := file("config.toml", c.config())
+	// Codex may write its own state into config.toml, such as trusted projects: once it
+	// differs from what squadrn wrote, sync keeps it (ADR 0021).
+	config.Preserve = true
 	changes := []state.Change{
-		file("config.toml", c.config()),
+		config,
 		file("review.config.toml", c.review()),
 		file(filepath.Join("agents", "explorer.toml"), c.explorer()),
 	}

@@ -118,6 +118,16 @@ func (p *Printer) Warn(e *msg.Error) {
 	_ = p.write(p.err, p.threeParts(paint(p.errColor, yellow, msg.Text("warning.label", nil)), e))
 }
 
+// WarnLine prints a one-line warning under the warning label on stderr, for a problem that
+// needs no reason or command, such as a file sync leaves to the user. Quiet and JSON modes
+// print nothing.
+func (p *Printer) WarnLine(text string) {
+	if p.opts.JSON || p.opts.Quiet {
+		return
+	}
+	_ = p.write(p.err, paint(p.errColor, yellow, msg.Text("warning.label", nil))+" "+msg.Escape(text)+"\n")
+}
+
 // threeParts renders e after label: what happened, why, and the command to run or the note
 // that replaces it, wrapped to the terminal.
 func (p *Printer) threeParts(label string, e *msg.Error) string {

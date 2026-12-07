@@ -68,18 +68,25 @@ func validStep(stateDir string, s step) bool {
 		s.Backup != "" && (s.Before == "" || !underBackups(stateDir, s.Backup)) {
 		return false
 	}
-	switch s.Action {
-	case ActionDelete:
-		return s.After == "" && len(s.Content) == 0 && s.Mode == 0
-	case ActionCreate, ActionModify:
-		return s.After == hashOf(s.Content) && s.Mode != 0 && s.Mode&^fs.ModePerm == 0
+	for _, k := range s.Keys {
+		if k.Name == "" || !validHash(k.After) {
+			return false
+		}
 	}
-	return false
+	switch {
+	case s.Action == ActionDelete:
+		return s.After == "" && len(s.Content) == 0 && s.Mode == 0 && s.Link == ""
+	case s.Action != ActionCreate && s.Action != ActionModify:
+		return false
+	case s.Link != "":
+		return s.After == linkHash(s.Link) && len(s.Content) == 0 && s.Mode == 0 && len(s.Keys) == 0
+	}
+	return s.After == hashOf(s.Content) && s.Mode != 0 && s.Mode&^fs.ModePerm == 0
 }
 
 func (m *Manifest) recoverStep(s step, report *RecoveryReport) error {
-	if fi, err := os.Lstat(s.Path); err == nil && !fi.Mode().IsRegular() {
-		// A link or directory now sits where squadrn wrote a file: not squadrn's to touch.
+	if fi, err := os.Lstat(s.Path); err == nil && !fi.Mode().IsRegular() && fi.Mode()&fs.ModeSymlink == 0 {
+		// A directory now sits where squadrn wrote a file: not squadrn's to touch.
 		report.Conflicts = append(report.Conflicts, s.Path)
 		return nil
 	}
@@ -101,7 +108,7 @@ func (m *Manifest) recoverStep(s step, report *RecoveryReport) error {
 				return err
 			}
 		}
-		if fi, err := os.Lstat(s.Path); err == nil && fi.Mode().Perm() != s.Mode.Perm() {
+		if fi, err := os.Lstat(s.Path); err == nil && s.Link == "" && fi.Mode().Perm() != s.Mode.Perm() {
 			if err := s.write(); err != nil {
 				return err
 			}
@@ -117,6 +124,10 @@ func (m *Manifest) recoverStep(s step, report *RecoveryReport) error {
 		}
 	default:
 		report.Conflicts = append(report.Conflicts, s.Path)
+		if len(s.Keys) > 0 {
+			m.recordLandedKeys(s)
+			return nil
+		}
 		// The original was backed up before the user's edit: keep it in the manifest, so
 		// uninstall can still restore it. A differing After marks the edit as the user's.
 		if _, err := os.Lstat(s.Backup); s.Backup != "" && err == nil {
@@ -129,11 +140,31 @@ func (m *Manifest) recoverStep(s step, report *RecoveryReport) error {
 	return nil
 }
 
+// recordLandedKeys records the keys of an interrupted JSON change that the file, edited
+// since by someone else, holds as squadrn wrote them: the agent may rewrite the file after
+// the crash, and a key squadrn wrote must stay known so uninstall can take it out.
+func (m *Manifest) recordLandedKeys(s step) {
+	cur, err := readCurrent(s.Path)
+	if err != nil || cur.link || cur.dir {
+		return
+	}
+	doc, err := parseDoc(cur.data)
+	if err != nil {
+		return
+	}
+	for _, k := range s.Keys {
+		st := doc.state(k.Name)
+		if k.After != "" && st.present && st.hash == k.After || k.After == "" && st.owned && !st.present {
+			m.recordKey(s.Path, k)
+		}
+	}
+}
+
 // removeTemps deletes temporary files WriteAtomic left in dir when its process was killed.
 func removeTemps(dir string) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), tempPrefix) && e.Type().IsRegular() {
+		if strings.HasPrefix(e.Name(), tempPrefix) && (e.Type().IsRegular() || e.Type()&fs.ModeSymlink != 0) {
 			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}

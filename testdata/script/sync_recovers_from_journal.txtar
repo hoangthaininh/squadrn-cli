@@ -1,0 +1,21 @@
+# INV-7: a journal left by an interrupted run is finished before sync plans anything.
+fresh
+mkdir $HOME/.local/state/squadrn
+exec sh -c 'printf "{\"schema_version\":1,\"steps\":[{\"action\":\"create\",\"path\":\"%s/notes.md\",\"mode\":384,\"content\":\"aGkK\",\"after\":\"sha256:98ea6e4f216f2fb4b69fff9b3a44842c38686ca685f3f55dc48c5d3fb1107be4\"}]}" "$HOME" > "$HOME/.local/state/squadrn/journal.json"'
+exec sqd sync --yes
+stdout '^Finished 1 change left by an interrupted run\.$'
+cmp $HOME/notes.md hi.txt
+! exists $HOME/.local/state/squadrn/journal.json
+grep '"path": ".*/notes.md"' $HOME/.local/state/squadrn/manifest.json
+
+# A file the user changed since is left as it is and reported.
+exec sh -c 'printf "{\"schema_version\":1,\"steps\":[{\"action\":\"create\",\"path\":\"%s/todo.md\",\"mode\":384,\"content\":\"aGkK\",\"after\":\"sha256:98ea6e4f216f2fb4b69fff9b3a44842c38686ca685f3f55dc48c5d3fb1107be4\"}]}" "$HOME" > "$HOME/.local/state/squadrn/journal.json"'
+cp mine.txt $HOME/todo.md
+exec sqd sync --yes
+stderr '^warning: ~/todo.md changed during an interrupted run; left as is$'
+cmp $HOME/todo.md mine.txt
+
+-- hi.txt --
+hi
+-- mine.txt --
+mine
