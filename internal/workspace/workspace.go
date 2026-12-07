@@ -40,21 +40,21 @@ func ProfilePath(dirs xdg.Dirs, home string, getenv func(string) string) (string
 type Machine struct {
 	Profile *profile.Profile
 	Dirs    xdg.Dirs
-	Version string // names the core plugin folder
+	Version string     // names the core plugin folder
+	Host    agent.Host // what Detect, Plan, Login and Status need; the shim leaves it empty
 }
 
-// launcher is the part of agent.Adapter the shim uses.
-type launcher interface {
-	Name() string
-	Env(a profile.Account, w profile.Workspace) []agent.EnvVar
-	LaunchArgs(a profile.Account, w profile.Workspace) []string
+// Adapters returns every agent's adapter, claude then codex. It stands in for the spec's
+// agent.All, which agent cannot provide without importing its own subpackages (ADR 0020).
+func (m Machine) Adapters() []agent.Adapter {
+	return []agent.Adapter{m.adapter(profile.AgentClaude), m.adapter(profile.AgentCodex)}
 }
 
-func (m Machine) adapter(a profile.Agent) launcher {
+func (m Machine) adapter(a profile.Agent) agent.Adapter {
 	if a == profile.AgentCodex {
-		return codex.New(m.Dirs, m.Profile.Tiers.Codex)
+		return codex.New(m.Dirs, m.Profile.Tiers.Codex, m.Host)
 	}
-	return claude.New(m.Dirs, m.Version)
+	return claude.New(m.Dirs, m.Version, m.Host)
 }
 
 // Resolve returns the workspace that owns dir: the longest matching prefix (INV-2). A dir in

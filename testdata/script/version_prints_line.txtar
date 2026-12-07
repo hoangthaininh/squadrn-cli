@@ -1,8 +1,0 @@
-# Both command names print one version line on stdout and nothing on stderr.
-exec sqd version
-stdout '^squadrn \S+ \(\S+, built \S+\)\n$'
-! stderr .
-
-exec squadrn version
-stdout '^squadrn \S+ \(\S+, built \S+\)\n$'
-! stderr .

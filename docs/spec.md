@@ -314,12 +314,13 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0017 | Hook `guard-workspace` có trước mốc hook: package `internal/hook` chỉ có hook này, lệnh `internal hook`, shim sinh `hooks.json` khi giải nén; hồ sơ hỏng thì chặn, đầu vào lạ thì cho qua, tên hook lạ thì chặn; xác nhận mục 10 của ADR-0015 |
 | 0018 | Shim đặt lại độ sâu và giải lại khi thư mục hiện tại thuộc workspace khác `SQUADRN_WORKSPACE` thừa kế; ngoài mọi workspace thì không |
 | 0019 | Bí mật: backend là file trong package `secret`; `Value` giữ byte sau closure; dạng tham chiếu chặt hơn và `op://` nhận dấu cách; định dạng `secret check`; `secret-resolve` chỉ ghi vào pipe, từ chối terminal và file bằng `usage.invalid`; INV-6 có ngoại lệ cho stdout của `secret-resolve` |
+| 0020 | Adapter: `workspace.Machine.Adapters()` thay `agent.All()`; `agent.Host` truyền vào lúc khởi tạo; mẫu cấu hình trong đặc tả là nguyên file và được test so từng byte; mẫu `Explore.md`; thiếu `tier.codex` thì không ghi model; luật nhận ra cách cài; chiều phụ thuộc mới của adapter và `profile` (M5) |
 
 ### Hợp đồng mã nguồn
 
 Kiểu và chữ ký hàm công khai của từng package. Tên trường, tên hàm và chiều phụ thuộc là bắt buộc; phần thân hàm do người build viết.
 
-**Chiều phụ thuộc.** `cmd/squadrn` chọn giữa `shim.Main` và `cli.Execute`. `cli` dùng mọi package khác; không package nào dùng `cli`. `shim` dùng `workspace`, `agent`, `profile`, `xdg`, `msg`, `assets`, `compat`, `ui` (ADR-0015). `agent/claude` và `agent/codex` dùng `profile`, `secret`, `state`, `assets`. `workspace` dùng `profile`, `xdg`, `agent`, `agent/claude`, `agent/codex`, `config`. `config` dùng `msg`, `profile`, `xdg`. `msg` và `xdg` không dùng package nội bộ nào. Vòng phụ thuộc là lỗi build.
+**Chiều phụ thuộc.** `cmd/squadrn` chọn giữa `shim.Main` và `cli.Execute`. `cli` dùng mọi package khác; không package nào dùng `cli`. `shim` dùng `workspace`, `agent`, `profile`, `xdg`, `msg`, `assets`, `compat`, `ui` (ADR-0015). `agent/claude` và `agent/codex` dùng `agent`, `profile`, `secret`, `state`, `compat`, `msg`, `xdg` (ADR-0020). `profile` dùng `compat`, `msg`, `secret`, `xdg`. `workspace` dùng `profile`, `xdg`, `agent`, `agent/claude`, `agent/codex`, `config`. `config` dùng `msg`, `profile`, `xdg`. `msg` và `xdg` không dùng package nội bộ nào. Vòng phụ thuộc là lỗi build.
 
 ```go
 // internal/profile
@@ -464,11 +465,28 @@ type Terminal struct {
     In       io.Reader
     Out, Err io.Writer
 }
+// Host là thứ adapter cần từ máy ngoài hồ sơ, do nơi gọi gom và truyền vào lúc khởi tạo,
+// để adapter không giữ trạng thái toàn cục và Plan là hàm thuần (ADR-0020).
+type Host struct {
+    Home         string                       // thư mục home, tuyệt đối
+    Binary       string                       // đường dẫn ổn định của squadrn trên PATH
+    Instructions []byte                       // AGENTS.md của hồ sơ; nil khi không có
+    Environ      []string                     // môi trường gốc của lệnh agent
+    Find         func(name string) (string, error) // binary thật của agent, bỏ qua shim
+}
+func (h Host) Locate(name string) (string, error)                 // ErrNotInstalled
+func (h Host) Detect(ctx context.Context, name string) (Install, error) // "<binary> --version"
+func (h Host) Probe(ctx context.Context, path string, args []string, vars []EnvVar) ([]byte, int, error)
+func (h Host) Interact(ctx context.Context, name string, args []string, vars []EnvVar, t Terminal) error
+func Apply(environ []string, vars []EnvVar) []string // workspace.Apply gọi hàm này
 
 var ErrUnsupported = errors.New("not supported by this agent")
+var ErrNotInstalled = errors.New("agent is not installed")
+var ErrUnknownVersion = errors.New("agent version is unreadable")
+type ExitError struct{ Name string; Code int } // lệnh agent thoát với mã nơi gọi không chờ
 
-// Adapter: xem mục Giao diện adapter.
-func All() []Adapter // claude rồi codex, thứ tự cố định
+// Adapter: xem mục Giao diện adapter. Danh sách adapter là workspace.Machine.Adapters(),
+// claude rồi codex: agent không import được package con của chính nó (ADR-0020).
 ```
 
 ```go
@@ -625,7 +643,9 @@ type Machine struct {
     Profile *profile.Profile
     Dirs    xdg.Dirs
     Version string
+    Host    agent.Host // shim để trống; sync, doctor, account login điền
 }
+func (m Machine) Adapters() []agent.Adapter // claude rồi codex, thứ tự cố định (ADR-0020)
 func (m Machine) Resolve(dir string) (profile.Workspace, bool) // gồm worktree ngoài mọi workspace
 func (m Machine) Account(ws profile.Workspace, a profile.Agent) (profile.Account, bool)
 func (m Machine) Env(ws profile.Workspace) []agent.EnvVar // biến của mọi agent workspace cho phép
@@ -802,7 +822,7 @@ Quy tắc kiểm khi nạp hồ sơ (ADR-0013). Mọi vấn đề được báo 
 - Tên account và workspace đúng mẫu; account Claude bắt buộc có `plan`; `auth = "api-key"` bắt buộc có `secret`, và `secret` phải là tham chiếu (`pass:`, `keychain:`, `op://`, `env:`); kiểu auth khác không được có `secret`.
 - Khóa `claude` và `codex` của workspace trỏ tới account có thật và đúng agent. Agent không có khóa trong workspace thì không được phép ở đó: shim và `sqd run` dừng với mã 5.
 - Workspace được phép lồng nhau; một thư mục thuộc workspace có thư mục là tiền tố dài nhất của nó, so theo ranh giới đường dẫn đã chuẩn hóa (nên `~/work/acme` và `~/work/acme-old` là hai thư mục khác nhau). `dir` không được chứa ký tự điều khiển. Hai workspace không được có cùng thư mục, so sau khi giải liên kết và, trên macOS, không phân biệt hoa thường. Thư mục mà máy này không giải được (thư mục cha không có quyền, một file chắn đường) được so như đã viết, không bị báo lỗi, vì một hồ sơ dùng chung cho nhiều máy. Nhờ vậy người để mọi dự án trong `~/code` vẫn gắn được riêng một thư mục khách hàng bên trong. Khóa `identity` của account, nếu có, là email mà `claude auth status` phải trả về: `account login` kiểm ngay sau khi đăng nhập, `doctor` kiểm mỗi lần chạy, để một lần đăng nhập nhầm phiên trình duyệt bị phát hiện thay vì âm thầm gắn sai danh tính.
-- Mỗi gói của account Claude phải có bảng `tier.claude.<gói>` tương ứng; mỗi bảng bậc (`tier.claude.<gói>` và `tier.codex`, bảng sau là tùy chọn) phải có đủ `fast`, `balanced` và `deep`. `plan` của account Claude là `pro`, `max`, `ultra`, `team`, `enterprise` hoặc `api` (ADR-0014). `agent.effort` là một trong `low`, `medium`, `high`, `xhigh`; `effortLevel` không nhận `max` ([Model configuration](https://code.claude.com/docs/en/model-config), mục Adjust effort level). `agent.model` và `agent.advisor` là bí danh hoặc tên model mà `internal/compat/agents.toml` biết; tới M5 chỉ kiểm hình dạng (ADR-0014): `agent.model` nhận `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan`, `default` hoặc tên `claude-...`, và `[1m]` chỉ đi sau `sonnet`, `opus`, `opusplan` hay một tên đầy đủ, như bảng bí danh của docs; `agent.advisor` nhận `fable`, `opus`, `sonnet` hoặc tên đầy đủ, các giá trị mà `advisorModel` chấp nhận ([Advisor](https://code.claude.com/docs/en/advisor)), không kèm `[1m]`; `identity` là một địa chỉ email; `client` là chuỗi tự do. Với account Claude, `auth = "wif"` chỉ hợp lệ với `plan = "api"`; account Codex dùng `wif` với gói nào cũng được, hoặc không có gói, vì WIF của Codex (beta) chạy trong một workspace ChatGPT được quản lý ([OpenAI: Workload identity federation](https://developers.openai.com/api/docs/guides/workload-identity-federation)). Không agent nào nhận `secret` khi dùng `wif`.
+- Mỗi gói của account Claude phải có bảng `tier.claude.<gói>` tương ứng; mỗi bảng bậc (`tier.claude.<gói>` và `tier.codex`, bảng sau là tùy chọn) phải có đủ `fast`, `balanced` và `deep`. `plan` của account Claude là `pro`, `max`, `ultra`, `team`, `enterprise` hoặc `api` (ADR-0014). `agent.effort` là một trong `low`, `medium`, `high`, `xhigh`; `effortLevel` không nhận `max` ([Model configuration](https://code.claude.com/docs/en/model-config), mục Adjust effort level). `agent.model` và `agent.advisor` là bí danh mà bảng `[claude.models]` của `internal/compat/agents.toml` liệt kê, hoặc tên model đầy đủ (ADR-0014, ADR-0020): `agent.model` nhận `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan`, `default` hoặc tên `claude-...`, và `[1m]` chỉ đi sau `sonnet`, `opus`, `opusplan` hay một tên đầy đủ, như bảng bí danh của docs; `agent.advisor` nhận `fable`, `opus`, `sonnet` hoặc tên đầy đủ, các giá trị mà `advisorModel` chấp nhận ([Advisor](https://code.claude.com/docs/en/advisor)), không kèm `[1m]`; `identity` là một địa chỉ email; `client` là chuỗi tự do. Với account Claude, `auth = "wif"` chỉ hợp lệ với `plan = "api"`; account Codex dùng `wif` với gói nào cũng được, hoặc không có gói, vì WIF của Codex (beta) chạy trong một workspace ChatGPT được quản lý ([OpenAI: Workload identity federation](https://developers.openai.com/api/docs/guides/workload-identity-federation)). Không agent nào nhận `secret` khi dùng `wif`.
 - `agent.toolchains` chỉ nhận `pnpm`, `npm`, `yarn`, `bun`, `go`, `uv`; `agent.tier` là `fast`, `balanced` hoặc `deep`; `agent.domains` là tên miền trần gồm một hay nhiều nhãn (kể cả `localhost` và punycode), có thể bắt đầu bằng `*.`, không có giao thức, đường dẫn hay cổng (chặt hơn Claude Code, vốn nhận `host:port`; nới ra khi có nhu cầu thật); `agent.allow` phải đúng cú pháp quy tắc quyền của Claude Code (`Tool` hoặc `Tool(mẫu)`, [Permissions](https://code.claude.com/docs/en/permissions), mục Permission rule syntax) và không được là quy tắc mở toàn bộ: tên công cụ trần (`Bash`), mẫu chỉ gồm ký tự đại diện và gốc đường dẫn (`Bash(*)`, `Bash(:*)`, `Read(//**)`, `Edit(~/**)`), `WebFetch(domain:*)`, server MCP trần (`mcp__github`) hay tên MCP có phần rỗng hoặc chỉ là ký tự đại diện (`mcp__github__*`). Tên MCP đầy đủ `mcp__<server>__<tool>` được đứng trần; quy tắc MCP không nhận mẫu trong ngoặc, vì Claude Code bỏ qua chúng. Mẫu rỗng như `Bash( )` là quy tắc sai. Hai dạng Claude Code bỏ qua hoặc hiểu khác ý người viết cũng bị từ chối (ADR-0014): quy tắc ghi tên trường chính của công cụ (`Bash(command:rm *)`, `Read(file_path:...)`, `Grep(path:...)`, `NotebookEdit(notebook_path:...)`, `WebFetch(url:...)`), vì Claude Code bỏ qua chúng ([Permissions](https://code.claude.com/docs/en/permissions), mục Permission rule syntax); và mẫu `Read`, `Edit`, `Cd` bắt đầu bằng một dấu `/`, vì trong file `--settings` nó tính từ thư mục chứa file đó, tức thư mục của squadrn, không phải dự án; viết `./đường-dẫn`, `//đường/dẫn/tuyệt/đối` hoặc `~/đường-dẫn`.
 - `gate.timeout` là khoảng thời gian dạng Go (`"90s"`), lớn hơn 0 và không vượt 180 giây, là timeout mà squadrn đặt cho hook Stop trong `hooks.json` của plugin lõi (giá trị của squadrn, không phải giới hạn của Claude Code).
 
@@ -817,7 +837,7 @@ Cấu hình Claude Code chia hai tầng, để phần an toàn không phụ thu�
 
 `sync` sinh file của tầng workspace từ bảng `[workspace.<tên>.agent]`; shim nạp nó bằng `claude --settings <file>`. Đây là tầng settings chính thức dành cho từng phiên, đứng trên settings của dự án và của người dùng ([Settings](https://code.claude.com/docs/en/settings)), nên không file nào phải ghi vào repo.
 
-File tầng workspace luôn chép lại nguyên các khóa an toàn của tầng account (quy tắc chặn, khóa chế độ bỏ qua quyền, `sandbox.enabled`, `claudeMdExcludes`). Docs nói các khóa danh sách như `permissions.allow` được gộp giữa các file chứ không thay nhau ([Settings](https://code.claude.com/docs/en/settings), mục Lists merge instead of overriding), nên chép lại không cần cho hiệu lực; nó được giữ để file tầng workspace tự đủ khi đọc riêng, và để quy tắc an toàn vẫn đứng nếu một bản Claude Code sau đổi cách gộp. Ví dụ dưới chỉ hiện phần riêng của workspace.
+File tầng workspace luôn chép lại nguyên các khóa an toàn của tầng account (quy tắc chặn, khóa chế độ bỏ qua quyền, `sandbox.enabled`, `claudeMdExcludes`). Docs nói các khóa danh sách như `permissions.allow` được gộp giữa các file chứ không thay nhau ([Settings](https://code.claude.com/docs/en/settings), mục Lists merge instead of overriding), nên chép lại không cần cho hiệu lực; nó được giữ để file tầng workspace tự đủ khi đọc riêng, và để quy tắc an toàn vẫn đứng nếu một bản Claude Code sau đổi cách gộp. Ví dụ dưới là nguyên file, đúng từng byte `sync` ghi (ADR-0020).
 
 | Toolchain | Nhận diện bằng | Lệnh được phép | Lệnh gate mặc định | Tên miền mặc định |
 | --- | --- | --- | --- | --- |
@@ -848,18 +868,48 @@ Preset của các toolchain nằm trong `internal/compat/toolchains.toml` (nhún
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "model": "sonnet",
+  "effortLevel": "high",
+  "advisorModel": "opus",
   "permissions": {
-    "allow": ["Bash(pnpm test *)", "Bash(pnpm lint *)", "Bash(pnpm typecheck *)",
-              "Bash(go test *)", "Bash(go vet *)", "Bash(go build *)", "Bash(pnpm db:status *)"]
+    "allow": [
+      "Bash(pnpm test *)",
+      "Bash(pnpm lint *)",
+      "Bash(pnpm typecheck *)",
+      "Bash(go test *)",
+      "Bash(go vet *)",
+      "Bash(go build *)",
+      "Bash(pnpm db:status *)"
+    ],
+    "deny": [
+      "Read(.env*)",
+      "Read(*.pem)",
+      "Read(*.key)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "ListAgents"
+    ],
+    "disableBypassPermissionsMode": "disable"
   },
   "sandbox": {
-    "network": { "allowedDomains": ["registry.npmjs.org", "proxy.golang.org", "sum.golang.org",
-                                     "github.com", "binaries.prisma.sh"] }
-  }
+    "enabled": true,
+    "network": {
+      "allowedDomains": [
+        "registry.npmjs.org",
+        "proxy.golang.org",
+        "sum.golang.org",
+        "github.com",
+        "binaries.prisma.sh"
+      ]
+    }
+  },
+  "claudeMdExcludes": [
+    "/home/you/.claude/CLAUDE.md",
+    "/home/you/.claude/rules/**"
+  ]
 }
 ```
 
-File trên là tầng workspace sinh cho `acme` trong hồ sơ mẫu: preset `pnpm` và `go`, cộng `agent.allow` và `agent.domains`, model bậc `balanced` của gói Max.
+File trên là tầng workspace sinh cho `acme` trong hồ sơ mẫu, với home là `/home/you`: preset `pnpm` và `go` cộng `agent.allow` và `agent.domains` (bỏ phần trùng, giữ thứ tự); `model`, `effortLevel`, `advisorModel` lấy thẳng từ `agent.model`, `agent.effort`, `agent.advisor`; quy tắc chặn, khóa chế độ bỏ qua quyền, `sandbox.enabled` và `claudeMdExcludes` chép từ tầng account, cộng quy tắc chặn `ListAgents` vì workspace không bật `cross_session`. Workspace không đặt `agent.model` lẫn `agent.tier` thì không có khóa `model`, và phiên dùng model mặc định của account.
 
 ### Thiết lập máy: `config.toml`
 
@@ -1402,7 +1452,8 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `profile.confirm` | `Apply {count} new profile commits from {remote}?` | Trước khi áp `profile pull` |
 | `profile.current` | `Profile is up to date.` | `profile pull` không có commit mới |
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
-| `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài |
+| `version.tested` | `Tested with Claude Code {claude_min} to {claude_max} and Codex {codex_min} to {codex_max}` | `sqd version`, dòng thứ hai |
+| `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài; không có với bản build từ mã nguồn |
 
 Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:` và `warning:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết, `usage.unknown_account`, `usage.unknown_workspace`, `usage.unknown_agent`, `usage.wrong_agent_account`, `usage.missing_agent`, `usage.missing_workspace`, `usage.missing_account`, `usage.no_secret`, `usage.secret_not_pipe`; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.why_account`, `usage.why_workspace`, `usage.why_agent`, `usage.why_no_secret`, `usage.why_secret_not_pipe`, `usage.color_choices`, `usage.bool_choices`, `usage.format_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), câu cho từng vấn đề của `profile.invalid` (`profile.problem.*`, viết thường như dòng lỗi đầu, ADR-0013), động từ và tên luồng của `state.io_failed` (`io.read`, `io.write`, `io.delete`, `io.create`, `io.lock`, `io.chmod`, `io.stdout`, `io.stdin`, `io.stderr`, `io.run`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), nhãn cột và hàng của `which`, `workspace list`, `workspace show` (`field.*`), thư mục cấu hình mặc định của Claude Code trong lời từ chối của launcher (`field.default_config_dir`), câu lý do của `which` (`which.workspace`, `which.outside_workspace`, `which.disabled`, `which.not_allowed`), dòng `statusline.line` (`{workspace} ({account})`), tóm tắt của shim (`shim.purpose`, `shim.recursion`), dòng tiến độ và dòng `fail` của `secret check` (`secret.progress`, `secret.check_line`) cùng lý do theo loại lỗi (`secret.reason.*`, ADR-0019), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ) (ADR-0015).
 
@@ -1514,6 +1565,20 @@ Mỗi tài khoản Claude là một thư mục `CLAUDE_CONFIG_DIR` riêng; adapt
 
 `CLAUDE_CONFIG_DIR` và `CLAUDE_CODE_PLUGIN_DIRS` không được ghi vào file nào: shim đặt chúng lúc agent khởi chạy.
 
+Subagent `Explore` sinh cho account gói Team, bậc `fast` là `haiku`. Danh tính của subagent lấy từ trường `name`, không từ tên file; `disallowedTools` giữ nó chỉ đọc như bản dựng sẵn, vốn không có Edit, Write và NotebookEdit ([Subagents](https://code.claude.com/docs/en/sub-agents.md), ADR-0020):
+
+```markdown
+---
+name: Explore
+description: Read-only codebase explorer. Use to find files, trace code paths and gather evidence before changes are proposed.
+model: haiku
+effort: low
+disallowedTools: Edit, Write, NotebookEdit
+---
+
+Do not edit files. Trace the real execution path and cite files and symbols.
+```
+
 Plugin không được cài vào thư mục account, nên thiết kế không phụ thuộc việc user scope có tôn trọng `CLAUDE_CONFIG_DIR` hay không, và phiên bản plugin luôn khớp phiên bản của binary đang chạy shim.
 
 ### Cấu hình nền
@@ -1602,7 +1667,7 @@ Hợp đồng công khai theo SemVer từ bản 1.0: tên lệnh và cờ, outpu
 
 ### Kiểm chứng
 
-`doctor` không bao giờ tiêu token. Trong môi trường của từng workspace, nó chạy `claude --version`; `claude auth status`, lệnh trả JSON và thoát mã 0 khi đã đăng nhập, 1 khi chưa, để so phương thức với `auth` trong hồ sơ; và `claude plugin list --json`, nơi plugin nạp từ `CLAUDE_CODE_PLUGIN_DIRS` hiện với hậu tố `@inline` ([Plugin loading](https://code.claude.com/docs/en/plugins/loading)). Trên Linux, nó kiểm `bubblewrap` và `socat`. Nó kiểm thêm: processWrapper trong settings của account trỏ đúng tới squadrn và launcher chạy thử được; email trong claude auth status khớp identity của account; liên kết ide tồn tại; phiên bản Claude Code đủ cho các khóa workspace đang bật (Code Mode cần v2.1.323). Khi tên tổ chức trong claude auth status khác client của workspace, nó in một dòng mức info, không phải cảnh báo hay lỗi (mục Account và workspace). Nó cảnh báo khi shell có một biến chọn nguồn xác thực mà shim bỏ đặt (mục Shim), khi `~/.config/anthropic` có profile đang active, và nhắc lại cảnh báo về mẫu glob trong sandbox mà `claude doctor` in trên Linux. Nó cũng cảnh báo nếu `~/.claude/CLAUDE.md` hoặc `~/.claude/rules/` tồn tại mà chưa nằm trong `claudeMdExcludes`. Hai kiểm tra cần phiên tương tác được in ra để người dùng tự chạy: `/context` (file chỉ dẫn đã nạp) và `/tasks` (model của subagent đang chạy).
+`doctor` không bao giờ tiêu token. Trong môi trường của từng workspace, nó chạy `claude --version`; `claude auth status`, lệnh trả JSON và thoát mã 0 khi đã đăng nhập, 1 khi chưa, để so phương thức với `auth` trong hồ sơ: `authMethod` là `claude.ai` thì ứng với `subscription`, `api_key` hay `api_key_helper` thì `api-key`, còn `oauth_token` đến từ cả token của `setup-token` lẫn WIF (kiểm trên 2.1.337), nên ứng với `wif` khi account khai báo `wif` và `subscription` trong các trường hợp còn lại; `third_party` và giá trị lạ không ứng với `auth` nào ([CLI reference](https://code.claude.com/docs/en/cli-reference.md), dòng `claude auth status`; ADR-0020); và `claude plugin list --json`, nơi plugin nạp từ `CLAUDE_CODE_PLUGIN_DIRS` hiện với hậu tố `@inline` ([Plugin loading](https://code.claude.com/docs/en/plugins/loading)). Trên Linux, nó kiểm `bubblewrap` và `socat`. Nó kiểm thêm: processWrapper trong settings của account trỏ đúng tới squadrn và launcher chạy thử được; email trong claude auth status khớp identity của account; liên kết ide tồn tại; phiên bản Claude Code đủ cho các khóa workspace đang bật (Code Mode cần v2.1.323). Khi tên tổ chức trong claude auth status khác client của workspace, nó in một dòng mức info, không phải cảnh báo hay lỗi (mục Account và workspace). Nó cảnh báo khi shell có một biến chọn nguồn xác thực mà shim bỏ đặt (mục Shim), khi `~/.config/anthropic` có profile đang active, và nhắc lại cảnh báo về mẫu glob trong sandbox mà `claude doctor` in trên Linux. Nó cũng cảnh báo nếu `~/.claude/CLAUDE.md` hoặc `~/.claude/rules/` tồn tại mà chưa nằm trong `claudeMdExcludes`. Hai kiểm tra cần phiên tương tác được in ra để người dùng tự chạy: `/context` (file chỉ dẫn đã nạp) và `/tasks` (model của subagent đang chạy).
 
 Một rủi ro cách ly đã được tính đến: Claude Code tìm CLAUDE.md ở mọi thư mục tổ tiên của thư mục làm việc, nên với workspace nằm dưới thư mục home, `~/.claude/CLAUDE.md` có thể được nạp như file của thư mục tổ tiên dù `CLAUDE_CONFIG_DIR` trỏ chỗ khác. `sync` vì vậy ghi `claudeMdExcludes` với đường dẫn tuyệt đối, không dùng `~` vì giá trị này không được mở rộng. Hành vi này đến từ báo cáo cộng đồng và nằm trong danh sách xác minh.
 
@@ -1737,16 +1802,17 @@ Profile `review` quan trọng nhất: vì custom agent không tự đặt đư�
 
 ### Mẫu cấu hình do `sync` sinh
 
-Tên model lấy từ bậc trong hồ sơ; mẫu dưới đây dùng bảng `tier.codex` ở mục Mô hình dữ liệu.
+Tên model lấy từ bậc trong hồ sơ; mẫu dưới đây dùng bảng `tier.codex` của hồ sơ mẫu. Mỗi khối là nguyên file, đúng từng byte `sync` ghi (ADR-0020). Khi hồ sơ không có bảng `tier.codex`, các dòng `model` và `default_subagent_model` bị bỏ, để Codex dùng model mặc định của nó.
+
+`$CODEX_HOME/config.toml`. `cli_auth_credentials_store = "file"` giữ credentials trong `auth.json` dưới `CODEX_HOME` (quyền 0700), nên tách được theo account; chưa dùng keyring cho tới khi xác minh keyring cũng tách theo `CODEX_HOME`.
 
 ```toml
-# $CODEX_HOME/config.toml. Managed by squadrn. Regenerate with: sqd sync
-model           = "gpt-6.2-sol"        # tier.codex.balanced
+# Managed by squadrn. Regenerate with: sqd sync
+model           = "gpt-6.2-sol"   # tier.codex.balanced
 sandbox_mode    = "workspace-write"
 approval_policy = "on-request"
 
-# file: auth.json nằm trong CODEX_HOME (quyền 0700), tách được theo account.
-# Chưa dùng keyring cho tới khi xác minh keyring cũng tách theo CODEX_HOME.
+# Credentials stay in auth.json under this CODEX_HOME, one login per account.
 cli_auth_credentials_store = "file"
 
 [sandbox_workspace_write]
@@ -1757,16 +1823,21 @@ default_subagent_model            = "gpt-6-luna"   # tier.codex.fast
 default_subagent_reasoning_effort = "medium"
 ```
 
+`$CODEX_HOME/review.config.toml`, dùng với `codex --profile review`. Từ Codex 0.134.0, mỗi profile là một file `<tên>.config.toml` riêng; `--profile` không còn đọc bảng `[profiles.<tên>]` trong `config.toml` ([Advanced config](https://learn.chatgpt.com/docs/config-file/config-advanced), mục Profiles).
+
 ```toml
-# $CODEX_HOME/review.config.toml, dùng với: codex --profile review
-model                  = "gpt-6.2-sol"
+# Managed by squadrn. Regenerate with: sqd sync
+# Used with: codex --profile review
+model                  = "gpt-6.2-sol"   # tier.codex.balanced
 model_reasoning_effort = "high"
 sandbox_mode           = "read-only"
 approval_policy        = "on-request"
 ```
 
+`$CODEX_HOME/agents/explorer.toml`:
+
 ```toml
-# $CODEX_HOME/agents/explorer.toml
+# Managed by squadrn. Regenerate with: sqd sync
 name        = "explorer"
 description = "Read-only codebase explorer that gathers evidence before changes are proposed."
 model                  = "gpt-6-luna"   # tier.codex.fast
@@ -1780,7 +1851,7 @@ Do not edit files. Trace the real execution path and cite files and symbols.
 
 ### Kiểm chứng
 
-`doctor` đọc file cấu hình, chạy `codex --version` và `codex login status`; phương thức thực tế phải khớp `auth` trong hồ sơ. Hai kiểm tra thủ công được in ra để người dùng tự chạy: `codex status` để xem thư mục gốc workspace mà Codex nhận, và lệnh docs gợi ý để xem chuỗi chỉ dẫn theo thứ tự ưu tiên, `codex --ask-for-approval never "Summarize the current instructions."` (lệnh này tiêu token).
+`doctor` đọc file cấu hình, chạy `codex --version` và `codex login status`; phương thức thực tế phải khớp `auth` trong hồ sơ. `codex login status` in ra stderr, stdout để trống, và thoát 1 khi chưa đăng nhập (`Not logged in`); dòng đầu bắt đầu bằng `Logged in using ChatGPT` là `subscription`, bằng `API key configured` là `api-key` (codex-cli 0.171.0). Phần sau của dòng có thể chứa một phần key đã che, nên adapter chỉ đọc phần đầu và không bao giờ in nó. Hai kiểm tra thủ công được in ra để người dùng tự chạy: `codex status` để xem thư mục gốc workspace mà Codex nhận, và lệnh docs gợi ý để xem chuỗi chỉ dẫn theo thứ tự ưu tiên, `codex --ask-for-approval never "Summarize the current instructions."` (lệnh này tiêu token).
 
 ## Làn tự động
 
@@ -1941,7 +2012,7 @@ Tùy chọn qua biến môi trường: `SQUADRN_VERSION` (cài phiên bản cụ
 
 Homebrew (macOS và Linux): `brew install hoangthaininh/tap/squadrn`. Tap được GoReleaser cập nhật ở mỗi bản phát hành; đối chiếu tên khóa cấu hình hiện hành trong docs GoReleaser khi viết phần này của `.goreleaser.yaml`. Dù cài bằng cách nào, bước tiếp theo luôn là `sqd init`.
 
-Binary không có lệnh tự cập nhật, vì kiểm chữ ký cosign bên trong Go cần kéo theo thư viện sigstore rất lớn. Người cài bằng Homebrew chạy `brew upgrade squadrn`; người cài bằng script chạy lại script, vốn kiểm checksum và chữ ký. `sqd version` nhận ra cách cài và in đúng lệnh cập nhật. Sau khi nâng cấp, shim tự giải nén plugin của phiên bản mới; các thay đổi khác của bản mới (subagent, khóa settings) chỉ áp khi chạy `sqd sync`.
+Binary không có lệnh tự cập nhật, vì kiểm chữ ký cosign bên trong Go cần kéo theo thư viện sigstore rất lớn. Người cài bằng Homebrew chạy `brew upgrade squadrn`; người cài bằng script chạy lại script, vốn kiểm checksum và chữ ký. `sqd version` nhận ra cách cài và in đúng lệnh cập nhật: `homebrew` khi binary, sau khi giải liên kết, nằm trong một thư mục `Cellar/squadrn/`; `installer` với bản phát hành còn lại, vốn mang phiên bản trong ldflags; `source` khi binary không có ldflags phiên bản (`go install`, `go build`), và khi đó không in dòng cập nhật, vì người build từ mã nguồn cập nhật theo cách họ đã build (ADR-0020). Sau khi nâng cấp, shim tự giải nén plugin của phiên bản mới; các thay đổi khác của bản mới (subagent, khóa settings) chỉ áp khi chạy `sqd sync`.
 
 ### Gỡ bỏ: `sqd self uninstall`
 

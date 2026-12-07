@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/hoangthaininh/squadrn-cli/internal/compat"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
@@ -24,12 +25,11 @@ var (
 	namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
 	emailShape  = regexp.MustCompile(`^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$`)
 
-	backends   = []string{"pass", "keychain", "onepassword", "env"}
-	plans      = []string{"pro", "max", "ultra", "team", "enterprise", "api"}
-	auths      = []Auth{AuthSubscription, AuthAPIKey, AuthWIF}
-	tiers      = []Tier{TierFast, TierBalanced, TierDeep}
-	efforts    = []string{"low", "medium", "high", "xhigh"}         // effortLevel refuses max (Model configuration)
-	toolchains = []string{"pnpm", "npm", "yarn", "bun", "go", "uv"} // compat/toolchains.toml from M5
+	backends = []string{"pass", "keychain", "onepassword", "env"}
+	plans    = []string{"pro", "max", "ultra", "team", "enterprise", "api"}
+	auths    = []Auth{AuthSubscription, AuthAPIKey, AuthWIF}
+	tiers    = []Tier{TierFast, TierBalanced, TierDeep}
+	efforts  = []string{"low", "medium", "high", "xhigh"} // effortLevel refuses max (Model configuration)
 )
 
 // defaultBackend follows the portability table: Keychain on macOS, pass elsewhere.
@@ -348,7 +348,7 @@ func (d *decoder) agentConfig(path []string, v any) AgentConfig {
 	}
 	d.known(path, m, "toolchains", "tier", "model", "effort", "advisor", "code_mode", "cross_session", "allow", "domains")
 	for i, tc := range d.list(path, m, "toolchains") {
-		if slices.Contains(toolchains, tc) {
+		if _, ok := compat.ToolchainNamed(tc); ok {
 			c.Toolchains = append(c.Toolchains, tc)
 		} else {
 			d.add(item(path, "toolchains", i), msg.Text("profile.problem.toolchain", map[string]string{"name": tc}))
@@ -461,26 +461,32 @@ var (
 
 const longContext = "[1m]"
 
+// claudeModels are the Claude Code model aliases from compat/agents.toml.
+func claudeModels() compat.Models {
+	a, _ := compat.For(string(AgentClaude))
+	return a.Models
+}
+
 // validTierModel accepts what a subagent's model field takes, since tier values also pick
-// subagent models: haiku, sonnet, opus, fable or a full model name (Subagents, frontmatter).
+// subagent models: a tier alias or a full model name (Subagents, frontmatter).
 func validTierModel(s string) bool {
-	return slices.Contains([]string{"haiku", "sonnet", "opus", "fable"}, s) || fullModelName.MatchString(s)
+	return slices.Contains(claudeModels().Tier, s) || fullModelName.MatchString(s)
 }
 
 // validSessionModel accepts what the model setting takes (Model configuration, alias
-// table): the tier models, best, opusplan and default, and [1m] after sonnet, opus,
-// opusplan or a full model name. Whether compat knows the model is checked from M5 on.
+// table): the tier aliases, the session-only aliases, and [1m] after a long-context alias
+// or a full model name.
 func validSessionModel(s string) bool {
 	if base, ok := strings.CutSuffix(s, longContext); ok {
-		return slices.Contains([]string{"sonnet", "opus", "opusplan"}, base) || fullModelName.MatchString(base)
+		return slices.Contains(claudeModels().LongContext, base) || fullModelName.MatchString(base)
 	}
-	return validTierModel(s) || slices.Contains([]string{"best", "opusplan", "default"}, s)
+	return validTierModel(s) || slices.Contains(claudeModels().Session, s)
 }
 
-// validAdvisorModel accepts what advisorModel takes: fable, opus, sonnet or a full model
-// name (Settings reference, advisorModel).
+// validAdvisorModel accepts what advisorModel takes: an advisor alias or a full model name
+// (Settings reference, advisorModel).
 func validAdvisorModel(s string) bool {
-	return slices.Contains([]string{"fable", "opus", "sonnet"}, s) || fullModelName.MatchString(s)
+	return slices.Contains(claudeModels().Advisor, s) || fullModelName.MatchString(s)
 }
 
 func validCodexModel(s string) bool { return codexModel.MatchString(s) }

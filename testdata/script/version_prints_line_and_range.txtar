@@ -1,0 +1,25 @@
+# Both command names print the version line, the tested agent range and nothing on stderr.
+# A test binary carries no ldflags, so it counts as built from source: no update line.
+exec sqd version
+stdout '^squadrn \S+ \(\S+, built \S+\)\n'
+stdout '^Tested with Claude Code 2\.1\.293 to 2\.1\.337 and Codex 0\.171\.0 to 0\.174\.0$'
+! stdout 'Update with'
+! stderr .
+
+exec squadrn version
+stdout '^squadrn \S+ \(\S+, built \S+\)\n'
+! stderr .
+
+# --json has the data the spec lists for version: version, commit, built_at,
+# install_method and the tested range of each agent.
+exec sqd version --json
+stdout '"command": "version"'
+stdout '"ok": true'
+stdout '"version": "\S+"'
+stdout '"commit": "\S+"'
+stdout '"built_at": "\S+"'
+stdout '"install_method": "source"'
+stdout '"claude": \{\s*"min": "2\.1\.293",\s*"max": "2\.1\.337"\s*\}'
+stdout '"codex": \{\s*"min": "0\.171\.0",\s*"max": "0\.174\.0"\s*\}'
+stdout '"errors": \[\]'
+! stderr .

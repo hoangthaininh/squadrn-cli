@@ -11,11 +11,12 @@ import (
 type Codex struct {
 	dirs  xdg.Dirs
 	tiers map[profile.Tier]string
+	host  agent.Host
 }
 
 // New returns the adapter; tiers is the profile's [tier.codex] table, which may be nil.
-func New(dirs xdg.Dirs, tiers map[profile.Tier]string) *Codex {
-	return &Codex{dirs: dirs, tiers: tiers}
+func New(dirs xdg.Dirs, tiers map[profile.Tier]string, host agent.Host) *Codex {
+	return &Codex{dirs: dirs, tiers: tiers, host: host}
 }
 
 // Name is the agent's command name.
