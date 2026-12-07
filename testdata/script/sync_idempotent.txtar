@@ -1,0 +1,12 @@
+# INV-3: a second sync right after the first has nothing to do.
+fresh
+exec sqd sync --yes
+stdout '^Applied \d+ changes\.$'
+exec sqd sync --yes
+cmp stdout nothing
+! stderr .
+exec sqd sync --dry-run
+cmp stdout nothing
+
+-- nothing --
+Nothing to change.

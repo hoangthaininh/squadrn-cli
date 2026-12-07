@@ -3,10 +3,13 @@ package shim
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"text/template"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
@@ -35,28 +38,92 @@ func unpack(dirs xdg.Dirs, version, binary string, plugins fs.FS) error {
 	if _, err := os.Stat(target); err == nil {
 		return nil
 	}
-	versionDir := filepath.Dir(target)
-	core := filepath.Dir(versionDir)
 	failed := func() error { return msg.New("state.core_missing", map[string]string{"version": version}) }
 	if !filepath.IsAbs(binary) {
 		return failed() // a hook that cannot run would stay in this version's folder
 	}
-	if err := os.MkdirAll(core, 0o700); err != nil {
-		return failed()
-	}
-	tmp, err := os.MkdirTemp(core, unpackPrefix)
+	files, err := pluginFiles(plugins, binary)
 	if err != nil {
 		return failed()
 	}
-	defer func() { _ = os.RemoveAll(tmp) }() // after a successful rename it is gone already
-	if err := copyPlugins(filepath.Join(tmp, filepath.Base(target)), plugins, binary); err != nil {
-		return failed()
-	}
-	if err := os.Rename(tmp, versionDir); err != nil {
+	if err := placeCore(target, files, false); err != nil {
 		if _, statErr := os.Stat(target); statErr == nil {
 			return nil // another shim finished first
 		}
 		return failed()
+	}
+	return nil
+}
+
+// PluginFiles renders the embedded plugins for binary, the squadrn hooks run: each file by
+// its slash-separated path under the plugins folder, a template under its name without
+// .tmpl. Sync compares them with core/<version>/plugins and writes them with WriteCore.
+func PluginFiles(binary string) (map[string][]byte, error) {
+	return pluginFiles(assets.Plugins(), binary)
+}
+
+// WriteCore puts files in core/<version>/plugins as one rename, replacing a folder already
+// there, so a shim starting meanwhile sees the old plugin or the new one, never part of it.
+// Between the two renames the folder is missing: a shim starting then unpacks it itself.
+func WriteCore(dirs xdg.Dirs, version string, files map[string][]byte) error {
+	return placeCore(agent.CoreDir(dirs, version), files, true)
+}
+
+func placeCore(target string, files map[string][]byte, replace bool) error {
+	versionDir := filepath.Dir(target)
+	core := filepath.Dir(versionDir)
+	if err := os.MkdirAll(core, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp(core, unpackPrefix)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(tmp) }() // after a successful rename it is gone already
+	if err := writeFiles(filepath.Join(tmp, filepath.Base(target)), files); err != nil {
+		return err
+	}
+	if !replace {
+		return os.Rename(tmp, versionDir)
+	}
+	var aside string
+	if _, err := os.Lstat(versionDir); err == nil {
+		old, err := os.MkdirTemp(core, unpackPrefix)
+		if err != nil {
+			return err
+		}
+		aside = filepath.Join(old, "v")
+		if err := os.Rename(versionDir, aside); err != nil {
+			_ = os.Remove(old)
+			return err
+		}
+	}
+	if err := os.Rename(tmp, versionDir); err != nil {
+		if _, statErr := os.Stat(target); statErr == nil {
+			// a shim unpacked this version in the gap; the next sync compares it again
+			err = nil
+		} else if aside != "" {
+			_ = os.Rename(aside, versionDir) // put the old plugin back rather than none
+		}
+		if aside != "" {
+			_ = os.RemoveAll(filepath.Dir(aside))
+		}
+		return err
+	}
+	if aside != "" {
+		_ = os.RemoveAll(filepath.Dir(aside))
+	}
+	return syncDir(core)
+}
+
+func syncDir(dir string) error {
+	d, err := os.Open(dir) //nolint:gosec // squadrn's own core folder
+	if err != nil {
+		return err
+	}
+	defer func() { _ = d.Close() }()
+	if err := d.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) && !errors.Is(err, syscall.ENOTSUP) {
+		return err
 	}
 	return nil
 }
@@ -119,33 +186,48 @@ func render(name string, data []byte, binary string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// copyPlugins writes every file of plugins under dir, a template rendered under its name
-// without .tmpl, and syncs each one, so a power loss after the rename cannot leave empty
-// files that would stay broken for this version.
-func copyPlugins(dir string, plugins fs.FS, binary string) error {
-	return fs.WalkDir(plugins, ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil {
+// pluginFiles reads every file of plugins, rendering each template under its name without
+// .tmpl.
+func pluginFiles(plugins fs.FS, binary string) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	err := fs.WalkDir(plugins, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
 			return err
-		}
-		path := filepath.Join(dir, filepath.FromSlash(name))
-		if d.IsDir() {
-			return os.MkdirAll(path, 0o700)
 		}
 		data, err := fs.ReadFile(plugins, name)
 		if err != nil {
 			return err
 		}
-		if base, ok := strings.CutSuffix(path, ".tmpl"); ok {
+		if base, ok := strings.CutSuffix(name, ".tmpl"); ok {
 			if data, err = render(name, data, binary); err != nil {
 				return err
 			}
-			path = base
+			name = base
+		}
+		files[name] = data
+		return nil
+	})
+	return files, err
+}
+
+// writeFiles writes files under dir and syncs each one, so a power loss after the rename
+// cannot leave empty files that would stay broken for this version.
+func writeFiles(dir string, files map[string][]byte) error {
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return err
 		}
 		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // a fresh folder of squadrn's own
 		if err != nil {
 			return err
 		}
-		if _, err := f.Write(data); err != nil {
+		if _, err := f.Write(files[name]); err != nil {
 			_ = f.Close()
 			return err
 		}
@@ -153,6 +235,9 @@ func copyPlugins(dir string, plugins fs.FS, binary string) error {
 			_ = f.Close()
 			return err
 		}
-		return f.Close()
-	})
+		if err := f.Close(); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -315,6 +315,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0018 | Shim đặt lại độ sâu và giải lại khi thư mục hiện tại thuộc workspace khác `SQUADRN_WORKSPACE` thừa kế; ngoài mọi workspace thì không |
 | 0019 | Bí mật: backend là file trong package `secret`; `Value` giữ byte sau closure; dạng tham chiếu chặt hơn và `op://` nhận dấu cách; định dạng `secret check`; `secret-resolve` chỉ ghi vào pipe, từ chối terminal và file bằng `usage.invalid`; INV-6 có ngoại lệ cho stdout của `secret-resolve` |
 | 0020 | Adapter: `workspace.Machine.Adapters()` thay `agent.All()`; `agent.Host` truyền vào lúc khởi tạo; mẫu cấu hình trong đặc tả là nguyên file và được test so từng byte; mẫu `Explore.md`; thiếu `tier.codex` thì không ghi model; luật nhận ra cách cài; chiều phụ thuộc mới của adapter và `profile` (M5) |
+| 0021 | Sync: file sinh nguyên bị sửa thì sinh lại kèm bản sao và cảnh báo, `config.toml` của Codex thì giữ; `settings.json` chỉ có mục theo khóa trong manifest, mục luôn là `created`, khóa người dùng đặt trước không bị nhận về; dạng khóa phần tử `path["giá trị"]`; chuỗi `apply.kept`, `apply.kept_key`, `apply.replaced`, khóa JSON `kept`; `--json`, `-q`, ngữ nghĩa `-w`; đường dẫn squadrn tự sở hữu ngoài manifest, plugin lõi ghi cả thư mục; skill Codex chung; agent chưa cài không kiểm phiên bản |
 
 ### Hợp đồng mã nguồn
 
@@ -405,22 +406,38 @@ type ValidationError struct{ Problems []Problem } // sắp theo Path; Unwrap tr�
 type Action string // "create" | "modify" | "delete"
 
 type Change struct {
-    Action  Action
-    Path    string      // tuyệt đối
-    Content []byte      // nội dung mới; rỗng khi delete
-    Mode    fs.FileMode
-    JSONKey string      // khác rỗng: chỉ đổi một khóa trong file JSON tại Path
-    Symlink string      // khác rỗng: Path là liên kết trỏ tới đích này
-    Account string      // chỉ để hiển thị
+    Action   Action
+    Path     string       // tuyệt đối
+    Content  []byte       // nội dung mới; rỗng khi delete
+    Mode     fs.FileMode
+    JSONKey  string       // adapter xin một khóa của file JSON tại Path; chỉ Reconcile đọc
+    Symlink  string       // khác rỗng: Path là liên kết trỏ tới đích này
+    Keys     []Key        // các khóa của file JSON mà thay đổi này đặt hay gỡ; manifest ghi từng khóa
+    Preserve bool         // file agent tự ghi được: khác bản squadrn ghi lần trước thì giữ và cảnh báo
+    Do       func() error // thay đổi trên đường dẫn squadrn tự sở hữu, ngoài manifest và journal (ADR-0021)
+    Account  string       // chỉ để hiển thị
+}
+type Key struct{ Name, After string } // After rỗng: khóa bị gỡ
+type Notice struct {
+    Path, Key string // Key rỗng: cả file
+    Replaced  bool   // thay bản người dùng sửa, giữ bản sao; không thì giữ nguyên
 }
 
 type Plan []Change
 type ApplyOptions struct {
     DryRun bool
-    Stamp  time.Time // tên thư mục sao lưu
+    Stamp  time.Time       // tên thư mục sao lưu
+    Done   <-chan struct{} // đóng: dừng ở ranh giới bước kế tiếp (Ctrl+C)
 }
 
+var ErrInterrupted error // Apply dừng vì Done
 func (pl Plan) Apply(m *Manifest, opts ApplyOptions) error
+// Reconcile biến trạng thái mong muốn (mọi thay đổi là create, như adapter trả) thành kế hoạch
+// đối chiếu với manifest và đĩa; dọn mục manifest trong scope không còn ai muốn (ADR-0021).
+func Reconcile(desired Plan, m *Manifest, scope func(path string) bool) (Plan, []Notice, error)
+func (pl Plan) SortBy(rank func(Change) int) // theo hạng rồi đường dẫn (INV-4)
+func ElementKey(path string, element []byte) string // permissions.deny["Read(.env*)"]
+func Link(path, target string) error // liên kết tượng trưng nguyên tử
 func LoadManifest(stateDir string) (*Manifest, error)
 func (m *Manifest) Save() error
 func Lock(stateDir string, wait time.Duration) (release func(), err error) // hết giờ: msg "state.locked"
@@ -989,7 +1006,7 @@ Nếu thư mục plugin của phiên bản đang chạy chưa có, ví dụ ngay
 
 ### Manifest và lockfile
 
-- **`manifest.json`:** mỗi mục ghi đường dẫn file (hoặc đường dẫn khóa JSON bên trong `settings.json`), hành động (`created`, `modified`), hash trước và sau, vị trí bản sao. Đây là cơ sở duy nhất của `self uninstall` và của quy tắc không ghi đè thay đổi người dùng.
+- **`manifest.json`:** mỗi mục ghi đường dẫn file (hoặc đường dẫn khóa JSON bên trong `settings.json`), hành động (`created`, `modified`), hash trước và sau, vị trí bản sao. Đây là cơ sở duy nhất của `self uninstall` và của quy tắc không ghi đè thay đổi người dùng. Một file mà sync gộp khóa vào (`settings.json` của account) chỉ có mục theo khóa, không có mục cả file, vì Claude Code tự ghi lại file này khi dùng `/config` và `/model` ([Settings](https://code.claude.com/docs/en/settings.md), mục Change a setting). Khóa là đường dẫn chấm (`sandbox.enabled`); một phần tử danh sách là đường dẫn kèm phần tử dạng JSON trong ngoặc vuông (`permissions.deny["Read(.env*)"]`); `after` là hash của giá trị JSON đã chuẩn hóa. Mục theo khóa luôn là `created`: sync không bao giờ ghi đè giá trị người dùng có trước, nên không có giá trị cũ cần khôi phục. Liên kết được ghi với hash của đích liên kết. Link shim, `core/` và `agent-commands.json` không vào manifest: chỉ squadrn ghi chúng, và `self uninstall` xóa nguyên các thư mục đó (ADR-0021).
 - **`internal/compat/agents.toml`** (nhúng trong binary): khoảng phiên bản Claude Code và Codex đã được kiểm thử với bản phát hành này. Ngoài khoảng đó, `doctor` cảnh báo và `sync` dừng trừ khi có `--force`.
 
 ## Hành vi hệ thống
@@ -1051,12 +1068,12 @@ Mục này đặc tả những tính chất hệ thống phải giữ ở mọi 
 | INV-1 Cách ly | Với mọi thư mục `d` thuộc workspace `W` và agent `a` có khóa trong `W`, tiến trình `a` khởi chạy qua shim từ `d` nhận thư mục cấu hình của đúng account `W.a`. Ngoài mọi workspace, môi trường không bị thay đổi. | Kịch bản nhóm `shim`; fuzz chuẩn hóa đường dẫn |
 | INV-2 Duy nhất | Mỗi thư mục được giải về đúng một workspace: workspace có thư mục là tiền tố dài nhất của nó. Kết quả không phụ thuộc thứ tự khai báo trong hồ sơ. | Test tính chất: hoán vị thứ tự các bảng và lồng ngẫu nhiên, kết quả giải không đổi |
 | INV-3 Lũy đẳng | `sync` chạy lần hai ngay sau lần một cho kế hoạch rỗng. | `sync_idempotent.txtar` |
-| INV-4 Tất định | Kế hoạch chỉ phụ thuộc hồ sơ, manifest, trạng thái file và phiên bản binary; cùng đầu vào cho cùng kế hoạch, sắp theo đường dẫn. | Lập kế hoạch hai lần, so từng byte |
+| INV-4 Tất định | Kế hoạch chỉ phụ thuộc hồ sơ, manifest, trạng thái file, phiên bản binary và mục Commands trong `--help` của agent; cùng đầu vào cho cùng kế hoạch, sắp theo thứ tự `Apply` rồi theo đường dẫn (ADR-0021). | Lập kế hoạch hai lần, và từ hồ sơ đảo thứ tự bảng, so từng byte (`sync_dry_run.txtar`) |
 | INV-5 Khả hồi | `self uninstall` sau khi cài trả mọi đường dẫn được quản lý về trạng thái trước khi cài. | `uninstall_restores_home.txtar` |
 | INV-6 Kín bí mật | Không giá trị bí mật nào xuất hiện trong stdout, stderr, file do công cụ ghi, hay đối số tiến trình. Ngoại lệ duy nhất là stdout của `internal secret-resolve` khi stdout là pipe: đó là kênh trao key cho `apiKeyHelper` (ADR-0019). | Test quét output, file sinh ra, và `/proc/<pid>/cmdline` trên Linux |
 | INV-7 An toàn khi sập | Dừng đột ngột ở bất kỳ điểm nào trong `Apply` để mỗi file ở đúng một trong hai trạng thái cũ hoặc mới; lần chạy ghi tiếp theo tự hoàn tất hoặc báo rõ. | Test tiêm lỗi tại từng bước của `Apply` |
 | INV-8 Không đệ quy | Shim và launcher không bao giờ gọi lại chính chúng, kể cả khi agent được cài qua trình quản lý phiên bản. | `shim_no_recursion_with_version_manager.txtar` |
-| INV-9 Không mạng | Shim, launcher, hook, `sync` và `doctor` không mở kết nối mạng. | Chạy test trong network namespace rỗng trên Linux CI (`unshare -n`) |
+| INV-9 Không mạng | Shim, launcher, hook, `sync` và `doctor` không mở kết nối mạng. `sync` chạy `claude --help` và `codex --help`; cả hai chạy xong, thoát 0, khi mạng bị chặn (Claude Code 2.1.337, codex-cli 0.171.0, `sandbox-exec` chặn mạng trên macOS; ADR-0021). | Chạy test trong network namespace rỗng trên Linux CI (`unshare -n`) |
 | INV-10 Không chạy chéo | Mọi tiến trình Claude Code khởi động trong thư mục thuộc workspace `W`, kể cả phiên nền, phiên agent view, Remote Control và teammate của agent team, chạy với cấu hình của chính `W`: thư mục cấu hình của account `W.claude` và file tầng workspace của `W`. Trường hợp ngược lại bị từ chối khởi động, kể cả khi hai workspace dùng chung một account. | `launch_refuses_cross_workspace.txtar`, test dạng bảng của `guard-workspace`, và thử thật với `claude --bg` trong thư mục của workspace khác cùng account (ADR-0016) |
 
 ### An toàn khi sập: nhật ký ý định
@@ -1294,23 +1311,30 @@ Các số phiên bản trong mẫu chỉ minh họa định dạng.
 Mọi `--help` theo cùng một khuôn: một dòng mô tả, `Usage`, `Examples` (hai đến ba ví dụ thật, đặt trước danh sách cờ), `Flags`, và đường dẫn tới tài liệu. `sqd help <lệnh>` tương đương `sqd <lệnh> --help`. Gõ sai tên lệnh thì gợi ý tên gần nhất, kể cả `help`. Đường dẫn tài liệu trỏ tới gốc README cho tới khi tài liệu có mục riêng cho từng lệnh (M12). Tên chương trình ở đầu dòng `Usage` là tên sản phẩm được tô cyan. Lệnh ẩn `__complete` mà cobra tự thêm bị coi là lệnh không biết cho tới khi `sqd completion` được làm (ADR-0014).
 
 ```text
-Apply the profile to this machine: core plugin, account directories, subagents, shims.
+Apply the profile to this machine: shims, plugin, account files.
 
 Usage:
   sqd sync [flags]
 
 Examples:
-  sqd sync --dry-run        Show what would change
+  sqd sync --dry-run         Show what would change
   sqd sync --workspace acme  Apply only one workspace
 
 Flags:
-      --dry-run            Show changes without making them
-      --force              Continue even if an agent version is outside the tested range
-  -w, --workspace string   Limit to one workspace
-  -y, --yes                Answer yes to confirmations
+      --color when       When to use color: auto, always or never (default auto)
+      --dry-run          Show changes without making them
+      --force            Allow an agent version outside the tested range
+  -h, --help             Show help for this command
+      --json             Print one JSON object for scripts
+      --no-color         Same as --color never
+  -q, --quiet            Print only errors
+  -w, --workspace name   Limit to one workspace
+  -y, --yes              Answer yes to confirmations
 
-Docs: https://github.com/hoangthaininh/squadrn-cli#sync
+Docs: https://github.com/hoangthaininh/squadrn-cli
 ```
+
+Mẫu help cũ vượt 80 cột, giới hạn mọi trang help phải giữ, và thiếu `--json`, `--quiet` mà bảng JSON và bảng cờ chung đã định cho `sync`. `--workspace` giới hạn thay đổi theo account và phần dọn dẹp vào các account của workspace đó cùng file tầng workspace của nó; thay đổi của máy (shim, plugin lõi) vẫn áp. Trả lời không ở câu hỏi xác nhận in `Cancelled; nothing was changed.` và thoát 0 (ADR-0021).
 
 ```text
 error: unknown command "wokspace"
@@ -1346,7 +1370,7 @@ Mọi khóa JSON dùng snake\_case, thống nhất với khóa TOML.
 | --- | --- |
 | `version` | `version`, `commit`, `built_at`, `install_method` (`installer`, `homebrew` hoặc `source`), `tested` (`claude` và `codex`, mỗi cái có `min`, `max`) |
 | `doctor` | `checks`: mảng `{scope, level, area, message, code}` |
-| `sync` | `changes`: mảng `{action, path, account}` với `action` là `create`, `modify` hoặc `delete`; `applied` |
+| `sync` | `changes`: mảng `{action, path, account}` với `action` là `create`, `modify` hoặc `delete`, `account` là `null` với thay đổi của máy; `applied`: số thay đổi đã áp (0 với `--dry-run` hay khi không có gì); `kept`: mảng `{path, key}` những gì người dùng đã sửa nên được giữ, `key` là `null` với cả file (ADR-0021) |
 | `env` | `workspace` (`null` ngoài mọi workspace), `env`: ánh xạ tên biến sang giá trị, hoặc `null` nghĩa là bỏ đặt |
 | `workspace list` | `workspaces`: mảng `{name, dir, claude, codex}`; agent không có là `null` |
 | `workspace show` | `workspace`: `{name, dir, claude, codex, policy, client, agent, settings_file}`; `agent` gồm `toolchains`, `tier`, `model`, `effort`, `advisor`, `allow`, `domains` (ADR-0015) |
@@ -1437,6 +1461,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `apply.dry_run` | `Dry run: nothing was changed.` | Cuối output của `--dry-run` |
 | `apply.recovered` | `Finished {count} changes left by an interrupted run.` | Sau khi `Recover` hoàn tất journal còn sót |
 | `apply.recovery_conflict` | `{path} changed during an interrupted run; left as is` | Cảnh báo cho mỗi file người dùng sửa giữa lần chạy bị ngắt và lần này |
+| `apply.kept` | `{path} was changed outside squadrn; left as is` | Cảnh báo của `sync` cho file người dùng hay agent đã sửa mà sync giữ nguyên (ADR-0021) |
+| `apply.kept_key` | `{key} in {path} was changed outside squadrn; left as is` | Cảnh báo của `sync` cho khóa `settings.json` người dùng đặt hay đã sửa (ADR-0021) |
+| `apply.replaced` | `{path} was changed outside squadrn; it is regenerated and the old file kept in a backup` | Cảnh báo của `sync` khi sinh lại file do squadrn sinh mà người dùng đã sửa (ADR-0021) |
 | `cancelled` | `Cancelled; nothing was changed.` | Ctrl+C trước khi ghi |
 | `hint.next` | `Next: {command}` | Bước tiếp theo khi không có lỗi |
 | `hint.run` | `Run: {command}` | Lệnh sửa sau lỗi hoặc cảnh báo |
@@ -1455,7 +1482,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `version.tested` | `Tested with Claude Code {claude_min} to {claude_max} and Codex {codex_min} to {codex_max}` | `sqd version`, dòng thứ hai |
 | `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài; không có với bản build từ mã nguồn |
 
-Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:` và `warning:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết, `usage.unknown_account`, `usage.unknown_workspace`, `usage.unknown_agent`, `usage.wrong_agent_account`, `usage.missing_agent`, `usage.missing_workspace`, `usage.missing_account`, `usage.no_secret`, `usage.secret_not_pipe`; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.why_account`, `usage.why_workspace`, `usage.why_agent`, `usage.why_no_secret`, `usage.why_secret_not_pipe`, `usage.color_choices`, `usage.bool_choices`, `usage.format_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), câu cho từng vấn đề của `profile.invalid` (`profile.problem.*`, viết thường như dòng lỗi đầu, ADR-0013), động từ và tên luồng của `state.io_failed` (`io.read`, `io.write`, `io.delete`, `io.create`, `io.lock`, `io.chmod`, `io.stdout`, `io.stdin`, `io.stderr`, `io.run`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), nhãn cột và hàng của `which`, `workspace list`, `workspace show` (`field.*`), thư mục cấu hình mặc định của Claude Code trong lời từ chối của launcher (`field.default_config_dir`), câu lý do của `which` (`which.workspace`, `which.outside_workspace`, `which.disabled`, `which.not_allowed`), dòng `statusline.line` (`{workspace} ({account})`), tóm tắt của shim (`shim.purpose`, `shim.recursion`), dòng tiến độ và dòng `fail` của `secret check` (`secret.progress`, `secret.check_line`) cùng lý do theo loại lỗi (`secret.reason.*`, ADR-0019), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ) (ADR-0015).
+Mọi chuỗi trong hai bảng được kiểm bởi cùng một test văn phong, và bảng là nguồn duy nhất: mã không được chứa chuỗi hiển thị viết thẳng. Ngoài hai bảng, `internal/msg` còn giữ các chuỗi phụ cùng luật văn phong: nhãn `error:` và `warning:`, lựa chọn `[y/N]` và `[Y/n]`, chi tiết lỗi cú pháp do squadrn tự viết (`usage.unknown_command`, `usage.unexpected_argument`, `usage.unknown_flag`, `usage.flag_needs_value`, `usage.invalid_value`, `usage.bad_flag_syntax`, `usage.flag_error` cho loại lỗi cờ chưa biết, `usage.unknown_account`, `usage.unknown_workspace`, `usage.unknown_agent`, `usage.wrong_agent_account`, `usage.missing_agent`, `usage.missing_workspace`, `usage.missing_account`, `usage.no_secret`, `usage.secret_not_pipe`; không chuỗi nào của thư viện cờ tới tay người dùng), câu lý do thay cho dòng lý do mặc định của `usage.invalid` (`usage.why_command`, `usage.why_argument`, `usage.why_account`, `usage.why_workspace`, `usage.why_agent`, `usage.why_no_secret`, `usage.why_secret_not_pipe`, `usage.color_choices`, `usage.bool_choices`, `usage.format_choices`), lý do không hỏi được của `usage.confirmation_required` (`confirm.no_terminal`, `confirm.json`, `confirm.quiet`), câu cho từng vấn đề của `profile.invalid` (`profile.problem.*`, viết thường như dòng lỗi đầu, ADR-0013), lý do của `config.invalid` cho file JSON mà `sync` gộp khóa (`json.syntax`, `json.truncated`, `json.trailing`, `json.not_object`, ADR-0021), động từ và tên luồng của `state.io_failed` (`io.read`, `io.write`, `io.delete`, `io.create`, `io.lock`, `io.chmod`, `io.stdout`, `io.stdin`, `io.stderr`, `io.run`), dòng gợi ý `usage.suggestion` (`Did you mean "{suggestion}"?`, thay dòng lý do của `usage.invalid` khi có tên gần đúng và khác chính đối số, như mẫu ở mục Trợ giúp), nhãn cột và hàng của `which`, `workspace list`, `workspace show` (`field.*`), thư mục cấu hình mặc định của Claude Code trong lời từ chối của launcher (`field.default_config_dir`), câu lý do của `which` (`which.workspace`, `which.outside_workspace`, `which.disabled`, `which.not_allowed`), dòng `statusline.line` (`{workspace} ({account})`), tóm tắt của shim (`shim.purpose`, `shim.recursion`), dòng tiến độ và dòng `fail` của `secret check` (`secret.progress`, `secret.check_line`) cùng lý do theo loại lỗi (`secret.reason.*`, ADR-0019), và mọi chuỗi của `--help` (`help.<lệnh>.short`, `help.<lệnh>.examples`, tiêu đề mục, mô tả cờ) (ADR-0015).
 
 ## Luồng lệnh chi tiết
 
@@ -1524,7 +1551,7 @@ Hồ sơ chỉ chứa dữ liệu (ADR-0007), nhưng vẫn quyết định accou
 
 | Lệnh | Trình tự | Dừng khi |
 | --- | --- | --- |
-| `sqd sync` | Lấy khóa; nạp và kiểm hồ sơ; kiểm phiên bản agent theo `internal/compat/agents.toml`; mỗi adapter gọi `Plan`; thêm thay đổi dọn dẹp cho những gì manifest có mà hồ sơ không còn khai báo (subagent, khóa `settings.json` của account, file tầng workspace đã bỏ, thư mục plugin cũ hơn bản liền trước); gộp, in, hỏi; `Apply` theo thứ tự: shim, plugin lõi, thư mục account và liên kết `ide`, subagent, `settings.json` của account, file tầng workspace; lưu manifest một lần sau file cuối (mục An toàn khi sập) | Hồ sơ lỗi (1); agent ngoài khoảng kiểm thử mà không có `--force` (1); khóa bận (1) |
+| `sqd sync` | Lấy khóa và hoàn tất journal còn sót (`--dry-run` không làm cả hai, vì không ghi gì); nạp và kiểm hồ sơ; kiểm phiên bản agent theo `internal/compat/agents.toml`, bỏ qua agent chưa cài; đọc mục Commands trong `--help` của agent đã cài; mỗi adapter gọi `Plan`; `state.Reconcile` đối chiếu với manifest và đĩa, và thêm thay đổi dọn dẹp cho những gì manifest có mà hồ sơ không còn khai báo (subagent, khóa `settings.json` của account, file tầng workspace đã bỏ, file Codex, skill chung), chỉ trong thư mục account, thư mục workspace và `~/.agents/skills/squadrn-*`; thư mục plugin cũ hơn bản liền trước được dọn theo danh sách thư mục `core/`, vì shim giải nén không qua manifest; in, cảnh báo, hỏi; `Apply` theo thứ tự: link shim, plugin lõi, skill chung, liên kết `ide`, subagent, file khác của account, `settings.json` của account, file tầng workspace, `agent-commands.json`; lưu manifest một lần sau file cuối (mục An toàn khi sập; ADR-0021) | Hồ sơ lỗi (1); agent ngoài khoảng kiểm thử mà không có `--force` (1); khóa bận (1); `settings.json` không phải JSON hợp lệ: `config.invalid` (1) |
 | `sqd workspace add <tên> --dir <đường-dẫn>` | Kiểm tên, thư mục tồn tại, không trùng thư mục của workspace khác, account trỏ tới có thật; nếu thư mục nằm trong một workspace khác, in một dòng cho biết từ nay thư mục này thuộc workspace mới (quy tắc tiền tố dài nhất); nối bảng vào hồ sơ như `account add`, kèm bảng agent với toolchains suy từ lockfile | Trùng thư mục với workspace khác hoặc account không có (1) |
 | `sqd account purge <tên>` | Từ chối nếu account vẫn còn trong hồ sơ; khuyên chạy `account logout` trước; yêu cầu gõ đủ tên account; xóa thư mục account | Account còn trong hồ sơ (1) |
 | `sqd account logout <tên>` | Claude: chạy `claude auth logout` với đúng `CLAUDE_CONFIG_DIR`; Codex: chạy `codex logout` với đúng `CODEX_HOME` | Thiếu binary (4) |
@@ -1779,7 +1806,7 @@ Mỗi tài khoản Codex là một thư mục `CODEX_HOME` riêng; tài khoản 
 
 ### Việc `sqd sync` làm với một tài khoản Codex
 
-1. Ghi `config.toml` của account: `[agents]` lấy model và effort từ bậc `fast`; sandbox và phê duyệt đặt ở đây vì custom agent không tự đặt được.
+1. Ghi `config.toml` của account: `[agents]` lấy model và effort từ bậc `fast`; sandbox và phê duyệt đặt ở đây vì custom agent không tự đặt được. Codex có thể tự ghi trạng thái vào file này (bảng `[projects."<path>"]` với `trust_level`, các khóa `notice.*` trong [Config reference](https://learn.chatgpt.com/docs/config-file/config-reference.md)), nên khi file khác bản squadrn ghi lần trước, sync giữ nguyên và cảnh báo `apply.kept` thay vì sinh lại (ADR-0021).
 2. Sinh `review.config.toml` cạnh `config.toml` để dùng với `codex --profile review`.
 3. Sinh custom agent `agents/explorer.toml`, ghi đè bản dựng sẵn với bậc `fast` và chỉ dẫn chỉ đọc.
 4. Ghi `AGENTS.md` toàn cục của account từ `AGENTS.md` trong hồ sơ, nếu có.
@@ -2125,7 +2152,7 @@ Mỗi kịch bản là một file trong `testdata/script/`, chạy với `HOME` 
 | `account` | `account_add_claude.txtar`, `account_add_duplicate.txtar`, `account_add_api_key_requires_secret.txtar`, `account_purge_still_in_profile.txtar`, `account_add_wif_rejects_secret.txtar` |
 | `workspace` | `workspace_nested_most_specific_wins.txtar`, `workspace_path_case_and_symlink.txtar`, `shim_resolves_external_worktree.txtar`, `launch_refuses_cross_workspace.txtar`, `login_detects_identity_mismatch.txtar` |
 | `shim` | `shim_resolves_workspace.txtar`, `shim_passthrough_outside_workspace.txtar`, `shim_disable_env.txtar`, `shim_finds_real_binary_skipping_shims.txtar`, `shim_agent_not_allowed.txtar`, `shim_unpacks_missing_core.txtar`, `shim_non_session_subcommands_keep_args.txtar`, `shim_inserts_args_after_command_name.txtar`, `shim_unknown_subcommand_from_help_cache.txtar`, `shim_unsets_credential_env.txtar`, `shim_sets_anthropic_config_dir.txtar` |
-| `sync` | `sync_dry_run.txtar`, `sync_apply.txtar`, `sync_idempotent.txtar`, `sync_keeps_user_settings_keys.txtar`, `sync_cleans_removed_account_artifacts.txtar`, `sync_locked.txtar`, `sync_uses_stable_binary_path.txtar`, `sync_caches_agent_commands.txtar` |
+| `sync` | `sync_dry_run.txtar`, `sync_apply.txtar`, `sync_idempotent.txtar`, `sync_keeps_user_settings_keys.txtar`, `sync_cleans_removed_account_artifacts.txtar`, `sync_locked.txtar`, `sync_uses_stable_binary_path.txtar`, `sync_caches_agent_commands.txtar`, `sync_untested_agent_needs_force.txtar` |
 | `env`, `run` | `env_outside_workspace.txtar`, `run_adds_setting_sources_without_tty.txtar` |
 | `doctor` | `doctor_api_key_leak.txtar`, `doctor_hook_path_invalid.txtar`, `doctor_shim_not_first_in_path.txtar`, `doctor_json_contract.txtar` |
 | `profile` | `profile_pull_rejects_executable_files.txtar`, `profile_pull_history_rewritten.txtar` |
@@ -2198,7 +2225,8 @@ Ca `guard-blocks-destructive-command` an toàn ngay cả khi guard trượt: tro
 ## Nâng cấp và tương thích
 
 - **Schema hồ sơ:** `schema` là số nguyên. Binary đọc được schema hiện tại và schema liền trước; gặp schema mới hơn thì dừng và yêu cầu cập nhật binary. Chuyển đổi schema là lệnh riêng có `--dry-run`, không bao giờ tự sửa hồ sơ.
-- **Khóa trong `settings.json`:** manifest ghi đường dẫn khóa và hash giá trị lần ghi trước. Khi `sync`, khóa có giá trị khác hash đó nghĩa là người dùng đã sửa: không ghi đè, chỉ cảnh báo. Khi gỡ, chỉ xóa khóa còn đúng giá trị công cụ đã ghi.
+- **Khóa trong `settings.json`:** manifest ghi đường dẫn khóa và hash giá trị lần ghi trước. Khi `sync`, khóa có giá trị khác hash đó nghĩa là người dùng đã sửa: không ghi đè, chỉ cảnh báo. Khóa người dùng đặt trước khi squadrn ghi, với giá trị khác, cũng được giữ và cảnh báo; cùng giá trị thì không nhận về quản lý. Phần tử danh sách người dùng xóa không được thêm lại. Khi gỡ, chỉ xóa khóa còn đúng giá trị công cụ đã ghi, và object hay mảng trở thành rỗng vì việc gỡ đó. Khi phải ghi, file được viết lại với khóa sắp theo thứ tự, thụt lề 2 cách; sync không đổi khóa nào thì không chạm file (ADR-0021).
+- **File do sync sinh nguyên** (`Explore.md`, file tầng workspace, `review.config.toml`, `explorer.toml`, `AGENTS.md` của account, skill chung): người dùng sửa thì lần sync sau sinh lại, sao lưu bản đã sửa và cảnh báo `apply.replaced`, vì file tầng workspace phải luôn chép khóa an toàn của account (ADR-0021).
 - **Plugin lõi:** mỗi phiên bản binary có thư mục plugin riêng; shim luôn trỏ tới thư mục của phiên bản đang chạy và tự giải nén nếu chưa có. `sync` giữ bản liền trước để quay về được, dọn các bản cũ hơn.
 - **Phiên bản agent:** ngoài khoảng trong `internal/compat/agents.toml`, `doctor` cảnh báo và `sync` dừng trừ khi có `--force`.
 - **Phiên bản công cụ:** SemVer. Ở 0.x, thay đổi phá vỡ được phép kèm ghi chú nâng cấp; từ 1.0, giữ tương thích CLI, schema hồ sơ và định dạng `--json` trong cùng phiên bản chính.

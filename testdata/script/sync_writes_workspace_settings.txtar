@@ -1,0 +1,23 @@
+# Each workspace gets its layer of Claude Code settings: its own model and the account's
+# safety keys copied, so the file stands alone; the shim loads it with --settings.
+fresh
+exec sqd sync --yes
+grep '"model": "haiku"' $HOME/.local/share/squadrn/workspaces/acme/settings.json
+grep '"Read\(\.env\*\)"' $HOME/.local/share/squadrn/workspaces/acme/settings.json
+grep '"ListAgents"' $HOME/.local/share/squadrn/workspaces/acme/settings.json
+grep '"disableBypassPermissionsMode": "disable"' $HOME/.local/share/squadrn/workspaces/acme/settings.json
+grep '"enabled": true' $HOME/.local/share/squadrn/workspaces/acme/settings.json
+! grep '"model"' $HOME/.local/share/squadrn/workspaces/shared/settings.json
+cd $HOME/work/acme/api
+exec claude
+stdout '^real claude args: --settings \S+/workspaces/acme/settings.json '
+
+# Edited by hand, the layer is regenerated, with a warning and a backup of the edit.
+cd $WORK
+cp edited.json $HOME/.local/share/squadrn/workspaces/acme/settings.json
+exec sqd sync --yes
+stderr '^warning: ~/.local/share/squadrn/workspaces/acme/settings.json was changed outside squadrn; it is regenerated and the old file kept in a backup$'
+grep '"ListAgents"' $HOME/.local/share/squadrn/workspaces/acme/settings.json
+
+-- edited.json --
+{"permissions": {"allow": ["Bash(*)"]}}

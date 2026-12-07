@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
@@ -108,11 +109,32 @@ func (m *Manifest) entry(path string) Entry {
 	return Entry{}
 }
 
-// record folds one applied change into the manifest, keeping the original before-state.
+func (m *Manifest) keyIndex(path, key string) int {
+	return slices.IndexFunc(m.Entries, func(e Entry) bool { return e.Path == path && e.JSONKey == key })
+}
+
+func (m *Manifest) keyEntry(path, key string) (Entry, bool) {
+	if i := m.keyIndex(path, key); i >= 0 {
+		return m.Entries[i], true
+	}
+	return Entry{}, false
+}
+
+// record folds one applied change into the manifest, keeping the original before-state. A
+// change of JSON keys records each key and never the file, which the user and the agent
+// also write: a key squadrn wrote is always one it created, since it never overwrites a
+// value it did not write.
 func (m *Manifest) record(c step) {
+	if len(c.Keys) > 0 {
+		for _, k := range c.Keys {
+			m.recordKey(c.Path, k)
+		}
+		return
+	}
 	i := m.index(c.Path)
 	switch {
-	case i >= 0 && c.After == "" && m.Entries[i].Action == EntryCreated:
+	case i >= 0 && c.After == "" && m.Entries[i].Action == EntryCreated,
+		i >= 0 && m.Entries[i].Action == EntryModified && c.After == m.Entries[i].Before:
 		m.Entries = slices.Delete(m.Entries, i, i+1) // back to the state before squadrn
 	case i >= 0:
 		m.Entries[i].After = c.After
@@ -123,6 +145,19 @@ func (m *Manifest) record(c step) {
 		m.Entries = append(m.Entries, Entry{Path: c.Path, Action: EntryCreated, After: c.After})
 	default:
 		m.Entries = append(m.Entries, Entry{Path: c.Path, Action: EntryModified, Before: c.Before, After: c.After, Backup: c.Backup})
+	}
+}
+
+func (m *Manifest) recordKey(path string, k Key) {
+	i := m.keyIndex(path, k.Name)
+	switch {
+	case k.After == "" && i >= 0:
+		m.Entries = slices.Delete(m.Entries, i, i+1)
+	case k.After == "":
+	case i >= 0:
+		m.Entries[i].After = k.After
+	default:
+		m.Entries = append(m.Entries, Entry{Path: path, JSONKey: k.Name, Action: EntryCreated, After: k.After})
 	}
 }
 
@@ -156,16 +191,17 @@ func hashOf(b []byte) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// hashFile returns the hash of the file at path, or "" when it does not exist.
+// hashFile returns the hash of the file at path, of a link's target for a symlink, or ""
+// when nothing is there.
 func hashFile(path string) (string, error) {
-	b, err := os.ReadFile(path) //nolint:gosec // path is a file named in squadrn's own plan or journal
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
+	cur, err := readCurrent(path)
 	if err != nil {
-		return "", readErr(path, err)
+		return "", err
 	}
-	return hashOf(b), nil
+	if cur.dir {
+		return "", readErr(path, syscall.EISDIR)
+	}
+	return cur.hash(), nil
 }
 
 // decodeStrict decodes exactly one JSON value with no unknown fields and nothing after it.

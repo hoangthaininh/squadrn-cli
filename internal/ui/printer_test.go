@@ -175,7 +175,7 @@ func TestPlan_GroupsByAccountWithSummary(t *testing.T) {
 	h := newHarness(t, Options{Home: "/home/you"}, false)
 	acct := "/home/you/.local/share/squadrn/accounts/claude/acme-claude/"
 	pl := state.Plan{
-		{Action: state.ActionModify, Path: acct + "settings.json", JSONKey: "permissions.deny", Account: "acme-claude"},
+		{Action: state.ActionModify, Path: acct + "settings.json", Keys: []state.Key{{Name: `permissions.deny["Read(.env*)"]`}}, Account: "acme-claude"},
 		{Action: state.ActionCreate, Path: acct + "agents/Explore.md", Account: "acme-claude"},
 		{Action: state.ActionCreate, Path: "/home/you/.local/share/squadrn/shims/claude"},
 	}
@@ -261,7 +261,7 @@ func TestOutput_EscapesControlCharacters(t *testing.T) {
 
 	h.p.Error(msg.New("account.exists", map[string]string{"name": evil}))
 	h.p.Status("ok", evil, evil)
-	h.p.Plan(state.Plan{{Action: state.ActionCreate, Path: "/" + evil, JSONKey: evil, Account: evil}})
+	h.p.Plan(state.Plan{{Action: state.ActionCreate, Path: "/" + evil, Keys: []state.Key{{Name: evil}}, Account: evil}})
 
 	for _, out := range []string{h.stderr(t), h.stdout(t)} {
 		if strings.Contains(out, "\x1b") || strings.Contains(out, "\nerror: fake") {

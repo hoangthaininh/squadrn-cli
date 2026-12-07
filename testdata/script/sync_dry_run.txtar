@@ -1,0 +1,98 @@
+# A dry run prints the plan a real run would apply and writes nothing at all: no lock, no
+# state folder, no file.
+fresh
+exec sqd sync --dry-run
+cmp stdout want
+! stderr .
+! exists $HOME/.local/share/squadrn
+! exists $HOME/.local/state/squadrn
+! exists $HOME/.agents
+
+# INV-4: the plan depends only on its inputs. Planned twice, or from a profile with its
+# tables in another order, it is the same to the byte.
+exec sqd sync --dry-run --json
+cp stdout first.json
+exec sqd sync --dry-run --json
+cmp stdout first.json
+cp reordered.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --dry-run --json
+cmp stdout first.json
+
+# It never asks, so it needs no terminal and no --yes.
+exec sqd sync --dry-run --json
+stdout '"command": "sync"'
+stdout '"applied": 0'
+stdout '"action": "create"'
+! exists $HOME/.local/state/squadrn
+
+-- reordered.toml --
+schema = 1
+[tier.codex]
+deep = "gpt-6.2-sol"
+balanced = "gpt-6.2-sol"
+fast = "gpt-6-luna"
+[tier.claude.max]
+deep = "opus"
+balanced = "sonnet"
+fast = "haiku"
+[workspace.home]
+claude = "home-claude"
+dir    = "~/code"
+[workspace.shared]
+claude = "acme-claude"
+dir    = "~/work/shared"
+[workspace.globex]
+claude = "globex-claude"
+dir    = "~/work/acme/globex"
+[workspace.acme.agent]
+tier = "fast"
+[workspace.acme]
+codex  = "acme-codex"
+claude = "acme-claude"
+dir    = "~/work/acme"
+[account.acme-codex]
+auth  = "subscription"
+agent = "codex"
+[account.home-claude]
+auth  = "subscription"
+plan  = "max"
+agent = "claude"
+[account.globex-claude]
+auth  = "subscription"
+plan  = "max"
+agent = "claude"
+[account.acme-claude]
+auth  = "subscription"
+plan  = "max"
+agent = "claude"
+-- want --
+Plan for this machine
+  + ~/.agents/skills/squadrn-commit-message/SKILL.md
+  + ~/.agents/skills/squadrn-handoff/SKILL.md
+  + ~/.local/share/squadrn/core/dev
+  + ~/.local/share/squadrn/shims/claude
+  + ~/.local/share/squadrn/shims/codex
+  + ~/.local/state/squadrn/agent-commands.json
+Plan for account acme-claude
+  + ~/.local/share/squadrn/accounts/claude/acme-claude/agents/Explore.md
+  + ~/.local/share/squadrn/accounts/claude/acme-claude/ide
+  + ~/.local/share/squadrn/accounts/claude/acme-claude/settings.json  (permissions.deny, permissions.disableBypassPermissionsMode, sandbox.enabled, claudeMdExcludes, processWrapper, crossSessionInbound, isolatePeerMachines, disableDeepLinkRegistration)
+  + ~/.local/share/squadrn/workspaces/acme/settings.json
+  + ~/.local/share/squadrn/workspaces/shared/settings.json
+Plan for account acme-codex
+  + ~/.local/share/squadrn/accounts/codex/acme-codex/agents/explorer.toml
+  + ~/.local/share/squadrn/accounts/codex/acme-codex/config.toml
+  + ~/.local/share/squadrn/accounts/codex/acme-codex/review.config.toml
+Plan for account globex-claude
+  + ~/.local/share/squadrn/accounts/claude/globex-claude/agents/Explore.md
+  + ~/.local/share/squadrn/accounts/claude/globex-claude/ide
+  + ~/.local/share/squadrn/accounts/claude/globex-claude/settings.json  (permissions.deny, permissions.disableBypassPermissionsMode, sandbox.enabled, claudeMdExcludes, processWrapper, crossSessionInbound, isolatePeerMachines, disableDeepLinkRegistration)
+  + ~/.local/share/squadrn/workspaces/globex/settings.json
+Plan for account home-claude
+  + ~/.local/share/squadrn/accounts/claude/home-claude/agents/Explore.md
+  + ~/.local/share/squadrn/accounts/claude/home-claude/ide
+  + ~/.local/share/squadrn/accounts/claude/home-claude/settings.json  (permissions.deny, permissions.disableBypassPermissionsMode, sandbox.enabled, claudeMdExcludes, processWrapper, crossSessionInbound, isolatePeerMachines, disableDeepLinkRegistration)
+  + ~/.local/share/squadrn/workspaces/home/settings.json
+
+22 to create
+Dry run: nothing was changed.

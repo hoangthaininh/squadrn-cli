@@ -1,0 +1,227 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"os"
+	"os/signal"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/compat"
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
+	"github.com/hoangthaininh/squadrn-cli/internal/ui"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
+)
+
+// lockWait is how long a write command waits for another one (spec "Đồng thời").
+const lockWait = 10 * time.Second
+
+type syncOptions struct {
+	dryRun, force bool
+	workspace     string
+}
+
+func (a *app) newSyncCmd() *cobra.Command {
+	var o syncOptions
+	cmd := &cobra.Command{
+		Use:     "sync",
+		Short:   msg.Text("help.sync.short", nil),
+		Example: msg.Text("help.sync.examples", nil),
+		Args:    unknownCommand,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return a.runSync(cmd, o)
+		},
+	}
+	f := cmd.Flags()
+	f.BoolVar(&o.dryRun, "dry-run", false, msg.Text("help.flag.dry_run", nil))
+	f.BoolVar(&o.force, "force", false, msg.Text("help.flag.force", nil))
+	f.VarP((*nameFlag)(&o.workspace), "workspace", "w", msg.Text("help.flag.workspace", nil))
+	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
+	f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
+	a.jsonFlag(cmd)
+	return cmd
+}
+
+// runSync converges the machine on the profile (spec "Các lệnh còn lại", sync): lock, finish
+// an interrupted run, load the profile, check agent versions, plan, print, ask, apply. A dry
+// run plans the same way and writes nothing: no lock, no recovery, no file.
+func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
+	ctx := cmd.Context()
+	home, err := xdg.Home(a.getenv)
+	if err != nil {
+		return msg.New("state.no_home", nil)
+	}
+	dirs := xdg.DirsFor(home, a.getenv)
+	p := a.printer()
+	if !o.dryRun {
+		release, err := state.Lock(dirs.State, lockWait)
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
+	manifest, err := state.LoadManifest(dirs.State)
+	if err != nil {
+		return err
+	}
+	if !o.dryRun {
+		report, err := state.Recover(dirs.State, manifest)
+		for _, path := range report.Conflicts {
+			p.WarnLine(msg.Text("apply.recovery_conflict", map[string]string{"path": p.Path(path)}))
+		}
+		if report.Finished > 0 {
+			p.Line(msg.Text("apply.recovered", map[string]string{"count": strconv.Itoa(report.Finished)}))
+		}
+		if err != nil {
+			return err
+		}
+	}
+	m, err := workspace.Load(dirs, home, a.getenv, Version())
+	if err != nil {
+		return err
+	}
+	if o.workspace != "" {
+		if _, ok := m.Profile.Workspaces[o.workspace]; !ok {
+			return unknownWorkspace(cmd, m.Profile, o.workspace)
+		}
+	}
+	if m.Host, err = a.host(home, dirs); err != nil {
+		return err
+	}
+	installs, err := checkAgents(ctx, m, o.force)
+	if err != nil {
+		return err
+	}
+	in := syncInput{m: m, home: home, only: o.workspace, commands: helpCommands(ctx, m.Host, installs)}
+	desired, err := in.desired()
+	if err != nil {
+		return err
+	}
+	entries := len(manifest.Entries)
+	pl, notices, err := state.Reconcile(desired, manifest, in.scope())
+	if err != nil {
+		return err
+	}
+	if len(pl) == 0 && !o.dryRun && len(manifest.Entries) != entries {
+		// Reconcile forgot entries for what is already gone; Apply, which would save that,
+		// does not run for an empty plan.
+		if err := manifest.Save(); err != nil {
+			return err
+		}
+	}
+	in.order(pl)
+
+	p.Plan(pl)
+	var kept []map[string]any
+	for _, n := range notices {
+		switch {
+		case n.Replaced:
+			p.WarnLine(msg.Text("apply.replaced", map[string]string{"path": p.Path(n.Path)}))
+		case n.Key != "":
+			p.WarnLine(msg.Text("apply.kept_key", map[string]string{"key": n.Key, "path": p.Path(n.Path)}))
+			kept = append(kept, map[string]any{"path": n.Path, "key": n.Key})
+		default:
+			p.WarnLine(msg.Text("apply.kept", map[string]string{"path": p.Path(n.Path)}))
+			kept = append(kept, map[string]any{"path": n.Path, "key": nil})
+		}
+	}
+	result := func(applied int) error {
+		if !a.json {
+			return nil
+		}
+		return p.JSON(a.command, syncJSON(pl, applied, kept), nil)
+	}
+	if len(pl) == 0 {
+		return result(0)
+	}
+	if o.dryRun {
+		p.Line(msg.Text("apply.dry_run", nil))
+		return result(0)
+	}
+	ok, err := p.Confirm(msg.Text("plan.confirm", nil), false)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		p.Cancelled()
+		return nil
+	}
+	sig, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+	if err := pl.Apply(manifest, state.ApplyOptions{Stamp: time.Now(), Done: sig.Done()}); err != nil {
+		if errors.Is(err, state.ErrInterrupted) {
+			return ui.ErrCancelled
+		}
+		return err
+	}
+	p.Line(msg.Text("apply.done", map[string]string{"count": strconv.Itoa(len(pl))}))
+	return result(len(pl))
+}
+
+// nameFlag is a string flag shown with the value name "name".
+type nameFlag string
+
+func (n *nameFlag) String() string     { return string(*n) }
+func (n *nameFlag) Type() string       { return "name" }
+func (n *nameFlag) Set(v string) error { *n = nameFlag(v); return nil }
+
+func syncJSON(pl state.Plan, applied int, kept []map[string]any) map[string]any {
+	changes := make([]map[string]any, 0, len(pl))
+	for _, c := range pl {
+		changes = append(changes, map[string]any{"action": string(c.Action), "path": c.Path, "account": nullable(c.Account)})
+	}
+	if kept == nil {
+		kept = []map[string]any{}
+	}
+	return map[string]any{"changes": changes, "applied": applied, "kept": kept}
+}
+
+func unknownWorkspace(cmd *cobra.Command, p *profile.Profile, name string) error {
+	detail := msg.Text("usage.unknown_workspace", map[string]string{"name": name})
+	if s := nearest(name, slices.Collect(maps.Keys(p.Workspaces))); s != "" {
+		return usage(cmd, detail, s)
+	}
+	return usageWhy(cmd, detail, msg.Text("usage.why_workspace", nil))
+}
+
+// checkAgents finds each agent the profile uses and stops with agent.version_untested when
+// its version is outside the range this release was tested with, unless force is set. An
+// agent that is not installed is skipped: sync still writes its configuration.
+func checkAgents(ctx context.Context, m workspace.Machine, force bool) (map[string]agent.Install, error) {
+	used := map[string]bool{}
+	for _, acct := range m.Profile.Accounts {
+		used[string(acct.Agent)] = true
+	}
+	installs := map[string]agent.Install{}
+	for _, ad := range m.Adapters() {
+		if !used[ad.Name()] {
+			continue
+		}
+		inst, err := ad.Detect(ctx)
+		switch {
+		case errors.Is(err, agent.ErrNotInstalled):
+			continue
+		case errors.Is(err, agent.ErrUnknownVersion):
+			inst.Version = msg.Text("version.unknown", nil)
+		case err != nil:
+			return nil, msg.IOError(msg.Text("io.run", nil), ad.Name(), err)
+		}
+		installs[ad.Name()] = inst
+		c, _ := compat.For(ad.Name())
+		if !force && !c.Tested(inst.Version) {
+			return nil, msg.New("agent.version_untested", map[string]string{
+				"agent": ad.Name(), "version": inst.Version, "min": c.MinVersion, "max": c.MaxVersion,
+			})
+		}
+	}
+	return installs, nil
+}

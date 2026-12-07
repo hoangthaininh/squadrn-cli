@@ -1,0 +1,11 @@
+# Hooks, the launcher and apiKeyHelper run squadrn by the path found on PATH, links not
+# resolved, so a Homebrew upgrade that replaces the Cellar folder keeps them working.
+fresh
+mkdir $WORK/brew/bin
+exec sh -c 'ln -s "$(command -v squadrn)" "$WORK/brew/bin/squadrn"'
+env PATH=$WORK/brew/bin:$PATH
+exec squadrn sync --yes
+grep '"processWrapper": "'$WORK'/brew/bin/squadrn internal launch"' $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+grep 'exec '''$WORK'/brew/bin/squadrn'' internal hook guard-workspace' $HOME/.local/share/squadrn/core/dev/plugins/squadrn-core/hooks/hooks.json
+exec sh -c 'readlink "$HOME/.local/share/squadrn/shims/claude"'
+stdout '^'$WORK'/brew/bin/squadrn$'
