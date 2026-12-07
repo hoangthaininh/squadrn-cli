@@ -69,10 +69,19 @@ Not done: sync writing `apiKeyHelper` into account settings, which belongs to th
   `refusing to write a secret anywhere but a pipe` and no value; a redirect to a file is
   refused the same way in the testscript.
 
+- Real backends on macOS (pass 1.7.4 with a throwaway GnuPG home and store, `security` with a
+  fake item in the login keychain, removed afterwards; `op` not installed): two accounts
+  sharing a pass reference and two sharing a Keychain reference ran each program once; a
+  missing pass entry shows `pass exited with status 1` with pass's own stderr hidden; `op`
+  shows `op is not installed`; summary `2 of 4`, exit 3, two errors in JSON;
+  `secret-resolve` through a pipe gives 18 and 22 bytes, the first line of the pass entry
+  and the Keychain value, without a newline; no value in stdout, stderr, JSON or argv.
+
 ## To check on a real machine (secrets)
-- Real `pass`, `security` and `op` against a test entry: a Keychain or 1Password prompt
-  appears once per shared reference, and an `op` that needs sign-in fails with a reason,
-  not a hang (30 s cap).
+- 1Password: `op read` on a signed-in account, and an `op` that needs sign-in fails with a
+  reason, not a hang (30 s cap).
+- A Keychain item whose access list does not include `security`: the macOS prompt appears
+  once per shared reference.
 - `apiKeyHelper` through the absolute path that sync will write.
 
 ## Risks for review
