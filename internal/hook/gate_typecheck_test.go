@@ -2,6 +2,7 @@ package hook
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -220,7 +221,7 @@ func TestGate_TimeoutStopsTheWholeGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(3 * time.Second)
-	for syscall.Kill(pid, 0) == nil {
+	for running(pid) {
 		if time.Now().After(deadline) {
 			t.Fatalf("background child %d still runs", pid)
 		}
@@ -241,6 +242,18 @@ func TestGate_KilledBySignalBlocks(t *testing.T) {
 	}
 }
 
+// running reports whether pid is a live process. A killed child left as a zombie counts as
+// stopped: in a container whose first process does not reap orphans it stays in the table.
+func running(pid int) bool {
+	if data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid)); err == nil {
+		_, rest, _ := strings.Cut(string(data), ") ")
+		return rest != "" && rest[0] != 'Z' && rest[0] != 'X'
+	} else if _, statErr := os.Stat("/proc/self/stat"); statErr == nil {
+		return false // Linux, and the process is gone
+	}
+	return syscall.Kill(pid, 0) == nil
+}
+
 func TestGate_LetsClaudeFinish(t *testing.T) {
 	log := fakeTools(t, "pnpm")
 	t.Setenv("GATE_EXIT", "1")
@@ -254,6 +267,7 @@ func TestGate_LetsClaudeFinish(t *testing.T) {
 		t.Errorf("stop_hook_active: exit %d, stdout %q", code, stdout)
 	}
 	// go is not on PATH: the gate cannot run, so it lets Claude finish.
+	t.Setenv("PATH", t.TempDir())
 	m.env["SQUADRN_LOG_LEVEL"] = "info"
 	code, stdout, stderr := m.main(t, GateTypecheck, stop(repo))
 	if code != ExitAllow || stdout != "" || !strings.Contains(stderr, "info: gate-typecheck could not run go vet ./...") {
