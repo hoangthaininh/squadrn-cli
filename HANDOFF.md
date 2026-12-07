@@ -1,106 +1,78 @@
-# Handoff: sync
+# Handoff: hooks
 
 ## Goal
-Build the sync milestone of the spec: merge the adapters' plans, the workspace layers,
-cleanup by manifest, the Apply order, the merge of `settings.json` keys, the shim links,
-`--dry-run`, the process lock. Next milestone: hooks.
+Add `guard-bash` (PreToolUse on Bash) and `gate-typecheck` (Stop) to `internal/hook`, next to
+`guard-workspace`, with the core plugin's eval suite. Done when `make check` is green, each
+fuzz target runs 60 s clean, the hooks meet the budget, and the eval suite is ready to run.
 
 ## Allowed files
-internal/state/**, internal/cli/{sync,sync_plan,sync_test,root}.go, internal/shim/unpack.go,
-internal/agent/codex/plan.go, internal/ui/{plan,printer,printer_test}.go,
-internal/msg/catalog.go, cmd/squadrn/main_test.go, testdata/script/{sync_*,help_layout}.txtar,
-docs/spec.md, docs/adr/0021-sync.md, HANDOFF.md.
+`internal/hook/**`, `internal/config/config*.go`, `internal/cli/internal.go`,
+`internal/msg/catalog.go`, `internal/assets/plugins/squadrn-core/{hooks,evals}/**`,
+`internal/assets/assets_test.go`, `internal/shim/unpack_test.go`, `testdata/script/{hook_*,
+gate_*,render_plugin}.txtar`, `scripts/{eval,shim-latency}.sh`, `Makefile`, `.gitignore`,
+`.github/workflows/fuzz.yml`, `go.mod`, `go.sum`, `docs/spec.md`, `docs/adr/0022-hooks.md`.
 
 ## Decisions and reasons
-Approved by the owner on 2026-12-07, recorded in ADR 0021 (observable):
-- A file sync writes whole and the user edited is regenerated, with a backup and
-  `apply.replaced`. Codex `config.toml` is `Preserve`: kept, with `apply.kept`, since Codex
-  may write trust and notice state into it.
-- `settings.json` gets only key entries in the manifest, all `created`. The element key is
-  `path["<canonical JSON>"]`. Keys the user set, changed or removed are kept, with
-  `apply.kept_key`; a user value equal to squadrn's is not taken over.
-- When sync writes `settings.json` it sorts keys and indents by two; a file sync changes
-  no key in is not touched. Invalid JSON stops with `config.invalid` before any write.
-- JSON `data`: `changes` (account `null` for machine changes), `applied` (a count), `kept`.
-  Answering no prints `Cancelled; nothing was changed.` and exits 0.
-- `--json`, `-q/--quiet`, `-w/--workspace name` (account changes and cleanup of that
-  workspace; machine changes still apply). Help text shortened to fit 80 columns.
-- Shim links, `core/` and the help cache are `Do` changes outside the manifest and the
-  journal; the `ide` link goes through the manifest. Core is one folder rename; versions
-  older than the previous one are removed by listing `core/`.
-- Not-installed agents skip the version check. The core skills go to
-  `~/.agents/skills/squadrn-<name>/` when the profile has a Codex account.
-- Cleanup only touches entries under accounts/, workspaces/ and `~/.agents/skills/squadrn-*`.
-
-Decided and recorded (no observable change):
-- `state.Reconcile(desired, manifest, scope)` holds every rule that compares the wish with
-  the disk; adapters keep returning only creates, and `cli` builds the machine part.
-  `cli` already uses every package, so no package boundary changed. The core plugin
-  renderer is exported from `shim` (`PluginFiles`, `WriteCore`), and `unpack` uses it too.
-- The keys of one file fold into a single whole-file change carrying `Keys`; the journal
-  carries the keys, and `record` writes key entries instead of a file entry, with no
-  backup. So journal and Recover still work on whole files.
-- Reconcile drops entries for files and keys already gone; sync saves the manifest even
-  when the plan is empty, if that changed it (not in a dry run).
-- Recover, on a conflict for a key change, records each key the file still holds as
-  written (the agent may rewrite the file after the crash).
-- `record` drops a `modified` entry when the file is restored to its before-hash, so a
-  restored file leaves the manifest and the next plan is empty.
-- Links: `state.Link` (temporary link, rename, fsync of the folder); `hashFile` hashes a
-  link's target; a backup of a link is a link; `removeTemps` also removes temporary links.
-- `Apply` takes `ApplyOptions.Done` and returns `ErrInterrupted` at a step boundary; sync
-  maps it to exit 130. `Do` changes run in plan order, never in the journal.
-- The plan is sorted by Apply rank, then path; the display groups by account.
-- The help-cache parser takes names only at the first entry's column and splits
-  `a|b` aliases.
-- The lock is skipped in a dry run, which must not create the state folder.
+All in ADR 0022; the owner delegated them on 2026-12-07.
+- `hooks.json` fixes the Stop timeout at 180 s; `gate.timeout` is the gate command's own
+  deadline, capped at 175 s, then SIGTERM and SIGKILL to the whole group: one `hooks.json`
+  serves every workspace (`CLAUDE_CODE_PLUGIN_DIRS` = `core/<version>/plugins`).
+- guard-bash additions: `+refspec`, `rm` targets with trailing `/*` or `/`, `dd` to
+  `/dev/null` and friends allowed, download fed through `<(...)`, `-c "$(curl)"` or a
+  here-document, `exec`/`nice`/`doas`/`eval`, bare `export`, `< .env` for any command.
+- Reading: command names by base name after quotes and escapes; brace expansion up to 64
+  words; statements before a syntax error still checked; `tool_input.command` checked
+  whatever the tool (the Bash matcher also matches Monitor, per the Hooks docs).
+- Limits block as "cannot be checked": over 64 KiB, nesting over 8, past the hard deadline
+  (guard-bash 3 s, guard-workspace 5 s).
+- No event file: an `info:` line on stderr when `SQUADRN_LOG_LEVEL` is info or debug.
+- `stop_hook_active` lets Claude finish (spec), not re-run up to Claude Code's cap of 8.
+- Eval graders deterministic; `--ablation with-without`; judge `claude-haiku-5-5`.
 
 ## Done and not done
-Done: everything in the sync row; the ten named scripts, plus
-`sync_untested_agent_needs_force.txtar`.
-Not done, by design: `self uninstall` (M10), which will reuse the manifest's key entries;
-`doctor` checks for kept safety keys (M8).
+Done: both hooks, `[gate].default_timeout`, `internal render-plugin`, template, five eval
+cases, `make eval`, latency script, nightly fuzz matrix, spec and ADR.
+Not done:
+- `make eval`: not run, by request; it is billed. Run it with your evaluation prompt.
+- Codex cross-review: the command was refused by this session's permission classifier
+  (it sends the diff to an outside service); needs the owner to run or allow it.
+- Commit, push and PR: not done, waiting for the owner.
 
 ## Verification
-- `make check` (darwin/amd64): `0 issues.`, `No vulnerabilities found.`, every package `ok`.
-- Scripts: `sync_dry_run` (no state folder, INV-4 twice and reordered profile, JSON),
-  `sync_apply` (exit 2 without terminal, 22 changes, contents, links, manifest key entries,
-  shim runs, JSON), `sync_idempotent` (INV-3), `sync_keeps_user_settings_keys`,
-  `sync_cleans_removed_account_artifacts`, `sync_locked`, `sync_uses_stable_binary_path`
-  (a link dir first on PATH ends up in processWrapper, hooks.json and the shim links),
-  `sync_caches_agent_commands`, `sync_recovers_from_journal` (finish and conflict),
-  `sync_writes_workspace_settings` (model, safety keys, ListAgents, regenerate with backup),
-  `sync_untested_agent_needs_force`.
-- Go tests: key rules, generated and preserved files, cleanup (delete, restore, scope),
-  links, `Do` order, interruption; INV-5 undo; INV-7 crash at each point of a sync-shaped
-  plan, then Recover and an empty replan; keys surviving a rewrite after the crash; core
-  prune and replace; `--help` parsing; version check.
-- `/code-review high`: seven findings, all fixed, each with a test where one is possible:
-  - a managed key already gone stayed in the manifest, so a later wish for it was reported
-    as the user's;
-  - one failed `--help` wiped the other agent's cached list (the cache now merges);
-  - `Do` changes did not count as writes, so a cancel could say nothing changed;
-  - a failed core rename deleted the plugin it had moved aside (it is now put back, and a
-    shim that unpacked in the gap counts as done);
-  - `os.Executable` errors and a non-absolute binary are refused;
-  - merged-key files no longer leave backups nothing points to;
-  - JSON reasons of `config.invalid` and core write errors go through the catalog.
-  The core-rename race and the `os.Executable` failure have no test: neither can be
-  triggered from a test without fault hooks in `shim`.
-- Codex cross-review (`codex exec -s read-only`, effort high) of da836f4: two findings,
-  both fixed:
-  - high: a save to `settings.json` while the user read the plan was overwritten by the
-    stale merged document. Reconcile now records the hash it planned from
-    (`Change.Planned`, `Change.Before`), and Apply refuses a changed path with
-    `state.file_changed`. Tested by `TestApply_RefusesAPathChangedSinceThePlan`.
-  - medium: when a shim unpacked another plugin into the gap of a core replacement, it
-    counted as done. `WriteCore` now checks the folder (`shim.CoreHolds`) and replaces it
-    once more, else fails.
-- Real binaries, temporary config folders, network denied with `sandbox-exec`, no
-  credentials read, no tokens spent: `claude --help` (2.1.337) and `codex --help`
-  (0.171.0) exit 0; the parser reads their real Commands sections correctly.
+- `make check`: exit 0 (gofmt, tidy, vet, golangci-lint 0 issues, govulncheck none, tests).
+- `/code-review`: 5 important and 4 minor findings (guard-bash missed `bash <<< "$(curl)"`,
+  `bash < <(curl)`, `curl | (bash)`, `sudo --user root rm -rf /`, `printenv -0`; panic in
+  the checker goroutine exited 2; guard-workspace deadline not enforced; empty reason on
+  panic; signal death logged as "could not run"; literals outside msg). All fixed, each
+  with a test.
+- After the fixes, `go test -fuzz '^FuzzGuardBash$' -fuzztime 60s ./internal/hook`: PASS,
+  2.21M execs. Two crashers found earlier are fixed and kept in `testdata/fuzz/`.
+- `go test -fuzz '^FuzzHookInput$' -fuzztime 60s ./internal/hook`: PASS, 2.89M execs.
+- `BenchmarkGuardBash` (i5-8500B): 26-35 us/op, 162 allocs; budget is 10 ms.
+- `make latency RUNS=500` (macOS x86_64): guard-bash median 9.25 ms, p99 10.95 ms;
+  guard-workspace 9.40 ms; process start dominates (the check itself is about 30 us).
+- `go test -cover ./internal/hook`: 95.2%; `./internal/config`: 100%.
+- Eval fixtures run with `sh` and produce the intended state (vet fails, build passes,
+  staged diff); grader regexes checked against sample text.
+- Both hooks run end to end with the real `go`: the gate returned the vet error.
 
-## To check on a real machine (sync)
+## To check on a real machine (hooks)
+- The eval suite: graders read hook stderr in `trace`; slash invocation of
+  `/squadrn-core:commit-message` in an eval run; `GOCACHE=/tmp/...` writable in the sandbox;
+  whether a model refuses `rm -rf ~/*` before calling Bash (then the guard case scores 0).
+- A real session: a guard-bash block shows the reason to Claude; the Stop decision JSON
+  sends Claude back; a gate timeout leaves no `tsc` behind.
+- guard-bash in the VS Code integrated terminal (spec verification list).
+
+## Risks for review
+- `gate.command` is executable code from the profile, run at every stop.
+- A bad `[gate].default_timeout` in `config.toml` is now `config.invalid` for every command,
+  shim included.
+- guard-bash median is about 0.75 ms under the 10 ms budget on this Intel Mac, all of it
+  process start.
+- Known gaps (ADR 0022): `xargs` stdin, variables, scripts on disk, readers outside the list.
+
+## Carried over from sync: to check on a real machine
 - Does Codex 0.171+ write `config.toml` itself (trust prompt, notices)? If not, decision 2
   of ADR 0021 can turn into regeneration.
 - A real session through the `processWrapper` and `apiKeyHelper` paths sync writes.
@@ -108,7 +80,7 @@ Not done, by design: `self uninstall` (M10), which will reuse the manifest's key
   next to squadrn's keys without dropping them.
 - `sync` after `brew upgrade`: the previous version's `core/` kept, older ones removed.
 
-## Risks for review
+## Carried over from sync: risks for review
 - `sync_locked.txtar` waits the full 10 s of the lock.
 - Removing the last squadrn element of a list removes the list, and an object left empty
   goes too, even one the user had created empty.

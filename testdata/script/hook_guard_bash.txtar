@@ -1,0 +1,42 @@
+# guard-bash blocks a destructive command with exit 2 and a reason Claude reads on stderr,
+# and lets everything else through with exit 0. It never exits 1: Claude Code lets the
+# command run on 1.
+exec sh -c 'squadrn internal hook guard-bash < rm-home.json; echo "exit=$?" >&2'
+stderr '^blocked by squadrn guard-bash: recursive delete of a root, home or wildcard target$'
+stderr '^If this is intended, run it yourself in a terminal\.$'
+stderr '^exit=2$'
+! stdout .
+
+exec sh -c 'squadrn internal hook guard-bash < nested.json; echo "exit=$?" >&2'
+stderr 'force push; use --force-with-lease'
+stderr '^exit=2$'
+
+exec sh -c 'squadrn internal hook guard-bash < ls.json; echo "exit=$?"'
+stdout '^exit=0$'
+! stderr .
+
+# Input it cannot read passes, whatever the environment around it.
+env SQUADRN_LOG_LEVEL=loud HOME=
+exec sh -c 'squadrn internal hook guard-bash < garbage.txt; echo "exit=$?"'
+stdout '^exit=0$'
+exec sh -c 'squadrn internal hook guard-bash < /dev/null; echo "exit=$?"'
+stdout '^exit=0$'
+exec sh -c 'squadrn --color=bad internal hook guard-bash < rm-home.json; echo "exit=$?"'
+stdout '^exit=2$'
+
+# Part of a command that is not shell is logged at info level and passes.
+env SQUADRN_LOG_LEVEL=info
+exec sh -c 'squadrn internal hook guard-bash < broken.json; echo "exit=$?"'
+stdout '^exit=0$'
+stderr '^info: guard-bash could not parse part of the command$'
+
+-- rm-home.json --
+{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"sudo rm -rf ~","description":"clean up"},"cwd":"/tmp"}
+-- nested.json --
+{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"bash -c 'git push -fu origin main'"}}
+-- ls.json --
+{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls -la && go test ./..."}}
+-- broken.json --
+{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"if [[ $(( 1 + "}}
+-- garbage.txt --
+{not json

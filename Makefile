@@ -1,6 +1,6 @@
 GOVULNCHECK_VERSION := v1.10.0
 
-.PHONY: check test cover bench latency build install-local verify
+.PHONY: check test cover bench latency eval build install-local verify
 
 check:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
@@ -29,6 +29,10 @@ RUNS ?= 500
 BUDGET ?=
 latency:
 	bash scripts/shim-latency.sh $(RUNS) $(BUDGET)
+
+# The core plugin's eval suite with each model; every run is billed model usage.
+eval:
+	bash scripts/eval.sh
 
 build:
 	goreleaser build --snapshot --clean

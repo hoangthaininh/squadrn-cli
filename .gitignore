@@ -3,3 +3,5 @@ dist/
 verification-*.md
 *.out
 coverage.*
+# claude plugin eval results
+internal/assets/plugins/squadrn-core/evals/results/

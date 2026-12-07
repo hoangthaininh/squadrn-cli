@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	toml "github.com/pelletier/go-toml/v2"
 
@@ -18,10 +19,14 @@ import (
 // FileName is the name of the machine settings file in squadrn's config directory.
 const FileName = "config.toml"
 
+// MaxGateTimeout bounds [gate].default_timeout, as the profile bounds gate.timeout.
+const MaxGateTimeout = 180 * time.Second
+
 // Config holds the keys of config.toml that this version reads. Keys of later milestones
-// (trusted_commit, ui, log, gate) are accepted and ignored until their milestone.
+// (trusted_commit, ui, log) are accepted and ignored until their milestone.
 type Config struct {
-	ProfileDir string // absolute, ~ expanded; empty when the file does not set it
+	ProfileDir  string        // absolute, ~ expanded; empty when the file does not set it
+	GateTimeout time.Duration // [gate].default_timeout; 0 when the file does not set it
 }
 
 // Load reads the file at path; home expands a leading ~. A missing file is the zero Config,
@@ -58,6 +63,27 @@ func Load(path, home string) (Config, error) {
 			return Config{}, invalid(path, "profile_dir "+msg.Text("profile.problem.relative_dir", nil))
 		}
 		c.ProfileDir = filepath.Clean(dir)
+	}
+	if v, ok := raw["gate"]; ok {
+		gate, isTable := v.(map[string]any)
+		if !isTable {
+			return Config{}, invalid(path, "gate "+msg.Text("profile.problem.not_table", nil))
+		}
+		if v, ok := gate["default_timeout"]; ok {
+			const key = "gate.default_timeout "
+			s, isString := v.(string)
+			if !isString {
+				return Config{}, invalid(path, key+msg.Text("profile.problem.not_string", nil))
+			}
+			d, err := time.ParseDuration(s)
+			switch {
+			case err != nil:
+				return Config{}, invalid(path, key+msg.Text("profile.problem.duration", nil))
+			case d <= 0 || d > MaxGateTimeout:
+				return Config{}, invalid(path, key+msg.Text("profile.problem.timeout_range", nil))
+			}
+			c.GateTimeout = d
+		}
 	}
 	return c, nil
 }
