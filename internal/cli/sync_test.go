@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -92,15 +93,26 @@ func TestSyncCore_ReplacesAStalePlugin(t *testing.T) {
 }
 
 func TestCheckAgents(t *testing.T) {
-	newer := agenttest.Fake(t, "claude", `echo "9.0.0 (Claude Code)"`)
+	fake := func(out string) func(string) (string, error) {
+		return agenttest.Find(agenttest.Fake(t, "claude", "echo "+strconv.Quote(out)))
+	}
+	newer := fake("9.0.0 (Claude Code)")
 	tests := map[string]struct {
 		find  func(string) (string, error)
 		force bool
 		code  string
 	}{
-		"untested":      {find: agenttest.Find(newer), code: "agent.version_untested"},
-		"forced":        {find: agenttest.Find(newer), force: true},
-		"not installed": {find: func(string) (string, error) { return "", os.ErrNotExist }},
+		"tested":           {find: fake("2.1.337 (Claude Code)")},
+		"newer patch":      {find: fake("2.1.340 (Claude Code)")},
+		"pre-release":      {find: fake("2.1.340-beta.1 (Claude Code)")},
+		"at ceiling":       {find: fake("2.2.0 (Claude Code)"), code: "agent.version_untested"},
+		"untested":         {find: newer, code: "agent.version_untested"},
+		"forced":           {find: newer, force: true},
+		"older":            {find: fake("2.1.200 (Claude Code)"), code: "agent.version_unsupported"},
+		"older forced":     {find: fake("2.1.200 (Claude Code)"), force: true},
+		"unreadable":       {find: fake("Claude Code"), code: "agent.version_unreadable"},
+		"unreadable force": {find: fake("Claude Code"), force: true},
+		"not installed":    {find: func(string) (string, error) { return "", os.ErrNotExist }},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

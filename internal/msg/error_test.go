@@ -28,6 +28,8 @@ var specCodes = map[string]int{
 	"auth.mismatch":               3,
 	"secret.unresolved":           1,
 	"agent.version_untested":      1,
+	"agent.version_unsupported":   1,
+	"agent.version_unreadable":    1,
 	"state.locked":                1,
 	"state.invalid":               1,
 	"state.no_home":               1,

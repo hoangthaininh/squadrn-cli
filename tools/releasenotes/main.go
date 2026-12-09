@@ -64,12 +64,13 @@ func run(tagName string, onlyPrevious bool) error {
 	return nil
 }
 
-// testedAgents is the tested range of each agent, from the data the binary embeds.
+// testedAgents is the tested range and ceiling of each agent, from the data the binary
+// embeds.
 func testedAgents() []agentRange {
 	var out []agentRange
 	for _, a := range []struct{ id, name string }{{"claude", "Claude Code"}, {"codex", "Codex"}} {
 		c, _ := compat.For(a.id)
-		out = append(out, agentRange{a.name, c.MinVersion, c.MaxVersion})
+		out = append(out, agentRange{a.name, c.MinVersion, c.MaxVersion, c.Ceiling})
 	}
 	return out
 }

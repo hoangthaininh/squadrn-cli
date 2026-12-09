@@ -1,0 +1,11 @@
+# A release newer than the tested range but below the ceiling, as an agent that updated
+# itself after install, syncs without --force, and doctor reports it as info with exit 0.
+fresh
+env FAKE_CLAUDE_VERSION=2.1.340
+exec sqd sync --yes
+stdout '^Applied \d+ changes\.$'
+! stderr .
+
+exec sqd doctor
+stdout '^  info  claude  version 2\.1\.340 \(tested up to 2\.1\.337, accepted below 2\.2\.0\)$'
+stdout '^All checks passed\.$'

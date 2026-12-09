@@ -56,8 +56,9 @@ func executable() string {
 }
 
 type versionRange struct {
-	Min string `json:"min"`
-	Max string `json:"max"`
+	Min     string `json:"min"`
+	Max     string `json:"max"`
+	Ceiling string `json:"ceiling"`
 }
 
 type versionData struct {
@@ -156,14 +157,16 @@ func (a *app) runVersion(cmd *cobra.Command) error {
 		return a.printer().JSON("version", versionData{
 			Version: b.version, Commit: b.commit, BuiltAt: b.builtAt, InstallMethod: method,
 			Tested: map[string]versionRange{
-				"claude": {Min: claude.MinVersion, Max: claude.MaxVersion},
-				"codex":  {Min: codex.MinVersion, Max: codex.MaxVersion},
+				"claude": {Min: claude.MinVersion, Max: claude.MaxVersion, Ceiling: claude.Ceiling},
+				"codex":  {Min: codex.MinVersion, Max: codex.MaxVersion, Ceiling: codex.Ceiling},
 			},
 		}, nil)
 	}
 	lines := []string{b.line(), msg.Text("version.tested", map[string]string{
 		"claude_min": claude.MinVersion, "claude_max": claude.MaxVersion,
 		"codex_min": codex.MinVersion, "codex_max": codex.MaxVersion,
+	}), msg.Text("version.accepted", map[string]string{
+		"claude_ceiling": claude.Ceiling, "codex_ceiling": codex.Ceiling,
 	})}
 	if c, ok := updateCommands[method]; ok {
 		lines = append(lines, msg.Text("version.update", map[string]string{"command": c}))
