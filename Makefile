@@ -1,6 +1,6 @@
 GOVULNCHECK_VERSION := v1.10.0
 
-.PHONY: check test cover bench latency eval build snapshot install-local verify schema docscheck
+.PHONY: check test cover bench latency eval build snapshot install-local verify schema docscheck docs
 
 check:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
@@ -12,6 +12,10 @@ check:
 
 test:
 	go test -race ./...
+
+# docs/reference from the command tree, one page per command; make test fails when it drifts.
+docs:
+	go test ./internal/cli -run TestReference_MatchesHelp -update
 
 # The JSON Schema of squadrn.toml, from the profile types; make test fails when it drifts.
 schema:

@@ -73,3 +73,19 @@ func TestText_UnknownKeyIsVisible(t *testing.T) {
 		t.Fatalf("Text(unknown) = %q, want the key itself", got)
 	}
 }
+
+// The doctor's shim line agrees with the number of agents it names.
+func TestText_ShimOKAgreesWithCount(t *testing.T) {
+	for count, want := range map[string]string{
+		"1": "claude resolves to ~/s",
+		"2": "claude and codex resolve to ~/s",
+	} {
+		agents := "claude"
+		if count == "2" {
+			agents = "claude and codex"
+		}
+		if got := Text("doctor.shim.ok", map[string]string{"agents": agents, "count": count, "dir": "~/s"}); got != want {
+			t.Errorf("count %s: %q, want %q", count, got, want)
+		}
+	}
+}

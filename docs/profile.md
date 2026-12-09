@@ -1,0 +1,248 @@
+# The profile: `squadrn.toml`
+
+The profile says which account each workspace uses and how the agents behave there. It is
+one TOML file, `squadrn.toml`, in a Git repository at `~/.config/squadrn/profile`
+(`sqd profile path` prints where). Keep it in Git and share it with the people who use the
+same accounts; it holds no secrets and no code.
+
+squadrn never rewrites the profile. `sqd account add` and `sqd workspace add` append tables
+to the end, after showing them and asking, and leave your comments and order alone. To change
+or remove something, edit the file, then run `sqd sync`.
+
+## Editor support
+
+The template starts with a schema line:
+
+```toml
+#:schema https://raw.githubusercontent.com/hoangthaininh/squadrn-cli/main/schema/squadrn.schema.json
+```
+
+Editors with Taplo or the Even Better TOML extension read it and check keys and values as
+you type.
+
+## A complete example
+
+```toml
+schema = 1
+
+[defaults]
+secret_backend = "pass"            # pass | keychain | onepassword | env
+
+# Name accounts after who issues and pays for them.
+[account.acme-claude]              # a Team seat from Acme
+agent    = "claude"
+plan     = "team"
+auth     = "subscription"
+identity = "dev@acme.com"          # optional: the email the sign-in must report
+
+[account.personal-claude]          # your own Max plan
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+
+[account.acme-codex]
+agent = "codex"
+auth  = "subscription"
+
+[account.acme-codex-ci]
+agent  = "codex"
+auth   = "api-key"
+secret = "pass:openai/acme-ci"     # a reference, never the key
+
+# Name workspaces after the client or project.
+[workspace.acme]
+dir    = "~/work/acme"
+client = "acme"
+claude = "acme-claude"             # each agent key allows that agent here
+codex  = "acme-codex"
+policy = "policies/acme.md"
+
+[workspace.acme.agent]
+toolchains = ["pnpm", "go"]
+model      = "sonnet"
+effort     = "high"
+allow      = ["Bash(pnpm db:status *)"]
+domains    = ["github.com"]
+
+[workspace.acme.gate]
+command = "pnpm -F api typecheck"
+timeout = "90s"
+
+[workspace.personal]
+dir    = "~/code"
+claude = "personal-claude"
+
+[workspace.personal.agent]
+toolchains = ["bun"]
+tier       = "balanced"
+
+# Nested in ~/code: the most specific folder wins.
+[workspace.globex]
+dir    = "~/code/globex"
+client = "globex"
+claude = "personal-claude"
+
+[tier.claude.team]
+fast     = "haiku"
+balanced = "sonnet"
+deep     = "opus"
+
+[tier.claude.max]
+fast     = "haiku"
+balanced = "sonnet"
+deep     = "opus"
+```
+
+## Top level
+
+| Key | Value |
+| --- | --- |
+| `schema` | `1`. A newer number means the profile needs a newer squadrn. |
+
+## `[defaults]`
+
+| Key | Value |
+| --- | --- |
+| `secret_backend` | `pass`, `keychain`, `onepassword` or `env`. Optional: `keychain` on macOS and `pass` elsewhere. |
+
+## `[account.<name>]`
+
+An account is one sign-in of one agent. Each gets its own folder under
+`~/.local/share/squadrn/accounts/<agent>/<name>`, which the agent uses as `CLAUDE_CONFIG_DIR`
+or `CODEX_HOME`, so its sign-in, history and settings stay apart from the others.
+
+| Key | Value |
+| --- | --- |
+| `agent` | `claude` or `codex`. Required. |
+| `auth` | `subscription`, `api-key` or `wif`. Required. |
+| `plan` | `pro`, `max`, `ultra`, `team`, `enterprise` or `api`. Required for Claude; `api` is a Claude Console account. Optional for Codex. |
+| `secret` | Required with `auth = "api-key"` and not allowed otherwise. A [secret reference](#secret-references). |
+| `identity` | Optional. The email the agent must report after sign-in; `sqd account login` and `sqd doctor` check it. |
+
+How each kind signs in:
+
+| Agent and `auth` | Sign-in |
+| --- | --- |
+| Claude, `subscription` | `sqd account login <name>` runs `claude auth login` in the account's folder (with `--console` for `plan = "api"`). |
+| Claude, `api-key` | No sign-in. `sqd sync` sets `apiKeyHelper` so Claude Code asks squadrn for the key when it needs it. |
+| Claude, `wif` | No sign-in. For CI: the job sets the Workload Identity Federation variables. Only with `plan = "api"`. |
+| Codex, `subscription` | `sqd account login <name>` runs `codex login` in the account's folder. |
+| Codex, `api-key` | `sqd account login <name>` passes the key to `codex login --with-api-key` on stdin. |
+| Codex, `wif` | No sign-in. The job sets `OPENAI_FEDERATION_RULE_ID` and `OPENAI_IDENTITY_TOKEN_FILE`. |
+
+Names of accounts and workspaces are 2 to 32 lowercase letters, digits and dashes, starting
+with a letter.
+
+## `[workspace.<name>]`
+
+A workspace is a folder tree. Inside it, `claude` and `codex` start with the workspace's
+accounts and settings.
+
+| Key | Value |
+| --- | --- |
+| `dir` | Required. An absolute path or one that starts with `~/`. |
+| `claude` | The Claude account to use. Without it, `claude` may not run in this workspace (exit code 5). |
+| `codex` | The Codex account to use. Without it, `codex` may not run here. |
+| `client` | Optional free text: who owns the code. |
+| `policy` | Optional. A file in the profile repository, such as `policies/acme.md`, with the AI agreement for this workspace. |
+
+Workspaces may nest. A folder belongs to the workspace whose `dir` is its longest prefix,
+compared by whole path components, so `~/work/acme` and `~/work/acme-old` are different.
+Two workspaces may not share a folder.
+
+Inside a Git worktree that lives outside every workspace, squadrn uses the workspace of the
+worktree's main repository.
+
+## `[workspace.<name>.agent]`
+
+Per-project agent settings. `sqd sync` writes them to
+`~/.local/share/squadrn/workspaces/<name>/settings.json`, which the shim passes to Claude
+Code with `--settings`. Nothing is written into your repositories.
+
+| Key | Value |
+| --- | --- |
+| `toolchains` | Presets from `pnpm`, `npm`, `yarn`, `bun`, `go`, `uv`. Each allows a few commands (tests, lint, typecheck), adds its package registry to the sandbox's network list and gives the default gate command. `sqd workspace add` detects them from lockfiles in the folder and up to two levels below, skipping hidden folders, `node_modules`, `vendor` and links to folders. |
+| `allow` | Extra Claude Code permission rules, such as `"Bash(pnpm db:status *)"`. Rules that allow everything (`Bash`, `Bash(*)`, `Edit(~/**)`, `mcp__server__*`) are refused. |
+| `domains` | Extra host names the sandbox may reach, such as `"github.com"` or `"*.example.com"`. No scheme, path or port. |
+| `model` | The main session's model: `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan`, `default` or a full model name; `[1m]` after `sonnet`, `opus`, `opusplan` or a full name. |
+| `tier` | `fast`, `balanced` or `deep`, when `model` is not set: the model comes from the tier table of the account's plan. For Codex it is passed as `-c model="…"`. |
+| `effort` | `low`, `medium`, `high` or `xhigh`. |
+| `advisor` | A stronger model Claude consults at decision points: `fable`, `opus`, `sonnet` or a full name. Experimental in Claude Code. |
+| `code_mode` | `true` turns on Claude Code's experimental Code Mode. Its JavaScript runs outside the sandbox; leave it off for client work. |
+| `cross_session` | `true` lets sessions of this workspace message other sessions on the machine. Off by default. |
+
+The account's safety rules always apply on top: denied reads of `.env*`, `*.pem` and `*.key`,
+no force push, the sandbox on, bypass-permissions mode off, and your personal `~/.claude`
+instructions excluded.
+
+## `[workspace.<name>.gate]`
+
+The gate runs a check (usually a typecheck) when Claude says it is done, and sends Claude back
+when the check fails.
+
+| Key | Value |
+| --- | --- |
+| `command` | Optional. A shell command run with `/bin/sh -c` in the session's folder. Without it, the gate picks the command of the nearest lockfile's toolchain. |
+| `timeout` | Optional. A Go duration such as `"90s"`, above zero and at most `180s`. Default: `[gate].default_timeout` in `config.toml`, `120s` unless set. |
+
+The gate command comes from the profile and runs on every stop, so review changes to it like
+code.
+
+## `[tier.claude.<plan>]` and `[tier.codex]`
+
+Tier tables map `fast`, `balanced` and `deep` to model names. They are the only place model
+names appear, so a new model is a one-line change. Every Claude plan an account uses needs its
+table, with all three keys; `sqd account add` appends one with default models when the plan
+has none. `[tier.codex]` is optional.
+
+Values in Claude tier tables are `haiku`, `sonnet`, `opus`, `fable` or a full model name,
+without `[1m]`: tiers also choose models for subagents, which do not accept `best` or
+`opusplan`.
+
+## Secret references
+
+A `secret` is where the key lives, never the key:
+
+| Backend | Reference |
+| --- | --- |
+| pass | `pass:openai/acme-ci` |
+| macOS Keychain | `keychain:<service>/<account>` |
+| 1Password | `op://<vault>/<item>/<field>` (or `op://<vault>/<item>/<section>/<field>`) |
+| Environment variable | `env:ACME_OPENAI_KEY` |
+
+`sqd secret check` resolves every reference and reports which work, without printing values.
+
+## What the profile repository may hold
+
+Only `squadrn.toml`, `policies/*.md`, `AGENTS.md` and `README.md`, as regular files without
+the executable bit. Anything else (scripts, links, `.gitignore`) makes the profile invalid.
+This keeps a pulled profile from running code on your machine.
+
+## Sharing a profile
+
+- `sqd init --profile <git-url>` clones a shared profile on a new machine and records the
+  commit you accept as trusted.
+- `sqd profile pull` fetches new commits, checks them, shows every change with its author,
+  and applies them only after you agree. A rewritten history is refused.
+- With `require_signed = true` in `~/.config/squadrn/config.toml`, every new commit must
+  carry a signature git can verify.
+- `sqd profile status` shows the trusted commit and whether the clone is clean.
+
+## Machine settings: `config.toml`
+
+`~/.config/squadrn/config.toml` belongs to this machine, not to the profile:
+
+```toml
+profile_dir    = "~/.config/squadrn/profile"
+trusted_commit = "<the last profile commit you accepted>"
+require_signed = false
+
+[ui]
+color = "auto"              # auto | always | never
+
+[log]
+level = "warn"              # debug | info | warn | error
+
+[gate]
+default_timeout = "120s"    # at most 180s
+```

@@ -1,0 +1,28 @@
+# workspace add finds lockfiles in the folder and up to two levels below, as a workspace of
+# several repositories needs. Deeper folders, dependency and hidden folders, and links to
+# folders are left out.
+fresh
+mkdir $HOME/work/multi/api $HOME/work/multi/web/site $HOME/work/multi/deep/a/b
+cp $WORK/lock $HOME/work/multi/api/go.mod
+cp $WORK/lock $HOME/work/multi/web/site/uv.lock
+cp $WORK/lock $HOME/work/multi/deep/a/b/bun.lock
+mkdir $HOME/work/multi/node_modules/dep $HOME/work/multi/.cache $HOME/work/multi/vendor/x
+cp $WORK/lock $HOME/work/multi/node_modules/dep/yarn.lock
+cp $WORK/lock $HOME/work/multi/.cache/pnpm-lock.yaml
+cp $WORK/lock $HOME/work/multi/vendor/x/package-lock.json
+mkdir $HOME/elsewhere
+cp $WORK/lock $HOME/elsewhere/package-lock.json
+symlink $HOME/work/multi/linked -> $HOME/elsewhere
+
+exec sqd workspace add multi --dir $HOME/work/multi --claude acme-claude --dry-run
+stdout '^  toolchains = \["go", "uv"\]$'
+
+# A folder with no lockfile in reach gets no agent table.
+mkdir $HOME/work/empty/a/b/c
+cp $WORK/lock $HOME/work/empty/a/b/c/go.mod
+exec sqd workspace add empty --dir $HOME/work/empty --claude acme-claude --dry-run
+! stdout 'toolchains'
+! stdout 'workspace.empty.agent'
+
+-- lock --
+lock

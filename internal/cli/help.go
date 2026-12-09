@@ -81,7 +81,7 @@ func (a *app) renderHelp(cmd *cobra.Command, _ []string) {
 		b.WriteString(flags.FlagUsages())
 	}
 
-	// The README has no section per command yet; the link gains an anchor when it does.
+	// One folder for every command: a link to the command's own page would pass 80 columns.
 	b.WriteString("\n" + msg.Text("help.docs", map[string]string{"url": msg.Text("help.docs_url", nil)}) + "\n")
 
 	p.Help(b.String())
@@ -89,4 +89,10 @@ func (a *app) renderHelp(cmd *cobra.Command, _ []string) {
 
 func section(b *strings.Builder, title string) {
 	b.WriteString("\n" + title + "\n")
+}
+
+// referenceFile is the page of docs/reference that make docs writes for cmd: the command
+// path joined by underscores, such as sqd_account_add.md.
+func referenceFile(cmd *cobra.Command) string {
+	return strings.ReplaceAll(cmd.CommandPath(), " ", "_") + ".md"
 }

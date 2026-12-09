@@ -1,0 +1,770 @@
+# Troubleshooting
+
+Every error and warning squadrn prints has a code. This page has one entry per code: what the
+message means, how to fix it, and the command that confirms the fix.
+
+## Read an error
+
+An error has up to three lines:
+
+```text
+error: profile has 1 problem
+  Fix each problem listed above, then run the command again.
+  The fix is an edit to squadrn.toml.
+```
+
+The first line says what went wrong, the second why it matters, and the third what to do,
+often as a `Run:` line with the command to run next. `sqd doctor` prints the same problems as
+`fail` or `warn` lines, one per check, and ends with the next command to run.
+
+With `--json`, the code is in the `error.code` field (and in each problem of `sqd doctor
+--json`), so you can find its entry here by name.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success |
+| 1 | The command failed |
+| 2 | Wrong flag or argument, or a confirmation was needed and no terminal was attached |
+| 3 | A check found a problem (`sqd doctor`, `sqd secret check`, a sign-in check) |
+| 4 | A program squadrn needs is missing |
+| 5 | The workspace's policy blocked the agent |
+| 130 | Interrupted with Ctrl+C |
+
+## Before anything else
+
+1. Run `sqd doctor`. It checks the machine and every workspace and names the code of each
+   problem.
+2. Run `sqd which claude` (or `codex`) in the folder where something looks wrong. It shows
+   the workspace, account, binary, arguments and environment the shim would use there.
+3. To run an agent without squadrn for one command, set `SQUADRN_DISABLE=1`:
+   `SQUADRN_DISABLE=1 claude`. The shim then starts the real binary unchanged.
+
+If none of the entries below helps, see [Report a bug](#report-a-bug).
+
+## Usage
+
+### `usage.invalid`
+
+```text
+error: <what was wrong with the command line>
+  Check the flags for this command.
+  Run: sqd <command> --help
+```
+
+Exit code 2. A flag, argument or value is wrong: an unknown flag, a missing argument, a name
+with characters squadrn does not accept, or a value outside the allowed list. When the
+mistake is close to a real name, the message suggests it.
+
+**Fix:** read the help of the command and run it again with valid arguments.
+
+**Check:** `sqd <command> --help`
+
+### `usage.confirmation_required`
+
+```text
+error: confirmation needed but no terminal is attached
+  Changes to your files need an explicit yes.
+  Run: sqd <command> --yes
+```
+
+Exit code 2. The command changes files and asks before doing so, but stdin or stderr is not a
+terminal (a script, a pipe, CI), so it cannot ask. `--quiet` without `--yes` also ends here,
+because a quiet command does not ask.
+
+**Fix:** look at what the command would do with `--dry-run`, then run it again with `--yes`.
+
+**Check:** `sqd <command> --dry-run`
+
+## Machine and installation
+
+### `dependency.missing`
+
+```text
+error: git is not installed
+  squadrn needs git to read and update the profile.
+  Run: open https://git-scm.com/downloads
+```
+
+Exit code 4. A program squadrn needs is not on `PATH`: `git`, or the real `claude` or
+`codex` binary that the shim starts. On Linux, `sqd doctor` also reports `bwrap` and `socat`,
+which the Claude Code sandbox needs. The shim looks for the real binary on `PATH`, skipping
+its own folder, so this error also appears when the only `claude` on `PATH` is the shim.
+
+**Fix:** install the program from the link on the `Run:` line, then open a new shell so
+`PATH` is read again.
+
+**Check:** `sqd doctor`
+
+### `state.no_home`
+
+```text
+error: the HOME variable is not an absolute path
+  squadrn keeps its files under your home directory and will not guess another place.
+  Set HOME to your home directory, then run the command again.
+```
+
+Exit code 1. `HOME` is empty or relative, which happens in some service managers, `env -i`
+and minimal containers.
+
+**Fix:** set `HOME` to your home directory, for example `export HOME=/home/you`.
+
+**Check:** `sqd version`
+
+### `config.invalid`
+
+```text
+error: ~/.config/squadrn/config.toml is not a valid config file: <reason>
+  squadrn reads the settings of this machine from it.
+  Fix the file, then run the command again.
+```
+
+Exit code 1. `config.toml` holds the settings of this machine: `profile_dir`,
+`trusted_commit`, `require_signed`, `[ui].color`, `[log].level` and
+`[gate].default_timeout` (at most `180s`). The reason names the key and the problem. Because
+the shim reads this file too, `claude` and `codex` stop in every workspace until it is fixed.
+The same code reports an account's `settings.json` that is not valid JSON during `sqd sync`.
+
+**Fix:** edit the file named in the message; the reason says which key is wrong. To start an
+agent meanwhile, use `SQUADRN_DISABLE=1 claude`.
+
+**Check:** `sqd doctor`
+
+### `install.name_conflict`
+
+```text
+warning: sqd on PATH is /usr/local/bin/sqd, another program
+  Typing sqd runs that program instead of squadrn.
+  Use the full name squadrn, which always works.
+```
+
+Exit code 3 (from `sqd doctor`). Another program named `sqd` comes first on `PATH`.
+
+**Fix:** use `squadrn` instead of `sqd`; every command works with either name. Or put the
+folder that holds squadrn (`~/.local/bin` for the install script) before the other program's
+folder on `PATH`.
+
+**Check:** `squadrn doctor`
+
+### `shim.not_first`
+
+```text
+error: claude on PATH is /home/you/.local/bin/claude, not the squadrn shim
+  Sessions started from this shell would use the agent's default account.
+  Put ~/.local/share/squadrn/shims first on PATH in your shell's startup file.
+```
+
+Exit code 3 (from `sqd doctor`). Typing `claude` or `codex` runs the agent directly, so it
+uses its default account in every folder. Usually the shell was opened before `sqd init`
+added the `PATH` line, or a line added later (by an agent installer or a version manager)
+puts its folder in front.
+
+**Fix:** open a new shell. If the problem stays, make sure this line is the last `PATH`
+change in `~/.zshrc` or `~/.bashrc` (`~/.bash_profile` on macOS):
+
+```sh
+export PATH="$HOME/.local/share/squadrn/shims:$PATH"
+```
+
+**Check:** `sqd doctor` shows `ok    shim`.
+
+### `env.credential_override`
+
+```text
+warning: ANTHROPIC_API_KEY is set in this shell
+  The shim unsets it, but an agent started without the shim would sign in with it instead.
+  Run: unset ANTHROPIC_API_KEY
+```
+
+Exit code 3 (from `sqd doctor`). A variable that picks the agent's sign-in, such as
+`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or `CODEX_API_KEY`, is set in your shell. The
+shim removes these for every account, so sessions started through it are not affected; an
+agent started any other way (an IDE, a script with a full path) would use that key instead
+of the account's sign-in.
+
+**Fix:** remove the variable from your shell's startup files, then `unset` it in the open
+shell.
+
+**Check:** `sqd doctor`
+
+### `auth.shared_profile`
+
+```text
+warning: an Anthropic profile is active in ~/.config/anthropic
+  Every account outside squadrn shares it, and it ranks above a claude.ai sign-in.
+  Deactivate the profile with the tool that created it.
+```
+
+Exit code 3 (from `sqd doctor`). A profile written by another Anthropic tool is active in
+the shared Anthropic configuration folder. squadrn gives each account its own
+`ANTHROPIC_CONFIG_DIR`, so its sessions do not see it, but sessions started outside squadrn
+would sign in with it.
+
+**Fix:** deactivate or remove the profile with the tool that created it.
+
+**Check:** `sqd doctor`
+
+### `agent.version_untested`
+
+```text
+error: claude 2.1.340 is outside the tested range 2.1.293 to 2.1.337
+  Behavior squadrn relies on may have changed in this version.
+  Run: sqd sync --force after reading the squadrn release notes
+```
+
+Exit code 1 from `sqd sync`; a warning (exit code 3) from `sqd doctor`. Each squadrn release
+is tested with a range of agent versions, which `sqd version` prints. Claude Code and Codex
+update often, so a newer agent than the newest tested one is common. squadrn stops because a
+change in the agent could change what its settings mean.
+
+**Fix:** update squadrn first; a newer release may cover the version. If you already run the
+newest squadrn, read its release notes, then run `sqd sync --force`. `--force` only skips
+this check.
+
+**Check:** `sqd version` shows the tested range; `sqd doctor` shows the version in use.
+
+### `agent.version_too_old`
+
+```text
+warning: claude 2.1.300 is older than 2.1.323, which Code Mode needs
+  Workspace acme turns that feature on.
+  Run: claude update
+```
+
+Exit code 3 (from `sqd doctor`). A workspace turns on a feature (such as `code_mode`) that
+this version of the agent does not have yet.
+
+**Fix:** update the agent with the command on the `Run:` line, or turn the feature off in
+the workspace's `[workspace.<name>.agent]` table.
+
+**Check:** `sqd doctor`
+
+### `agent.timeout`
+
+```text
+warning: claude auth status gave no answer within 2 seconds
+  The doctor stops waiting so that it never hangs, and skips this check.
+  Run the command yourself to see what it waits for.
+```
+
+Exit code 3 (from `sqd doctor`). A command the doctor runs did not answer in time. Common
+causes: no network, a sign-in prompt, a cold start right after a reboot (on macOS the first
+`git` call can take seconds).
+
+**Fix:** run the command from the message yourself in the same folder and see what it waits
+for.
+
+**Check:** `sqd doctor`
+
+### `internal.unexpected`
+
+```text
+error: unexpected error: <summary>
+  This is a bug in squadrn.
+  Run: sqd doctor --json, then attach the output to a GitHub issue
+```
+
+Exit code 1. Something happened that squadrn does not expect, for example the shim calling
+itself more than three times in a row. It is a bug.
+
+**Fix:** open an issue as described in [Report a bug](#report-a-bug). To keep working
+meanwhile, start the agent with `SQUADRN_DISABLE=1`.
+
+**Check:** run the command that failed again.
+
+## Profile
+
+### `profile.not_found`
+
+```text
+error: no profile found at ~/.config/squadrn/profile/squadrn.toml
+  squadrn needs a profile that maps workspaces to accounts.
+  Run: sqd init --template
+```
+
+Exit code 1. There is no `squadrn.toml` at the path in `config.toml` (`profile_dir`). The
+shim stops too, inside and outside workspaces.
+
+**Fix:** run `sqd init --template` for a new profile, or `sqd init --profile <git-url>` to
+clone a shared one. If the profile lives elsewhere, set `profile_dir` in
+`~/.config/squadrn/config.toml`.
+
+**Check:** `sqd profile path`
+
+### `profile.invalid`
+
+```text
+  account.acme-claude.plan: plan "max" needs a [tier.claude.max] table
+error: profile has 1 problem
+  Fix each problem listed above, then run the command again.
+  The fix is an edit to squadrn.toml.
+```
+
+Exit code 1. The profile breaks one or more rules. Each problem is printed on its own line
+before the error, as the key path and a sentence, sorted by path. A TOML syntax error is
+reported alone, with its line and column. A profile repository that holds anything but
+`squadrn.toml`, `policies/*.md`, `AGENTS.md` and `README.md`, or holds an executable file or
+a link, is invalid too. The shim stops on an invalid profile, so a typo blocks `claude` until
+it is fixed.
+
+**Fix:** edit the keys listed; [the profile reference](profile.md) lists every key and rule.
+To start an agent meanwhile, use `SQUADRN_DISABLE=1 claude`.
+
+**Check:** `sqd workspace list` reads and checks the whole profile.
+
+### `profile.dirty`
+
+```text
+error: profile has uncommitted changes
+  Pulling now could mix your edits with incoming ones.
+  Run: git -C ~/.config/squadrn/profile status
+```
+
+Exit code 1 (from `sqd profile pull`). The profile repository has changes that are not
+committed.
+
+**Fix:** commit or discard them with `git -C ~/.config/squadrn/profile`, then pull again.
+
+**Check:** `sqd profile status` shows `state    clean`.
+
+### `profile.history_rewritten`
+
+```text
+error: profile history was rewritten upstream
+  This can mean the repository was tampered with; nothing was changed.
+  Check with the profile's owner before trusting it again.
+```
+
+Exit code 1 (from `sqd profile pull`). The new commits do not follow the commit this machine
+trusts (`trusted_commit`), so a fast-forward is impossible. That happens after a force push,
+which can be legitimate or a sign of tampering.
+
+**Fix:** ask the profile's owner why the history changed. Once you trust the new history,
+reset the clone to it with git and run `sqd init` again; `init` asks before it records the
+new trusted commit.
+
+**Check:** `sqd profile status`
+
+### `profile.unsigned`
+
+```text
+error: profile commit 3f2a9c1 has no valid signature
+  Your config.toml sets require_signed, so every new profile commit needs one; nothing changed.
+  Run: git -C ~/.config/squadrn/profile verify-commit 3f2a9c1
+```
+
+Exit code 1 (from `sqd profile pull`). `require_signed = true` in `config.toml`, and a new
+commit has no signature git can verify.
+
+**Fix:** ask the author to sign the commit, or import the signer's key so git can verify it.
+To stop requiring signatures, set `require_signed = false`.
+
+**Check:** the `Run:` line; then `sqd profile pull`.
+
+## Workspaces
+
+### `workspace.not_found`
+
+```text
+error: no workspace contains ~/scratch
+  Each workspace owns one directory tree; this directory is outside all of them.
+  Run: sqd workspace list
+```
+
+Exit code 1 (from `sqd run` and `sqd env`). The current folder is not inside any workspace.
+Outside workspaces the shim starts the agent with its default account; `sqd run` and
+`sqd env` need a workspace.
+
+**Fix:** `cd` into a workspace folder, pass `--workspace <name>` where the command accepts
+it, or add one with `sqd workspace add <name> --dir <path>`.
+
+**Check:** `sqd which claude`
+
+### `workspace.agent_not_allowed`
+
+```text
+error: codex is not configured for workspace "acme"
+  Each workspace lists the agents it may use. To run it anyway with your default account, set SQUADRN_DISABLE=1.
+  Run: sqd workspace show acme
+```
+
+Exit code 5. The workspace has no `codex` (or `claude`) key, so that agent may not run
+there. This is a policy, not a fault: a client may allow only one agent.
+
+**Fix:** if the agent should be allowed, add the key to the workspace in `squadrn.toml`
+(`codex = "<account>"`) and run `sqd sync`. To run it once with your default account, use
+`SQUADRN_DISABLE=1 codex`.
+
+**Check:** `sqd workspace show <name>`
+
+### `workspace.not_synced`
+
+```text
+error: workspace "acme" is not set up on this machine
+  ~/.local/share/squadrn/workspaces/acme/settings.json is missing; sqd sync writes it from the profile.
+  Run: sqd sync
+```
+
+Exit code 1. The profile has the workspace, but this machine does not have its files yet:
+the account folder or the workspace settings file. This is normal right after
+`sqd workspace add`, `sqd account add` or a `sqd profile pull`.
+
+**Fix:** run `sqd sync`.
+
+**Check:** `sqd which claude` in the workspace folder.
+
+### `launch.wrong_workspace`
+
+```text
+error: ~/code/globex belongs to workspace "globex", this session runs for "acme"
+  A session keeps the account and settings of the workspace it started in.
+  Run: cd ~/code/globex && claude
+```
+
+Exit code 1. A Claude Code session that belongs to one workspace tried to work in a folder of
+another, for example a session dispatched to another repository from the agent view. The
+launcher refuses to start the process, or the `guard-workspace` hook blocks the session's
+prompts.
+
+**Fix:** start a new session from the other workspace's folder, as on the `Run:` line.
+
+**Check:** `sqd which claude` in that folder.
+
+### `launch.wrapper_invalid`
+
+```text
+warning: the launcher of acme-claude cannot be used: <reason>
+  Background sessions would start without the check that keeps their workspace.
+  Run: sqd sync
+```
+
+Exit code 3 (from `sqd doctor`). The account's `settings.json` has no `processWrapper`, it
+points at another program, or a trial run of `squadrn internal launch` failed. A
+`processWrapper` you set yourself turns the launcher off for that account; `sqd sync` warns
+and keeps yours.
+
+**Fix:** run `sqd sync`. If you set `processWrapper` yourself, remove it to let squadrn
+manage it.
+
+**Check:** `sqd doctor`
+
+### `instructions.not_excluded`
+
+```text
+warning: ~/.claude/CLAUDE.md is not in claudeMdExcludes of account acme-claude
+  Claude Code may load it in every workspace under your home folder.
+  Run: sqd sync
+```
+
+Exit code 3 (from `sqd doctor`). Your personal instructions in `~/.claude` would be loaded
+into sessions of this account, including client workspaces.
+
+**Fix:** run `sqd sync`, which adds them to `claudeMdExcludes` in the account's
+`settings.json`.
+
+**Check:** `sqd doctor`
+
+### `plugin.not_loaded`
+
+```text
+warning: squadrn-core is not loaded for acme-claude
+  Its hooks would not guard commands or workspaces; managed settings may block plugin folders.
+  Run: sqd sync
+```
+
+Exit code 3 (from `sqd doctor`). `claude plugin list --json`, run with the account, does not
+show `squadrn-core@inline` as enabled. The plugin folder may be missing, or managed settings
+from your organization may block plugins loaded from folders.
+
+**Fix:** run `sqd sync`. If the warning stays, check whether your organization's managed
+settings restrict plugins.
+
+**Check:** `sqd doctor`
+
+### `hook.binary_invalid`
+
+```text
+warning: the hooks of squadrn-core run /old/path/squadrn, which is not this squadrn
+  Each hook would fail or run another version of squadrn.
+  Run: sqd sync
+```
+
+Exit code 3 (from `sqd doctor`). The plugin's `hooks.json` points at a squadrn binary that
+moved or was replaced, for example after switching from the install script to Homebrew.
+
+**Fix:** run `sqd sync`.
+
+**Check:** `sqd doctor`
+
+## Accounts and sign-in
+
+### `account.exists`
+
+```text
+error: account "acme-claude" already exists
+  Account names must be unique in the profile.
+  Run: sqd account list
+```
+
+Exit code 1 (from `sqd account add`).
+
+**Fix:** pick another name, or use the existing account.
+
+**Check:** `sqd account list`
+
+### `account.in_profile`
+
+```text
+error: account "acme-claude" is still in the profile
+  Remove it from squadrn.toml and run sqd sync before purging its directory.
+  Run: sqd profile path
+```
+
+Exit code 1 (from `sqd account purge`). Purge deletes the folder of an account that is no
+longer in the profile; this one still is.
+
+**Fix:** remove the `[account.<name>]` table and every workspace key that points at it from
+`squadrn.toml`, run `sqd sync`, then purge.
+
+**Check:** `sqd account purge <name> --dry-run`
+
+### `auth.signed_out`
+
+```text
+error: acme-claude is not signed in
+  Sessions in this workspace would ask to sign in.
+  Run: sqd account login acme-claude
+```
+
+Exit code 3 (from `sqd doctor`).
+
+**Fix:** run `sqd account login <name>`. It runs the agent's own sign-in in the account's
+folder; squadrn never sees your password or token.
+
+**Check:** `sqd doctor`
+
+### `auth.mismatch`
+
+```text
+error: acme-claude is signed in with a claude.ai subscription, profile says api-key
+  The two methods bill and handle data differently.
+  Run: sqd account login acme-claude
+```
+
+Exit code 3 (from `sqd doctor` and `sqd account login`). The account signed in with another
+method than its `auth` key says: for example a subscription sign-in for an account declared
+`api-key`.
+
+**Fix:** sign in again with the right method, or correct `auth` (and `plan`) in the profile
+if the profile is wrong.
+
+**Check:** `sqd doctor`
+
+### `auth.identity_mismatch`
+
+```text
+error: acme-claude is signed in as me@personal.example, profile expects dev@acme.com
+  The account may have been signed in with the wrong browser session.
+  Run: sqd account login acme-claude
+```
+
+Exit code 3 (from `sqd doctor` and `sqd account login`). The account's `identity` key names
+an email, and the agent reports another one. This usually means the browser was signed in to
+another account during sign-in.
+
+**Fix:** sign out in the browser (or use a private window), then run `sqd account login`
+again. squadrn passes `identity` to `claude auth login --email`.
+
+**Check:** `sqd doctor`
+
+### `auth.expiring`
+
+```text
+warning: the sign-in of acme-claude ends on 2026-12-14
+  Sessions will ask to sign in again after that day.
+  Run: sqd account login acme-claude
+```
+
+Exit code 3 (from `sqd doctor`). The sign-in ends within seven days.
+
+**Fix:** sign in again before that day.
+
+**Check:** `sqd doctor`
+
+### `auth.wrong_config_dir`
+
+```text
+error: claude reads ~/.claude instead of the directory of acme-claude
+  Something overrides CLAUDE_CONFIG_DIR, so sessions would use another sign-in.
+  Run: sqd which claude
+```
+
+Exit code 3 (from `sqd doctor`). `claude auth status` reports a configuration folder other
+than the account's. Something between the shim and Claude Code changes `CLAUDE_CONFIG_DIR`,
+such as a wrapper script or a shell function named `claude`.
+
+**Fix:** check `sqd which claude` and `type claude`; remove the wrapper or function, or
+make it keep `CLAUDE_CONFIG_DIR`.
+
+**Check:** `sqd doctor`
+
+### `auth.wif_incomplete`
+
+```text
+error: acme-claude-ci lacks ANTHROPIC_IDENTITY_TOKEN_FILE for Workload Identity Federation
+  The agent cannot sign in without it.
+  Set it in the environment of the CI job.
+```
+
+Exit code 3 (from `sqd doctor`). An account with `auth = "wif"` needs its federation
+variables in the environment (for Claude: `ANTHROPIC_FEDERATION_RULE_ID`,
+`ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`,
+`ANTHROPIC_IDENTITY_TOKEN_FILE`; for Codex: `OPENAI_FEDERATION_RULE_ID`,
+`OPENAI_IDENTITY_TOKEN_FILE`), and the token file must exist. None of them is a secret.
+
+**Fix:** set the missing variable in the CI job.
+
+**Check:** `sqd doctor` in the job.
+
+### `secret.unresolved`
+
+```text
+error: secret pass:openai/acme-ci could not be resolved
+  The pass backend returned an error; no value was printed.
+  Run: sqd secret check
+```
+
+Exit code 3 from `sqd secret check`; 1 from a command that needs the secret. The reference
+in an account's `secret` key could not be read: the entry does not exist, the store is
+locked, or the backend program (`pass`, `security`, `op`) is missing or asked for a sign-in.
+squadrn never prints the value.
+
+**Fix:** read the entry with the backend yourself (`pass show openai/acme-ci`,
+`op read …`), unlock the store or sign in to 1Password, and correct the reference in the
+profile if it is wrong.
+
+**Check:** `sqd secret check`
+
+## Files on this machine
+
+### `state.locked`
+
+```text
+error: another squadrn command is changing this machine
+  Only one command that writes files can run at a time.
+  Wait for it to finish, then run the command again.
+```
+
+Exit code 1. Another command that writes files (`sync`, `init`, `profile pull`, an
+`ide` or `self uninstall` command) held the lock for 10 seconds. The lock is released when
+that process ends, even if it crashes.
+
+**Fix:** wait for the other command, or end it, then run yours again.
+
+**Check:** run the command again.
+
+### `state.pending`
+
+```text
+warning: an interrupted run left 2 changes unfinished
+  The next command that writes files finishes them first.
+  Run: sqd sync
+```
+
+Exit code 3 (from `sqd doctor`). A write command stopped in the middle (a crash, a power
+loss). Its plan is kept in a journal, and the next write command completes it before doing
+anything else.
+
+**Fix:** run `sqd sync`.
+
+**Check:** `sqd doctor`
+
+### `state.invalid`
+
+```text
+error: ~/.local/state/squadrn/manifest.json is not valid squadrn state
+  squadrn could not read it, so nothing was changed.
+  Run: sqd doctor
+```
+
+Exit code 1. `manifest.json` or `journal.json` in `~/.local/state/squadrn` is damaged or was
+written by a newer squadrn.
+
+**Fix:** if you downgraded squadrn, install the newer version again. Otherwise move the file
+aside (keep it for a bug report) and run `sqd sync`, which plans from the files on disk.
+
+**Check:** `sqd doctor`
+
+### `state.io_failed`
+
+```text
+error: could not write ~/.local/share/squadrn/workspaces/acme/settings.json: permission denied
+  squadrn stopped there and recorded any changes it had already made.
+  Fix the cause above, then run the command again.
+```
+
+Exit code 1. The system refused a read, write, delete or folder creation: no permission, a
+full disk, a read-only file system, or a closed output.
+
+**Fix:** fix the cause in the reason, then run the command again. Changes made before the
+failure are recorded, so running it again continues from there.
+
+**Check:** run the command again.
+
+### `state.file_changed`
+
+```text
+error: ~/.local/share/squadrn/accounts/claude/acme-claude/settings.json changed while squadrn was applying the plan
+  It was saved after the plan was made, so squadrn left it as it is.
+  Run the command again to plan from the current content.
+```
+
+Exit code 1. Another program (often the agent itself, or an editor) saved the file between
+planning and writing.
+
+**Fix:** run the command again.
+
+**Check:** `sqd sync --dry-run` shows the remaining changes.
+
+### `state.symlink`
+
+```text
+error: ~/.claude/settings.json is a symbolic link
+  squadrn does not change linked files yet, so it changed nothing.
+  Replace the link with a regular file to let squadrn manage it.
+```
+
+Exit code 1. A file squadrn needs to change is a symbolic link, for example from a dotfiles
+manager.
+
+**Fix:** replace the link with a copy of its target, or leave this file out of the dotfiles
+manager.
+
+**Check:** run the command again.
+
+### `state.core_missing`
+
+```text
+error: plugin files for squadrn 1.2.0 could not be written
+  The shim tried to unpack them for this version and failed.
+  Run: sqd sync
+```
+
+Exit code 1. After an upgrade, the shim unpacks the plugin for the new version on first use
+and could not, usually because of permissions or a full disk under `~/.local/share/squadrn`.
+
+**Fix:** run `sqd sync`, which reports the underlying error.
+
+**Check:** `sqd doctor`
+
+## Report a bug
+
+When an entry does not help, or for `internal.unexpected`:
+
+1. Run `sqd doctor --json > doctor.json`. The output has no secret values; read it before you
+   share it, since it contains folder names and account names.
+2. Open an issue at <https://github.com/hoangthaininh/squadrn-cli/issues> with the command
+   you ran, its output, `sqd version`, and `doctor.json`.
+
+Report security problems privately instead; see [SECURITY.md](../SECURITY.md).

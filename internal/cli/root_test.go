@@ -53,7 +53,7 @@ func TestExecute_MapsOutcomesToExitCodes(t *testing.T) {
 		{name: "suggests self", args: []string{"slef"}, wantCode: exitUsage, wantStderr: `Did you mean "self"?`},
 		{name: "far from help gets no suggestion", args: []string{"hxyz"}, wantCode: exitUsage, wantStderr: "Check the list of commands in the help."},
 		{name: "cobra completion command is unknown", args: []string{"__complete", "v"}, wantCode: exitUsage, wantStderr: "error: unknown command \"__complete\"\n  Check the list of commands in the help.\n  Run: sqd --help\n"},
-		{name: "help output names the docs root", args: []string{"help", "version"}, wantCode: 0, wantStdout: "Docs: https://github.com/hoangthaininh/squadrn-cli\n"},
+		{name: "help output names the docs root", args: []string{"help", "version"}, wantCode: 0, wantStdout: "Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

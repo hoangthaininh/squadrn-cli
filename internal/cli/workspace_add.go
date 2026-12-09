@@ -42,7 +42,7 @@ func (a *app) newWorkspaceAddCmd() *cobra.Command {
 // runWorkspaceAdd appends a [workspace.<name>] table to the profile (spec "Các lệnh còn
 // lại"): the folder must exist; the profile's own rules refuse a name in use, a folder
 // another workspace has, and an account it does not have. Toolchains come from the
-// lockfiles at the top of the folder.
+// lockfiles in the folder and up to two levels below.
 func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOptions) error {
 	if !profile.ValidName(name) {
 		return usageWhy(cmd, msg.Text("usage.invalid_name", map[string]string{"name": name}), msg.Text("usage.why_name", nil))
@@ -101,20 +101,62 @@ func absDir(path string) (string, error) {
 	return abs, nil
 }
 
-// lockfileToolchains names the toolchains whose lockfile is at the top of dir, in the order
-// of internal/compat/toolchains.toml.
+// lockfileToolchains names the toolchains whose lockfiles are in dir or in its folders up to
+// two levels below, in the order of internal/compat/toolchains.toml (spec "Cấu hình agent
+// theo workspace"): a workspace often holds several repositories, and each one's gate is
+// picked at run time from its nearest lockfile. Dependency and hidden folders are skipped,
+// links to folders are not followed, and at most scanLimit folders are read, so a folder as
+// large as a home directory stays quick; the result is a suggestion the user sees first.
 func lockfileToolchains(dir string) []string {
-	var names []string
+	owner := map[string]string{} // lockfile name -> toolchain
 	for _, name := range compat.ToolchainNames() {
 		tc, _ := compat.ToolchainNamed(name)
 		for _, lock := range tc.Lockfiles {
-			if _, err := os.Stat(filepath.Join(dir, lock)); err == nil {
-				names = append(names, name)
+			owner[lock] = name
+		}
+	}
+	found := map[string]bool{}
+	level, read := []string{dir}, 0
+	for depth := 0; depth <= scanDepth && len(level) > 0; depth++ {
+		var next []string
+		for _, d := range level {
+			if read == scanLimit {
 				break
 			}
+			read++
+			entries, err := os.ReadDir(d)
+			if err != nil {
+				continue // an unreadable folder holds nothing we can use
+			}
+			for _, e := range entries {
+				switch {
+				case e.IsDir() && !skipScan(e.Name()):
+					next = append(next, filepath.Join(d, e.Name()))
+				case !e.IsDir() && owner[e.Name()] != "":
+					found[owner[e.Name()]] = true
+				}
+			}
+		}
+		level = next
+	}
+	var names []string
+	for _, name := range compat.ToolchainNames() {
+		if found[name] {
+			names = append(names, name)
 		}
 	}
 	return names
+}
+
+const (
+	scanDepth = 2    // levels of folders below the workspace folder
+	scanLimit = 4096 // folders read at most
+)
+
+// skipScan reports whether a folder named name is left out of the lockfile scan: hidden
+// folders (.git, .venv) and dependency folders hold other projects' lockfiles.
+func skipScan(name string) bool {
+	return strings.HasPrefix(name, ".") || name == "node_modules" || name == "vendor"
 }
 
 // workspaceTable is the TOML workspace add appends, with an agent table when the folder

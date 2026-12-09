@@ -491,6 +491,11 @@ func validAdvisorModel(s string) bool {
 
 func validCodexModel(s string) bool { return codexModel.MatchString(s) }
 
+// ValidPlan reports whether plan is a plan a Claude account may have.
+func ValidPlan(plan string) bool {
+	return slices.Contains(plans, plan)
+}
+
 // ValidName reports whether name may name an account or a workspace.
 func ValidName(name string) bool {
 	return namePattern.MatchString(name)
