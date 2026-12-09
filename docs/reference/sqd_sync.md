@@ -15,7 +15,7 @@ Examples:
 Flags:
       --color when       When to use color: auto, always or never (default auto)
       --dry-run          Show changes without making them
-      --force            Allow an agent version outside the tested range
+      --force            Allow an agent version squadrn does not accept
   -h, --help             Show help for this command
       --json             Print one JSON object for scripts
       --no-color         Same as --color never

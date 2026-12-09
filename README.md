@@ -73,8 +73,10 @@ Nothing is written into your project repositories.
   and Windsurf. Other IDEs are not covered.
 - **Deep links.** Sessions opened from `claude-cli://` links go around squadrn. squadrn stops
   new registrations of the handler, but one registered earlier still works.
-- **Agent versions.** Each release is tested with a range of Claude Code and Codex versions,
-  which `sqd version` prints. With a newer agent, `sqd sync` stops until you pass `--force`.
+- **Agent versions.** Each release is tested with a range of Claude Code and Codex versions
+  and accepts newer ones up to a ceiling: the next minor release of Claude Code, five minor
+  releases ahead for Codex. `sqd version` prints both. With an agent older than the range or
+  at the ceiling, `sqd sync` stops until you pass `--force`.
 - **Shells.** The `PATH` line is written for bash and zsh. Fish users add the shims folder to
   `PATH` themselves; `sqd env --format fish` prints fish syntax.
 - **Platforms.** macOS and Linux on amd64 and arm64. No Windows.
