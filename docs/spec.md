@@ -322,6 +322,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0025 | Phát hành: cask Homebrew, bản snapshot không ký, cờ và output của `sqd self uninstall` (M10) |
 | 0026 | Docscheck: cắt mục theo tiêu đề, lưu văn bản mục và danh sách trang, mã thoát theo bit, so lệnh con của agent (M11) |
 | 0027 | Tài liệu người dùng: tham chiếu lệnh sinh bằng golden test thay `cobra/doc`, dòng `Docs:` trỏ thư mục `docs/reference`, `account add` nối bảng bậc còn thiếu, script xác minh bằng tiếng Anh (M12) |
+| 0028 | Release notes: nhóm commit theo Conventional Commits, phần đầu từ `tools/releasenotes`, `CHANGELOG.md` trỏ tới Releases; tag rc là pre-release không lên latest hay tap |
 
 ### Hợp đồng mã nguồn
 
@@ -2168,7 +2169,7 @@ Công cụ chạy trên máy người khác và nằm cạnh thông tin đăng n
 | Agent đọc file bí mật trong repo | Key lọt vào ngữ cảnh model | Quy tắc chặn đọc `.env*`, `*.pem`, `*.key`; sandbox; `guard-bash` chặn lệnh in biến môi trường và lệnh shell đọc các file đó (cat, less, head, tail, source, cp), vì trên Linux sandbox không áp mẫu glob của luật Read cho lệnh shell, điều claude doctor cảnh báo |
 | Phụ thuộc Go bị chèn mã | Mã độc nằm trong binary | Ít phụ thuộc; `go.sum` khóa hash; `govulncheck` ở mọi commit; cập nhật phụ thuộc qua PR có CI |
 
-Quy trình phát hành: tag `vX.Y.Z` chỉ tạo từ nhánh chính có bảo vệ và review; CI chạy toàn bộ test trước khi GoReleaser build và ký; release notes liệt kê khoảng phiên bản agent đã kiểm thử và mọi thay đổi trong `tools/docscheck/docs.toml`. Tài khoản GitHub chủ repo bật xác thực hai lớp; token CI có phạm vi tối thiểu.
+Quy trình phát hành: tag `vX.Y.Z` chỉ tạo từ nhánh chính có bảo vệ và review; CI chạy toàn bộ test trước khi GoReleaser build và ký; release notes liệt kê khoảng phiên bản agent đã kiểm thử và mọi thay đổi trong `tools/docscheck/docs.toml`. Tag có phần pre-release (`v0.1.0-rc.1`) là bản thử nghiệm: GitHub không đánh dấu latest, `install.sh` và Homebrew vẫn cài bản chính thức, cask không đẩy lên tap; release notes của bản chính thức tính từ bản chính thức trước, gồm mọi rc ở giữa (ADR-0028). Tài khoản GitHub chủ repo bật xác thực hai lớp; token CI có phạm vi tối thiểu.
 
 Bốn biện pháp chuỗi cung ứng áp từ bản 0.1:
 
@@ -2485,7 +2486,7 @@ If anything in the spec is unclear or looks wrong, stop and ask instead of guess
 | `docs/adr/` | Ghi chú quyết định kiến trúc |
 | `SECURITY.md` | Báo lỗ hổng qua GitHub Security Advisories, phạm vi, thời gian phản hồi |
 | `CONTRIBUTING.md` | Dựng môi trường phát triển, quy ước đặt tên, quy trình PR, mẫu issue kèm `sqd doctor --json` |
-| `CHANGELOG.md` | Sinh từ Conventional Commits khi phát hành |
+| `CHANGELOG.md` | Trỏ tới GitHub Releases; release notes sinh từ Conventional Commits khi phát hành, phần đầu do `tools/releasenotes` viết (ADR-0028) |
 
 ## Lộ trình phát hành
 
