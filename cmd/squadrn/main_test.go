@@ -169,7 +169,7 @@ esac
 
 // cmdFresh sets up a machine before its first sync, under HOME=$WORK/home: the profile of
 // cmdMachine and the workspace folders, nothing of squadrn's own. Fake agents that answer
-// --version and --help, and stand-ins for bwrap and socat, are in $WORK/fake. PATH is the shim folder (empty until sync makes
+// --version and --help, and stand-ins for bwrap, socat and git, are in $WORK/fake. PATH is the shim folder (empty until sync makes
 // the links), the fake agents, then the folder of the test commands.
 func cmdFresh(ts *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) != 0 {
@@ -187,9 +187,11 @@ func cmdFresh(ts *testscript.TestScript, neg bool, args []string) {
 	for _, name := range []string{"claude", "codex"} {
 		ts.Check(os.WriteFile(filepath.Join(fake, name), []byte(versionedAgent), 0o755)) //nolint:gosec // a test program
 	}
-	// The sandbox tools doctor looks for on Linux, so scripts do not depend on the runner.
-	for _, name := range []string{"bwrap", "socat"} {
-		ts.Check(os.WriteFile(filepath.Join(fake, name), []byte("#!/bin/sh\n"), 0o755)) //nolint:gosec // a test program
+	// What doctor looks for besides the agents, so scripts do not depend on the runner: the
+	// sandbox tools of Linux, and a git that answers at once (the macOS /usr/bin/git is an
+	// xcrun stub that can take seconds on a cold runner).
+	for name, body := range map[string]string{"bwrap": "", "socat": "", "git": "echo 'git version 2.47.1'\n"} {
+		ts.Check(os.WriteFile(filepath.Join(fake, name), []byte("#!/bin/sh\n"+body), 0o755)) //nolint:gosec // a test program
 	}
 	sqd, err := exec.LookPath("sqd")
 	ts.Check(err)

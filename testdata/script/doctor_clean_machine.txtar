@@ -2,6 +2,7 @@
 fresh
 exec sqd sync --yes
 exec sqd doctor
+stdout '^  ok    git     found 2\.47\.1$'
 stdout '^machine$'
 stdout '^  ok    shim    claude and codex resolve to ~/\.local/share/squadrn/shims$'
 stdout '^  ok    claude  version 2\.1\.337 \(tested range \S+ to \S+\)$'
