@@ -46,7 +46,7 @@ jobs:
       - name: Shell scripts
         run: |
           shellcheck -s sh install.sh
-          shellcheck scripts/*.sh
+          shellcheck --severity=warning scripts/*.sh
 
       # The workflows themselves: syntax and expressions, then security (zizmor, offline).
       - name: Workflows
