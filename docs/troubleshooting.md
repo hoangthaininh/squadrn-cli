@@ -1,7 +1,7 @@
 # Troubleshooting
 
-Every error and warning squadrn prints has a code. This page has one entry per code: what the
-message means, how to fix it, and the command that confirms the fix.
+Every error has a code, as does each problem `sqd doctor` reports. This page has one entry
+per code: what the message means, how to fix it, and the command that confirms the fix.
 
 ## Read an error
 
@@ -530,7 +530,9 @@ folder's HEAD is neither the `trusted_commit` in `config.toml` nor a commit befo
 committed in the folder, or moved it with git, without `sqd profile pull`.
 
 **Fix:** run `sqd profile pull`. With nothing new upstream it shows the commits since the
-trusted commit with their diff and, once you approve, pins HEAD. If you did not make those
+trusted commit with their diff and, once you approve, pins HEAD. `pull` works through the
+profile's remote: a profile started with `sqd init --template` and never pushed has none, so
+push it first ([`profile.no_remote`](#profileno_remote)), then pull. If you did not make those
 commits, reset the folder to the trusted commit instead
 (`git -C ~/.config/squadrn/profile reset --hard <trusted_commit>`).
 
