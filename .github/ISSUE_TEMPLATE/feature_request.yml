@@ -1,0 +1,26 @@
+name: Feature or change
+description: A new command, flag or behavior, or a change to an existing one
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Changes to commands, flags, output, file formats or profile rules are agreed in an
+        issue before a pull request (CONTRIBUTING.md). Describe the problem first; the design
+        can follow.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you were trying to do, and where squadrn got in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: Commands, flags or output as a user would type and see them.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today instead

@@ -1,14 +1,23 @@
 GOVULNCHECK_VERSION := v1.10.0
+ACTIONLINT_VERSION := v1.7.12
+ZIZMOR_VERSION := 1.33.1
 
-.PHONY: check test cover bench latency eval build snapshot install-local verify schema docscheck docs release-notes
+.PHONY: check lint lint-workflows test cover bench latency eval build snapshot install-local verify schema docscheck docs release-notes
 
-check:
+check: lint test
+
+lint:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
 	go mod tidy -diff
 	go vet ./...
 	golangci-lint run
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
-	$(MAKE) test
+
+# The GitHub workflows: actionlint for syntax and expressions, zizmor for security. CI runs
+# it; locally it needs uv (for uvx).
+lint-workflows:
+	go run github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
+	uvx zizmor@$(ZIZMOR_VERSION) --offline .github/workflows
 
 test:
 	go test -race ./...

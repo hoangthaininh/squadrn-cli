@@ -225,8 +225,10 @@ squadrn-cli/
     adr/                        # ghi chú quyết định, 0001-write-in-go.md, ...
     reference/                  # tham chiếu lệnh, sinh từ cobra
     verification.md             # kết quả kiểm chứng trên máy thật, theo phiên bản agent
-  .github/workflows/            # ci.yml, release.yml, docs-check.yml, eval.yml, fuzz.yml
-  .github/dependabot.yml        # cập nhật module Go và GitHub Actions hằng tuần
+  .github/workflows/            # ci.yml, release.yml, docs-check.yml, fuzz.yml (eval chạy tay: make eval)
+  .github/dependabot.yml        # cập nhật module Go và GitHub Actions hằng tuần, gộp bản minor và patch
+  .github/ISSUE_TEMPLATE/       # form báo lỗi và đề xuất; issue trống bị tắt
+  .github/pull_request_template.md
   .claude/settings.json         # cấu hình Claude Code dùng chung cho người đóng góp: tắt attribution
   scripts/verify-assumptions.sh # kiểm giả định trên máy thật; kết quả được chép tay vào docs/verification.md
   scripts/check-coverage.sh     # kiểm ngưỡng độ phủ từ một coverprofile
@@ -325,6 +327,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0028 | Release notes: nhóm commit theo Conventional Commits, phần đầu từ `tools/releasenotes`, `CHANGELOG.md` trỏ tới Releases; tag rc là pre-release không lên latest hay tap |
 | 0032 | Ngưỡng phiên bản agent: `ceiling` trong `agents.toml` (minor kế tiếp từ 1.0, năm minor với 0.x); dưới ngưỡng thì `sync` chạy, `doctor` in `info`; mã `agent.version_unsupported` và `agent.version_unreadable`; `ceiling` trong `sqd version --json` |
 | 0033 | Cài đặt và phát hành: `install.sh` chỉ cách cài pre-release khi chưa có bản chính thức và in bước `sqd init --template` đúng khi thư mục cài chưa ở `PATH`; `checksums.txt` gồm `install.sh`; cask không do GoReleaser đẩy mà do `release.yml` đẩy sau khi công bố; banner pre-release và khoảng trắng của release notes, bỏ scope `ci`/`docscheck`; `version.update_prerelease`; `make verify` không ghi đè `docs/verification.md` |
+| 0034 | GitHub: lint một lần và test trên bốn nền tảng, job `ci` gom kết quả cho branch protection, release có `preflight`, build provenance, cask đẩy sau khi công bố, actionlint và zizmor, form issue và template PR |
 
 ### Hợp đồng mã nguồn
 
@@ -2302,11 +2305,11 @@ Quy tắc của `guard-bash` được kiểm bằng test dạng bảng trong `in
 
 | File | Kích hoạt | Việc |
 | --- | --- | --- |
-| `ci.yml` | Push lên `main`, pull request | `make check` (gofmt, `go vet`, `golangci-lint`, `govulncheck`, `go test -race`, testscript), build snapshot bằng GoReleaser, chạy thử binary; ma trận bốn nền tảng. Thêm từ M3: benchmark so với `main` bằng `benchstat`, test trong network namespace rỗng (`unshare -n`) cho INV-9, kiểm ngưỡng độ phủ |
-| `fuzz.yml` | Hằng đêm, chạy tay | Mỗi fuzz target chạy 60 giây; đầu vào gây lỗi được lưu làm artifact để thêm vào `testdata/fuzz/<Target>/` của package (từ M2) |
-| `release.yml` | Tag `v*` | Chạy lại toàn bộ `ci.yml` (qua `workflow_call`), kiểm tag là phiên bản và trỏ vào commit trên `main`, GoReleaser build, ký checksum bằng cosign keyless, sinh SBOM, tạo release dưới dạng bản nháp, kiểm lại chữ ký với đúng danh tính `install.sh` dùng rồi mới công bố bản nháp (ADR-0025); sau khi công bố, đẩy cask `dist/homebrew/Casks/squadrn.rb` lên Homebrew tap, chỉ với bản chính thức (ADR-0033) |
+| `ci.yml` | Push lên `main`, pull request, gọi từ `release.yml` | Job `lint` một lần trên Ubuntu: `make lint` (gofmt, `go mod tidy`, `go vet`, `golangci-lint`, `govulncheck`), shellcheck, `make lint-workflows` (actionlint, zizmor). Job `test` trên bốn nền tảng: `make test`, riêng Ubuntu chạy `make cover` với ngưỡng độ phủ; chạy thử binary build tại chỗ. Job `build`: build bốn đích bằng GoReleaser. `no-network` (INV-9, `unshare -n`), `bench` so với nhánh gốc (chỉ pull request), `latency` (bỏ qua khi chạy cho tag). Job cuối `ci` gom kết quả và là check duy nhất mà branch protection yêu cầu (ADR-0034) |
+| `fuzz.yml` | Hằng đêm, chạy tay | Mỗi fuzz target chạy 60 giây; đầu vào gây lỗi được lưu làm artifact để thêm vào `testdata/fuzz/<Target>/` của package; lần chạy hằng đêm thất bại mở hoặc bình luận vào một issue (từ M2, ADR-0034) |
+| `release.yml` | Tag `v*` | `preflight` kiểm tag là phiên bản, trỏ vào commit trên `main`, và có token tap cho bản chính thức, trong vài giây; rồi chạy toàn bộ `ci.yml` (qua `workflow_call`); `release`: GoReleaser build, ký checksum bằng cosign keyless, sinh SBOM, tạo release nháp, kiểm lại chữ ký với đúng danh tính `install.sh` dùng, gắn build provenance (SLSA) cho từng archive, rồi công bố; `homebrew`: chỉ với bản chính thức, đẩy cask lên tap sau khi release đã công khai (ADR-0025, ADR-0033, ADR-0034) |
 | `docs-check.yml` | Hằng tuần, chạy tay | `go run ./tools/docscheck`; rồi go run ./tools/docscheck -commands: cài bản mới nhất của Claude Code và Codex từ npm, không đăng nhập, so mục Commands của --help với danh sách lệnh con trong internal/compat/agents.toml; mở issue khi có mục đổi hoặc lệnh con mới |
-| `eval.yml` | Chạy tay, và trước mỗi tag phát hành | make eval với ba model haiku, sonnet, opus và trần chi phí cho từng lần; xác thực bằng Workload Identity Federation nếu claude plugin eval nhận nó, nếu không thì bằng API key của một account riêng lưu trong secret của môi trường release; lưu ba file eval-results-\<model>.json làm artifact của job |
+| `eval.yml` (chưa có; hiện chạy `make eval` tay) | Chạy tay, và trước mỗi tag phát hành | make eval với ba model haiku, sonnet, opus và trần chi phí cho từng lần; xác thực bằng Workload Identity Federation nếu claude plugin eval nhận nó, nếu không thì bằng API key của một account riêng lưu trong secret của môi trường release; lưu ba file eval-results-\<model>.json làm artifact của job |
 
 ### Đánh giá cấu hình agent
 

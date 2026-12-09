@@ -1,0 +1,54 @@
+name: Bug report
+description: Something squadrn did that it should not, or did not do that it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems go to a private report instead: see SECURITY.md.
+        Check docs/troubleshooting.md for the error code first; most entries say what to run.
+  - type: textarea
+    id: command
+    attributes:
+      label: What you ran
+      description: The exact command, in the folder where the problem happens.
+      render: sh
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What happened
+      description: The full output, with the error code if there is one.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: sqd version
+      description: The output of `sqd version`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: sqd doctor --json
+      description: >
+        Run `sqd doctor --json` in the same folder. It holds no secret values, but it does
+        hold folder and account names: read it and replace anything you do not want to share.
+      render: json
+  - type: input
+    id: platform
+    attributes:
+      label: OS and shell
+      placeholder: macOS 15 with zsh, Fedora 44 with bash
+    validations:
+      required: true

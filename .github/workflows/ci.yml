@@ -1,25 +1,64 @@
+# Checks every pull request and every push to main; release.yml calls it on the tagged commit.
+# Work that does not depend on the platform (lint, vulnerability scan, cross-build) runs once
+# on Linux; the tests run on the four platforms squadrn supports. Branch protection requires
+# only the final "ci" job, so jobs can be added or renamed without touching the ruleset.
 name: ci
 
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_call: # release.yml runs the whole check before it builds a release
+  workflow_call:
 
 permissions:
   contents: read
 
-# A newer push to a pull request replaces its older run; each push to main has its own group,
-# so no commit on main is left without a result. Called by release.yml, each tag has its own.
-# The prefix is fixed: called from release.yml, github.workflow is "release", and a group
-# equal to release.yml's own would deadlock and cancel the release before any job starts.
+# A newer push to a pull request cancels its older run; each commit on main and each tag has
+# its own group, so none is left without a result. The prefix is fixed: called from
+# release.yml, github.workflow is "release", and a group equal to release.yml's own would
+# deadlock and cancel the release before any job starts.
 concurrency:
   group: ci-${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/')) && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: check (${{ matrix.name }})
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.15.0
+          install-only: true
+
+      # gofmt, go mod tidy, go vet, golangci-lint and govulncheck, as make check runs them.
+      - name: make lint
+        run: make lint
+
+      - name: Shell scripts
+        run: |
+          shellcheck -s sh install.sh
+          shellcheck --severity=warning scripts/*.sh
+
+      # uvx runs zizmor at the version the Makefile pins; uv is not on the runner image.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
+      # The workflows themselves: syntax and expressions, then security (zizmor, offline).
+      - name: Workflows
+        run: make lint-workflows
+
+  test:
+    name: test (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
@@ -28,8 +67,11 @@ jobs:
             runner: macos-15-intel
           - name: macos-arm64
             runner: macos-15
+          # Linux also measures coverage: the same race-enabled run, with the thresholds of
+          # scripts/check-coverage.sh.
           - name: ubuntu
             runner: ubuntu-24.04
+            cover: true
           - name: fedora
             runner: ubuntu-24.04
             container: fedora:44
@@ -43,7 +85,6 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Trust the checkout inside the container
@@ -54,52 +95,25 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.15.0
-          install-only: true
+      - name: make test
+        if: ${{ !matrix.cover }}
+        run: make test
 
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          version: v2.20.2
-          install-only: true
-
-      - name: Lint install.sh as POSIX sh
-        if: matrix.name == 'ubuntu'
-        run: shellcheck -s sh install.sh
-
-      - name: make check
-        run: make check
-
-      - name: make build
-        run: make build
+      - name: make cover
+        if: ${{ matrix.cover }}
+        run: make cover
 
       - name: Smoke-test the native binary
         shell: bash
         run: |
-          bin=$(ls dist/squadrn_"$(go env GOOS)"_"$(go env GOARCH)"*/squadrn)
-          "$bin" version | tee version.txt
-          grep -Eq '^squadrn [^ ]+ \([0-9a-f]{40}, built [^ ]+\)$' version.txt
+          go build -o "$RUNNER_TEMP/squadrn" ./cmd/squadrn
+          "$RUNNER_TEMP/squadrn" version
 
-  coverage:
+  # The four release targets, with the same GoReleaser configuration as a release; a native
+  # binary from it must report its version and commit.
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-
-      - name: make cover
-        run: make cover
-
-  bench:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -109,39 +123,27 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false # binaries are built from scratch, never from a cache another run wrote
 
-      - name: Compare hot-path benchmarks with the base branch
-        run: make bench BASE="origin/$GITHUB_BASE_REF"
-
-  # Whole-process latency of the shim and the hook on each platform, reported in the job
-  # summary; shared runners are too noisy for a hard budget, which BenchmarkShimResolve keeps.
-  latency:
-    name: latency (${{ matrix.runner }})
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15, ubuntu-24.04]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          persist-credentials: false
+          version: v2.20.2
+          install-only: true
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
+      - name: make build
+        run: make build
 
-      - name: make latency
+      - name: Check the version line of the Linux binary
         run: |
-          make latency | tee latency.txt
-          { echo '```text'; cat latency.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+          set -- dist/squadrn_linux_amd64*/squadrn
+          "$1" version | tee "$RUNNER_TEMP/version.txt"
+          grep -Eq '^squadrn [^ ]+ \([0-9a-f]{40}, built [^ ]+\)$' "$RUNNER_TEMP/version.txt"
 
   # INV-9: the shim and the launcher open no connection. Test binaries are built with the
   # network, then run in an empty network namespace as the runner user.
   no-network:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -166,3 +168,69 @@ jobs:
           (cd internal/shim && offline ../../bin/shim.test -test.short)
           (cd internal/workspace && offline ../../bin/workspace.test -test.short)
           (cd cmd/squadrn && offline ../../bin/script.test -test.run 'TestScript')
+
+  # Hot-path benchmarks against the base branch; pull requests only.
+  bench:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Compare with the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: make bench BASE="origin/$BASE_REF"
+
+  # Whole-process latency of the shim and the hook, reported in the job summary; shared
+  # runners are too noisy for a hard budget, which BenchmarkShimResolve keeps. A tag was
+  # measured on main already, so a release skips it.
+  latency:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    name: latency (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: make latency
+        run: |
+          make latency | tee latency.txt
+          { echo '```text'; cat latency.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+
+  # The one check branch protection requires. A job that failed or was cancelled fails it; a
+  # job skipped on purpose (bench outside pull requests, latency on a tag) does not.
+  ci:
+    if: always()
+    needs: [lint, test, build, no-network, bench, latency]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped on purpose
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in
+            success | skipped) ;;
+            *) echo "::error::a required job ended with $r"; exit 1 ;;
+            esac
+          done

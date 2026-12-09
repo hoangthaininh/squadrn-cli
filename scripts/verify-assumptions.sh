@@ -60,6 +60,7 @@ CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY ANTHROPIC
 cenv() { # cenv [VAR=value ...] cmd... : unset the variables above, set the given ones, then run cmd (works with the run function too)
   (
     for v in $CLEAN_VARS; do unset "$v"; done
+    # shellcheck disable=SC2163 # $1 is a NAME=value assignment, exported as given
     while [ $# -gt 0 ]; do case "$1" in *=*) export "$1"; shift ;; *) break ;; esac; done
     "$@"
   )
@@ -240,6 +241,7 @@ JSON
       echo "$ext"
       grep -o '"claudeCode\.[A-Za-z]*[Ww]rapper[A-Za-z]*"' "$ext/package.json" | sort -u
     done
+    # shellcheck disable=SC2088 # a label, not a path
     echo "~/.claude/ide: $(ls "$HOME/.claude/ide" 2>/dev/null | wc -l | tr -d ' ') files"
   } > "$WORK/vscode.txt" 2>&1
   codeblock < "$WORK/vscode.txt"
