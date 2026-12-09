@@ -97,6 +97,8 @@ func goodRelease(t *testing.T) *release {
 			fmt.Fprintf(&checksums, "%s  %s\n", sum(data), name)
 		}
 	}
+	// checksum.extra_files lists install.sh too; the lookup must still find one archive line.
+	fmt.Fprintf(&checksums, "%s  install.sh\n", strings.Repeat("b", 64))
 	r.files["checksums.txt"] = []byte(checksums.String())
 	r.files["checksums.txt.sigstore.json"] = []byte(`{"mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json"}`)
 	return r

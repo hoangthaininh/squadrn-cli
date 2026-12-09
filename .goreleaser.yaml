@@ -23,8 +23,12 @@ archives:
   - formats: [tar.gz]
     name_template: "squadrn_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
 
+# install.sh is listed too, so the signed checksums cover the script users pipe into sh.
+# Its line never matches the archive name install.sh looks up.
 checksum:
   name_template: checksums.txt
+  extra_files:
+    - glob: ./install.sh
 
 sboms:
   - artifacts: archive
@@ -38,8 +42,8 @@ signs:
     artifacts: checksum
 
 # The release notes: commits since the previous tag, grouped by their Conventional Commits
-# type. A breaking change (type!) is listed first, whatever its type. Maintenance types are
-# left out: they change nothing a user runs. release.yml puts the tested agent versions and
+# type. A breaking change (type!) is listed first, whatever its type. Maintenance types, and
+# the ci and docscheck scopes of any type, are left out: they change nothing a user runs. release.yml puts the tested agent versions and
 # the tracked docs changes above it, and picks the previous tag (tools/releasenotes).
 changelog:
   use: git
@@ -49,6 +53,7 @@ changelog:
   filters:
     exclude:
       - '^(chore|ci|test|build|style|refactor)(\(.+\))?:'
+      - '^\w+\((ci|docscheck)\)!?:'
   groups:
     - title: Breaking changes
       regexp: '^\w+(\(.+\))?!:'
@@ -75,7 +80,7 @@ release:
   # Published by release.yml only after it checked the signature as install.sh does.
   draft: true
   # A tag with a pre-release part (v0.1.0-rc.1) is a pre-release for testing: GitHub does not
-  # make it the latest release, so install.sh and the README's command keep the last release.
+  # make it the latest release, so install.sh and the README's command install releases only.
   prerelease: auto
   extra_files:
     - glob: ./install.sh
@@ -86,8 +91,9 @@ homebrew_casks:
     # The short name the docs and every hint use; Homebrew refuses to overwrite another sqd.
     custom_block: |
       binary "squadrn", target: "sqd"
-    # A pre-release is not pushed to the tap: brew users get releases only.
-    skip_upload: auto
+    # Never pushed by GoReleaser, whose release is still a draft then: release.yml pushes
+    # dist/homebrew/Casks/squadrn.rb to the tap once the release is public, releases only.
+    skip_upload: true
     homepage: https://github.com/hoangthaininh/squadrn-cli
     description: Bind project directories to Claude Code and Codex accounts.
     repository:
