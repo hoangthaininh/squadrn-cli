@@ -1,0 +1,13 @@
+# hooks.json that runs another program than this squadrn fails every hook; doctor says
+# which program, and sync is the fix.
+fresh
+exec sqd sync --yes
+exec sh $WORK/break-hooks.sh
+! exec sqd doctor
+stdout '^  fail  plugin  the hooks of squadrn-core run /opt/gone/squadrn, which is not this squadrn$'
+stdout '^Run: sqd sync'
+
+-- break-hooks.sh --
+for f in "$HOME"/.local/share/squadrn/core/*/plugins/squadrn-core/hooks/hooks.json; do
+	sed -e "s#-x '[^']*'#-x '/opt/gone/squadrn'#g" -e "s#exec '[^']*'#exec '/opt/gone/squadrn'#g" "$f" > "$f.new" && mv "$f.new" "$f"
+done

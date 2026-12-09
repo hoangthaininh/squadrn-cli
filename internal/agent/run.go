@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -132,17 +135,19 @@ func (h Host) probe(ctx context.Context, path string, args []string, vars []EnvV
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	var out limitedBuffer
-	cmd := exec.CommandContext(ctx, path, args...) //nolint:gosec // the agent's own binary, found on PATH
-	cmd.Env = Apply(h.Environ, vars)
-	if stderr {
-		cmd.Stderr = &out
-	} else {
-		cmd.Stdout = &out
-	}
-	cmd.WaitDelay = time.Second
-	err := cmd.Run()
+	err := RunGroup(ctx, path, args, func(cmd *exec.Cmd) {
+		cmd.Env = Apply(h.Environ, vars)
+		if stderr {
+			cmd.Stderr = &out
+		} else {
+			cmd.Stdout = &out
+		}
+	})
 	if ctx.Err() != nil {
 		return nil, 0, ctx.Err()
+	}
+	if errors.Is(err, context.Canceled) {
+		return nil, 0, err
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() >= 0 {
@@ -152,6 +157,33 @@ func (h Host) probe(ctx context.Context, path string, args []string, vars []EnvV
 		return nil, 0, err
 	}
 	return out.Bytes(), 0, nil
+}
+
+// RunGroup runs path to its end in a process group of its own, set up by setup. When ctx
+// ends, the whole group is killed, so a helper the program started cannot outlive it (spec
+// "Tiến trình con và tín hiệu"). Out of the terminal's foreground group, the program misses
+// the terminal's Ctrl-C; RunGroup kills the group on an interrupt instead, then raises it
+// again in squadrn, which ends as it would have. It returns context.Canceled then.
+func RunGroup(ctx context.Context, path string, args []string, setup func(*exec.Cmd)) error {
+	interrupted, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+	cmd := exec.CommandContext(interrupted, path, args...) //nolint:gosec // an agent, git or squadrn itself
+	setup(cmd)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = time.Second // a grandchild that left the group may hold the pipe open
+	err := cmd.Run()
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case interrupted.Err() != nil:
+		// Other probes may still hold a handler; Reset gives the signal back its default
+		// action for all of them, so the one raised here ends squadrn.
+		signal.Reset(os.Interrupt)
+		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+		return context.Canceled
+	}
+	return err
 }
 
 // Interact runs an interactive agent command, such as a login, on t with the account's

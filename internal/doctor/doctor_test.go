@@ -1,0 +1,440 @@
+package doctor
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/shim"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
+)
+
+// fakeClaude answers like Claude Code 2.1.337 for the commands doctor runs. CLAUDE_* knobs
+// in its environment, set through the Host's Environ, change each answer.
+const fakeClaude = `case "$1 $2" in
+"--version ") echo "${CLAUDE_VERSION:-2.1.337} (Claude Code)" ;;
+"auth status")
+  [ -n "$CLAUDE_SLEEP" ] && sleep "$CLAUDE_SLEEP"
+  dir=${CLAUDE_REPORTED_DIR:-$CLAUDE_CONFIG_DIR}
+  method=${CLAUDE_METHOD:-claude.ai}
+  case "$CLAUDE_CONFIG_DIR" in */ci-claude) method=api_key_helper ;; esac
+  [ "$method" = none ] && { printf '{"loggedIn": false, "authMethod": "none", "configDirectory": "%s"}\n' "$dir"; exit 1; }
+  printf '{"loggedIn": true, "authMethod": "%s", "email": "%s", "orgName": "Acme Inc.", "configDirectory": "%s", "loginExpiresAt": "%s", "apiKeySource": "sk-ant-leak-me"}\n' \
+    "$method" "${CLAUDE_EMAIL:-dev@acme.com}" "$dir" "${CLAUDE_EXPIRES:-2099-01-01T00:00:00Z}" ;;
+"plugin list")
+  loaded='[{"id": "squadrn-core@inline", "enabled": true}]'
+  printf '%s\n' "${CLAUDE_PLUGINS:-$loaded}" ;;
+*) exit 9 ;;
+esac`
+
+// fakeCodex answers like codex-cli 0.171.0: login status on stderr, part of a key after it.
+const fakeCodex = `case "$1 $2" in
+"--version ") echo "codex-cli ${CODEX_VERSION:-0.171.0}" ;;
+"login status") echo "${CODEX_STATUS:-Logged in using ChatGPT}" >&2; [ "$CODEX_STATUS" = "Not logged in" ] && exit 1; exit 0 ;;
+*) exit 9 ;;
+esac`
+
+const fixtureProfile = `schema = 1
+
+[account.acme-claude]
+agent = "claude"
+plan = "team"
+auth = "subscription"
+identity = "dev@acme.com"
+
+[account.acme-codex]
+agent = "codex"
+auth = "subscription"
+
+[account.ci-claude]
+agent = "claude"
+plan = "api"
+auth = "api-key"
+secret = "env:ACME_CI_KEY"
+
+[workspace.acme]
+dir = "~/work/acme"
+claude = "acme-claude"
+codex = "acme-codex"
+client = "Acme Inc."
+
+[tier.claude.team]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+
+[tier.claude.api]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+
+[tier.codex]
+fast = "gpt-6-luna"
+balanced = "gpt-6.2-sol"
+deep = "gpt-6.2-sol"
+
+[workspace.ci]
+dir = "~/work/ci"
+claude = "ci-claude"
+`
+
+// shared holds the programs the checks run, made once: macOS scans each new executable on
+// its first run, which costs up to a second per file and would blur every timing.
+var shared string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "doctor")
+	if err != nil {
+		panic(err)
+	}
+	shared = dir
+	for name, body := range map[string]string{
+		"squadrn": "exit ${LAUNCH_EXIT:-0}",
+		"git":     "echo 'git version 2.47.1'",
+		"claude":  "LOG=/dev/null\n" + fakeClaude,
+		"codex":   "LOG=/dev/null\n" + fakeCodex,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil { //nolint:gosec // test programs
+			panic(err)
+		}
+	}
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+type fixture struct {
+	d       Deps
+	env     map[string]string
+	environ []string
+	home    string
+	bin     string
+}
+
+// newFixture is a healthy machine after sqd sync: every check passes.
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	home := t.TempDir()
+	f := &fixture{home: home, env: map[string]string{"HOME": home, "ACME_CI_KEY": "sk-ci-value"}}
+	getenv := func(k string) string { return f.env[k] }
+	dirs := xdg.DirsFor(home, getenv)
+	f.bin = filepath.Join(home, "bin")
+	write := func(path, content string, mode os.FileMode) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	self := filepath.Join(shared, "squadrn")
+	must(t, os.MkdirAll(f.bin, 0o700))
+	shims := agent.ShimDir(dirs)
+	for _, name := range []string{"claude", "codex"} {
+		write(filepath.Join(shims, name), "#!/bin/sh\n", 0o700)
+	}
+	f.env["PATH"] = shims + ":" + f.bin + ":" + shared
+	claudePath, codexPath := filepath.Join(shared, "claude"), filepath.Join(shared, "codex")
+	write(filepath.Join(home, ".config", "squadrn", "profile", "squadrn.toml"), fixtureProfile, 0o600)
+	m, err := workspace.Load(dirs, home, getenv, "1.0.0")
+	if ve := (*profile.ValidationError)(nil); errors.As(err, &ve) {
+		t.Fatalf("%+v", ve.Problems)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.environ = []string{"PATH=/usr/bin:/bin"}
+	m.Host = agent.Host{Home: home, Binary: self, Find: func(name string) (string, error) {
+		if name == "claude" {
+			return claudePath, nil
+		}
+		if name == "codex" {
+			return codexPath, nil
+		}
+		return "", os.ErrNotExist
+	}}
+	for _, name := range []string{"acme-claude", "ci-claude"} {
+		dir := agent.AccountDir(dirs, m.Profile.Accounts[name])
+		settings := map[string]any{
+			"processWrapper":   self + " internal launch",
+			"claudeMdExcludes": []string{filepath.Join(home, ".claude", "CLAUDE.md"), filepath.Join(home, ".claude", "rules") + "/**"},
+		}
+		b, _ := json.Marshal(settings)
+		write(filepath.Join(dir, "settings.json"), string(b), 0o600)
+		if err := os.Symlink(filepath.Join(home, ".claude", "ide"), filepath.Join(dir, "ide")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, ws := range []string{"acme", "ci"} {
+		write(agent.SettingsFile(dirs, ws), "{}\n", 0o600)
+	}
+	write(filepath.Join(agent.AccountDir(dirs, m.Profile.Accounts["acme-codex"]), "config.toml"), "model = \"gpt\"\n", 0o600)
+	files, err := shim.PluginFiles(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := shim.WriteCore(dirs, "1.0.0", files); err != nil {
+		t.Fatal(err)
+	}
+	f.d = Deps{Machine: &m, Dirs: dirs, Home: home, Getenv: getenv, GOOS: "darwin", Version: "1.0.0", Self: self,
+		Timeout: 10 * time.Second, Now: time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)}
+	return f
+}
+
+// run sets the fake agents' knobs and runs every check.
+func (f *fixture) run(t *testing.T, knobs ...string) []Check {
+	t.Helper()
+	if f.d.Machine != nil {
+		f.d.Machine.Host.Environ = append(slices.Clone(f.environ), knobs...)
+	}
+	return Run(context.Background(), f.d)
+}
+
+func find(checks []Check, code string) (Check, bool) {
+	i := slices.IndexFunc(checks, func(c Check) bool { return c.Code == code })
+	if i < 0 {
+		return Check{}, false
+	}
+	return checks[i], true
+}
+
+func dump(checks []Check) string {
+	var b strings.Builder
+	for _, c := range checks {
+		b.WriteString(c.Scope + " | " + c.Level + " | " + c.Area + " | " + c.Message + " | " + c.Code + "\n")
+	}
+	return b.String()
+}
+
+func TestRun_HealthyMachinePasses(t *testing.T) {
+	f := newFixture(t)
+	checks := f.run(t)
+	if Failed(checks) {
+		t.Fatalf("a healthy machine has problems:\n%s", dump(checks))
+	}
+	want := []string{
+		"machine | ok | git | found 2.47.1",
+		"machine | ok | shim | claude and codex resolve to ~/.local/share/squadrn/shims",
+		"machine | ok | claude | version 2.1.337 (tested range ",
+		"machine | ok | codex | version 0.171.0 (tested range ",
+		"workspace acme | ok | claude | account acme-claude, signed in with a claude.ai subscription",
+		"workspace acme | ok | plugin | squadrn-core 1.0.0 loaded, hooks point to " + filepath.Join(shared, "squadrn"),
+		"workspace acme | ok | codex | account acme-codex, signed in with ChatGPT",
+		"workspace ci | ok | claude | account ci-claude, signed in with an API key",
+	}
+	got := dump(checks)
+	for _, w := range want {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in\n%s", w, got)
+		}
+	}
+	// The order is fixed: machine, then workspaces by name.
+	if checks[0].Scope != "machine" || checks[len(checks)-1].Scope != "workspace ci" {
+		t.Errorf("order:\n%s", got)
+	}
+	if strings.Contains(got, "sk-") {
+		t.Errorf("a secret value reached the output:\n%s", got)
+	}
+}
+
+func TestRun_FindsEachProblem(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, f *fixture)
+		knobs []string
+		code  string
+		level string
+		text  string
+	}{
+		{name: "signed out", knobs: []string{"CLAUDE_METHOD=none"}, code: "auth.signed_out", level: LevelFail, text: "acme-claude is not signed in"},
+		{name: "method", knobs: []string{"CLAUDE_METHOD=api_key"}, code: "auth.mismatch", level: LevelFail, text: "acme-claude is signed in with api-key, profile says subscription"},
+		{name: "unknown method", knobs: []string{"CLAUDE_METHOD=third_party"}, code: "auth.mismatch", level: LevelFail, text: "with another method"},
+		{name: "identity", knobs: []string{"CLAUDE_EMAIL=me@gmail.com"}, code: "auth.identity_mismatch", level: LevelFail, text: "signed in as me@gmail.com"},
+		{name: "config dir", knobs: []string{"CLAUDE_REPORTED_DIR=/home/other/.claude"}, code: "auth.wrong_config_dir", level: LevelFail, text: "claude reads /home/other/.claude"},
+		{name: "expiring", knobs: []string{"CLAUDE_EXPIRES=2026-12-12T00:00:00Z"}, code: "auth.expiring", level: LevelWarn, text: "ends on 2026-12-12"},
+		{name: "plugin", knobs: []string{`CLAUDE_PLUGINS=[{"id": "squadrn-core@inline", "enabled": false}]`}, code: "plugin.not_loaded", level: LevelFail},
+		{name: "untested", knobs: []string{"CODEX_VERSION=0.999.0"}, code: "agent.version_untested", level: LevelWarn, text: "version 0.999.0 (tested range"},
+		{name: "codex signed out", knobs: []string{"CODEX_STATUS=Not logged in"}, code: "auth.signed_out", level: LevelFail, text: "acme-codex"},
+		{name: "launcher fails", knobs: []string{"LAUNCH_EXIT=4"}, code: "launch.wrapper_invalid", level: LevelFail, text: "exited with status 4"},
+		{name: "timeout", setup: func(_ *testing.T, f *fixture) { f.d.Timeout = time.Second }, knobs: []string{"CLAUDE_SLEEP=5"}, code: "agent.timeout", level: LevelWarn, text: "claude auth status gave no answer"},
+		{name: "shim", setup: func(_ *testing.T, f *fixture) {
+			f.env["PATH"] = f.bin + ":" + f.env["PATH"]
+			mustWrite(t, filepath.Join(f.bin, "claude"), "#!/bin/sh\n")
+		}, code: "shim.not_first", level: LevelFail, text: "claude on PATH is ~/bin/claude"},
+		{name: "secret", setup: func(_ *testing.T, f *fixture) { delete(f.env, "ACME_CI_KEY") }, code: "secret.unresolved", level: LevelFail, text: "env:ACME_CI_KEY not found"},
+		{name: "env var", setup: func(_ *testing.T, f *fixture) { f.env["ANTHROPIC_API_KEY"] = "sk-shell" }, code: "env.credential_override", level: LevelWarn, text: "ANTHROPIC_API_KEY is set"},
+		{name: "anthropic profile", setup: func(t *testing.T, f *fixture) {
+			mustWrite(t, filepath.Join(f.home, ".config", "anthropic", "configs", "default.json"), "{}")
+		}, code: "auth.shared_profile", level: LevelWarn},
+		{name: "instructions", setup: func(t *testing.T, f *fixture) {
+			mustWrite(t, filepath.Join(f.home, ".claude", "CLAUDE.md"), "me")
+			mustWrite(t, filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json"),
+				`{"processWrapper": "`+filepath.Join(shared, "squadrn")+` internal launch"}`)
+		}, code: "instructions.not_excluded", level: LevelWarn, text: "~/.claude/CLAUDE.md is not in claudeMdExcludes of account ci-claude"},
+		{name: "wrapper", setup: func(t *testing.T, f *fixture) {
+			mustWrite(t, filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json"),
+				`{"processWrapper": "/opt/corp/launch", "claudeMdExcludes": []}`)
+		}, code: "launch.wrapper_invalid", level: LevelFail, text: "processWrapper runs /opt/corp/launch"},
+		{name: "settings missing", setup: func(t *testing.T, f *fixture) {
+			must(t, os.Remove(filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json")))
+		}, code: "workspace.not_synced", level: LevelFail, text: "workspace \"ci\" is not set up"},
+		{name: "settings invalid", setup: func(t *testing.T, f *fixture) {
+			mustWrite(t, filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json"), "{not json")
+		}, code: "config.invalid", level: LevelFail, text: "it is not valid JSON"},
+		{name: "ide", setup: func(t *testing.T, f *fixture) {
+			must(t, os.Remove(filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-claude"]), "ide")))
+		}, code: "workspace.not_synced", level: LevelWarn},
+		{name: "not synced", setup: func(t *testing.T, f *fixture) {
+			must(t, os.RemoveAll(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-codex"])))
+		}, code: "workspace.not_synced", level: LevelFail},
+		{name: "codex config", setup: func(t *testing.T, f *fixture) {
+			mustWrite(t, filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-codex"]), "config.toml"), "model = \n")
+		}, code: "config.invalid", level: LevelFail, text: "it is not valid TOML"},
+		{name: "hooks", setup: func(t *testing.T, f *fixture) {
+			files, _ := shim.PluginFiles("/opt/gone/squadrn")
+			must(t, shim.WriteCore(f.d.Dirs, "1.0.0", files))
+		}, code: "hook.binary_invalid", level: LevelFail, text: "run /opt/gone/squadrn"},
+		{name: "core", setup: func(t *testing.T, f *fixture) { must(t, os.RemoveAll(agent.CoreDir(f.d.Dirs, "1.0.0"))) }, code: "state.core_missing", level: LevelWarn},
+		{name: "sqd", setup: func(t *testing.T, f *fixture) { mustWrite(t, filepath.Join(f.bin, "sqd"), "#!/bin/sh\n") }, code: "install.name_conflict", level: LevelWarn},
+		{name: "git", setup: func(_ *testing.T, f *fixture) { f.env["PATH"] = strings.TrimSuffix(f.env["PATH"], ":"+shared) }, code: "dependency.missing", level: LevelWarn, text: "git is not installed"},
+		{name: "linux sandbox", setup: func(_ *testing.T, f *fixture) { f.d.GOOS = "linux" }, code: "dependency.missing", level: LevelFail, text: "bwrap is not installed"},
+		{name: "code mode", setup: func(_ *testing.T, f *fixture) {
+			ws := f.d.Machine.Profile.Workspaces["acme"]
+			ws.Agent.CodeMode = true
+			f.d.Machine.Profile.Workspaces["acme"] = ws
+		}, knobs: []string{"CLAUDE_VERSION=2.1.300"}, code: "agent.version_too_old", level: LevelFail, text: "claude 2.1.300 is older than 2.1.323, which Code Mode needs"},
+		{name: "wif", setup: func(_ *testing.T, f *fixture) {
+			a := f.d.Machine.Profile.Accounts["ci-claude"]
+			a.Auth, a.Secret = profile.AuthWIF, ""
+			f.d.Machine.Profile.Accounts["ci-claude"] = a
+		}, code: "auth.wif_incomplete", level: LevelFail, text: "ci-claude lacks ANTHROPIC_FEDERATION_RULE_ID"},
+		{name: "profile", setup: func(_ *testing.T, f *fixture) {
+			f.d.Machine, f.d.ProfileErr = nil, os.ErrNotExist
+		}, code: "internal.unexpected", level: LevelFail},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			if tc.setup != nil {
+				tc.setup(t, f)
+			}
+			checks := f.run(t, tc.knobs...)
+			c, ok := find(checks, tc.code)
+			if !ok || c.Level != tc.level || !strings.Contains(c.Message, tc.text) || c.Problem == nil {
+				t.Errorf("want %s %s %q in\n%s", tc.level, tc.code, tc.text, dump(checks))
+			}
+			if strings.Contains(dump(checks), "sk-") {
+				t.Errorf("a secret value reached the output:\n%s", dump(checks))
+			}
+		})
+	}
+}
+
+func TestRun_InfoLines(t *testing.T) {
+	f := newFixture(t)
+	ws := f.d.Machine.Profile.Workspaces["acme"]
+	ws.Client = "Globex"
+	f.d.Machine.Profile.Workspaces["acme"] = ws
+	f.d.GOOS = "linux"
+	mustWrite(t, filepath.Join(f.bin, "bwrap"), "#!/bin/sh\n")
+	mustWrite(t, filepath.Join(f.bin, "socat"), "#!/bin/sh\n")
+	checks := f.run(t, "CLAUDE_PLUGINS=not json")
+	got := dump(checks)
+	for _, w := range []string{
+		"workspace acme | info | claude | workspace acme runs on an account of Acme Inc.",
+		"machine | info | sandbox | sandbox Read rules do not cover shell commands on Linux",
+		"workspace acme | info | plugin | the output of claude plugin list could not be read",
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("missing %q in\n%s", w, got)
+		}
+	}
+	if Failed(checks) {
+		t.Errorf("info lines are not problems:\n%s", got)
+	}
+}
+
+func TestRun_OnlyOneWorkspace(t *testing.T) {
+	f := newFixture(t)
+	f.d.Only = "ci"
+	for _, c := range f.run(t) {
+		if c.Scope == "workspace acme" {
+			t.Fatalf("checked acme with --workspace ci: %+v", c)
+		}
+	}
+}
+
+// The spec's budget: under 3 s even when an agent hangs, since each probe has a deadline
+// and runs in parallel with the others.
+func TestRun_HungAgentsStayWithinBudget(t *testing.T) {
+	f := newFixture(t)
+	f.d.Timeout = DefaultTimeout
+	start := time.Now()
+	checks := f.run(t, "CLAUDE_SLEEP=30")
+	// budget cuts the run at 2.7 s; the rest is slack for a loaded test machine.
+	if took := time.Since(start); took > 3500*time.Millisecond {
+		t.Errorf("doctor took %v with hung agents", took)
+	}
+	n := 0
+	for _, c := range checks {
+		if c.Code == "agent.timeout" && strings.HasPrefix(c.Message, "claude auth status ") {
+			n++
+		}
+	}
+	if n != 2 { // acme-claude and ci-claude
+		t.Errorf("%d timeouts of claude auth status in\n%s", n, dump(checks))
+	}
+}
+
+// A probe still waiting for a slot when the run ends must record a timeout, not leave the
+// zero value, which reads as "signed out" or "not found".
+func TestSpawn_LateProbeSeesTheEndedRun(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &runner{d: Deps{Timeout: time.Second}, ctx: ctx, sem: make(chan struct{}, 1)}
+	r.sem <- struct{}{} // every slot taken
+	cancel()
+	var got error
+	r.spawn(func(ctx context.Context) { got = ctx.Err() })
+	r.wg.Wait()
+	if !timedOut(got) {
+		t.Fatalf("late probe ran with ctx.Err() = %v, want a timeout", got)
+	}
+}
+
+func TestCommandBinary_ReadsTheQuotedPath(t *testing.T) {
+	for cmd, want := range map[string]string{
+		`[ -x '/a b/squadrn' ] || { echo x >&2; exit 2; }; exec '/a b/squadrn' internal hook guard-bash`:                        "/a b/squadrn",
+		`[ -x '/it'\''s/squadrn' ] || exit 2; exec '/it'\''s/squadrn' internal hook gate-typecheck`:                             "/it's/squadrn",
+		`exec /usr/bin/squadrn internal hook x`:                                                                                 "/usr/bin/squadrn",
+		`[ -x '/Users/me/exec tools/squadrn' ] || { echo x >&2; exit 2; }; exec '/Users/me/exec tools/squadrn' internal hook x`: "/Users/me/exec tools/squadrn",
+		`[ -x '/unclosed ] || exit 2`: "",
+		`echo nothing`:                "",
+	} {
+		if got := commandBinary(cmd); got != want {
+			t.Errorf("commandBinary(%q) = %q, want %q", cmd, got, want)
+		}
+	}
+}
+
+func mustWrite(t *testing.T, path, content string) {
+	t.Helper()
+	must(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	must(t, os.WriteFile(path, []byte(content), 0o700)) //nolint:gosec // test programs and files
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}

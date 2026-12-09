@@ -100,3 +100,23 @@ func TestDetect_KeepsAPreReleaseSuffix(t *testing.T) {
 		t.Errorf("Detect = %+v, %v", got, err)
 	}
 }
+
+func TestProbe_TimeoutKillsTheWholeGroup(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "child")
+	// The child keeps stdout open and would touch the marker after the deadline.
+	h := script(t, "claude", `(sleep 2; touch `+marker+`) & sleep 5`)
+	path, _ := h.Locate("claude")
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, _, err := h.Probe(ctx, path, nil, nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("Probe = %v, want a deadline", err)
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("Probe took %v; the child's open stdout kept it waiting", took)
+	}
+	time.Sleep(2500 * time.Millisecond)
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("the child outlived the deadline")
+	}
+}

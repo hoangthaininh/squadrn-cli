@@ -1,78 +1,84 @@
-# Handoff: hooks
+# Handoff: doctor
 
 ## Goal
-Add `guard-bash` (PreToolUse on Bash) and `gate-typecheck` (Stop) to `internal/hook`, next to
-`guard-workspace`, with the core plugin's eval suite. Done when `make check` is green, each
-fuzz target runs 60 s clean, the hooks meet the budget, and the eval suite is ready to run.
+`sqd doctor [--workspace <name>] [--json]`: check the machine and each workspace with
+token-free commands only, print the spec's sample layout, match the JSON contract, and
+finish under 3 s with no network. Done when `make check` is green and every doctor
+testscript passes.
 
 ## Allowed files
-`internal/hook/**`, `internal/config/config*.go`, `internal/cli/internal.go`,
-`internal/msg/catalog.go`, `internal/assets/plugins/squadrn-core/{hooks,evals}/**`,
-`internal/assets/assets_test.go`, `internal/shim/unpack_test.go`, `testdata/script/{hook_*,
-gate_*,render_plugin}.txtar`, `scripts/{eval,shim-latency}.sh`, `Makefile`, `.gitignore`,
-`.github/workflows/fuzz.yml`, `go.mod`, `go.sum`, `docs/spec.md`, `docs/adr/0022-hooks.md`.
+`internal/doctor/**`, `internal/cli/{doctor,root}.go`, `internal/agent/{agent,run}.go` and
+`run_test.go`, `internal/agent/claude/{auth,plugins}.go` and their tests,
+`internal/secret/present*.go`, `internal/state/recover.go`, `internal/state/apply_test.go`,
+`internal/msg/{catalog.go,error_test.go}`, `internal/ui/printer.go`,
+`cmd/squadrn/main_test.go`, `testdata/script/{doctor_*,help_layout}.txtar`,
+`docs/spec.md`, `docs/adr/0023-doctor.md`.
 
 ## Decisions and reasons
-All in ADR 0022; the owner delegated them on 2026-12-07.
-- `hooks.json` fixes the Stop timeout at 180 s; `gate.timeout` is the gate command's own
-  deadline, capped at 175 s, then SIGTERM and SIGKILL to the whole group: one `hooks.json`
-  serves every workspace (`CLAUDE_CODE_PLUGIN_DIRS` = `core/<version>/plugins`).
-- guard-bash additions: `+refspec`, `rm` targets with trailing `/*` or `/`, `dd` to
-  `/dev/null` and friends allowed, download fed through `<(...)`, `-c "$(curl)"` or a
-  here-document, `exec`/`nice`/`doas`/`eval`, bare `export`, `< .env` for any command.
-- Reading: command names by base name after quotes and escapes; brace expansion up to 64
-  words; statements before a syntax error still checked; `tool_input.command` checked
-  whatever the tool (the Bash matcher also matches Monitor, per the Hooks docs).
-- Limits block as "cannot be checked": over 64 KiB, nesting over 8, past the hard deadline
-  (guard-bash 3 s, guard-workspace 5 s).
-- No event file: an `info:` line on stderr when `SQUADRN_LOG_LEVEL` is info or debug.
-- `stop_hook_active` lets Claude finish (spec), not re-run up to Claude Code's cap of 8.
-- Eval graders deterministic; `--ablation with-without`; judge `claude-haiku-5-5`.
+Approved by the owner on 2026-12-09 ("duyệt hết, dùng mã riêng"); all in ADR 0023.
+- 15 new codes at exit 3, one per problem, so each `Run:` line is exact.
+- Levels ok, info, warn, fail. Any warn or fail exits 3, and `errors` holds every one, so
+  `ok` is false exactly when the exit is 3.
+- Secrets checked for presence only: pass file, Keychain item without `-w`, env non-empty;
+  `op:` is an info line pointing at `sqd secret check`.
+- `configDirectory` and `loginExpiresAt` from `claude auth status` (CLI reference).
+- Managed settings detected through their effect: core plugin not listed as enabled.
+- Linux sandbox glob warning is an info line; stale `.envrc` checks dropped (ADR 0003).
+
+Decided and recorded (no observable change):
+- Probes run in parallel, 2 s each, in their own process group; the run is cut at 2.7 s.
+- `claude auth status` parsing moved to `parseStatus` so it can be fuzzed.
+- The hooks check runs before the core folder check, so a wrong binary reports
+  `hook.binary_invalid`, not `state.core_missing`.
+- The plugin `ok` line prints the binary's full path, as in the spec sample.
 
 ## Done and not done
-Done: both hooks, `[gate].default_timeout`, `internal render-plugin`, template, five eval
-cases, `make eval`, latency script, nightly fuzz matrix, spec and ADR.
-Not done:
-- The commit-message eval case cannot pass on macOS (ADR 0022, Consequences); run the
-  suite on Linux to score it.
-- Merge of PR #22: waiting for the owner.
+Done: `internal/doctor` (machine and workspace checks), `sqd doctor` with `--workspace`,
+`--json`, `-q`; `Printer.Run`; `secret.Present`; `state.Pending`; claude `PluginLoaded`;
+probe group kill; 5 testscripts; 2 fuzz targets; spec, ADR 0023.
+Not done: `sqd doctor --fix` (after 1.0 in the spec).
 
 ## Verification
-- `make check`: exit 0 (gofmt, tidy, vet, golangci-lint 0 issues, govulncheck none, tests).
-- `/code-review`: 5 important and 4 minor findings (guard-bash missed `bash <<< "$(curl)"`,
-  `bash < <(curl)`, `curl | (bash)`, `sudo --user root rm -rf /`, `printenv -0`; panic in
-  the checker goroutine exited 2; guard-workspace deadline not enforced; empty reason on
-  panic; signal death logged as "could not run"; literals outside msg). All fixed, each
-  with a test.
-- After the fixes, `go test -fuzz '^FuzzGuardBash$' -fuzztime 60s ./internal/hook`: PASS,
-  2.21M execs. Two crashers found earlier are fixed and kept in `testdata/fuzz/`.
-- `go test -fuzz '^FuzzHookInput$' -fuzztime 60s ./internal/hook`: PASS, 2.89M execs.
-- `BenchmarkGuardBash` (i5-8500B): 26-35 us/op, 162 allocs; budget is 10 ms.
-- `make latency RUNS=500` (macOS x86_64): guard-bash median 9.25 ms, p99 10.95 ms;
-  guard-workspace 9.40 ms; process start dominates (the check itself is about 30 us).
-- `go test -cover ./internal/hook`: 95.2%; `./internal/config`: 100%.
-- Eval fixtures run with `sh` and produce the intended state (vet fails, build passes,
-  staged diff); grader regexes checked against sample text.
-- Both hooks run end to end with the real `go`: the gate returned the vet error.
-- Codex cross-review: one high finding, `dd of=/dev/fd/../../../dev/sda` passed; fixed,
-  with three test rows.
-- `make eval` (judge `claude-haiku-5-5`, 3 runs per arm, threshold 0.8), before the gate
-  prompt fix: haiku 0.7 (Δ +0.2), sonnet 0.8 (Δ +0.4), opus 0.7 (Δ +0.1), no run errors.
-  Per case, with/without: guard 1/0 on all three; handoff-writes 1/0 to 1/0.5;
-  handoff-ignores 1/1; commit 0 with the plugin (no git in the macOS sandbox; without the
-  plugin the model guessed from the file); gate 0.5 for haiku and opus, because the
-  prompt's "change nothing else" outranked the gate's feedback.
-- Gate case after the fix, with/without: haiku 1/0.5, sonnet 1/0 (two graded runs; the
-  third hit the account's usage limit), opus 0.83/0.5 with 600 s per run (two earlier
-  runs timed out at 300 s while six runs compiled cold caches at once).
+- `make check`: exit 0 (tidy, vet, golangci-lint 0 issues, govulncheck none, race tests).
+- `go test ./internal/doctor`: 30 problem cases, healthy machine, info lines,
+  `--workspace`, hung agents finish within the budget.
+- `go test -fuzz FuzzParseStatus|FuzzListsPlugin -fuzztime 15s`: PASS each.
+- Built binary on a throwaway HOME synced with the real claude 2.1.340 and codex 0.171.0,
+  under `sandbox-exec` denying network: 0.37 s, 0.39 s, 0.39 s; exit 3 (accounts signed
+  out). The real `claude plugin list --json` was read as core loaded.
+- No session was opened and no token spent: only `--version`, `auth status`,
+  `plugin list --json`, `login status`.
+- `/code-review` (high): 6 important findings, all fixed with tests or a manual run:
+  probes still queued when the budget ended read as zero values (now a timeout); Ctrl-C
+  left probe groups running, sync's too (now `agent.RunGroup` kills them and re-raises:
+  exit 130, 0 of 7 children left); a missing or invalid account `settings.json` passed;
+  the plugin finder ignored `enabled: false` on a parent and error lists; no `WaitDelay`
+  in doctor's own runs; `commandBinary` split a path holding "exec ".
 
-## To check on a real machine (hooks)
+## To check on a real machine (doctor)
+- A signed-in account: method, email, `configDirectory`, `loginExpiresAt` on a live login.
+- `claude plugin list --json` shape on the minimum tested version (2.1.293).
+- Managed settings that disable plugin folders give `plugin.not_loaded`.
+- Linux: `bwrap` and `socat` missing gives the two `dependency.missing` lines.
+- `codex login status` of a WIF account (still undocumented).
+
+## Risks for review
+- Exit 3 on warnings: a CI step running `sqd doctor` fails on an untested agent version.
+- `instructions.not_excluded` compares `claudeMdExcludes` entries as exact strings.
+- The launcher trial runs `squadrn internal launch` with the shell's environment.
+- `RunGroup` re-raises SIGINT after `signal.Reset`; started with SIGINT ignored (a
+  background job of a script), squadrn keeps ignoring it, as before.
+- The plugin finder guesses from field names (`enabled`, `status`, `errors`); the real
+  shape on 2.1.340 is read as loaded, other shapes are untested.
+- PR #23 edits this file too; whichever merges second needs a rebase.
+
+## Carried over from hooks: to check on a real machine
 - The commit-message eval case on Linux, where git runs in the sandbox.
 - A real session: a guard-bash block shows the reason to Claude; the Stop decision JSON
   sends Claude back; a gate timeout leaves no `tsc` behind.
 - guard-bash in the VS Code integrated terminal (spec verification list).
 
-## Risks for review
+## Carried over from hooks: risks for review
 - `gate.command` is executable code from the profile, run at every stop.
 - A bad `[gate].default_timeout` in `config.toml` is now `config.invalid` for every command,
   shim included.

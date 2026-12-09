@@ -1,0 +1,274 @@
+package doctor
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/compat"
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/shim"
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
+)
+
+// machine is the checks of the machine scope, in the order of the spec's sample: the
+// profile, state, git, shims, agent versions, then what lies outside squadrn's folders.
+func (r *runner) machine(p *probes) []Check {
+	scope := msg.Text("doctor.scope.machine", nil)
+	var out []Check
+	add := func(c Check) { out = append(out, c) }
+	if r.d.ProfileErr != nil {
+		e := asMsg(r.d.ProfileErr)
+		area := "profile"
+		if e.Code == "config.invalid" {
+			area = "config"
+		}
+		add(problem(scope, LevelFail, area, e))
+	}
+	if _, err := state.LoadManifest(r.d.Dirs.State); err != nil {
+		add(problem(scope, LevelFail, "state", asMsg(err)))
+	} else if n, err := state.Pending(r.d.Dirs.State); err != nil {
+		add(problem(scope, LevelFail, "state", asMsg(err)))
+	} else if n > 0 {
+		add(problem(scope, LevelWarn, "state", msg.New("state.pending", map[string]string{"count": strconv.Itoa(n)})))
+	}
+	switch {
+	case p.git.err == nil:
+		add(line(scope, LevelOK, "git", msg.Text("doctor.git.found", map[string]string{"version": p.git.value})))
+	case timedOut(p.git.err):
+		add(problem(scope, LevelWarn, "git", r.timeout("git --version")))
+	default:
+		add(problem(scope, LevelWarn, "git", missing("git", msg.Text("doctor.purpose.git", nil), msg.Text("doctor.url.git", nil))))
+	}
+	if r.d.Machine == nil {
+		return append(out, r.nameConflict(scope)...)
+	}
+	used := Agents(r.d.Machine)
+	out = append(out, r.shims(scope, used)...)
+	for _, a := range used {
+		out = append(out, r.version(scope, a, p.installs[a])...)
+	}
+	if slices.Contains(used, profile.AgentClaude) {
+		out = append(out, r.claudeMachine(scope)...)
+	}
+	out = append(out, r.credentialVars(scope, used)...)
+	out = append(out, r.nameConflict(scope)...)
+	return append(out, r.core(scope)...)
+}
+
+// shims checks that claude and codex on PATH are the shims: one ok line for all, or a
+// failure for each agent found elsewhere.
+func (r *runner) shims(scope string, used []profile.Agent) []Check {
+	dir := agent.ShimDir(r.d.Dirs)
+	var ok []string
+	var out []Check
+	for _, a := range used {
+		path, found := lookPath(string(a), r.d.Getenv("PATH"))
+		if found && samePath(filepath.Dir(path), dir) {
+			ok = append(ok, string(a))
+			continue
+		}
+		where := msg.Text("doctor.not_found", nil)
+		if found {
+			where = xdg.Abbreviate(path, r.d.Home)
+		}
+		out = append(out, problem(scope, LevelFail, "shim", msg.New("shim.not_first", map[string]string{
+			"agent": string(a), "path": where, "dir": xdg.Abbreviate(dir, r.d.Home),
+		})))
+	}
+	if len(out) > 0 || len(ok) == 0 {
+		return out
+	}
+	agents := ok[0]
+	if len(ok) == 2 {
+		agents = msg.Text("doctor.and", map[string]string{"first": ok[0], "second": ok[1]})
+	}
+	return []Check{line(scope, LevelOK, "shim", msg.Text("doctor.shim.ok", map[string]string{"agents": agents, "dir": xdg.Abbreviate(dir, r.d.Home)}))}
+}
+
+// version reports the agent's version against the range this release was tested with.
+func (r *runner) version(scope string, a profile.Agent, res *result[agent.Install]) []Check {
+	c, _ := compat.For(string(a))
+	area := string(a)
+	switch {
+	case errors.Is(res.err, agent.ErrNotInstalled):
+		return []Check{problem(scope, LevelFail, area, missing(area, msg.Text("shim.purpose", nil), c.InstallURL))}
+	case timedOut(res.err):
+		return []Check{problem(scope, LevelWarn, area, r.timeout(area+" --version"))}
+	}
+	v := res.value.Version
+	if res.err != nil {
+		v = msg.Text("version.unknown", nil)
+	}
+	text := msg.Text("doctor.version", map[string]string{"version": v, "min": c.MinVersion, "max": c.MaxVersion})
+	if res.err == nil && c.Tested(v) {
+		return []Check{line(scope, LevelOK, area, text)}
+	}
+	return []Check{problemWith(scope, LevelWarn, area, text, msg.New("agent.version_untested", map[string]string{
+		"agent": area, "version": v, "min": c.MinVersion, "max": c.MaxVersion,
+	}))}
+}
+
+// claudeMachine is what only Claude Code needs from the machine: the Linux sandbox, the
+// shared Anthropic profile, and the user's own instructions kept out of every account.
+func (r *runner) claudeMachine(scope string) []Check {
+	var out []Check
+	if r.d.GOOS == "linux" {
+		for _, name := range []string{"bwrap", "socat"} {
+			if _, ok := lookPath(name, r.d.Getenv("PATH")); !ok {
+				out = append(out, problem(scope, LevelFail, "sandbox", missing(name, msg.Text("doctor.purpose.sandbox", nil), msg.Text("doctor.url.sandbox", nil))))
+			}
+		}
+		// claude doctor warns of it on Linux; it is a known limit, not something to fix.
+		out = append(out, line(scope, LevelInfo, "sandbox", msg.Text("doctor.sandbox_glob", nil)))
+	}
+	if dir := r.anthropicDir(); activeProfile(dir) {
+		out = append(out, problem(scope, LevelWarn, "anthropic", msg.New("auth.shared_profile", map[string]string{"dir": xdg.Abbreviate(dir, r.d.Home)})))
+	}
+	return append(out, r.instructions(scope)...)
+}
+
+// anthropicDir is the shared Anthropic configuration folder a session outside squadrn uses.
+func (r *runner) anthropicDir() string {
+	if dir := r.d.Getenv("ANTHROPIC_CONFIG_DIR"); filepath.IsAbs(dir) {
+		return dir
+	}
+	base := r.d.Getenv("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(base) {
+		base = filepath.Join(r.d.Home, ".config")
+	}
+	return filepath.Join(base, "anthropic")
+}
+
+// activeProfile reports whether dir has an active profile: the one active_config names, or
+// default when there is no active_config. Only names are read, never a profile's content.
+func activeProfile(dir string) bool {
+	name := "default"
+	if b, err := os.ReadFile(filepath.Join(dir, "active_config")); err == nil { //nolint:gosec // a profile name
+		name = strings.TrimSpace(string(b))
+	}
+	if name == "" || strings.ContainsAny(name, `/\`) {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(dir, "configs", name+".json")) //nolint:gosec // name holds no separator, checked above
+	return err == nil
+}
+
+// instructions warns when ~/.claude/CLAUDE.md or ~/.claude/rules exists and an account's
+// claudeMdExcludes lacks it, since Claude Code may load it as an ancestor's file.
+func (r *runner) instructions(scope string) []Check {
+	targets := []struct{ path, entry string }{
+		{filepath.Join(r.d.Home, ".claude", "CLAUDE.md"), filepath.Join(r.d.Home, ".claude", "CLAUDE.md")},
+		{filepath.Join(r.d.Home, ".claude", "rules"), filepath.Join(r.d.Home, ".claude", "rules") + "/**"},
+	}
+	var out []Check
+	for _, t := range targets {
+		if _, err := os.Stat(t.path); err != nil {
+			continue
+		}
+		for _, name := range sortedKeys(r.d.Machine.Profile.Accounts) {
+			acct := r.d.Machine.Profile.Accounts[name]
+			if acct.Agent != profile.AgentClaude {
+				continue
+			}
+			settings, err := readSettings(agent.AccountDir(r.d.Dirs, acct))
+			if err != nil {
+				continue // a missing account is reported in its workspace
+			}
+			list, _ := settings["claudeMdExcludes"].([]any)
+			if !slices.Contains(list, any(t.entry)) {
+				out = append(out, problem(scope, LevelWarn, "claude", msg.New("instructions.not_excluded", map[string]string{
+					"path": xdg.Abbreviate(t.path, r.d.Home), "account": name,
+				})))
+			}
+		}
+	}
+	return out
+}
+
+// credentialVars warns about each variable of this shell that chooses where an agent signs
+// in and that the shim unsets for every account of that agent: a session started without
+// the shim, from an IDE for example, would sign in with it.
+func (r *runner) credentialVars(scope string, used []profile.Agent) []Check {
+	m := r.d.Machine
+	var out []Check
+	for _, ad := range m.Adapters() {
+		if !slices.Contains(used, profile.Agent(ad.Name())) {
+			continue
+		}
+		var names []string
+		first := true
+		for _, name := range sortedKeys(m.Profile.Accounts) {
+			acct := m.Profile.Accounts[name]
+			if string(acct.Agent) != ad.Name() {
+				continue
+			}
+			var unset []string
+			for _, v := range ad.Env(acct, profile.Workspace{}) {
+				if v.Value == nil {
+					unset = append(unset, v.Name)
+				}
+			}
+			if first {
+				names, first = unset, false
+				continue
+			}
+			names = slices.DeleteFunc(names, func(n string) bool { return !slices.Contains(unset, n) })
+		}
+		for _, name := range names {
+			if r.d.Getenv(name) != "" {
+				out = append(out, problem(scope, LevelWarn, "env", msg.New("env.credential_override", map[string]string{"name": name})))
+			}
+		}
+	}
+	return out
+}
+
+// nameConflict warns when sqd on PATH is another program than squadrn.
+func (r *runner) nameConflict(scope string) []Check {
+	path, ok := lookPath("sqd", r.d.Getenv("PATH"))
+	if !ok || sameFile(path, r.d.Self) {
+		return nil
+	}
+	if resolved, err := filepath.EvalSymlinks(path); err == nil && filepath.Base(resolved) == "squadrn" {
+		return nil // another copy of squadrn, such as a second install
+	}
+	return []Check{problem(scope, LevelWarn, "sqd", msg.New("install.name_conflict", map[string]string{"path": xdg.Abbreviate(path, r.d.Home)}))}
+}
+
+// core checks the squadrn the hooks of this version's core plugin run, then that the folder
+// holds what this binary would unpack. The shim unpacks a missing folder, so that is a
+// warning; hooks that run another program fail every hook, so that is a failure.
+func (r *runner) core(scope string) []Check {
+	coreMissing := []Check{problem(scope, LevelWarn, "plugin", msg.New("state.core_missing", map[string]string{"version": r.d.Version}))}
+	bins, err := hookBinaries(r.hooksFile())
+	if err != nil {
+		return coreMissing
+	}
+	for _, bin := range bins {
+		if bin == "" || !sameFile(bin, r.d.Self) {
+			return []Check{problem(scope, LevelFail, "plugin", msg.New("hook.binary_invalid", map[string]string{"path": xdg.Abbreviate(bin, r.d.Home)}))}
+		}
+	}
+	files, err := shim.PluginFiles(r.d.Machine.Host.Binary)
+	if err != nil || !shim.CoreHolds(r.d.Dirs, r.d.Version, files) {
+		return coreMissing
+	}
+	return nil
+}
+
+// hooksFile is the hooks.json of this version's core plugin.
+func (r *runner) hooksFile() string {
+	return filepath.Join(agent.CoreDir(r.d.Dirs, r.d.Version), "squadrn-core", "hooks", "hooks.json")
+}
+
+// missing is dependency.missing for a program doctor looked for.
+func missing(name, purpose, url string) *msg.Error {
+	return msg.New("dependency.missing", map[string]string{"name": name, "purpose": purpose, "install_url": url})
+}

@@ -1,0 +1,15 @@
+# An API key exported in the shell would sign an agent started without the shim in with it.
+# doctor names the variable, never its value, and never repeats what auth status printed.
+fresh
+exec sqd sync --yes
+env ANTHROPIC_API_KEY=sk-ant-api03-shell-secret-value
+! exec sqd doctor
+stdout '^  warn  env     ANTHROPIC_API_KEY is set in this shell'
+stdout '^0 failures, 1 warning$'
+stdout '^Run: unset ANTHROPIC_API_KEY'
+! stdout 'sk-ant'
+! stderr 'sk-ant'
+
+! exec sqd doctor --json
+stdout '"code": "env.credential_override"'
+! stdout 'sk-ant'
