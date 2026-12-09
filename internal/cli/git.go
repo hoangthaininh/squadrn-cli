@@ -52,9 +52,21 @@ func gitOut(ctx context.Context, dir string, args ...string) (string, error) {
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
-		return "", gitErr(args[0], err, stderr.String())
+		return "", gitErr(subcommand(args), err, stderr.String())
 	}
 	return stdout.String(), nil
+}
+
+// subcommand is the git subcommand in args, after any -c name=value.
+func subcommand(args []string) string {
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-c" {
+			i++
+			continue
+		}
+		return args[i]
+	}
+	return ""
 }
 
 // gitTerm runs git with the user's terminal on stdin and stderr, for a clone or a fetch
@@ -66,7 +78,7 @@ func (a *app) gitTerm(ctx context.Context, dir string, args ...string) error {
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = a.stdin, a.stderr, a.stderr
 	if err := cmd.Run(); err != nil {
-		return gitErr(args[0], err, "")
+		return gitErr(subcommand(args), err, "")
 	}
 	return nil
 }

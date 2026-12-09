@@ -216,13 +216,13 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 	if _, ok := m.Profile.Tiers.Claude[acct.Plan]; ag == profile.AgentClaude && !ok {
 		table += "\n" + profile.TierTable(acct.Plan) // every plan needs its tier table
 	}
-	if err := profile.CheckAppend(path, table); err != nil {
+	if err := profile.CheckAppend(path, table, a.getenv); err != nil {
 		return err
 	}
 	if ok, err := a.confirmAppend(path, table, o.dryRun); err != nil || !ok {
 		return err
 	}
-	if err := profile.AppendTable(path, table); err != nil {
+	if err := profile.AppendTable(path, table, a.getenv); err != nil {
 		return err
 	}
 	dir := agent.AccountDir(m.Dirs, acct)

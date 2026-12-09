@@ -1,0 +1,27 @@
+# init --profile never replaces a profile that is already here. Without a remote, the error
+# says how to push it to that URL; with another remote, how to clone the URL instead; with
+# the same URL, init goes on as before.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+exec sqd init --template --yes
+exec git init -q --bare $WORK/shared.git
+! exec sqd init --profile file://$WORK/shared.git --yes
+stderr '^error: profile at ~/.config/squadrn/profile has no Git remote$'
+stderr '^  Run: git -C ~/.config/squadrn/profile remote add origin file://\S+/shared.git && git -C ~/.config/squadrn/profile push -u origin HEAD$'
+! stdout 'Using the profile'
+
+# The hint works, and init then takes the URL.
+exec sh -c 'git -C "$HOME/.config/squadrn/profile" remote add origin "file://$WORK/shared.git" && git -C "$HOME/.config/squadrn/profile" push -q -u origin HEAD'
+exec sqd init --profile file://$WORK/shared.git/ --yes
+stdout '^Using the profile at ~/.config/squadrn/profile/squadrn.toml\.$'
+exec sqd profile pull --yes
+stdout '^Profile is up to date\.$'
+
+# Another URL: init says how to clone it instead, and changes nothing.
+! exec sqd init --profile file://$WORK/other.git --yes
+stderr '^error: profile at ~/.config/squadrn/profile already comes from file://\S+/shared.git$'
+stderr '^  Run: mv ~/.config/squadrn/profile ~/.config/squadrn/profile.old && sqd init --profile file://\S+/other.git$'
+exists $HOME/.config/squadrn/profile/squadrn.toml

@@ -398,9 +398,10 @@ error: profile history was rewritten upstream
   Check with the profile's owner before trusting it again.
 ```
 
-Exit code 1 (from `sqd profile pull`). The new commits do not follow the commit this machine
-trusts (`trusted_commit`), so a fast-forward is impossible. That happens after a force push,
-which can be legitimate or a sign of tampering.
+Exit code 1 (from `sqd profile pull`). The remote's branch no longer contains the commit this
+machine trusts (`trusted_commit`), so a fast-forward is impossible. That happens after a force
+push, which can be legitimate or a sign of tampering. When the remote still contains the
+trusted commit and only your local commits differ, the error is `profile.diverged` instead.
 
 **Fix:** ask the profile's owner why the history changed. Once you trust the new history,
 reset the clone to it with git and run `sqd init` again; `init` asks before it records the
@@ -424,6 +425,97 @@ To stop requiring signatures, set `require_signed = false`.
 
 **Check:** the `Run:` line; then `sqd profile pull`. `sqd init --profile <url>` checks the commit it
 pins the same way, and keeps the clone so you can look at it.
+
+### `profile.diverged`
+
+```text
+error: profile has local commits and new commits on origin
+  Both follow the commit you trusted, so this is not a rewrite, but they cannot be fast-forwarded; nothing was changed.
+  Run: git -C ~/.config/squadrn/profile pull --rebase, then sqd profile pull to review the result
+```
+
+Exit code 1 (from `sqd profile pull`). The profile folder has commits the remote does not, and
+the remote has commits the folder does not, but both start from `trusted_commit`. This is the
+usual result of `sqd account add` or `sqd workspace add` committed on two machines.
+
+**Fix:** run `git -C ~/.config/squadrn/profile pull --rebase` and resolve any conflict in
+`squadrn.toml`, then `sqd profile pull`: it shows every commit since the trusted one, yours and
+the remote's, and pins the result once you approve. Push your commits afterwards.
+
+**Check:** `sqd profile status` shows no untrusted commits.
+
+### `profile.no_remote`
+
+```text
+error: profile at ~/.config/squadrn/profile has no Git remote
+  squadrn shares and pulls the profile through its remote, and never replaces a profile that exists.
+  Run: git -C ~/.config/squadrn/profile remote add origin <git-url> && git -C ~/.config/squadrn/profile push -u origin HEAD
+```
+
+Exit code 1. `sqd profile pull` found no remote to pull from, or `sqd init --profile <url>` found
+a profile already here with no remote: a profile made with `sqd init --template`. `init` does
+not clone over it.
+
+**Fix:** to share this profile through the URL, create an empty repository there and run the
+`Run:` line; with `init --profile`, the line holds the URL you gave. To use the repository's
+profile instead of this one, move the folder away
+(`mv ~/.config/squadrn/profile ~/.config/squadrn/profile.old`) and run
+`sqd init --profile <url>` again.
+
+**Check:** `sqd profile status` shows the remote.
+
+### `profile.no_toml`
+
+```text
+error: https://github.com/acme/notes.git holds no squadrn.toml
+  A profile repository has squadrn.toml at its root; the clone was removed.
+  Check the URL, or add squadrn.toml to that repository.
+```
+
+Exit code 1 (from `sqd init --profile <url>`). The repository has commits but no `squadrn.toml` at its
+root, so it is not a profile. `init` removed the clone, so it can run again. An empty
+repository is not an error: `init` commits the template in it for you to push.
+
+**Fix:** check the URL. To turn the repository into a profile, add `squadrn.toml` to it (start
+from `sqd init --template` on another machine, or the example in
+[the profile reference](profile.md)), then run `init` again.
+
+**Check:** `git ls-remote <url>` lists the branch, and its tree holds `squadrn.toml`.
+
+### `profile.no_upstream`
+
+```text
+error: profile branch main tracks no branch of origin
+  New profile commits come from the branch it tracks, and it tracks none yet.
+  Run: git -C ~/.config/squadrn/profile push -u origin HEAD
+```
+
+Exit code 1 (from `sqd profile pull`). The profile has a remote but its branch does not track a
+branch there, as after `git remote add` without a push.
+
+**Fix:** push the branch with `-u` as the `Run:` line shows. If the remote already has the
+profile on that branch, track it instead:
+`git -C ~/.config/squadrn/profile branch --set-upstream-to=origin/main`.
+
+**Check:** `sqd profile status` shows the remote and the branch; `sqd profile pull` runs.
+
+### `profile.other_remote`
+
+```text
+error: profile at ~/.config/squadrn/profile already comes from https://github.com/acme/profile.git
+  An existing profile is never replaced, so https://github.com/globex/profile.git was not cloned.
+  Run: mv ~/.config/squadrn/profile ~/.config/squadrn/profile.old && sqd init --profile https://github.com/globex/profile.git
+```
+
+Exit code 1 (from `sqd init --profile <url>`). A profile is already here, cloned from another
+URL. `init` keeps it rather than replacing the accounts and workspaces this machine uses.
+
+**Fix:** to switch profiles, run the `Run:` line: it moves the current profile aside and clones
+the new one, which `init` then pins. A URL with a token is shown with `***`; type the token back
+in. If the two URLs name the same repository (SSH and HTTPS), nothing needs fixing: run `sqd
+init` without `--profile`.
+
+**Check:** `sqd profile status` shows the remote.
 
 ### `profile.not_approved`
 

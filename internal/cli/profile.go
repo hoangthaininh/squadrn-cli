@@ -91,23 +91,36 @@ func (a *app) runProfilePull(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	dir := shellWord(p.Path(r.dir))
 	if strings.TrimSpace(status) != "" {
-		return msg.New("profile.dirty", map[string]string{"dir": shellWord(p.Path(r.dir))})
+		return msg.New("profile.dirty", map[string]string{"dir": dir})
 	}
 	remote := remoteOf(ctx, r.dir)
+	if _, err := gitOut(ctx, r.dir, "remote", "get-url", "--", remote); err != nil {
+		return msg.New("profile.no_remote", map[string]string{"dir": dir, "url": "<git-url>"})
+	}
 	if err := a.gitTerm(ctx, r.dir, "fetch", "--quiet", "--no-recurse-submodules", "--", remote); err != nil {
 		return err
 	}
 	head := gitHead(ctx, r.dir)
-	upstream, err := gitOut(ctx, r.dir, "rev-parse", "--verify", "@{upstream}^{commit}")
+	upstream, err := gitOut(ctx, r.dir, "rev-parse", "--verify", "--quiet", "@{upstream}^{commit}")
 	if err != nil {
-		return err
+		branch, _ := gitOut(ctx, r.dir, "symbolic-ref", "--quiet", "--short", "HEAD")
+		return msg.New("profile.no_upstream", map[string]string{
+			"branch": orNone(strings.TrimSpace(branch), "HEAD"), "remote": remote, "dir": dir,
+		})
 	}
 	target := strings.TrimSpace(upstream)
 	switch {
 	case target == head || isAncestor(ctx, r.dir, target, head):
 		target = head // nothing new upstream; head may hold commits not approved yet
 	case !isAncestor(ctx, r.dir, head, target):
+		// Commits on both sides of the trusted commit are a divergence, such as account add
+		// committed on two machines; only an upstream that lost the trusted commit is a
+		// rewrite (ADR 0030).
+		if trusted := r.cfg.TrustedCommit; trusted != "" && isAncestor(ctx, r.dir, trusted, target) {
+			return msg.New("profile.diverged", map[string]string{"remote": remote, "dir": dir})
+		}
 		return msg.New("profile.history_rewritten", nil)
 	}
 	base := head

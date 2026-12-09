@@ -33,15 +33,17 @@ sqd init --template
 ```
 
 `init` creates squadrn's folders, a profile at `~/.config/squadrn/profile/squadrn.toml` in a
-new Git repository, and the shims `claude` and `codex`. It then offers to add one line to
-your shell's startup file (`~/.zshrc`, or `~/.bashrc`; `~/.bash_profile` on macOS):
+new Git repository with one commit, which it records as trusted, and the shims `claude` and
+`codex`. It then offers to add one line to your shell's startup file (`~/.zshrc`, or
+`~/.bashrc`; `~/.bash_profile` on macOS):
 
 ```sh
 export PATH="$HOME/.local/share/squadrn/shims:$PATH"
 ```
 
-Open a new shell afterwards. From then on, typing `claude` or `codex` runs the shim, which
-picks the account for the current folder and starts the real agent.
+Without a terminal (in a script) and without `--yes`, it prints the line for you to add
+instead. Open a new shell afterwards. From then on, typing `claude` or `codex` runs the shim,
+which picks the account for the current folder and starts the real agent.
 
 If your team already has a profile, clone it instead:
 
@@ -49,7 +51,15 @@ If your team already has a profile, clone it instead:
 sqd init --profile git@github.com:acme/squadrn-profile.git
 ```
 
-and skip to step 5.
+and skip to step 5. Given a new, empty repository, `init --profile` commits the template in
+it; push it with the command `init` prints. `init` never replaces a profile that is already
+on the machine: to share one you started from the template, add the repository as its remote
+and push, as the comments at the top of `squadrn.toml` show:
+
+```sh
+git -C "$(sqd profile path)" remote add origin git@github.com:acme/squadrn-profile.git
+git -C "$(sqd profile path)" push -u origin HEAD
+```
 
 ## 3. Add an account
 
@@ -139,7 +149,9 @@ session with `claude` as usual.
 - Edit `squadrn.toml` and run `sqd sync` after each change. Commit the profile like any
   other repository; `sqd profile path` prints where it is.
 - On other machines, `sqd init --profile <url>` once, then `sqd profile pull` and `sqd sync`
-  when the profile changes. `pull` shows every new commit and asks before applying it.
+  when the profile changes. `pull` shows every new commit and asks before applying it. If you
+  committed on two machines, it says so: run `git -C "$(sqd profile path)" pull --rebase`,
+  then `sqd profile pull` again.
 - `sqd run claude -- -p "…"` runs an agent with the workspace's account from a script.
 - `eval "$(sqd env)"` puts the variables the shim would set into the current shell, for
   tools that start the agent themselves. `sqd env --format fish` prints fish syntax.

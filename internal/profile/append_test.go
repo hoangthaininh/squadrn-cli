@@ -31,7 +31,7 @@ func copySample(t *testing.T, mode os.FileMode) (string, []byte) {
 
 func TestAppendTable_KeepsEveryByteAndAddsTheTable(t *testing.T) {
 	path, old := copySample(t, 0o600)
-	if err := AppendTable(path, newAccount); err != nil {
+	if err := AppendTable(path, newAccount, os.Getenv); err != nil {
 		t.Fatalf("AppendTable() = %v, problems %+v", err, problemsOrNil(err))
 	}
 	got, err := os.ReadFile(path)
@@ -74,7 +74,7 @@ func TestAppendTable_InvalidResultLeavesFileUntouched(t *testing.T) {
 		"[workspace.zz]\ndir = \"~/work/acme\"\n",     // same directory as acme
 		"[account.leak-codex]\nagent = \"codex\"\nauth = \"api-key\"\nsecret = \"sk-1\"\n",
 	} {
-		err := AppendTable(path, table)
+		err := AppendTable(path, table, os.Getenv)
 		if len(problemsOf(t, err)) == 0 {
 			t.Errorf("AppendTable(%q) reported no problem", table)
 		}
@@ -91,7 +91,7 @@ func TestAppendTable_InvalidResultLeavesFileUntouched(t *testing.T) {
 
 func TestAppendTable_KeepsFileMode(t *testing.T) {
 	path, _ := copySample(t, 0o640)
-	if err := AppendTable(path, newAccount); err != nil {
+	if err := AppendTable(path, newAccount, os.Getenv); err != nil {
 		t.Fatal(err)
 	}
 	assertMode(t, path, 0o640)
@@ -114,7 +114,7 @@ func TestAppendTable_WritesThroughSymlink(t *testing.T) {
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := AppendTable(link, newAccount); err != nil {
+	if err := AppendTable(link, newAccount, os.Getenv); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Lstat(link)
@@ -142,7 +142,7 @@ func TestAppendTable_FileSavedMeanwhileIsFileChanged(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { afterValidate = func() {} })
-	err := AppendTable(path, newAccount)
+	err := AppendTable(path, newAccount, os.Getenv)
 	if errorCode(err) != "state.file_changed" {
 		t.Fatalf("AppendTable() = %v, want state.file_changed", err)
 	}
@@ -154,7 +154,7 @@ func TestAppendTable_FileSavedMeanwhileIsFileChanged(t *testing.T) {
 
 func TestAppendTable_MissingFileIsProfileNotFound(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	err := AppendTable(filepath.Join(t.TempDir(), "squadrn.toml"), newAccount)
+	err := AppendTable(filepath.Join(t.TempDir(), "squadrn.toml"), newAccount, os.Getenv)
 	if errorCode(err) != "profile.not_found" {
 		t.Fatalf("AppendTable() = %v, want profile.not_found", err)
 	}
@@ -163,7 +163,7 @@ func TestAppendTable_MissingFileIsProfileNotFound(t *testing.T) {
 func TestAppendTable_RelativeHomeIsNoHome(t *testing.T) {
 	path, _ := copySample(t, 0o600)
 	t.Setenv("HOME", "relative")
-	if err := AppendTable(path, newAccount); errorCode(err) != "state.no_home" {
+	if err := AppendTable(path, newAccount, os.Getenv); errorCode(err) != "state.no_home" {
 		t.Fatalf("AppendTable() = %v, want state.no_home", err)
 	}
 }
@@ -176,7 +176,7 @@ func TestAppendTable_UnreadableFileIsIOFailed(t *testing.T) {
 	if err := os.Chmod(path, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := AppendTable(path, newAccount); errorCode(err) != "state.io_failed" {
+	if err := AppendTable(path, newAccount, os.Getenv); errorCode(err) != "state.io_failed" {
 		t.Fatalf("AppendTable() = %v, want state.io_failed", err)
 	}
 }

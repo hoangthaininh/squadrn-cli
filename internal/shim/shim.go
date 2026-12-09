@@ -196,7 +196,7 @@ func Resolve(r Request) (Plan, error) {
 		vars = append(vars,
 			agent.Set("PATH", StripPath(r.Getenv("PATH"), shimDir)),
 			agent.Set("SQUADRN_SHIM_DEPTH", strconv.Itoa(depth)))
-		return workspace.Apply(r.Environ, vars)
+		return agent.Apply(r.Environ, vars)
 	}
 
 	// Step 1: the user asked for the agent as it is.

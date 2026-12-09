@@ -36,3 +36,22 @@ func TestSet_NewFile(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// A value with characters strconv.Quote would escape as \x or \a is still valid TOML, and
+// reads back as written.
+func TestSet_WritesValidTOMLStrings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), FileName)
+	dir := "/p/café \"q\" \\ \a\x01\x7f\ttab"
+	if err := Set(path, Key{"profile_dir", dir}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(path)
+	want := `profile_dir = "/p/café \"q\" \\ \u0007\u0001\u007f\ttab"` + "\n"
+	if string(got) != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	c, err := Load(path, "/home/u")
+	if err != nil || c.ProfileDir != dir {
+		t.Errorf("Load = %+v, %v", c, err)
+	}
+}

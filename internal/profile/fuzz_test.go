@@ -26,7 +26,7 @@ func FuzzProfileLoad(f *testing.F) {
 	f.Add("[account.x\n")
 	home := f.TempDir()
 	f.Fuzz(func(t *testing.T, doc string) {
-		p, err := parse([]byte(doc), home)
+		p, err := parse([]byte(doc), home, nil)
 		if err == nil {
 			if p == nil {
 				t.Fatal("no error and no profile")

@@ -1,0 +1,21 @@
+# profile pull on a profile with no remote, or with one its branch does not track yet, says
+# how to set it up instead of passing on git's error.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+exec sqd init --template --yes
+! exec sqd profile pull --yes
+stderr '^error: profile at ~/.config/squadrn/profile has no Git remote$'
+stderr '^  Run: git -C ~/.config/squadrn/profile remote add origin <git-url> && git -C ~/.config/squadrn/profile push -u origin HEAD$'
+
+exec git init -q --bare $WORK/shared.git
+exec sh -c 'git -C "$HOME/.config/squadrn/profile" remote add origin "file://$WORK/shared.git"'
+! exec sqd profile pull --yes
+stderr '^error: profile branch \S+ tracks no branch of origin$'
+stderr '^  Run: git -C ~/.config/squadrn/profile push -u origin HEAD$'
+
+exec sh -c 'git -C "$HOME/.config/squadrn/profile" push -q -u origin HEAD'
+exec sqd profile pull --yes
+stdout '^Profile is up to date\.$'
