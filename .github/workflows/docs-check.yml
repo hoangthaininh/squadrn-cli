@@ -48,8 +48,10 @@ jobs:
 
       # The newest releases, without signing in: --help opens no session. The npm packages are
       # the installs both docs list (Claude Code: Setup, Install with npm; Codex: CLI, npm).
+      # Unpinned on purpose: the point is the newest release. The job holds no secret and
+      # only reads the repository.
       - name: Install the newest agents
-        run: |
+        run: | # zizmor: ignore[adhoc-packages]
           npm install -g --prefix "$RUNNER_TEMP/agents" @anthropic-ai/claude-code@latest @openai/codex@latest
           echo "$RUNNER_TEMP/agents/bin" >>"$GITHUB_PATH"
 

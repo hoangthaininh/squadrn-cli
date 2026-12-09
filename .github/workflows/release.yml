@@ -1,6 +1,9 @@
 # Builds, signs and publishes a release from a v* tag. The certificate cosign gets here names
 # this file at the tag, and install.sh checks exactly that identity: renaming release.yml
 # breaks every installer, so it keeps this name.
+#
+# preflight (seconds) -> check (all of ci.yml) -> release (draft, verify, publish) -> homebrew
+# (stable releases only, once the release is public).
 name: release
 
 on:
@@ -15,19 +18,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check:
-    # The whole of ci.yml on the tagged commit: lint, tests, snapshot build, on four platforms.
-    uses: ./.github/workflows/ci.yml
-
-  release:
-    needs: check
+  # The cheap checks first, so a wrong tag fails in seconds instead of after the whole CI.
+  preflight:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: write # the GitHub release and its files
-      id-token: write # the OIDC token of keyless cosign signing
+    timeout-minutes: 5
+    outputs:
+      stable: ${{ steps.tag.outputs.stable }}
     steps:
       - name: The tag is a release version
+        id: tag
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -36,15 +35,9 @@ jobs:
           v[0-9]*.[0-9]*.[0-9]*) ;;
           *) echo "::error::$TAG is not a release version"; exit 1 ;;
           esac
-
-      - name: The Homebrew tap token is set
-        env:
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          # A pre-release is not pushed to the tap (skip_upload: auto in .goreleaser.yaml).
-          case "$TAG" in *-*) exit 0 ;; esac
-          [ -n "$HOMEBREW_TAP_TOKEN" ] || { echo "::error::secret HOMEBREW_TAP_TOKEN is not set"; exit 1; }
+          # A tag with a pre-release part (v0.1.0-rc.1) is a pre-release: GoReleaser marks it
+          # so (prerelease: auto) and the Homebrew tap does not get it.
+          case "$TAG" in *-*) echo "stable=false" ;; *) echo "stable=true" ;; esac >>"$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,9 +50,35 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD ||
             { echo "::error::the tag points at a commit that is not on main"; exit 1; }
 
+      - name: The Homebrew tap token is set for a stable release
+        if: steps.tag.outputs.stable == 'true'
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: '[ -n "$HOMEBREW_TAP_TOKEN" ] || { echo "::error::secret HOMEBREW_TAP_TOKEN is not set"; exit 1; }'
+
+  # The whole of ci.yml on the tagged commit: lint, tests on four platforms, cross-build.
+  check:
+    needs: preflight
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] the form actionlint and every runner accept
+
+  release:
+    needs: [preflight, check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # the GitHub release and its files
+      id-token: write # the OIDC token of keyless cosign signing and of the attestation
+      attestations: write # the build provenance of the archives
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false # a release builds from scratch, never from a cache other runs can write
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
@@ -73,7 +92,7 @@ jobs:
       - name: Put syft on PATH for GoReleaser
         env:
           SYFT: ${{ steps.syft.outputs.cmd }}
-        run: dirname "$SYFT" >> "$GITHUB_PATH"
+        run: dirname "$SYFT" >>"$GITHUB_PATH"
 
       # The top of the notes, and the tag the commit list starts from: the previous release
       # for a release, so its notes cover every pre-release before it (tools/releasenotes).
@@ -81,31 +100,81 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          go run ./tools/releasenotes -tag "$TAG" > "$RUNNER_TEMP/release-header.md"
+          go run ./tools/releasenotes -tag "$TAG" >"$RUNNER_TEMP/release-header.md"
           previous=$(go run ./tools/releasenotes -tag "$TAG" -previous)
-          if [ -n "$previous" ]; then echo "GORELEASER_PREVIOUS_TAG=$previous" >> "$GITHUB_ENV"; fi
+          if [ -n "$previous" ]; then echo "GORELEASER_PREVIOUS_TAG=$previous" >>"$GITHUB_ENV"; fi
 
+      # A draft release with the archives, checksums.txt and its signature, and the SBOMs.
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           version: v2.20.2
           args: release --clean --release-header ${{ runner.temp }}/release-header.md
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
 
-      # GoReleaser made a draft release; it goes public only once the signature checks out
-      # with the identity install.sh uses.
+      # The draft goes public only once the signature checks out with the identity install.sh
+      # uses.
       - name: Check the signature the way install.sh does
         env:
           TAG: ${{ github.ref_name }}
         run: |
           cosign verify-blob \
-            --certificate-identity "https://github.com/hoangthaininh/squadrn-cli/.github/workflows/release.yml@refs/tags/$TAG" \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/$TAG" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --bundle dist/checksums.txt.sigstore.json dist/checksums.txt
 
+      # SLSA build provenance for each archive, checked with
+      #   gh attestation verify <archive> --repo hoangthaininh/squadrn-cli
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
+
       - name: Publish the release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+
+      # GoReleaser writes the cask but does not upload it (skip_upload: true); the next job,
+      # the only one with the tap token, pushes it once the release is public.
+      - name: Keep the Homebrew cask
+        if: needs.preflight.outputs.stable == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: homebrew-cask
+          path: dist/homebrew/Casks/squadrn.rb
+          if-no-files-found: error
+          retention-days: 7
+
+  # Runs only after the release is public, so the cask never points at draft assets. It runs
+  # no code from the repository: it copies one file into the tap and pushes.
+  homebrew:
+    needs: [preflight, release]
+    if: needs.preflight.outputs.stable == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: homebrew-cask
+          path: ${{ runner.temp }}/cask
+
+      - name: Push the cask to the tap
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          tap="$RUNNER_TEMP/tap"
+          git clone --quiet --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${OWNER}/homebrew-tap.git" "$tap"
+          mkdir -p "$tap/Casks"
+          cp "$RUNNER_TEMP/cask/squadrn.rb" "$tap/Casks/squadrn.rb"
+          cd "$tap"
+          git add Casks/squadrn.rb
+          if git diff --cached --quiet; then
+            echo "The tap already has this cask."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "squadrn ${TAG#v}"
+          git push --quiet origin HEAD

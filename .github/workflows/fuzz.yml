@@ -1,3 +1,5 @@
+# Fuzzes the parsers and the hooks every night. A failing input is kept as an artifact and
+# an issue is opened (or commented on), so a nightly failure is not lost in the run list.
 name: fuzz
 
 on:
@@ -7,6 +9,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: fuzz
+  cancel-in-progress: false
 
 jobs:
   fuzz:
@@ -51,3 +57,28 @@ jobs:
           name: fuzz-${{ matrix.target }}
           path: ${{ matrix.package }}/testdata/fuzz/${{ matrix.target }}/
           if-no-files-found: ignore
+
+  # Runs no code from the repository: it only files the failure for the maintainer.
+  issue:
+    needs: fuzz
+    if: ${{ failure() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="fuzz: a nightly target failed"
+          body="Run: $RUN_URL. Download the fuzz-<target> artifact and commit the input to <package>/testdata/fuzz/<target>/."
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
