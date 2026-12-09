@@ -34,8 +34,7 @@ Done: both hooks, `[gate].default_timeout`, `internal render-plugin`, template, 
 cases, `make eval`, latency script, nightly fuzz matrix, spec and ADR.
 Not done:
 - The commit-message eval case cannot pass on macOS (ADR 0022, Consequences); run the
-  suite on Linux to score it.
-- Merge of PR #22: waiting for the owner.
+  suite on Linux to score it. Pending: a run on the owner's Fedora machine.
 
 ## Verification
 - `make check`: exit 0 (gofmt, tidy, vet, golangci-lint 0 issues, govulncheck none, tests).
@@ -62,6 +61,9 @@ Not done:
   handoff-ignores 1/1; commit 0 with the plugin (no git in the macOS sandbox; without the
   plugin the model guessed from the file); gate 0.5 for haiku and opus, because the
   prompt's "change nothing else" outranked the gate's feedback.
+- `make eval` after the gate fix (2026-12-09, macOS, judge `claude-haiku-5-5`, 3 runs per
+  arm, no run errors): haiku 0.8 (Δ +0.27), sonnet 0.8 (Δ +0.4), opus 0.8 (Δ +0.2); each
+  passes 4 of 5 cases, every case but commit-message at 1 with the plugin.
 - Gate case after the fix, with/without: haiku 1/0.5, sonnet 1/0 (two graded runs; the
   third hit the account's usage limit), opus 0.83/0.5 with 600 s per run (two earlier
   runs timed out at 300 s while six runs compiled cold caches at once).
