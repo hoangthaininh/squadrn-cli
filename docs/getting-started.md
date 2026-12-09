@@ -98,9 +98,11 @@ sqd sync
 `sync` writes the account settings, the workspace settings and the plugin squadrn loads into
 every Claude Code session. It shows the plan and asks before it changes anything.
 
-If `sync` stops with "outside the tested range", your agent is newer than the newest version
-this squadrn release was tested with. Read the release notes, then run `sqd sync --force`
-(see [`agent.version_untested`](troubleshooting.md#agentversion_untested)).
+An agent that updated itself to a release newer than the newest tested one is fine up to a
+ceiling, which `sqd version` prints. If `sync` stops with "past the tested range", your agent
+reached that ceiling: read the release notes, then run `sqd sync --force` (see
+[`agent.version_untested`](troubleshooting.md#agentversion_untested)). If it says "older
+than", update the agent ([`agent.version_unsupported`](troubleshooting.md#agentversion_unsupported)).
 
 ## 6. Sign in
 

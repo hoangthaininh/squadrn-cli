@@ -193,9 +193,10 @@ func unknownWorkspace(cmd *cobra.Command, p *profile.Profile, name string) error
 	return usageWhy(cmd, detail, msg.Text("usage.why_workspace", nil))
 }
 
-// checkAgents finds each agent the profile uses and stops with agent.version_untested when
-// its version is outside the range this release was tested with, unless force is set. An
-// agent that is not installed is skipped: sync still writes its configuration.
+// checkAgents finds each agent the profile uses and stops when squadrn does not accept its
+// version: older than the tested range, at its ceiling or past it, or unreadable; force
+// skips the check. An agent that is not installed is skipped: sync still writes its
+// configuration.
 func checkAgents(ctx context.Context, m workspace.Machine, force bool) (map[string]agent.Install, error) {
 	used := map[string]bool{}
 	for _, acct := range m.Profile.Accounts {
@@ -216,12 +217,29 @@ func checkAgents(ctx context.Context, m workspace.Machine, force bool) (map[stri
 			return nil, msg.IOError(msg.Text("io.run", nil), ad.Name(), err)
 		}
 		installs[ad.Name()] = inst
-		c, _ := compat.For(ad.Name())
-		if !force && !c.Tested(inst.Version) {
-			return nil, msg.New("agent.version_untested", map[string]string{
-				"agent": ad.Name(), "version": inst.Version, "min": c.MinVersion, "max": c.MaxVersion,
-			})
+		if force {
+			continue
+		}
+		if e := versionProblem(ad.Name(), inst.Version); e != nil {
+			return nil, e
 		}
 	}
 	return installs, nil
+}
+
+// versionProblem is the error for an agent version squadrn does not accept, or nil for a
+// tested one or one below the ceiling (ADR 0032).
+func versionProblem(name, version string) *msg.Error {
+	c, _ := compat.For(name)
+	switch c.Fit(version) {
+	case compat.FitOlder:
+		return msg.New("agent.version_unsupported", map[string]string{"agent": name, "version": version, "min": c.MinVersion})
+	case compat.FitNewer:
+		return msg.New("agent.version_untested", map[string]string{
+			"agent": name, "version": version, "min": c.MinVersion, "max": c.MaxVersion, "ceiling": c.Ceiling,
+		})
+	case compat.FitUnreadable:
+		return msg.New("agent.version_unreadable", map[string]string{"agent": name})
+	}
+	return nil
 }

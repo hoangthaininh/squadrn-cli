@@ -78,15 +78,16 @@ func TestDiffDeps(t *testing.T) {
 	}
 }
 
-var agents = []agentRange{{"Claude Code", "2.1.293", "2.1.337"}, {"Codex", "0.171.0", "0.174.0"}}
+var agents = []agentRange{{"Claude Code", "2.1.293", "2.1.337", "2.2.0"}, {"Codex", "0.171.0", "0.174.0", "0.179.0"}}
 
 func TestRender_Release(t *testing.T) {
 	old, _ := parseDeps([]byte(oldTOML))
 	now, _ := parseDeps([]byte(newTOML))
 	got := notes{tag: "v0.2.0", prev: "v0.1.0", agents: agents, deps: len(now), changes: diffDeps(old, now)}.render()
 	want := "## Tested agent versions\n\n" +
-		"- Claude Code 2.1.293 to 2.1.337\n- Codex 0.171.0 to 0.174.0\n\n" +
-		"With another version, `sqd sync` stops until you pass `--force`, and `sqd doctor` warns.\n\n" +
+		"- Claude Code 2.1.293 to 2.1.337, accepted below 2.2.0\n- Codex 0.171.0 to 0.174.0, accepted below 0.179.0\n\n" +
+		"A newer version below the ceiling works without a warning. With an older version, or at the\n" +
+		"ceiling and past it, `sqd sync` stops until you pass `--force`, and `sqd doctor` warns.\n\n" +
 		"## Tracked docs\n\n" +
 		"squadrn relies on 3 sections of the Claude Code, Claude API and Codex docs, listed in\n" +
 		"`tools/docscheck/docs.toml`. Changed since v0.1.0:\n\n" +

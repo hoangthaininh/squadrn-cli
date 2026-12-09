@@ -94,7 +94,8 @@ func (r *runner) shims(scope string, used []profile.Agent) []Check {
 	}))}
 }
 
-// version reports the agent's version against the range this release was tested with.
+// version reports the agent's version against the range this release was tested with and
+// the ceiling below which a newer one is accepted (ADR 0032).
 func (r *runner) version(scope string, a profile.Agent, res *result[agent.Install]) []Check {
 	c, _ := compat.For(string(a))
 	area := string(a)
@@ -105,16 +106,28 @@ func (r *runner) version(scope string, a profile.Agent, res *result[agent.Instal
 		return []Check{problem(scope, LevelWarn, area, r.timeout(area+" --version"))}
 	}
 	v := res.value.Version
+	fit := c.Fit(v)
 	if res.err != nil {
-		v = msg.Text("version.unknown", nil)
+		fit = compat.FitUnreadable
 	}
 	text := msg.Text("doctor.version", map[string]string{"version": v, "min": c.MinVersion, "max": c.MaxVersion})
-	if res.err == nil && c.Tested(v) {
+	switch fit {
+	case compat.FitTested:
 		return []Check{line(scope, LevelOK, area, text)}
+	case compat.FitAccepted:
+		return []Check{line(scope, LevelInfo, area, msg.Text("doctor.version_accepted", map[string]string{
+			"version": v, "max": c.MaxVersion, "ceiling": c.Ceiling,
+		}))}
+	case compat.FitOlder:
+		return []Check{problemWith(scope, LevelWarn, area, text, msg.New("agent.version_unsupported", map[string]string{
+			"agent": area, "version": v, "min": c.MinVersion,
+		}))}
+	case compat.FitNewer:
+		return []Check{problemWith(scope, LevelWarn, area, text, msg.New("agent.version_untested", map[string]string{
+			"agent": area, "version": v, "min": c.MinVersion, "max": c.MaxVersion, "ceiling": c.Ceiling,
+		}))}
 	}
-	return []Check{problemWith(scope, LevelWarn, area, text, msg.New("agent.version_untested", map[string]string{
-		"agent": area, "version": v, "min": c.MinVersion, "max": c.MaxVersion,
-	}))}
+	return []Check{problem(scope, LevelWarn, area, msg.New("agent.version_unreadable", map[string]string{"agent": area}))}
 }
 
 // claudeMachine is what only Claude Code needs from the machine: the Linux sandbox, the

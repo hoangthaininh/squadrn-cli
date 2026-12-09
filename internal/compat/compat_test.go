@@ -84,17 +84,67 @@ func TestAgents_TestedRange(t *testing.T) {
 	if claude.MinVersion != "2.1.293" {
 		t.Errorf("Claude Code minimum = %s, the spec says 2.1.293", claude.MinVersion)
 	}
-	cases := []struct {
-		v    string
-		want bool
-	}{{"2.1.293", true}, {"2.1.337", true}, {"2.1.300", true}, {"2.1.292", false}, {"2.1.338", false}, {"3.0.0", false}}
-	for _, c := range cases {
-		if got := claude.Tested(c.v); got != c.want {
-			t.Errorf("Tested(%s) = %v, want %v", c.v, got, c.want)
+}
+
+// The ceiling lies past max_version, on a minor boundary, and no further than the rule of
+// ADR 0032: the next minor from 1.0 on, five minors ahead for 0.x.
+func TestAgents_CeilingFollowsRule(t *testing.T) {
+	for _, name := range []string{"claude", "codex"} {
+		a, _ := For(name)
+		hi, _ := ParseVersion(a.MaxVersion)
+		top, ok := ParseVersion(a.Ceiling)
+		bound := Version{hi.Major, hi.Minor + 1, 0}
+		if hi.Major == 0 {
+			bound.Minor = hi.Minor + 5
+		}
+		if !ok || top.Compare(hi) <= 0 || top.Patch != 0 || top.Compare(bound) > 0 {
+			t.Errorf("%s: ceiling %q, want above %s and at most %d.%d.0", name, a.Ceiling, a.MaxVersion, bound.Major, bound.Minor)
 		}
 	}
-	if claude.Tested("nonsense") {
-		t.Error("an unreadable version counted as tested")
+}
+
+func TestAgent_Fit(t *testing.T) {
+	a := Agent{MinVersion: "2.1.293", MaxVersion: "2.1.337", Ceiling: "2.2.0"}
+	cases := []struct {
+		v    string
+		want Fit
+	}{
+		{"2.1.293", FitTested},
+		{"2.1.300", FitTested},
+		{"2.1.337", FitTested},
+		{"2.1.338", FitAccepted},
+		{"2.1.340", FitAccepted},
+		{"2.1.999", FitAccepted},
+		{"2.1.300-beta.1", FitAccepted},
+		{"2.1.340-beta.1", FitAccepted},
+		{"2.1.340+build.5", FitAccepted},
+		{"2.2.0", FitNewer},
+		{"2.2.0-beta.1", FitNewer},
+		{"2.3.1", FitNewer},
+		{"3.0.0", FitNewer},
+		{"2.1.292", FitOlder},
+		{"2.1.293-rc.1", FitOlder},
+		{"1.9.999", FitOlder},
+		{"", FitUnreadable},
+		{"unknown", FitUnreadable},
+		{"2.1", FitUnreadable},
+		{"v2.1.337", FitUnreadable},
+		{"2.1.340-", FitUnreadable},
+		{"2.1.x-beta", FitUnreadable},
+	}
+	for _, c := range cases {
+		if got := a.Fit(c.v); got != c.want {
+			t.Errorf("Fit(%q) = %d, want %d", c.v, got, c.want)
+		}
+	}
+	if got := (Agent{MinVersion: "2.1.293", MaxVersion: "2.1.337"}).Fit("2.1.300"); got != FitUnreadable {
+		t.Errorf("Fit without a ceiling = %d, want FitUnreadable", got)
+	}
+	codex, _ := For("codex")
+	for v, want := range map[string]Fit{"0.174.0": FitTested, "0.175.0": FitAccepted, "0.178.3": FitAccepted, "0.179.0": FitNewer, "0.170.9": FitOlder} {
+		if got := codex.Fit(v); got != want {
+			t.Errorf("codex Fit(%q) = %d, want %d", v, got, want)
+		}
 	}
 }
 
