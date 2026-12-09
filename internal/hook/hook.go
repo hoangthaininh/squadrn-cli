@@ -75,18 +75,18 @@ func Run(ctx context.Context, name string, in Input, getenv func(string) string)
 }
 
 // Main reads the event from stdin, runs the hook and writes its output; it returns the exit
-// code. Input that is too large or not JSON lets the event pass: a hook is a safety net, and
-// blocking every event after a format change in Claude Code would do more harm.
+// code. Input that is too large or not JSON is handled as a panic is: the guards of risky
+// actions let the event pass, guard-workspace, which fails closed, blocks it.
 func Main(ctx context.Context, name string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) (code int) {
 	var in Input
 	if _, known := onPanic[name]; known { // an unknown name blocks whatever the input
 		data, err := io.ReadAll(io.LimitReader(stdin, MaxInput+1))
-		if err != nil || len(data) > MaxInput {
-			return ExitAllow
+		ok := false
+		if err == nil && len(data) <= MaxInput {
+			in, ok = decode(data)
 		}
-		var ok bool
-		if in, ok = decode(data); !ok {
-			return ExitAllow
+		if !ok {
+			return unreadable(name, stderr)
 		}
 		if d, ok := deadlines[name]; ok {
 			var cancel context.CancelFunc
@@ -109,6 +109,17 @@ func Main(ctx context.Context, name string, stdin io.Reader, stdout, stderr io.W
 		_, _ = io.WriteString(stderr, msg.Text("hook.log.line", map[string]string{"line": r.event})+"\n")
 	}
 	return r.Exit
+}
+
+// unreadable is the exit code for input a hook cannot read, by its onPanic policy; a block
+// says why.
+func unreadable(name string, stderr io.Writer) int {
+	code := onPanic[name]
+	if code == ExitBlock {
+		r := block(msg.New("internal.unexpected", map[string]string{"summary": msg.Text("hook.bad_input", map[string]string{"name": name})}))
+		_, _ = io.WriteString(stderr, r.Stderr)
+	}
+	return code
 }
 
 // withDeadline runs a hook that fails closed and watches no context itself: past the

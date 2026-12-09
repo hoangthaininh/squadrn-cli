@@ -3,7 +3,7 @@
 #
 # lockfiles: files whose presence names the toolchain, found by workspace add
 # allow:     permission rules added to the workspace layer
-# gate:      default command of the gate-typecheck hook
+# gate:      the gate.command workspace add suggests, commented out; never run on its own
 # domains:   sandbox network domains added to the workspace layer
 
 [[toolchain]]

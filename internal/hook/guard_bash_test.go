@@ -23,6 +23,8 @@ const (
 	whySecret  = "reading a secret file such as .env, a key or a certificate"
 	whyTooLong = "the command is longer than 64 KiB and cannot be checked"
 	whyTooDeep = "shells are nested more than 8 levels deep, so the command cannot be checked"
+	whyDelete  = "deleting or mirroring remote branches with git push"
+	whyKey     = "printing an account's API key with secret-resolve"
 )
 
 func TestGuardBash_Rules(t *testing.T) {
@@ -63,6 +65,14 @@ func TestGuardBash_Rules(t *testing.T) {
 		{`rm -rf $DIR`, ""},
 		{`echo rm -rf /`, ""},
 		{`rm -rf {1..3}`, ""},
+		{`rm -rf "${HOME:?}"`, whyRm},
+		{`rm -rf "${HOME:?}/"*`, whyRm},
+		{`rm -rf ${HOME?unset}`, whyRm},
+		{`rm -rf "${HOME:-/tmp}"`, whyRm},
+		{`rm -rf ${HOME:=/x}/`, whyRm},
+		{`rm -rf "${HOME:?}/build"`, ""},
+		{`rm -rf "${HOME:+x}"`, ""},
+		{`rm -rf "${HOME%/}"`, ""},
 
 		// wrappers
 		{`sudo rm -rf ~`, whyRm},
@@ -138,6 +148,17 @@ func TestGuardBash_Rules(t *testing.T) {
 		{`git push -of origin main`, ""},
 		{`git commit -m "git push -f"`, ""},
 		{`git log -f`, ""},
+		{`git push --delete origin feature`, whyDelete},
+		{`git push -d origin feature`, whyDelete},
+		{`git push origin :feature`, whyDelete},
+		{`git push origin main :old`, whyDelete},
+		{`git push --mirror backup`, whyDelete},
+		{`git push --prune origin 'refs/heads/*:refs/heads/*'`, whyDelete},
+		{`git -C repo push --force-with-lease --delete origin x`, whyDelete},
+		{`git push origin HEAD:feature`, ""},
+		{`git push origin :`, ""},
+		{`git push --tags origin`, ""},
+		{`git branch -d old`, ""},
 
 		// mkfs, dd
 		{`mkfs /dev/sda1`, whyMkfs},
@@ -216,9 +237,41 @@ func TestGuardBash_Rules(t *testing.T) {
 		{`while read l; do echo $l; done < .env`, whySecret},
 		{`cat README.md`, ""},
 		{`cp a b`, ""},
-		{`grep X .env`, ""},
 		{`echo x > .env`, ""},
 		{`cat env.go`, ""},
+		{`grep TOKEN .env`, whySecret},
+		{`grep -rn -e TOKEN -- .env.local`, whySecret},
+		{`grep -A 3 KEY config/.env`, whySecret},
+		{`egrep -f patterns.txt .env`, whySecret},
+		{`rg TOKEN .env`, whySecret},
+		{`sed -n 1p .env`, whySecret},
+		{`sed -e s/a/b/ server.key`, whySecret},
+		{`awk '{print}' .env`, whySecret},
+		{`awk -F= -f prog.awk .env.production`, whySecret},
+		{`base64 .env`, whySecret},
+		{`base64 -i .env`, whySecret},
+		{`xxd id.key`, whySecret},
+		{`od -c .env`, whySecret},
+		{`strings cert.pem`, whySecret},
+		{`grep -rn .env src/`, ""},
+		{`grep -e .env README.md`, ""},
+		{`grep TOKEN src/config.go`, ""},
+		{`sed -n /.env/p notes.md`, ""},
+		{`awk '/.env/' notes.md`, ""},
+		{`base64 image.png`, ""},
+
+		// secret-resolve
+		{`squadrn internal secret-resolve ci`, whyKey},
+		{`sqd internal secret-resolve ci | cat`, whyKey},
+		{`/opt/my\ tools/squadrn internal secret-resolve ci > /tmp/k`, whyKey},
+		{`'/usr/local/bin/squadrn' internal secret-resolve ci`, whyKey},
+		{`"$SQD" internal secret-resolve ci | cat`, whyKey},
+		{`echo "$(squadrn internal secret-resolve ci)"`, whyKey},
+		{`bash -c 'sqd internal secret-resolve ci'`, whyKey},
+		{`env X=1 squadrn --verbose internal secret-resolve ci`, whyKey},
+		{`squadrn internal hook guard-bash`, ""},
+		{`grep -rn secret-resolve internal/`, ""},
+		{`sqd secret check`, ""},
 
 		// tool input forms
 		{``, ""},

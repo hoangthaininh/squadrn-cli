@@ -42,7 +42,7 @@ func TestAssets_ExcludesEvals(t *testing.T) {
 // The frontmatter of both skills is the spec's, word for word (spec "Skill").
 func TestAssets_SkillsMatchTheSpec(t *testing.T) {
 	cases := map[string]string{
-		"handoff":        "---\nname: handoff\ndescription: Writes HANDOFF.md at the repository root with the goal, allowed files, decisions, progress, verification evidence and open risks. Use when ending or pausing a session, or when handing a task to another session or agent.\n---\n",
+		"handoff":        "---\nname: handoff\ndescription: Writes HANDOFF.md at the repository root with the goal, allowed files, decisions, progress, verification evidence and open risks. Use when ending or pausing a session, or when handing a task to another session or agent.\ndisable-model-invocation: true\n---\n",
 		"commit-message": "---\nname: commit-message\ndescription: Writes a Conventional Commits message from the staged diff. Use when the user asks for a commit message or wants to commit staged changes.\ndisable-model-invocation: true\n---\n",
 	}
 	for name, front := range cases {

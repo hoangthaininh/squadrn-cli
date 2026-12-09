@@ -4,7 +4,7 @@
       { "matcher": "Bash", "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 2; }; exec {{.Binary}} internal hook guard-bash" }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 2; }; exec {{.Binary}} internal hook gate-typecheck", "timeout": 180 }] }
+      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 0; }; exec {{.Binary}} internal hook gate-typecheck", "timeout": 180 }] }
     ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 2; }; exec {{.Binary}} internal hook guard-workspace" }] }

@@ -60,6 +60,9 @@ type Deps struct {
 	Only       string // check only this workspace; "" checks all
 	Timeout    time.Duration
 	Now        time.Time
+	// Approval compares the profile HEAD with trusted_commit: profile.not_approved when the
+	// HEAD is not a commit the user approved, else nil. Nil skips the check.
+	Approval func(ctx context.Context) *msg.Error
 }
 
 // Run performs every check and returns them in a fixed order: the machine first, then each

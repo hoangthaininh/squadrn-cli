@@ -107,3 +107,29 @@ func gitHead(ctx context.Context, dir string) string {
 	}
 	return strings.TrimSpace(out)
 }
+
+// redactURL hides the credentials of a URL such as https://user:token@host/repo before it
+// is printed: the password becomes ***, and so does a user name alone, which is often a
+// token. A URL without credentials, or an scp-like address such as git@host:repo, is left
+// as written.
+func redactURL(s string) string {
+	scheme, rest, ok := strings.Cut(s, "://")
+	if !ok {
+		return s
+	}
+	authority := rest
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		authority = rest[:i]
+	}
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return s
+	}
+	user, _, hasPassword := strings.Cut(authority[:at], ":")
+	if !hasPassword {
+		user = "***"
+	} else {
+		user += ":***"
+	}
+	return scheme + "://" + user + "@" + rest[at+1:]
+}

@@ -206,8 +206,27 @@ func (c *checker) call(words []*syntax.Word, depth int) {
 	if len(cmd.argv) > 0 {
 		if reason := rule(cmd.name, cmd.argv[1:]); reason != "" {
 			c.block(reason)
+		} else if resolvesSecret(cmd) {
+			c.block(msg.Text("hook.bash.api_key", nil))
 		}
 	}
+}
+
+// resolvesSecret reports a run of squadrn internal secret-resolve, which prints an API key
+// whenever stdout is a pipe: squadrn or sqd by any path with secret-resolve among its
+// arguments, or any program, such as one named by a variable, given both internal and
+// secret-resolve (ADR 0029).
+func resolvesSecret(cmd command) bool {
+	words := map[string]bool{}
+	for _, a := range cmd.argv[1:] {
+		if a.known {
+			words[a.value] = true
+		}
+	}
+	if !words["secret-resolve"] {
+		return false
+	}
+	return cmd.name == "squadrn" || cmd.name == "sqd" || words["internal"]
 }
 
 // command is a simple command with its wrappers peeled off.
@@ -407,8 +426,11 @@ func rule(name string, rest []arg) string {
 			return msg.Text("hook.bash.rm_root", nil)
 		}
 	case name == "git":
-		if forcePush(rest) {
+		switch push(rest) {
+		case pushForce:
 			return msg.Text("hook.bash.force_push", nil)
+		case pushDelete:
+			return msg.Text("hook.bash.push_delete", nil)
 		}
 	case name == "mkfs" || strings.HasPrefix(name, "mkfs."):
 		return msg.Text("hook.bash.mkfs", nil)
@@ -433,8 +455,12 @@ func rule(name string, rest []arg) string {
 		if anySecret(rest) {
 			return msg.Text("hook.bash.secret_file", nil)
 		}
-	case slices.Contains([]string{"cat", "less", "more", "head", "tail", "cp"}, name):
+	case slices.Contains(fileReaders, name):
 		if anySecret(rest) {
+			return msg.Text("hook.bash.secret_file", nil)
+		}
+	case filters[name] != nil:
+		if anySecret(filterFiles(rest, filters[name])) {
 			return msg.Text("hook.bash.secret_file", nil)
 		}
 	case isShell(name):
@@ -628,33 +654,6 @@ func trimTail(s string) string {
 	return strings.TrimRight(s, "/")
 }
 
-// forcePush reports a git push with --force, -f or a +refspec and no --force-with-lease.
-func forcePush(rest []arg) bool {
-	rest = skipOptions(rest, "Cc", []string{"--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path"})
-	if len(rest) == 0 || rest[0].text() != "push" {
-		return false
-	}
-	force, lease := false, false
-	for _, a := range rest[1:] {
-		s := a.text()
-		switch {
-		case s == "--force":
-			force = true
-		case s == "--force-with-lease" || strings.HasPrefix(s, "--force-with-lease="):
-			lease = true
-		case strings.HasPrefix(s, "--"):
-		case strings.HasPrefix(s, "-") && len(s) > 1:
-			cluster, _, _ := strings.Cut(s[1:], "o") // -o takes the rest as its value
-			if strings.ContainsRune(cluster, 'f') {
-				force = true
-			}
-		case strings.HasPrefix(s, "+") && len(s) > 1:
-			force = true
-		}
-	}
-	return force && !lease
-}
-
 func harmlessDevice(dev string) bool {
 	switch dev {
 	case "null", "stdout", "stderr", "tty":
@@ -673,4 +672,114 @@ func secretFile(a arg) bool {
 	}
 	base := path.Base(a.text())
 	return strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key")
+}
+
+// What a git push does that guard-bash blocks.
+const (
+	pushPlain = iota
+	pushForce
+	pushDelete
+)
+
+// push reports a git push that deletes remote refs (--delete, -d, --mirror, --prune, or a
+// :branch refspec after the remote), else one that forces (--force, -f or a +refspec) with
+// no --force-with-lease, else pushPlain.
+func push(rest []arg) int {
+	rest = skipOptions(rest, "Cc", []string{"--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path"})
+	if len(rest) == 0 || rest[0].text() != "push" {
+		return pushPlain
+	}
+	force, lease, del, operands := false, false, false, 0
+	for _, a := range rest[1:] {
+		s := a.text()
+		switch {
+		case s == "--force":
+			force = true
+		case s == "--force-with-lease" || strings.HasPrefix(s, "--force-with-lease="):
+			lease = true
+		case s == "--delete" || s == "--mirror" || s == "--prune":
+			del = true
+		case strings.HasPrefix(s, "--"):
+		case strings.HasPrefix(s, "-") && len(s) > 1:
+			cluster, _, _ := strings.Cut(s[1:], "o") // -o takes the rest as its value
+			force = force || strings.ContainsRune(cluster, 'f')
+			del = del || strings.ContainsRune(cluster, 'd')
+		case strings.HasPrefix(s, "+") && len(s) > 1:
+			force = true
+		default:
+			operands++
+			del = del || operands > 1 && strings.HasPrefix(s, ":") && len(s) > 1
+		}
+	}
+	switch {
+	case del:
+		return pushDelete
+	case force && !lease:
+		return pushForce
+	}
+	return pushPlain
+}
+
+// fileReaders print or copy the files they are given.
+var fileReaders = []string{"cat", "less", "more", "head", "tail", "cp", "base64", "xxd", "od", "strings", "hexdump"}
+
+// filter is how a program that takes a pattern or a program before its files reads options.
+type filter struct {
+	withValue  string   // short options that take a value
+	script     string   // short options that give the pattern or program, so no operand does
+	long       []string // long options that take the next word as their value
+	scriptLong []string // long options that give the pattern or program
+}
+
+// filters read files after a pattern or program: grep, sed, awk and their kin.
+var filters = func() map[string]*filter {
+	grep := &filter{withValue: "efmABCdD", script: "ef",
+		long:       []string{"--regexp", "--file", "--max-count", "--after-context", "--before-context", "--context", "--include", "--exclude", "--exclude-dir", "--label"},
+		scriptLong: []string{"--regexp", "--file"}}
+	rg := &filter{withValue: "efmABCgtTjM", script: "ef",
+		long:       []string{"--regexp", "--file", "--max-count", "--after-context", "--before-context", "--context", "--glob", "--type", "--type-not", "--threads"},
+		scriptLong: []string{"--regexp", "--file"}}
+	sed := &filter{withValue: "efl", script: "ef", long: []string{"--expression", "--file", "--line-length"},
+		scriptLong: []string{"--expression", "--file"}}
+	awk := &filter{withValue: "fvF", script: "f", long: []string{"--file", "--assign", "--field-separator"},
+		scriptLong: []string{"--file"}}
+	return map[string]*filter{"grep": grep, "egrep": grep, "fgrep": grep, "rg": rg,
+		"sed": sed, "gsed": sed, "awk": awk, "gawk": awk, "mawk": awk, "nawk": awk}
+}()
+
+// filterFiles returns the operands of a filter that name files: all of them when an option
+// gave the pattern or program, else all but the first.
+func filterFiles(rest []arg, f *filter) []arg {
+	var operands []arg
+	given := false
+	for i := 0; i < len(rest); i++ {
+		s := rest[i].text()
+		switch {
+		case s == "--":
+			operands = append(operands, rest[i+1:]...)
+			i = len(rest)
+		case strings.HasPrefix(s, "--"):
+			name, _, eq := strings.Cut(s, "=")
+			given = given || slices.Contains(f.scriptLong, name)
+			if !eq && slices.Contains(f.long, name) {
+				i++
+			}
+		case strings.HasPrefix(s, "-") && len(s) > 1:
+			for j := 1; j < len(s); j++ {
+				given = given || strings.IndexByte(f.script, s[j]) >= 0
+				if strings.IndexByte(f.withValue, s[j]) >= 0 {
+					if j == len(s)-1 {
+						i++ // the value is the next word
+					}
+					break
+				}
+			}
+		default:
+			operands = append(operands, rest[i])
+		}
+	}
+	if !given && len(operands) > 0 {
+		operands = operands[1:]
+	}
+	return operands
 }

@@ -73,7 +73,9 @@ func (a *app) newProfilePullCmd() *cobra.Command {
 
 // runProfilePull brings in the profile's new commits in the eight steps of spec "sqd
 // profile pull": a clean tree, a fetch, a check of the new commit before anything changes,
-// the commits and their diff, one approval, a fast-forward, and the pinned commit.
+// the commits and their diff, one approval, a fast-forward, and the pinned commit. With
+// nothing new upstream it offers the local commits since trusted_commit for approval
+// instead, so the hint of profile.not_approved always has an answer (ADR 0029).
 func (a *app) runProfilePull(ctx context.Context) error {
 	r, err := a.profileRepo()
 	if err != nil {
@@ -101,28 +103,39 @@ func (a *app) runProfilePull(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	upstream = strings.TrimSpace(upstream)
-	if upstream == head || isAncestor(ctx, r.dir, upstream, head) {
-		p.Line(msg.Text("profile.current", nil))
-		return nil
-	}
-	if !isAncestor(ctx, r.dir, head, upstream) {
+	target := strings.TrimSpace(upstream)
+	switch {
+	case target == head || isAncestor(ctx, r.dir, target, head):
+		target = head // nothing new upstream; head may hold commits not approved yet
+	case !isAncestor(ctx, r.dir, head, target):
 		return msg.New("profile.history_rewritten", nil)
 	}
-	commits, err := newCommits(ctx, r.dir, head, upstream)
+	base := head
+	if trusted := r.cfg.TrustedCommit; trusted != "" && (isAncestor(ctx, r.dir, trusted, target) ||
+		target == head && commitExists(ctx, r.dir, trusted)) {
+		base = trusted // show everything since the last approval, even on a history rewritten here
+	}
+	commits, err := newCommits(ctx, r.dir, base, target)
 	if err != nil {
 		return err
 	}
-	if err := checkCommit(ctx, r, upstream, commits); err != nil {
+	if len(commits) == 0 || target == head && approved(ctx, r.dir, r.cfg.TrustedCommit, head) {
+		p.Line(msg.Text("profile.current", nil))
+		return nil
+	}
+	if err := checkCommit(ctx, r, target, commits); err != nil {
 		return err
 	}
-	if err := a.showPull(ctx, r.dir, head, upstream, commits); err != nil {
+	if err := a.showPull(ctx, r.dir, base, target, commits); err != nil {
 		return err
 	}
-	url, _ := gitOut(ctx, r.dir, "remote", "get-url", "--", remote)
-	ok, err := p.Confirm(msg.Text("profile.confirm", map[string]string{
-		"count": strconv.Itoa(len(commits)), "remote": strings.TrimSpace(url),
-	}), false)
+	count := strconv.Itoa(len(commits))
+	question := msg.Text("profile.confirm_local", map[string]string{"count": count})
+	if target != head {
+		url, _ := gitOut(ctx, r.dir, "remote", "get-url", "--", remote)
+		question = msg.Text("profile.confirm", map[string]string{"count": count, "remote": redactURL(strings.TrimSpace(url))})
+	}
+	ok, err := p.Confirm(question, false)
 	if err != nil {
 		return err
 	}
@@ -130,16 +143,44 @@ func (a *app) runProfilePull(ctx context.Context) error {
 		p.Cancelled()
 		return nil
 	}
-	// A fast-forward to the commit just checked: a ref that moved since cannot slip in.
-	if _, err := gitOut(ctx, r.dir, "merge", "--ff-only", "--quiet", "--no-verify", upstream); err != nil {
+	if target != head {
+		// A fast-forward to the commit just checked: a ref that moved since cannot slip in.
+		if _, err := gitOut(ctx, r.dir, "merge", "--ff-only", "--quiet", "--no-verify", target); err != nil {
+			return err
+		}
+	}
+	if err := config.Set(r.configPath, config.Key{Name: "trusted_commit", Value: target}); err != nil {
 		return err
 	}
-	if err := config.Set(r.configPath, config.Key{Name: "trusted_commit", Value: upstream}); err != nil {
-		return err
-	}
-	p.Line(msg.Text("profile.pulled", map[string]string{"commit": upstream[:12]}))
+	p.Line(msg.Text("profile.pulled", map[string]string{"commit": target[:12]}))
 	p.Next("sqd sync --dry-run")
 	return nil
+}
+
+func commitExists(ctx context.Context, dir, commit string) bool {
+	_, err := gitOut(ctx, dir, "cat-file", "-e", commit+"^{commit}")
+	return err == nil
+}
+
+// approved reports whether commit is trusted, the commit the user approved last, or one
+// before it.
+func approved(ctx context.Context, dir, trusted, commit string) bool {
+	return trusted != "" && commit != "" && isAncestor(ctx, dir, commit, trusted)
+}
+
+// notApproved is profile.not_approved when the profile's HEAD is not a commit the user
+// approved, else nil. Without a repository, a commit or a trusted_commit there is nothing to
+// compare, and nil too.
+func (a *app) notApproved(ctx context.Context) *msg.Error {
+	r, err := a.profileRepo()
+	if err != nil || r.cfg.TrustedCommit == "" {
+		return nil
+	}
+	head := gitHead(ctx, r.dir)
+	if head == "" || approved(ctx, r.dir, r.cfg.TrustedCommit, head) {
+		return nil
+	}
+	return msg.New("profile.not_approved", map[string]string{"head": short(head), "trusted": short(r.cfg.TrustedCommit)})
 }
 
 // checkCommit validates the profile at commit in memory, with the files of that commit,
@@ -257,7 +298,8 @@ func (a *app) runProfileStatus(ctx context.Context) error {
 	}
 	head := gitHead(ctx, r.dir)
 	branch, _ := gitOut(ctx, r.dir, "symbolic-ref", "--quiet", "--short", "HEAD")
-	url, _ := gitOut(ctx, r.dir, "remote", "get-url", "--", remoteOf(ctx, r.dir))
+	rawURL, _ := gitOut(ctx, r.dir, "remote", "get-url", "--", remoteOf(ctx, r.dir))
+	url := redactURL(strings.TrimSpace(rawURL))
 	status, err := gitOut(ctx, r.dir, "status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
 		return err

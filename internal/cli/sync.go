@@ -89,6 +89,10 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 	if err != nil {
 		return err
 	}
+	// Sync reads the profile folder as it is; trusted_commit only says what was reviewed.
+	if e := a.notApproved(ctx); e != nil {
+		p.Warn(e)
+	}
 	if o.workspace != "" {
 		if _, ok := m.Profile.Workspaces[o.workspace]; !ok {
 			return unknownWorkspace(cmd, m.Profile, o.workspace)

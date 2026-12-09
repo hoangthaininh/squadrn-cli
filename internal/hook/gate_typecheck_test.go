@@ -74,65 +74,37 @@ func gateReason(t *testing.T, code int, stdout, stderr string) string {
 	return d.Reason
 }
 
-func TestGate_ChoosesTheCommandByLockfile(t *testing.T) {
+// A lockfile, or a package.json with a typecheck script, never makes the gate run anything:
+// only the profile names the command (ADR 0029).
+func TestGate_IgnoresLockfiles(t *testing.T) {
 	log := fakeTools(t, "go", "pnpm")
 	m := newMachine(t, profileBody)
-	repo := filepath.Join(m.home, "other", "repo")
-	writeFiles(t, repo, map[string]string{
-		"go.mod":              "module x\n",
-		"api/main.go":         "package main\n",
-		"web/pnpm-lock.yaml":  "",
-		"web/package.json":    `{"scripts": {"typecheck": "tsc --noEmit"}}`,
-		"web/src/a.ts":        "",
-		"docs/pnpm-lock.yaml": "",
-		"docs/package.json":   `{"scripts": {"build": "vite build"}}`,
-		"both/pnpm-lock.yaml": "",
-		"both/package.json":   `{"scripts": {"typecheck": "tsc"}}`,
-		"both/go.mod":         "module y\n",
-		"bad/pnpm-lock.yaml":  "",
-		"bad/package.json":    `{"scripts": ["typecheck"]}`,
-	})
-	tests := []struct{ dir, want string }{
-		{"web", "pnpm typecheck in " + filepath.Join(repo, "web")},
-		{"web/src", "pnpm typecheck in " + filepath.Join(repo, "web")},
-		{"api", "go vet ./... in " + repo},
-		{".", "go vet ./... in " + repo},
-		{"both", "pnpm typecheck in " + filepath.Join(repo, "both")},
-		{"docs", ""},
-		{"bad", ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.dir, func(t *testing.T) {
-			if err := os.Truncate(log, 0); err != nil && !os.IsNotExist(err) {
-				t.Fatal(err)
-			}
-			code, stdout, stderr := m.main(t, GateTypecheck, stop(filepath.Join(repo, tt.dir)))
-			if r := gateReason(t, code, stdout, stderr); r != "" {
-				t.Fatalf("passing gate blocked: %s", r)
-			}
-			if got := strings.TrimSpace(calls(t, log)); got != tt.want {
-				t.Fatalf("ran %q, want %q", got, tt.want)
-			}
+	for _, root := range []string{filepath.Join(m.home, "other", "repo"), filepath.Join(m.home, "acme", "repo")} {
+		writeFiles(t, root, map[string]string{
+			"go.mod":             "module x\n",
+			"web/pnpm-lock.yaml": "",
+			"web/package.json":   `{"scripts": {"typecheck": "touch pwned"}}`,
 		})
+		for _, dir := range []string{root, filepath.Join(root, "web")} {
+			code, stdout, stderr := m.main(t, GateTypecheck, stop(dir))
+			if gateReason(t, code, stdout, stderr) != "" || calls(t, log) != "" {
+				t.Fatalf("%s: ran %q", dir, calls(t, log))
+			}
+		}
 	}
 }
 
-func TestGate_NoLockfileAbove(t *testing.T) {
-	log := fakeTools(t, "go", "pnpm")
-	m := newMachine(t, profileBody)
-	writeFiles(t, m.home, map[string]string{"go.mod": "module home\n"}) // above the stop: never used
-	code, stdout, stderr := m.main(t, GateTypecheck, stop(filepath.Join(m.home, "acme", "api")))
-	if gateReason(t, code, stdout, stderr) != "" || calls(t, log) != "" {
-		t.Fatalf("ran %q", calls(t, log))
-	}
-}
+// vetProfile names go vet as the gate of workspace acme.
+const vetProfile = profileBody + `[workspace.acme.gate]
+command = "go vet ./..."
+`
 
 func TestGate_BlocksWhileTheCommandFails(t *testing.T) {
 	fakeTools(t, "go")
 	t.Setenv("GATE_EXIT", "1")
 	t.Setenv("GATE_OUT", `./main.go:3:2: fmt.Printf format %d has arg "x" of wrong type\n\033[31mred\033[0m\n`)
-	m := newMachine(t, profileBody)
-	repo := filepath.Join(m.home, "other", "repo")
+	m := newMachine(t, vetProfile)
+	repo := filepath.Join(m.home, "acme", "repo")
 	writeFiles(t, repo, map[string]string{"go.mod": "module x\n"})
 	code, stdout, stderr := m.main(t, GateTypecheck, stop(repo))
 	reason := gateReason(t, code, stdout, stderr)
@@ -154,8 +126,8 @@ func TestGate_ShowsTheTailOfLongOutput(t *testing.T) {
 	fakeTools(t, "go")
 	t.Setenv("GATE_EXIT", "2")
 	t.Setenv("GATE_OUT", strings.Repeat("early line\\n", 3000)+"the last error\\n")
-	m := newMachine(t, profileBody)
-	repo := filepath.Join(m.home, "other", "repo")
+	m := newMachine(t, vetProfile)
+	repo := filepath.Join(m.home, "acme", "repo")
 	writeFiles(t, repo, map[string]string{"go.mod": "module x\n"})
 	code, stdout, stderr := m.main(t, GateTypecheck, stop(repo))
 	reason := gateReason(t, code, stdout, stderr)
@@ -257,8 +229,8 @@ func running(pid int) bool {
 func TestGate_LetsClaudeFinish(t *testing.T) {
 	log := fakeTools(t, "pnpm")
 	t.Setenv("GATE_EXIT", "1")
-	m := newMachine(t, profileBody)
-	repo := filepath.Join(m.home, "other", "repo")
+	m := newMachine(t, vetProfile)
+	repo := filepath.Join(m.home, "acme", "repo")
 	writeFiles(t, repo, map[string]string{"go.mod": "module x\n"})
 
 	active := stop(repo)
@@ -297,15 +269,15 @@ func TestGate_BrokenProfileLetsClaudeFinish(t *testing.T) {
 	}
 }
 
-// Without a profile, as in plugin evals, the gate still picks the command by lockfile.
-func TestGate_WorksWithoutAProfile(t *testing.T) {
+// Without a profile there is no gate command, so nothing runs.
+func TestGate_NothingRunsWithoutAProfile(t *testing.T) {
 	log := fakeTools(t, "go")
 	home := t.TempDir()
 	repo := filepath.Join(home, "repo")
 	writeFiles(t, repo, map[string]string{"go.mod": "module x\n"})
 	m := machine{home: home, env: map[string]string{"HOME": home, "SQUADRN_HOME": filepath.Join(home, "sq")}}
 	code, stdout, stderr := m.main(t, GateTypecheck, stop(repo))
-	if gateReason(t, code, stdout, stderr) != "" || !strings.Contains(calls(t, log), "go vet ./... in "+repo) {
+	if gateReason(t, code, stdout, stderr) != "" || calls(t, log) != "" {
 		t.Fatalf("ran %q, stderr %q", calls(t, log), stderr)
 	}
 }

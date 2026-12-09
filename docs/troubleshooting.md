@@ -122,7 +122,9 @@ error: ~/.config/squadrn/config.toml is not a valid config file: <reason>
 
 Exit code 1. `config.toml` holds the settings of this machine: `profile_dir`,
 `trusted_commit`, `require_signed`, `[ui].color`, `[log].level` and
-`[gate].default_timeout` (at most `180s`). The reason names the key and the problem. Because
+`[gate].default_timeout` (at most `180s`). The reason names the key and the problem; any
+other key, such as a typo like `require_sign`, is reported with its line, so a misspelled
+setting never leaves a check silently off. Because
 the shim reads this file too, `claude` and `codex` stop in every workspace until it is fixed.
 The same code reports an account's `settings.json` that is not valid JSON during `sqd sync`.
 
@@ -401,7 +403,27 @@ commit has no signature git can verify.
 **Fix:** ask the author to sign the commit, or import the signer's key so git can verify it.
 To stop requiring signatures, set `require_signed = false`.
 
-**Check:** the `Run:` line; then `sqd profile pull`.
+**Check:** the `Run:` line; then `sqd profile pull`. `sqd init --profile <url>` checks the commit it
+pins the same way, and keeps the clone so you can look at it.
+
+### `profile.not_approved`
+
+```text
+warning: profile HEAD 9b1d2e4f7a3c is not the commit you approved (3f2a9c1e8d0b)
+  Sync and the shim read the profile folder as it is, so changes nobody reviewed take effect.
+  Run: sqd profile pull to review them and approve them
+```
+
+Exit code 3 (from `sqd doctor`; `sqd sync` prints it as a warning and goes on). The profile
+folder's HEAD is neither the `trusted_commit` in `config.toml` nor a commit before it: someone
+committed in the folder, or moved it with git, without `sqd profile pull`.
+
+**Fix:** run `sqd profile pull`. With nothing new upstream it shows the commits since the
+trusted commit with their diff and, once you approve, pins HEAD. If you did not make those
+commits, reset the folder to the trusted commit instead
+(`git -C ~/.config/squadrn/profile reset --hard <trusted_commit>`).
+
+**Check:** `sqd profile status` shows no untrusted commits; `sqd doctor` has no profile warning.
 
 ## Workspaces
 

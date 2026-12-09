@@ -325,6 +325,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0026 | Docscheck: cắt mục theo tiêu đề, lưu văn bản mục và danh sách trang, mã thoát theo bit, so lệnh con của agent (M11) |
 | 0027 | Tài liệu người dùng: tham chiếu lệnh sinh bằng golden test thay `cobra/doc`, dòng `Docs:` trỏ thư mục `docs/reference`, `account add` nối bảng bậc còn thiếu, script xác minh bằng tiếng Anh (M12) |
 | 0028 | Release notes: nhóm commit theo Conventional Commits, phần đầu từ `tools/releasenotes`, `CHANGELOG.md` trỏ tới Releases; tag rc là pre-release không lên latest hay tap |
+| 0029 | Gia cố bảo mật: gate chỉ chạy `gate.command` của hồ sơ; chặn `secret-resolve` bằng quy tắc deny và `guard-bash`; bỏ đặt biến account của agent không được phép; input hook không đọc được theo chính sách panic; `profile.not_approved` ở `sync` và `doctor`, `profile pull` duyệt commit tại chỗ, `init` kiểm chữ ký khi `require_signed`; che thông tin đăng nhập trong URL; khóa lạ trong `config.toml` là lỗi; `guard-bash` thêm dạng `${HOME:?}`, đọc file bí mật qua bộ lọc, xóa nhánh remote; hook Stop thoát 0 khi thiếu binary; shim sửa thư mục plugin có `hooks.json` lệch; `handoff` chỉ do người dùng gọi |
 | 0032 | Ngưỡng phiên bản agent: `ceiling` trong `agents.toml` (minor kế tiếp từ 1.0, năm minor với 0.x); dưới ngưỡng thì `sync` chạy, `doctor` in `info`; mã `agent.version_unsupported` và `agent.version_unreadable`; `ceiling` trong `sqd version --json` |
 | 0033 | Cài đặt và phát hành: `install.sh` chỉ cách cài pre-release khi chưa có bản chính thức và in bước `sqd init --template` đúng khi thư mục cài chưa ở `PATH`; `checksums.txt` gồm `install.sh`; cask không do GoReleaser đẩy mà do `release.yml` đẩy sau khi công bố; banner pre-release và khoảng trắng của release notes, bỏ scope `ci`/`docscheck`; `version.update_prerelease`; `make verify` không ghi đè `docs/verification.md` |
 | 0034 | GitHub: lint một lần và test trên bốn nền tảng, job `ci` gom kết quả cho branch protection, release có `preflight`, build provenance, cask đẩy sau khi công bố, actionlint và zizmor, form issue và template PR |
@@ -791,14 +792,14 @@ codex  = "acme-codex"
 policy = "policies/acme.md"       # thỏa thuận dùng AI áp dụng cho workspace
 
 [workspace.acme.agent]             # cấu hình agent theo dự án, shim nạp lúc chạy
-toolchains = ["pnpm", "go"]        # preset: lệnh được phép, lệnh gate, tên miền
+toolchains = ["pnpm", "go"]        # preset: lệnh được phép, tên miền
 model      = "sonnet"              # tùy chọn: ghi đè model phiên chính
 advisor    = "opus"                # tùy chọn: model mạnh hơn được hỏi ý kiến ở điểm quyết định
 effort     = "high"                # tùy chọn: low | medium | high | xhigh
 allow      = ["Bash(pnpm db:status *)"]            # thêm vào preset
 domains    = ["github.com", "binaries.prisma.sh"]  # thêm vào preset
 
-[workspace.acme.gate]              # tùy chọn: ghi đè lệnh gate của preset
+[workspace.acme.gate]              # tùy chọn: lệnh gate; không có thì cổng không chạy gì
 command = "pnpm -F api typecheck"
 timeout = "90s"
 
@@ -873,7 +874,7 @@ Cấu hình Claude Code chia hai tầng, để phần an toàn không phụ thu�
 
 File tầng workspace luôn chép lại nguyên các khóa an toàn của tầng account (quy tắc chặn, khóa chế độ bỏ qua quyền, `sandbox.enabled`, `claudeMdExcludes`). Docs nói các khóa danh sách như `permissions.allow` được gộp giữa các file chứ không thay nhau ([Settings](https://code.claude.com/docs/en/settings), mục Lists merge instead of overriding), nên chép lại không cần cho hiệu lực; nó được giữ để file tầng workspace tự đủ khi đọc riêng, và để quy tắc an toàn vẫn đứng nếu một bản Claude Code sau đổi cách gộp. Ví dụ dưới là nguyên file, đúng từng byte `sync` ghi (ADR-0020).
 
-| Toolchain | Nhận diện bằng | Lệnh được phép | Lệnh gate mặc định | Tên miền mặc định |
+| Toolchain | Nhận diện bằng | Lệnh được phép | Lệnh gate gợi ý | Tên miền mặc định |
 | --- | --- | --- | --- | --- |
 | `pnpm` | `pnpm-lock.yaml` | `Bash(pnpm test *)`, `Bash(pnpm lint *)`, `Bash(pnpm typecheck *)` | `pnpm typecheck` | `registry.npmjs.org` |
 | `npm` | `package-lock.json` | `Bash(npm test *)`, `Bash(npm run lint *)`, `Bash(npm run typecheck *)` | `npm run typecheck` | `registry.npmjs.org` |
@@ -882,8 +883,8 @@ File tầng workspace luôn chép lại nguyên các khóa an toàn của tầng
 | `go` | `go.mod` | `Bash(go test *)`, `Bash(go vet *)`, `Bash(go build *)` | `go vet ./...` | `proxy.golang.org`, `sum.golang.org` |
 | `uv` | `uv.lock` | `Bash(uv run pytest *)`, `Bash(uv run ruff *)`, `Bash(uv run mypy *)` | `uv run mypy .` | `pypi.org`, `files.pythonhosted.org` |
 
-- **Nhận diện chỉ xảy ra một lần, lúc `workspace add`:** lệnh quét thư mục workspace và các thư mục con tới hai cấp tìm lockfile (bỏ qua thư mục ẩn, `node_modules`, `vendor`, không đi theo liên kết tới thư mục, đọc tối đa 4096 thư mục để `--dir ~` vẫn nhanh), rồi ghi `toolchains` tường minh vào hồ sơ để người dùng xem và sửa. Không có suy đoán ngầm lúc chạy, trừ lệnh gate bên dưới.
-- **Lệnh gate chọn lúc chạy theo repo:** `gate-typecheck` dùng `[workspace.<tên>.gate].command` nếu có, chạy bằng `/bin/sh -c` trong thư mục làm việc; workspace là `SQUADRN_WORKSPACE`, không có thì là workspace chứa thư mục làm việc. Nếu không có lệnh đó, nó tìm lockfile gần nhất phía trên thư mục làm việc, dừng ở thư mục workspace, hoặc ở home khi ngoài workspace: thư mục đầu tiên có lockfile quyết định, và trong đó preset đầu tiên theo thứ tự `toolchains.toml` thỏa điều kiện chạy lệnh gate của nó trong thư mục ấy. Với preset JavaScript, lệnh chỉ chạy khi `package.json` có script `typecheck`. Không tìm được lệnh phù hợp, lệnh không chạy được hay hết thời hạn thì cổng cho qua; không có hồ sơ thì chỉ tìm theo lockfile, hồ sơ hỏng thì bỏ cổng (ADR-0022). Nhờ vậy một workspace chứa cả repo TypeScript lẫn Go vẫn có cổng đúng cho từng repo.
+- **Nhận diện chỉ xảy ra một lần, lúc `workspace add`:** lệnh quét thư mục workspace và các thư mục con tới hai cấp tìm lockfile (bỏ qua thư mục ẩn, `node_modules`, `vendor`, không đi theo liên kết tới thư mục, đọc tối đa 4096 thư mục để `--dir ~` vẫn nhanh), rồi ghi `toolchains` tường minh vào hồ sơ để người dùng xem và sửa, kèm bảng `[workspace.<tên>.gate]` với lệnh gate gợi ý của toolchain đầu tiên, để dạng chú thích: người dùng bỏ dấu `#` thì cổng mới chạy (ADR-0029). Không có suy đoán ngầm lúc chạy.
+- **Lệnh gate chỉ đến từ hồ sơ:** `gate-typecheck` chạy `[workspace.<tên>.gate].command`, bằng `/bin/sh -c` trong thư mục làm việc; workspace là `SQUADRN_WORKSPACE`, không có thì là workspace chứa thư mục làm việc. Không có lệnh đó (kể cả ngoài mọi workspace hay khi không có hồ sơ) thì cổng không chạy gì: hook chạy ngoài sandbox của Claude Code, mà lockfile và `package.json` là file của repo, model sửa được, nên một lệnh repo tự chọn như script `typecheck` sẽ chạy với toàn quyền ở mỗi lượt Stop (ADR-0029). Lệnh không chạy được hay hết thời hạn thì cổng cho qua; hồ sơ hỏng thì bỏ cổng (ADR-0022).
 - **Model mặc định:** `agent.model`, nếu đặt, được ghi thẳng vào khóa `model` của file tầng workspace và nhận mọi giá trị Claude Code chấp nhận, kể cả `opusplan` (Opus khi ở plan mode, tự chuyển sang Sonnet khi thực thi), `best` (cùng model với `opus`) và `default` (model mặc định của account). Nếu không đặt, `agent.tier` chọn model theo bậc và gói của account. Giá trị trong bảng `tier.claude.*` phải là `haiku`, `sonnet`, `opus`, `fable` hoặc tên model đầy đủ, không kèm `[1m]`; không dùng `best` hay `opusplan` ở đó vì giá trị bậc còn dùng cho subagent, mà khóa `model` của subagent chỉ nhận `sonnet`, `opus`, `haiku`, `fable`, tên đầy đủ hoặc `inherit` ([Subagents](https://code.claude.com/docs/en/sub-agents), ADR-0014). Người dùng vẫn đổi được model trong phiên bằng `/model` ([Model configuration](https://code.claude.com/docs/en/model-config)). Phiên bản Claude Code tối thiểu trong `internal/compat/agents.toml` là v2.1.293, bản đầu tiên hỗ trợ cả ba model mà bí danh `haiku`, `sonnet`, `opus` đang trỏ tới (Haiku 5.5, Sonnet 5.5, Opus 5.5).
 - **Codex:** `agent.tier` được truyền bằng cờ ghi đè cấu hình `-c model="<model>"`. Danh sách tên miền của Codex theo workspace chưa có ở 1.0, vì cần bật cả `network_access` lẫn `network_proxy` (mục Cấu hình nền Codex); mạng của Codex giữ tắt.
 
@@ -920,6 +921,7 @@ Preset của các toolchain nằm trong `internal/compat/toolchains.toml` (nhún
       "Read(*.key)",
       "Bash(git push --force *)",
       "Bash(git push -f *)",
+      "Bash(* internal secret-resolve *)",
       "ListAgents"
     ],
     "disableBypassPermissionsMode": "disable"
@@ -962,6 +964,8 @@ level = "warn"                      # debug | info | warn | error
 default_timeout = "120s"            # dùng khi workspace không đặt gate.timeout; tối đa 180s
 ```
 
+Khóa nào ngoài các khóa trên, kể cả trong bảng `[ui]`, `[log]`, `[gate]`, là lỗi `config.invalid` nêu tên khóa và dòng của nó: gõ nhầm `require_sign = true` không được âm thầm tắt việc kiểm chữ ký (ADR-0029).
+
 ### Shim: chọn account lúc agent khởi chạy
 
 Thư mục `~/.local/share/squadrn/shims/` chứa hai liên kết `claude` và `codex` trỏ tới binary `squadrn`; `sqd init` đưa thư mục này lên đầu PATH bằng một dòng trong file cấu hình shell, có hỏi trước. Binary nhận ra mình được gọi dưới tên `claude` hay `codex` qua `argv[0]` và làm đúng sáu bước:
@@ -970,7 +974,7 @@ Thư mục `~/.local/share/squadrn/shims/` chứa hai liên kết `claude` và `
 2. Nếu `SQUADRN_SHIM_DEPTH` đã có, tăng nó thêm 1, bỏ qua bước giải và chạy thẳng binary thật; giá trị sau khi tăng vượt 3 thì dừng với `internal.unexpected` (mục Tính đúng đắn và hiệu năng). Ngoại lệ: thư mục hiện tại thuộc một workspace khác `SQUADRN_WORKSPACE` thừa kế, như khi shell mở từ một phiên rồi `cd` sang workspace khác; shim giải lại từ đầu với độ sâu 1 và đặt `SQUADRN_WORKSPACE` của workspace mới, nên lượt gọi lại sau đó vẫn được đếm. Thư mục ngoài mọi workspace không đặt lại độ sâu, vì nhánh ngoài workspace giữ nguyên `SQUADRN_WORKSPACE` và lượt nào cũng sẽ đặt lại; hồ sơ không đọc được thì giữ lượt lồng như cũ (ADR-0018).
 3. Tìm binary thật: duyệt PATH, bỏ qua thư mục shim và mọi đường dẫn mà sau khi giải liên kết trỏ về chính `squadrn`; không thấy thì dừng với `dependency.missing`.
 4. Giải workspace theo thư mục hiện tại, với đường dẫn đã chuẩn hóa như mục Tính di động và quy tắc tiền tố dài nhất. Nếu thư mục nằm trong một git worktree đặt ngoài mọi workspace (một số công cụ chạy agent song song đặt worktree như vậy), đọc file .git ở gốc worktree để lấy repo gốc rồi giải theo repo gốc, không cần tiến trình con. Ngoài mọi workspace: chạy binary thật, không đổi biến account hay đối số nào. Hồ sơ thiếu hay sai thì dừng với `profile.not_found` hoặc `profile.invalid`, `config.toml` sai thì dừng với `config.invalid`: chạy tiếp sẽ âm thầm dùng account mặc định (ADR-0015).
-5. Trong workspace: agent không có khóa trong workspace thì dừng với `workspace.agent_not_allowed`. Thư mục account, hay với Claude file tầng workspace, chưa có trên máy thì dừng với `workspace.not_synced` (ADR-0015). Nếu có: đặt biến môi trường như bảng dưới; rồi, chỉ khi lệnh mở một phiên agent, chèn đối số của tầng workspace (Claude: `--settings <file tầng workspace>`; Codex: `-c model="<model>"` nếu workspace đặt `agent.tier`) ngay sau tên lệnh, trước mọi đối số của người dùng, không bao giờ nối vào cuối. Lệnh không mở phiên giữ nguyên đối số và chỉ nhận biến môi trường: với Claude là `--version`, `-v`, `--help`, `-h` và các lệnh con `accept-program`, `auth`, `plugin`/`plugins`, `mcp`, `doctor`, `update`/`upgrade`, `install`, `setup-token`, `agents`, `auto-mode`, `import`, `purge`, `gateway`, `ultrareview`, `daemon`, `attach`, `logs`, `stop`/`kill`, `rm`, `respawn`; với Codex là `login`, `logout`, `completion`, `update`, `doctor`, `mcp`, `plugin`, `features`, `app`, `app-server`, `remote-control`, `sandbox`, `debug`, `apply`, `queue`, `archive`, `unarchive`, `delete`, `migrate-rollouts`, `migrate-nfs-db`, `cloud`, `exec-server`, `help`, `--version`, `--help` (Claude Code 2.1.337, codex-cli 0.171.0; ADR-0016). Danh sách nằm trong `internal/compat/agents.toml`; `sync` còn đọc mục Commands của `claude --help` và `codex --help`, lưu vào `agent-commands.json` trong thư mục state (dạng `{"claude": [...], "codex": [...]}`, tối đa 1 MiB), Compat còn có danh sách lệnh con mở phiên (`session`): với Codex là `exec`, `review`, `resume`, `fork`, `agents`; với Claude hiện rỗng, vì Claude mở phiên bằng cờ và prompt chứ không bằng lệnh con. Shim quyết theo thứ tự: từ đầu tiên có trong `session` thì chèn đối số; có trong `non_session` thì giữ nguyên; có trong cache của `sync` thì giữ nguyên; còn lại coi là prompt và chèn. Danh sách `session` đứng trước cache vì mục Commands của `codex --help` liệt kê cả lệnh mở phiên. Shim chỉ đọc cache khi từ đầu tiên không có trong hai danh sách của compat. Mô tả lệnh trong mục Commands có thể xuống dòng, nên `sync` chỉ lấy tên ở dòng thụt lề đúng cột tên lệnh (ADR-0016). Phải chặt như vậy vì (kiểm trên Claude Code 2.1.334): sáu lệnh quản lý phiên nền `daemon`, `attach`, `logs`, `stop`, `rm`, `respawn` chỉ được nhận là lệnh con khi đứng ngay sau `claude`; có cờ đứng trước, Claude Code coi chúng là prompt, mở một phiên mới và tiêu token. Còn `auth`, `plugin`, `mcp` nhận cờ đứng trước nhưng từ chối cờ đặt sau (`error: unknown option '--settings'`). Codex nhận `-c` ở cả hai vị trí với mọi lệnh con (codex-cli 0.173.0). Sau đó: xóa thư mục shim khỏi PATH của tiến trình con; đặt `SQUADRN_SHIM_DEPTH=1`; rồi thay tiến trình bằng binary thật (`syscall.Exec`). Hai việc này làm ở mọi nhánh, kể cả bước 1, bước 4 ngoài workspace và bước 2 (độ sâu đã tăng), vì shim của trình quản lý phiên bản tìm lại `claude` qua PATH (INV-8, ADR-0015).
+5. Trong workspace: agent không có khóa trong workspace thì dừng với `workspace.agent_not_allowed`. Thư mục account, hay với Claude file tầng workspace, chưa có trên máy thì dừng với `workspace.not_synced` (ADR-0015). Nếu có: đặt biến môi trường như bảng dưới, và bỏ đặt các biến account của agent mà workspace không cho phép (`CODEX_HOME`; hay `CLAUDE_CONFIG_DIR`, `ANTHROPIC_CONFIG_DIR`, `CLAUDE_CODE_PLUGIN_DIRS`), để account của workspace khác thừa hưởng từ phiên cha không lọt vào agent lồng bên trong (ADR-0029); rồi, chỉ khi lệnh mở một phiên agent, chèn đối số của tầng workspace (Claude: `--settings <file tầng workspace>`; Codex: `-c model="<model>"` nếu workspace đặt `agent.tier`) ngay sau tên lệnh, trước mọi đối số của người dùng, không bao giờ nối vào cuối. Lệnh không mở phiên giữ nguyên đối số và chỉ nhận biến môi trường: với Claude là `--version`, `-v`, `--help`, `-h` và các lệnh con `accept-program`, `auth`, `plugin`/`plugins`, `mcp`, `doctor`, `update`/`upgrade`, `install`, `setup-token`, `agents`, `auto-mode`, `import`, `purge`, `gateway`, `ultrareview`, `daemon`, `attach`, `logs`, `stop`/`kill`, `rm`, `respawn`; với Codex là `login`, `logout`, `completion`, `update`, `doctor`, `mcp`, `plugin`, `features`, `app`, `app-server`, `remote-control`, `sandbox`, `debug`, `apply`, `queue`, `archive`, `unarchive`, `delete`, `migrate-rollouts`, `migrate-nfs-db`, `cloud`, `exec-server`, `help`, `--version`, `--help` (Claude Code 2.1.337, codex-cli 0.171.0; ADR-0016). Danh sách nằm trong `internal/compat/agents.toml`; `sync` còn đọc mục Commands của `claude --help` và `codex --help`, lưu vào `agent-commands.json` trong thư mục state (dạng `{"claude": [...], "codex": [...]}`, tối đa 1 MiB), Compat còn có danh sách lệnh con mở phiên (`session`): với Codex là `exec`, `review`, `resume`, `fork`, `agents`; với Claude hiện rỗng, vì Claude mở phiên bằng cờ và prompt chứ không bằng lệnh con. Shim quyết theo thứ tự: từ đầu tiên có trong `session` thì chèn đối số; có trong `non_session` thì giữ nguyên; có trong cache của `sync` thì giữ nguyên; còn lại coi là prompt và chèn. Danh sách `session` đứng trước cache vì mục Commands của `codex --help` liệt kê cả lệnh mở phiên. Shim chỉ đọc cache khi từ đầu tiên không có trong hai danh sách của compat. Mô tả lệnh trong mục Commands có thể xuống dòng, nên `sync` chỉ lấy tên ở dòng thụt lề đúng cột tên lệnh (ADR-0016). Phải chặt như vậy vì (kiểm trên Claude Code 2.1.334): sáu lệnh quản lý phiên nền `daemon`, `attach`, `logs`, `stop`, `rm`, `respawn` chỉ được nhận là lệnh con khi đứng ngay sau `claude`; có cờ đứng trước, Claude Code coi chúng là prompt, mở một phiên mới và tiêu token. Còn `auth`, `plugin`, `mcp` nhận cờ đứng trước nhưng từ chối cờ đặt sau (`error: unknown option '--settings'`). Codex nhận `-c` ở cả hai vị trí với mọi lệnh con (codex-cli 0.173.0). Sau đó: xóa thư mục shim khỏi PATH của tiến trình con; đặt `SQUADRN_SHIM_DEPTH=1`; rồi thay tiến trình bằng binary thật (`syscall.Exec`). Hai việc này làm ở mọi nhánh, kể cả bước 1, bước 4 ngoài workspace và bước 2 (độ sâu đã tăng), vì shim của trình quản lý phiên bản tìm lại `claude` qua PATH (INV-8, ADR-0015).
 6. Với Claude khi stdout không phải terminal và lệnh mở phiên, thêm `--setting-sources user` như `sqd run`, cũng ở vị trí ngay sau tên lệnh.
 
 ```text
@@ -1019,7 +1023,7 @@ Hai đường vẫn đi ngoài cả shim lẫn launcher, và được ghi rõ tr
 
 Shim thay cho `.envrc` (ADR-0003) vì năm lý do: không ghi file nào vào thư mục dự án hay repo khách hàng; không phụ thuộc direnv; repo con có `.envrc` riêng không còn ảnh hưởng vì account được giải lúc chạy; không có bước `direnv allow`; và nâng cấp binary tự dùng plugin đúng phiên bản. Ai vẫn muốn có biến trong shell thì tự thêm `eval "$(sqd env)"` vào `.envrc` của mình; squadrn không tự ghi file đó.
 
-Nếu thư mục plugin của phiên bản đang chạy chưa có, ví dụ ngay sau khi nâng cấp, shim tự giải nén plugin nhúng vào một thư mục tạm rồi đổi tên nguyên tử thành `core/<phiên-bản>`; đây là việc ghi duy nhất shim được làm. Khi giải nén, shim sinh `hooks.json` từ `hooks.json.tmpl` với đường dẫn binary như bước 1 của sync: `squadrn` tìm thấy trên PATH nếu đó chính là binary đang chạy, không thì binary đang chạy đã giải liên kết, vì shim chạy dưới liên kết tên `claude` (ADR-0017). Giải nén thất bại thì dừng với `state.core_missing`. Giới hạn đã biết: extension IDE dùng binary agent riêng, không tìm qua PATH, sẽ không đi qua shim; README hướng dẫn cấu hình IDE dùng `claude` từ PATH nếu IDE cho phép.
+Nếu thư mục plugin của phiên bản đang chạy chưa có, ví dụ ngay sau khi nâng cấp, shim tự giải nén plugin nhúng vào một thư mục tạm rồi đổi tên nguyên tử thành `core/<phiên-bản>`; đây là việc ghi duy nhất shim được làm. Khi giải nén, shim sinh `hooks.json` từ `hooks.json.tmpl` với đường dẫn binary như bước 1 của sync: `squadrn` tìm thấy trên PATH nếu đó chính là binary đang chạy, không thì binary đang chạy đã giải liên kết, vì shim chạy dưới liên kết tên `claude` (ADR-0017). Thư mục của phiên bản đang chạy đã có nhưng `hooks.json` khác bản shim sinh ra (binary đã chuyển chỗ, file hỏng) thì shim giải nén lại và thay cả thư mục theo cùng cách (ADR-0029). Giải nén thất bại thì dừng với `state.core_missing`, trừ khi thư mục cũ vẫn còn. Giới hạn đã biết: extension IDE dùng binary agent riêng, không tìm qua PATH, sẽ không đi qua shim; README hướng dẫn cấu hình IDE dùng `claude` từ PATH nếu IDE cho phép.
 
 ### Manifest và lockfile
 
@@ -1118,7 +1122,7 @@ Nhiều người cài Claude Code hay Codex qua trình quản lý phiên bản n
 
 Đầu vào của hook do agent tạo ra, và lệnh bên trong chịu ảnh hưởng trực tiếp của model, kể cả qua prompt injection từ nội dung repo hay trang web. Hook coi đầu vào là không tin cậy:
 
-- stdin đọc tối đa 1 MiB; JSON không đọc được thì thoát 0, vì hook không phải ranh giới bảo mật và chặn nhầm mọi lệnh khi Claude Code đổi định dạng là lỗi nặng hơn;
+- stdin đọc tối đa 1 MiB; input quá cỡ hay không phải JSON được xử lý như khi hook panic: `guard-bash` và `gate-typecheck` thoát 0, vì chặn nhầm mọi lệnh khi Claude Code đổi định dạng là lỗi nặng hơn, còn `guard-workspace`, vốn đóng khi lỗi, chặn kèm lý do `hook.bad_input` (ADR-0029);
 - lệnh dài quá 64 KiB bị chặn với lý do không kiểm được, vì chi phí phân tích phải có giới hạn và lệnh hợp lệ hiếm khi dài như vậy;
 - mỗi hook có thời hạn cứng qua `context`, độc lập với timeout của Claude Code: 3 giây cho `guard-bash`, 5 giây cho `guard-workspace`, thời hạn của lệnh gate cho `gate-typecheck`; `guard-bash` hết hạn thì chặn với lý do không kiểm được, như lệnh quá dài;
 - điều hook cho qua nhưng đáng ghi lại (phần lệnh không phân tích được, gate hết hạn hay không chạy được) in ra stderr thành dòng `info:` khi `SQUADRN_LOG_LEVEL` là `info` hoặc `debug`; hook không ghi file nào (ADR-0022).
@@ -1450,6 +1454,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `agent.version_too_old` | 3 | Phiên bản agent cũ hơn mức một khóa workspace đang bật cần (ADR-0023) |
 | `auth.wif_incomplete` | 3 | Account `wif` thiếu một biến WIF hay file token (ADR-0023) |
 | `agent.timeout` | 3 | Một lệnh doctor chạy không trả lời trong thời hạn (ADR-0023) |
+| `profile.not_approved` | 3 | HEAD của thư mục hồ sơ không phải `trusted_commit` hay commit trước nó; `doctor` cảnh báo, `sync` in cảnh báo rồi chạy tiếp (ADR-0029) |
 
 ### Chuỗi thông điệp
 
@@ -1501,6 +1506,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `agent.version_too_old` | `{agent} {version} is older than {min}, which {feature} needs` | Workspace {workspace} turns that feature on. | `{agent} update` |
 | `auth.wif_incomplete` | `{account} lacks {name} for Workload Identity Federation` | The agent cannot sign in without it. | *Set it in the environment of the CI job.* |
 | `agent.timeout` | `{command} gave no answer within {seconds} seconds` | The doctor stops waiting so that it never hangs, and skips this check. | *Run the command yourself to see what it waits for.* |
+| `profile.not_approved` | `profile HEAD {head} is not the commit you approved ({trusted})` | Sync and the shim read the profile folder as it is, so changes nobody reviewed take effect. | `sqd profile pull` to review them and approve them |
 
 Một test duyệt mọi mã trong danh mục và kiểm: mã nào cũng có đủ ba phần, mọi `{tên}` trong chuỗi đều có trong `Args` khi lỗi được tạo ở mã nguồn, và chuỗi tuân luật văn phong ở mục Đặc tả UX dòng lệnh.
 
@@ -1563,6 +1569,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `purge.confirm` | `Type "{account}" to delete {dir}:` | Xác nhận gõ tay của `account purge` |
 | `profile.confirm` | `Apply {count} new profile commits from {remote}?` | Trước khi áp `profile pull` |
 | `profile.current` | `Profile is up to date.` | `profile pull` không có commit mới |
+| `profile.confirm_local` | `Approve {count} profile commits you have not approved yet?` | Trước khi ghim commit tại chỗ chưa duyệt trong `profile pull` (ADR-0029) |
 | `profile.commits` | `{count} new commits:` | `profile pull`, trước danh sách commit |
 | `profile.authors` | `Authors: {authors}` | `profile pull`, sau danh sách commit |
 | `profile.diff` | `Changes:` | `profile pull`, trước diff đầy đủ |
@@ -1595,7 +1602,7 @@ Bốn lệnh thay đổi máy nhiều nhất được đặc tả từng bước
 2. **Thư mục:** tạo `~/.config/squadrn`, `~/.local/share/squadrn` (quyền 0700), `~/.local/state/squadrn`.
 3. **Nguồn hồ sơ:** `--profile <git-url>` thì clone vào `~/.config/squadrn/profile`; `--template` thì tạo hồ sơ mẫu chỉ có `schema = 1`, `secret_backend` theo hệ điều hành và chú thích hướng dẫn; không có cờ nào thì hỏi khi có terminal, dừng với mã 2 khi không có. Hồ sơ đã tồn tại thì không clone lại.
 4. **Kiểm hồ sơ.** Có lỗi thì in danh sách và dừng với mã 1, nhưng giữ nguyên bản clone để người dùng sửa.
-5. **Ghim commit:** ghi `profile_dir` và `trusted_commit` vào `config.toml`.
+5. **Ghim commit:** ghi `profile_dir` và `trusted_commit` vào `config.toml`. Nếu `config.toml` đã có `require_signed = true`, commit sắp ghim phải có chữ ký hợp lệ (`git verify-commit`), không thì dừng với `profile.unsigned` và giữ bản clone (ADR-0029). Dòng `Cloning {url}` bỏ phần thông tin đăng nhập của URL.
 6. **Shim:** tạo hai liên kết `claude` và `codex` trong thư mục shim. Xác định shell từ `$SHELL` và file cấu hình tương ứng (bảng Tính di động); nếu file chưa có dòng PATH của squadrn, in đúng dòng `export PATH="$HOME/.local/share/squadrn/shims:$PATH"` và file đích, hỏi, rồi thêm kèm chú thích `# added by squadrn` và ghi vào manifest. Nhắc người dùng mở shell mới.
 7. **Bước tiếp theo:** liệt kê `sqd account login <tên>` cho từng account, sau đó `sqd sync`.
 
@@ -1633,9 +1640,9 @@ Phương thức thực tế khác `auth` trong hồ sơ là lỗi mã 3, vì hai
 Hồ sơ chỉ chứa dữ liệu (ADR-0007), nhưng vẫn quyết định account nào xử lý mã của khách hàng nào, nên mọi thay đổi phải được thấy và chấp thuận trước khi có hiệu lực.
 
 1. **Cây làm việc phải sạch;** có thay đổi chưa commit thì dừng với mã 1.
-2. **Lấy về** bằng `git fetch`; không có commit mới thì thoát với mã 0.
+2. **Lấy về** bằng `git fetch`; không có commit mới thì thoát với mã 0. Riêng khi HEAD của thư mục hồ sơ có commit chưa được chấp thuận (commit tại chỗ, sau `trusted_commit`), các bước dưới áp cho chúng thay cho commit từ remote: kiểm, hiển thị từ `trusted_commit` tới HEAD, hỏi `profile.confirm_local`, không merge, rồi ghim HEAD. Nhờ vậy gợi ý của `profile.not_approved` luôn làm được (ADR-0029).
 3. **Kiểm trước khi áp:** hồ sơ ở commit mới chỉ được chứa `squadrn.toml`, `policies/*.md`, `AGENTS.md` và `README.md`; file khác, file có quyền thực thi hay liên kết đều làm hồ sơ không hợp lệ. `squadrn.toml` được đọc trong bộ nhớ và kiểm đủ quy tắc. Không hợp lệ thì dừng, không đổi gì.
-4. **Hiển thị** số commit, tác giả và diff đầy đủ.
+4. **Hiển thị** số commit, tác giả và diff đầy đủ, tính từ `trusted_commit` khi nó nằm trong lịch sử của commit mới, để commit tại chỗ chưa duyệt cũng hiện ra. URL remote in ra được bỏ phần thông tin đăng nhập (`https://user:***@…`, ADR-0029).
 5. **Chấp thuận** một lần; không có terminal thì cần `--yes`.
 6. **Áp** bằng `git merge --ff-only`. Không fast-forward được nghĩa là lịch sử bị viết lại; công cụ dừng và cảnh báo rõ, vì đây có thể là dấu hiệu repo bị can thiệp.
 7. **Ghim** `trusted_commit` mới; nếu `require_signed = true`, mọi commit mới phải có chữ ký hợp lệ.
@@ -1645,7 +1652,7 @@ Hồ sơ chỉ chứa dữ liệu (ADR-0007), nhưng vẫn quyết định accou
 
 | Lệnh | Trình tự | Dừng khi |
 | --- | --- | --- |
-| `sqd sync` | Lấy khóa và hoàn tất journal còn sót (`--dry-run` không làm cả hai, vì không ghi gì); nạp và kiểm hồ sơ; kiểm phiên bản agent theo `internal/compat/agents.toml`, bỏ qua agent chưa cài; đọc mục Commands trong `--help` của agent đã cài; mỗi adapter gọi `Plan`; `state.Reconcile` đối chiếu với manifest và đĩa, và thêm thay đổi dọn dẹp cho những gì manifest có mà hồ sơ không còn khai báo (subagent, khóa `settings.json` của account, file tầng workspace đã bỏ, file Codex, skill chung), chỉ trong thư mục account, thư mục workspace và `~/.agents/skills/squadrn-*`; thư mục plugin cũ hơn bản liền trước được dọn theo danh sách thư mục `core/`, vì shim giải nén không qua manifest; in, cảnh báo, hỏi; `Apply` theo thứ tự: link shim, plugin lõi, skill chung, liên kết `ide`, subagent, file khác của account, `settings.json` của account, file tầng workspace, `agent-commands.json`; lưu manifest một lần sau file cuối (mục An toàn khi sập; ADR-0021) | Hồ sơ lỗi (1); agent cũ hơn khoảng kiểm thử, từ `ceiling` trở lên hay không đọc được phiên bản mà không có `--force` (1); khóa bận (1); `settings.json` không phải JSON hợp lệ: `config.invalid` (1) |
+| `sqd sync` | Lấy khóa và hoàn tất journal còn sót (`--dry-run` không làm cả hai, vì không ghi gì); nạp và kiểm hồ sơ; HEAD của thư mục hồ sơ không phải `trusted_commit` hay commit trước nó thì cảnh báo `profile.not_approved` rồi chạy tiếp, vì sync đọc thư mục như nó đang là (ADR-0029); kiểm phiên bản agent theo `internal/compat/agents.toml`, bỏ qua agent chưa cài; đọc mục Commands trong `--help` của agent đã cài; mỗi adapter gọi `Plan`; `state.Reconcile` đối chiếu với manifest và đĩa, và thêm thay đổi dọn dẹp cho những gì manifest có mà hồ sơ không còn khai báo (subagent, khóa `settings.json` của account, file tầng workspace đã bỏ, file Codex, skill chung), chỉ trong thư mục account, thư mục workspace và `~/.agents/skills/squadrn-*`; thư mục plugin cũ hơn bản liền trước được dọn theo danh sách thư mục `core/`, vì shim giải nén không qua manifest; in, cảnh báo, hỏi; `Apply` theo thứ tự: link shim, plugin lõi, skill chung, liên kết `ide`, subagent, file khác của account, `settings.json` của account, file tầng workspace, `agent-commands.json`; lưu manifest một lần sau file cuối (mục An toàn khi sập; ADR-0021) | Hồ sơ lỗi (1); agent cũ hơn khoảng kiểm thử, từ `ceiling` trở lên hay không đọc được phiên bản mà không có `--force` (1); khóa bận (1); `settings.json` không phải JSON hợp lệ: `config.invalid` (1) |
 | `sqd workspace add <tên> --dir <đường-dẫn>` | Kiểm tên, thư mục tồn tại, không trùng thư mục của workspace khác, account trỏ tới có thật; nếu thư mục nằm trong một workspace khác, in một dòng cho biết từ nay thư mục này thuộc workspace mới (quy tắc tiền tố dài nhất); nối bảng vào hồ sơ như `account add`, kèm bảng agent với toolchains suy từ lockfile | Trùng thư mục với workspace khác hoặc account không có (1) |
 | `sqd account purge <tên>` | Từ chối nếu account vẫn còn trong hồ sơ; khuyên chạy `account logout` trước; yêu cầu gõ đủ tên account; xóa thư mục account | Account còn trong hồ sơ (1) |
 | `sqd account logout <tên>` | Claude: chạy `claude auth logout` với đúng `CLAUDE_CONFIG_DIR`; Codex: chạy `codex logout` với đúng `CODEX_HOME` | Thiếu binary (4) |
@@ -1713,7 +1720,7 @@ Mặc định của Claude Code an toàn nhưng viết cho người dùng bất 
 | Chế độ quyền, không người | Hỏi khi cần duyệt | `--permission-mode dontAsk` kèm `--allowedTools` | `dontAsk` tự từ chối mọi lệnh lẽ ra phải hỏi; chỉ công cụ được cho phép trước mới chạy ([Permissions](https://code.claude.com/docs/en/permissions)) |
 | Chế độ bỏ qua quyền | Dùng được | Tầng account: `permissions.disableBypassPermissionsMode = "disable"` | Docs khuyên chỉ dùng `bypassPermissions` trong container hoặc VM |
 | Danh sách cho phép | Trống | Tầng workspace: preset của các toolchain, cộng `agent.allow` | Lệnh vô hại chạy hằng phút không cần hỏi, đúng với công cụ thật của từng dự án; `git status`, `git diff`, `git log` đã thuộc bộ lệnh chỉ đọc có sẵn |
-| Danh sách chặn | Trống | Tầng account: `Read(.env*)`, `Read(*.pem)`, `Read(*.key)`, `Bash(git push --force *)`, `Bash(git push -f *)` | Chặn `Read` cũng chặn `Edit`, `Write` trên cùng đường dẫn; quy tắc Bash chỉ khớp đúng dạng lệnh nên là lớp chống nhầm, ranh giới thật là sandbox |
+| Danh sách chặn | Trống | Tầng account: `Read(.env*)`, `Read(*.pem)`, `Read(*.key)`, `Bash(git push --force *)`, `Bash(git push -f *)`, `Bash(* internal secret-resolve *)` (ADR-0029) | Chặn `Read` cũng chặn `Edit`, `Write` trên cùng đường dẫn; quy tắc Bash chỉ khớp đúng dạng lệnh nên là lớp chống nhầm, ranh giới thật là sandbox |
 | Sandbox | Tắt | Tầng account bật `sandbox.enabled`; tầng workspace đặt `sandbox.network.allowedDomains` theo preset và `agent.domains` | Cô lập hệ thống tệp và mạng ở mức hệ điều hành. Tên miền đúng với dự án để người dùng không phải tắt sandbox. Trên Linux cần `bubblewrap` và `socat` ([Sandboxing](https://code.claude.com/docs/en/sandboxing)) |
 | File chỉ dẫn cá nhân | Nạp | Tầng account: `claudeMdExcludes` với đường dẫn tuyệt đối của `~/.claude/CLAUDE.md` và `~/.claude/rules/**` | Chặn file chỉ dẫn cá nhân lọt vào workspace của khách hàng |
 | Model phiên chính | Mặc định của gói | Tầng workspace: `agent.model`, hoặc model của `agent.tier`; cùng `agent.effort` và `agent.advisor` nếu đặt | Người dùng vẫn đổi được trong phiên bằng `/model` |
@@ -1728,7 +1735,7 @@ Mặc định của Claude Code an toàn nhưng viết cho người dùng bất 
 | `Stop` | `gate-typecheck` | Không cho kết thúc khi lệnh gate của workspace còn lỗi; kiểm `stop_hook_active` để tránh vòng lặp |
 | `UserPromptSubmit` | `guard-workspace` | Chặn mọi prompt của phiên chạy trong thư mục thuộc workspace khác workspace của phiên, bằng mã thoát 2 với lý do `launch.wrong_workspace` (INV-10, ADR-0016) |
 
-Hook là lưới an toàn chống thao tác nhầm, không phải ranh giới bảo mật: một lệnh cố tình né mẫu (qua biến, `bash -c`, script trung gian) vẫn có thể lọt. Ranh giới thật là sandbox, quy tắc chặn của Claude Code và bảo vệ nhánh phía server. `gate-typecheck` chạy `[workspace.<tên>.gate].command` nếu có, mặc định là script `typecheck` của dự án; với monorepo lớn, nên chỉ định lệnh typecheck theo package thay vì toàn repo, vì cổng chạy ở mọi lượt. Toàn bộ test để CI lo.
+Hook là lưới an toàn chống thao tác nhầm, không phải ranh giới bảo mật: một lệnh cố tình né mẫu (qua biến, `bash -c`, script trung gian) vẫn có thể lọt. Ranh giới thật là sandbox, quy tắc chặn của Claude Code và bảo vệ nhánh phía server. `gate-typecheck` chỉ chạy `[workspace.<tên>.gate].command`, không có thì không chạy gì (ADR-0029); với monorepo lớn, nên chỉ định lệnh typecheck theo package thay vì toàn repo, vì cổng chạy ở mọi lượt. Toàn bộ test để CI lo.
 
 **CLAUDE.md và rules.** CLAUDE.md chỉ chứa thứ Claude không tự suy ra được từ code: lệnh test, typecheck, lint, cách chạy một file test, quy ước nhánh và PR, các bẫy riêng của dự án, và một dòng dặn giữ danh sách file đã sửa cùng lệnh test khi nén context. Quy ước riêng backend và frontend đặt trong `.claude/rules/` với `paths` (ví dụ `apps/api/**` cho NestJS, `apps/web/**` cho Next.js), chỉ nạp khi Claude chạm tới file khớp.
 
@@ -1817,7 +1824,7 @@ internal/assets/plugins/squadrn-core/
       { "matcher": "Bash", "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 2; }; exec {{.Binary}} internal hook guard-bash" }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 2; }; exec {{.Binary}} internal hook gate-typecheck", "timeout": 180 }] }
+      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 0; }; exec {{.Binary}} internal hook gate-typecheck", "timeout": 180 }] }
     ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 2; }; exec {{.Binary}} internal hook guard-workspace" }] }
@@ -1826,7 +1833,7 @@ internal/assets/plugins/squadrn-core/
 }
 ```
 
-`{{.Binary}}` được thay bằng đường dẫn tuyệt đối đã được quote cho shell và thoát cho chuỗi JSON, nên đường dẫn có dấu cách hay dấu nháy vẫn chạy đúng. Mỗi lệnh hook kiểm binary chạy được trước (`[ -x <binary> ] || { echo <lý do> >&2; exit 2; }; exec <binary> ...`): Claude Code 2.1.337 cho prompt đi qua khi hook thoát 2 với câu `No such file or directory` của shell, nên lệnh in câu `hook.binary_missing` của squadrn thay vào (ADR-0017). `timeout` của hook Stop cố định 180 giây vì file này dùng chung cho mọi workspace; thời hạn riêng của từng workspace là thời hạn của lệnh gate (ADR-0022). File mẫu mang đuôi `.tmpl` để Claude Code không bao giờ đọc nhầm bản chưa thay.
+`{{.Binary}}` được thay bằng đường dẫn tuyệt đối đã được quote cho shell và thoát cho chuỗi JSON, nên đường dẫn có dấu cách hay dấu nháy vẫn chạy đúng. Mỗi lệnh hook kiểm binary chạy được trước (`[ -x <binary> ] || { echo <lý do> >&2; exit 2; }; exec <binary> ...`): Claude Code 2.1.337 cho prompt đi qua khi hook thoát 2 với câu `No such file or directory` của shell, nên lệnh in câu `hook.binary_missing` của squadrn thay vào (ADR-0017). Riêng hook Stop thoát 0 sau câu đó: với Stop, mã 2 nghĩa là bắt Claude làm tiếp, nên binary mất sẽ giữ phiên chạy mãi (ADR-0029). `timeout` của hook Stop cố định 180 giây vì file này dùng chung cho mọi workspace; thời hạn riêng của từng workspace là thời hạn của lệnh gate (ADR-0022). File mẫu mang đuôi `.tmpl` để Claude Code không bao giờ đọc nhầm bản chưa thay.
 
 ### Quy tắc của `guard-bash`
 
@@ -1834,14 +1841,17 @@ internal/assets/plugins/squadrn-core/
 
 | Lệnh | Điều kiện chặn | Lý do in ra cho Claude |
 | --- | --- | --- |
-| `rm` | Có cờ đệ quy (`-r`, `-R`, `--recursive` hay dạng viết tắt như `--rec`, kể cả gộp như `-rf`) và một mục tiêu, sau khi bỏ `/*` và `/` ở cuối, là `/`, `~`, `$HOME`, `${HOME}`, hoặc là `*` trần; vậy `/*`, `~/`, `~/*`, `$HOME/*` và `//` đều khớp, còn `'*'` hay `"~"` có quote thì không | recursive delete of a root, home or wildcard target |
+| `rm` | Có cờ đệ quy (`-r`, `-R`, `--recursive` hay dạng viết tắt như `--rec`, kể cả gộp như `-rf`) và một mục tiêu, sau khi bỏ `/*` và `/` ở cuối, là `/`, `~`, `$HOME`, `${HOME}` hay một dạng luôn ra `$HOME` khi biến này có (`${HOME:?}`, `${HOME?…}`, `${HOME:-…}`, `${HOME-…}`, `${HOME:=…}`, `${HOME=…}`, ADR-0029), hoặc là `*` trần; vậy `/*`, `~/`, `~/*`, `$HOME/*` và `//` đều khớp, còn `'*'` hay `"~"` có quote thì không | recursive delete of a root, home or wildcard target |
 | `git push` | Có `--force`, `-f` (kể cả gộp như `-fu`) hoặc một refspec bắt đầu bằng `+`, và không có `--force-with-lease` | force push; use --force-with-lease |
+| `git push` | Có `--delete`, `-d`, `--mirror`, `--prune`, hoặc một refspec `:<nhánh>` sau remote, kể cả khi có `--force-with-lease` (ADR-0029) | deleting or mirroring remote branches with git push |
 | `mkfs`, `mkfs.*` | Luôn chặn | formatting a filesystem |
 | `dd` | Có đối số `of=/dev/...`, trừ `/dev/null`, `/dev/stdout`, `/dev/stderr`, `/dev/tty`, `/dev/fd/N` | writing directly to a device |
 | `sh`, `bash`, `zsh`, `source`, `.` | Shell nhận script từ đường ống có `curl` hoặc `wget`; hoặc nhận process substitution tải về (`bash <(curl …)`, `source <(curl …)`), hoặc chuỗi `-c` dựng từ lệnh tải về (`bash -c "$(curl …)"`) | piping a download into a shell |
 | `chmod`, `chown` | Có `-R` và mục tiêu là `/` | changing ownership or mode of the whole filesystem |
 | `printenv`, `env`, `export -p`, `export` | Không có đối số; `env` chỉ có tuỳ chọn và phép gán mà không có lệnh cũng tính, trừ khi có `-i` | printing the environment, which may contain secrets |
-| `cat`, `less`, `more`, `head`, `tail`, `source`, `.`, `cp`, và mọi lệnh có chuyển hướng đọc `<` | Một đối số, hay file của chuyển hướng đọc, có tên khớp `.env*`, `*.pem` hoặc `*.key`, cùng mẫu với quy tắc chặn `Read` | reading a secret file such as .env, a key or a certificate |
+| `cat`, `less`, `more`, `head`, `tail`, `source`, `.`, `cp`, `base64`, `xxd`, `od`, `strings`, `hexdump`, và mọi lệnh có chuyển hướng đọc `<` | Một đối số, hay file của chuyển hướng đọc, có tên khớp `.env*`, `*.pem` hoặc `*.key`, cùng mẫu với quy tắc chặn `Read` | reading a secret file such as .env, a key or a certificate |
+| `grep`, `egrep`, `fgrep`, `rg`, `sed`, `gsed`, `awk`, `gawk`, `mawk`, `nawk` | Như dòng trên, xét các file mà lệnh đọc: mọi toán hạng khi mẫu hay chương trình đến từ tùy chọn (`-e`, `-f`, `--regexp`, `--expression`, `--file`), nếu không thì mọi toán hạng trừ toán hạng đầu, vốn là mẫu; nhờ vậy `grep -rn .env src/` vẫn chạy (ADR-0029) | reading a secret file such as .env, a key or a certificate |
+| `squadrn`, `sqd` (theo tên gốc, mọi đường dẫn), hay lệnh bất kỳ có cả `internal` lẫn `secret-resolve` trong đối số | Có đối số `secret-resolve`: lệnh này in API key khi stdout là pipe, nên `… \| cat` đưa key vào transcript (ADR-0029) | printing an account's API key with secret-resolve |
 
 Mọi lần chặn in dòng `blocked by squadrn guard-bash: <lý do>` rồi câu `If this is intended, run it yourself in a terminal.` Lệnh dài quá 64 KiB, shell lồng quá 8 cấp hay kiểm quá thời hạn cứng thì chặn với lý do không kiểm được. Phần lệnh không phân tích được thì cho qua và ghi một dòng `info:` ra stderr; các câu lệnh đứng trước chỗ lỗi cú pháp vẫn được kiểm, vì bash chạy các dòng đứng trước dòng nó không đọc được, vì hook là lưới an toàn: chặn nhầm một lệnh hợp lệ gây hại cho công việc hằng ngày nhiều hơn lợi ích nó mang lại.
 
@@ -1857,9 +1867,10 @@ Hai skill theo [hướng dẫn viết skill chính thức](https://platform.clau
 # skills/handoff/SKILL.md (frontmatter)
 name: handoff
 description: Writes HANDOFF.md at the repository root with the goal, allowed files, decisions, progress, verification evidence and open risks. Use when ending or pausing a session, or when handing a task to another session or agent.
+disable-model-invocation: true
 ```
 
-Thân skill `handoff` là một mẫu cố định đúng sáu mục: mục tiêu, file được phép sửa, quyết định và lý do, đã làm và chưa làm, kiểm chứng (lệnh đã chạy và dòng kết quả), rủi ro cần người xem. Tối đa 60 dòng; điều chưa kiểm chứng phải ghi rõ là chưa kiểm chứng.
+`disable-model-invocation: true` giữ cho Claude không tự ghi `HANDOFF.md` vào repo của khách hàng; người dùng gọi `/handoff` khi cần ([Skills](https://code.claude.com/docs/en/skills.md), mục Frontmatter reference; ADR-0029). Thân skill `handoff` là một mẫu cố định đúng sáu mục: mục tiêu, file được phép sửa, quyết định và lý do, đã làm và chưa làm, kiểm chứng (lệnh đã chạy và dòng kết quả), rủi ro cần người xem. Tối đa 60 dòng; điều chưa kiểm chứng phải ghi rõ là chưa kiểm chứng.
 
 ```yaml
 # skills/commit-message/SKILL.md (frontmatter)
@@ -1875,7 +1886,7 @@ Thân skill `commit-message`: chỉ đọc `git diff --staged`; dòng tiêu đ�
 ```json
 {
   "permissions": {
-    "deny": ["Read(.env*)", "Read(*.pem)", "Read(*.key)", "Bash(git push --force *)", "Bash(git push -f *)"],
+    "deny": ["Read(.env*)", "Read(*.pem)", "Read(*.key)", "Bash(git push --force *)", "Bash(git push -f *)", "Bash(* internal secret-resolve *)"],
     "disableBypassPermissionsMode": "disable"
   },
   "sandbox": { "enabled": true },
@@ -2296,7 +2307,7 @@ Mỗi kịch bản là một file trong `testdata/script/`, chạy với `HOME` 
 | `profile` | `profile_pull_rejects_executable_files.txtar`, `profile_pull_history_rewritten.txtar`, `profile_pull_applies.txtar`, `profile_pull_dirty.txtar`, `profile_pull_unsigned.txtar`, `profile_status_and_path.txtar` |
 | `secret`, `self` | `secret_check_never_prints_values.txtar`, `uninstall_restores_home.txtar`, `uninstall_keeps_user_changes.txtar`, `uninstall_removes_wrapper_and_ide_link.txtar`, `uninstall_stops_account_daemons.txtar` |
 | which, bất biến | which\_explains\_resolution.txtar, which\_outside\_workspace.txtar, shim\_no\_recursion\_with\_version\_manager.txtar, sync\_recovers\_from\_journal.txtar |
-| agent theo workspace | workspace\_add\_detects\_toolchains.txtar, sync\_writes\_workspace\_settings.txtar, shim\_injects\_workspace\_settings.txtar, gate\_picks\_command\_by\_nearest\_lockfile.txtar, profile\_rejects\_open\_allow\_rule.txtar |
+| agent theo workspace | workspace\_add\_detects\_toolchains.txtar, sync\_writes\_workspace\_settings.txtar, shim\_injects\_workspace\_settings.txtar, gate\_runs\_only\_the\_profile\_command.txtar, profile\_rejects\_open\_allow\_rule.txtar |
 | launcher, ide, statusline | `launch_execs_args_unchanged.txtar`, `launch_silent_without_stdin.txtar`, `launch_matches_by_account_without_workspace_env.txtar`, `ide_vscode_install_status_uninstall.txtar`, `statusline_prints_workspace_and_account.txtar` |
 
 Quy tắc của `guard-bash` được kiểm bằng test dạng bảng trong `internal/hook/guard_bash_test.go`, gồm cả các dạng né mẫu như `bash -c 'rm -rf /'`, `sudo rm -rf ~` và `git push -fu origin main`.

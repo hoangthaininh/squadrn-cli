@@ -59,6 +59,11 @@ func TestLoad_RejectsBadFiles(t *testing.T) {
 		{"[gate]\ndefault_timeout = \"soon\"", "gate.default_timeout must be a duration such as \"90s\""},
 		{"[gate]\ndefault_timeout = \"181s\"", "gate.default_timeout must be more than 0s and at most 180s"},
 		{"[gate]\ndefault_timeout = \"0s\"", "gate.default_timeout must be more than 0s and at most 180s"},
+		// a typo must not leave a check silently off
+		{"profile_dir = \"~/p\"\nrequire_sign = true", "require_sign unknown key on line 2"},
+		{"[gate]\ndefault_timout = \"90s\"", "gate.default_timout unknown key on line 2"},
+		{"[ui]\ncolour = \"never\"", "ui.colour unknown key on line 2"},
+		{"[signing]\nrequired = true", "signing unknown key on line 1"},
 	}
 	for _, tt := range tests {
 		_, err := Load(write(t, tt.content), "/home/me")

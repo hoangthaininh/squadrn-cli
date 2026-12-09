@@ -159,6 +159,9 @@ var codes = map[string]code{
 	"agent.timeout": {3, p("{command} gave no answer within {seconds} seconds"),
 		"The doctor stops waiting so that it never hangs, and skips this check.",
 		"", "Run the command yourself to see what it waits for."},
+	"profile.not_approved": {3, p("profile HEAD {head} is not the commit you approved ({trusted})"),
+		"Sync and the shim read the profile folder as it is, so changes nobody reviewed take effect.",
+		"sqd profile pull", " to review them and approve them"},
 }
 
 type text struct {
@@ -254,6 +257,7 @@ var texts = map[string]text{
 	"login.done":                       {kind: kindSentence, parts: ps("{account} is signed in with {method}.")},
 	"purge.confirm":                    {kind: kindPrompt, parts: ps(`Type "{account}" to delete {dir}:`)},
 	"profile.confirm":                  {kind: kindPrompt, parts: []phrase{plural("count", "Apply {count} new profile commit from {remote}?", "Apply {count} new profile commits from {remote}?")}},
+	"profile.confirm_local":            {kind: kindPrompt, parts: []phrase{plural("count", "Approve {count} profile commit you have not approved yet?", "Approve {count} profile commits you have not approved yet?")}},
 	"profile.current":                  {kind: kindSentence, parts: ps("Profile is up to date.")},
 	"profile.pulled":                   {kind: kindSentence, parts: ps("Profile is at {commit}, now the trusted commit.")},
 	"profile.commits":                  {kind: kindLabel, parts: []phrase{plural("count", "{count} new commit:", "{count} new commits:")}},
@@ -597,6 +601,9 @@ var texts = map[string]text{
 	"hook.log.line":           {kind: kindDetail, parts: ps("info: {line}")},
 	"hook.too_slow":           {kind: kindDetail, parts: ps("{name} took too long to check")},
 	"hook.panic":              {kind: kindDetail, parts: ps("{name} failed unexpectedly")},
+	"hook.bad_input":          {kind: kindDetail, parts: ps("{name} could not read its input from Claude Code")},
+	"hook.bash.push_delete":   {kind: kindDetail, parts: ps("deleting or mirroring remote branches with git push")},
+	"hook.bash.api_key":       {kind: kindDetail, parts: ps("printing an account's API key with secret-resolve")},
 	"statusline.line":         {kind: kindLabel, parts: ps("{workspace} ({account})")},
 }
 

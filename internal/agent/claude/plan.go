@@ -21,8 +21,10 @@ const (
 )
 
 // denyRules are the account's deny rules (spec "Cấu hình nền"). A Read rule also blocks
-// Edit and Write on the same path.
-var denyRules = []string{"Read(.env*)", "Read(*.pem)", "Read(*.key)", "Bash(git push --force *)", "Bash(git push -f *)"}
+// Edit and Write on the same path. The secret-resolve rule keeps Claude from printing an
+// API key into the transcript, with squadrn or sqd or any path in front (ADR 0029).
+var denyRules = []string{"Read(.env*)", "Read(*.pem)", "Read(*.key)", "Bash(git push --force *)", "Bash(git push -f *)",
+	"Bash(* internal secret-resolve *)"}
 
 // Plan returns what sync writes for a Claude account: the managed keys of its settings.json,
 // the Explore subagent of its plan, the ide link, and the workspace layer of every

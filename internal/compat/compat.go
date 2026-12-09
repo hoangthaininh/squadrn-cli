@@ -45,7 +45,7 @@ type Toolchain struct {
 	Name      string   `toml:"name"`
 	Lockfiles []string `toml:"lockfiles"`
 	Allow     []string `toml:"allow"`
-	Gate      string   `toml:"gate"`
+	Gate      string   `toml:"gate"` // suggested by workspace add, never run implicitly
 	Domains   []string `toml:"domains"`
 }
 
