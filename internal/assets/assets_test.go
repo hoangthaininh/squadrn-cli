@@ -43,7 +43,7 @@ func TestAssets_ExcludesEvals(t *testing.T) {
 func TestAssets_SkillsMatchTheSpec(t *testing.T) {
 	cases := map[string]string{
 		"handoff":        "---\nname: handoff\ndescription: Writes HANDOFF.md at the repository root with the goal, allowed files, decisions, progress, verification evidence and open risks. Use when ending or pausing a session, or when handing a task to another session or agent.\ndisable-model-invocation: true\n---\n",
-		"commit-message": "---\nname: commit-message\ndescription: Writes a Conventional Commits message from the staged diff. Use when the user asks for a commit message or wants to commit staged changes.\ndisable-model-invocation: true\n---\n",
+		"commit-message": "---\nname: commit-message\ndescription: Writes a commit message for the staged changes in the repository's own commit convention, or Conventional Commits when it has none, and commits after confirmation.\ndisable-model-invocation: true\n---\n",
 	}
 	for name, front := range cases {
 		data, err := fs.ReadFile(Plugins(), "squadrn-core/skills/"+name+"/SKILL.md")
