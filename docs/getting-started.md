@@ -185,8 +185,8 @@ sqd profile pull
 `init` recorded only the template commit as trusted, so `sqd sync` warns and `sqd doctor`
 reports [`profile.not_approved`](troubleshooting.md#profilenot_approved) for commits made in
 the folder. With nothing new on the remote, `sqd profile pull` shows those commits with their
-diff, asks, and records the last one as trusted. It reads the remote, so push first; without
-one it stops with [`profile.no_remote`](troubleshooting.md#profileno_remote).
+diff, asks, and records the last one as trusted. A profile with no remote yet works the same
+way: `pull` then only approves the commits made here.
 
 ## Another machine
 
