@@ -25,6 +25,7 @@ type Agent struct {
 	InstallURL   string   `toml:"install_url"`
 	MinVersion   string   `toml:"min_version"` // oldest release tested with this squadrn
 	MaxVersion   string   `toml:"max_version"` // newest release tested with this squadrn
+	Ceiling      string   `toml:"ceiling"`     // first release accepted only with --force
 	NonSession   []string `toml:"non_session"` // first arguments that never open a session
 	Session      []string `toml:"session"`     // subcommands that open one, whatever a help cache says
 	SettingsKeys []string `toml:"settings_keys"`
@@ -84,13 +85,51 @@ func (a Agent) IsNonSession(arg string) bool {
 	return slices.Contains(a.NonSession, arg)
 }
 
-// Tested reports whether version, such as "2.1.337", lies in the tested range. An
-// unreadable version is not tested.
-func (a Agent) Tested(version string) bool {
-	v, ok := ParseVersion(version)
+// Fit is where an agent version stands against the agent's tested range and ceiling.
+type Fit int
+
+// The places a version can have, from the one sync and doctor accept silently on.
+const (
+	FitTested     Fit = iota // a release from MinVersion to MaxVersion
+	FitAccepted              // newer than MaxVersion, or a pre-release, but below Ceiling
+	FitOlder                 // older than MinVersion
+	FitNewer                 // Ceiling or newer
+	FitUnreadable            // not a version at all
+)
+
+// Fit places version, such as "2.1.337" or "2.1.340-beta.1", against the tested range and
+// the ceiling. A pre-release counts as the release it leads to, except that it is never
+// tested and that a pre-release of MinVersion comes before it.
+func (a Agent) Fit(version string) Fit {
+	v, pre, ok := parseRelease(version)
 	lo, okLo := ParseVersion(a.MinVersion)
 	hi, okHi := ParseVersion(a.MaxVersion)
-	return ok && okLo && okHi && v.Compare(lo) >= 0 && v.Compare(hi) <= 0
+	top, okTop := ParseVersion(a.Ceiling)
+	switch {
+	case !ok || !okLo || !okHi || !okTop:
+		return FitUnreadable
+	case v.Compare(lo) < 0 || (pre && v.Compare(lo) == 0):
+		return FitOlder
+	case v.Compare(top) >= 0:
+		return FitNewer
+	case pre || v.Compare(hi) > 0:
+		return FitAccepted
+	}
+	return FitTested
+}
+
+// parseRelease reads a version with an optional pre-release or build suffix after a "-"
+// or a "+", and reports whether it had one.
+func parseRelease(s string) (v Version, pre, ok bool) {
+	base, suffix, found := strings.Cut(s, "-")
+	if !found {
+		base, suffix, found = strings.Cut(s, "+")
+	}
+	if found && suffix == "" {
+		return Version{}, false, false
+	}
+	v, ok = ParseVersion(base)
+	return v, found, ok
 }
 
 // ToolchainNames lists the toolchains in the order of toolchains.toml.

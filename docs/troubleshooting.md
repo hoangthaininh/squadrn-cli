@@ -210,21 +210,62 @@ would sign in with it.
 ### `agent.version_untested`
 
 ```text
-error: claude 2.1.340 is outside the tested range 2.1.293 to 2.1.337
+error: claude 2.2.0 is 2.2.0 or newer, past the tested range 2.1.293 to 2.1.337
   Behavior squadrn relies on may have changed in this version.
   Run: sqd sync --force after reading the squadrn release notes
 ```
 
 Exit code 1 from `sqd sync`; a warning (exit code 3) from `sqd doctor`. Each squadrn release
-is tested with a range of agent versions, which `sqd version` prints. Claude Code and Codex
-update often, so a newer agent than the newest tested one is common. squadrn stops because a
-change in the agent could change what its settings mean.
+is tested with a range of agent versions and accepts newer releases up to a ceiling, both of
+which `sqd version` prints. Claude Code and Codex update often, so a release newer than the
+newest tested one is common: below the ceiling (the next minor release of Claude Code, five
+minor releases ahead for Codex) `sync` goes on and `doctor` shows an `info` line. At the
+ceiling and past it, squadrn stops because a change in the agent could change what its
+settings mean.
 
 **Fix:** update squadrn first; a newer release may cover the version. If you already run the
 newest squadrn, read its release notes, then run `sqd sync --force`. `--force` only skips
 this check.
 
-**Check:** `sqd version` shows the tested range; `sqd doctor` shows the version in use.
+**Check:** `sqd version` shows the tested range and the ceiling; `sqd doctor` shows the
+version in use.
+
+### `agent.version_unsupported`
+
+```text
+error: claude 2.1.200 is older than 2.1.293, the oldest version squadrn supports
+  Features squadrn relies on may be missing from this version.
+  Run: claude update
+```
+
+Exit code 1 from `sqd sync`; a warning (exit code 3) from `sqd doctor`. The settings squadrn
+writes use features the oldest tested release already has; an older agent may ignore them or
+reject them.
+
+**Fix:** update the agent. Claude Code updates with `claude update`, Codex with `codex update`
+or the install command in the [Codex CLI docs](https://learn.chatgpt.com/docs/codex/cli)
+("Update Codex"); an agent installed with npm or Homebrew updates through that tool. If you
+must keep the old version, `sqd sync --force` skips the check.
+
+**Check:** `sqd doctor` shows the version in use.
+
+### `agent.version_unreadable`
+
+```text
+error: could not read the claude version
+  squadrn cannot check it against the tested range; sqd sync --force skips the check.
+  Run: claude --version
+```
+
+Exit code 1 from `sqd sync`; a warning (exit code 3) from `sqd doctor`. `claude --version` or
+`codex --version` exited with an error or printed no `major.minor.patch` version on its first
+line, so squadrn cannot tell whether it supports the agent. A wrapper script in place of the
+agent, or a broken install, are the usual causes.
+
+**Fix:** run the command the hint shows. If it fails, reinstall the agent. If it prints a
+version in another form and the agent works, run `sqd sync --force`.
+
+**Check:** `sqd doctor`
 
 ### `agent.version_too_old`
 

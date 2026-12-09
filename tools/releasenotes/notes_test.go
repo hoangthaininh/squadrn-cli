@@ -78,21 +78,22 @@ func TestDiffDeps(t *testing.T) {
 	}
 }
 
-var agents = []agentRange{{"Claude Code", "2.1.293", "2.1.337"}, {"Codex", "0.171.0", "0.174.0"}}
+var agents = []agentRange{{"Claude Code", "2.1.293", "2.1.337", "2.2.0"}, {"Codex", "0.171.0", "0.174.0", "0.179.0"}}
 
 func TestRender_Release(t *testing.T) {
 	old, _ := parseDeps([]byte(oldTOML))
 	now, _ := parseDeps([]byte(newTOML))
 	got := notes{tag: "v0.2.0", prev: "v0.1.0", agents: agents, deps: len(now), changes: diffDeps(old, now)}.render()
 	want := "## Tested agent versions\n\n" +
-		"- Claude Code 2.1.293 to 2.1.337\n- Codex 0.171.0 to 0.174.0\n\n" +
-		"With another version, `sqd sync` stops until you pass `--force`, and `sqd doctor` warns.\n\n" +
+		"- Claude Code 2.1.293 to 2.1.337, accepted below 2.2.0\n- Codex 0.171.0 to 0.174.0, accepted below 0.179.0\n\n" +
+		"A newer version below the ceiling works without a warning. With an older version, or at the\n" +
+		"ceiling and past it, `sqd sync` stops until you pass `--force`, and `sqd doctor` warns.\n\n" +
 		"## Tracked docs\n\n" +
 		"squadrn relies on 3 sections of the Claude Code, Claude API and Codex docs, listed in\n" +
 		"`tools/docscheck/docs.toml`. Changed since v0.1.0:\n\n" +
 		"- changed `claude.b`: [B](https://code.claude.com/docs/en/b.md), verified 2026-12-20\n" +
 		"- removed `claude.gone`: [G](https://code.claude.com/docs/en/g.md)\n" +
-		"- added `codex.new`: [N](https://learn.chatgpt.com/docs/n.md), verified 2026-12-20\n\n"
+		"- added `codex.new`: [N](https://learn.chatgpt.com/docs/n.md), verified 2026-12-20"
 	if got != want {
 		t.Fatalf("render:\n%s\nwant:\n%s", got, want)
 	}
@@ -101,7 +102,7 @@ func TestRender_Release(t *testing.T) {
 func TestRender_FirstPreRelease(t *testing.T) {
 	got := notes{tag: "v0.1.0-rc.1", agents: agents, deps: 55}.render()
 	for _, want := range []string{
-		"> **Pre-release for testing.**",
+		"> **Pre-release for testing.** The install script and Homebrew install only stable\n> releases;",
 		"releases/download/v0.1.0-rc.1/install.sh | SQUADRN_VERSION=0.1.0-rc.1 sh",
 		"relies on 55 sections",
 		"This is the first release.",
@@ -109,6 +110,10 @@ func TestRender_FirstPreRelease(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("render lacks %q:\n%s", want, got)
 		}
+	}
+	// GoReleaser adds the blank line before "## Changelog"; one more would show.
+	if !strings.HasSuffix(got, "This is the first release.") {
+		t.Errorf("render ends with a newline or lacks the docs line:\n%q", got)
 	}
 }
 

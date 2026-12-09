@@ -33,7 +33,7 @@ make check
 | `make build` | Snapshot builds for darwin and linux, amd64 and arm64. |
 | `make install-local` | Installs your build and an `sqd` link next to it. |
 | `make eval` | The core plugin's eval suite. It runs real model sessions and is billed. |
-| `make verify` | Checks squadrn's assumptions about the installed agents on a real machine. |
+| `make verify` | Checks squadrn's assumptions about the installed agents on a real machine, into `verification-<os>-<arch>-<date>.md` (ignored by git); copy what changed into `docs/verification.md` by hand. |
 
 Tests never touch your real home folder, accounts or the network: testscript scenarios run in
 a temporary `HOME` with fake `claude`, `codex` and `git` programs.

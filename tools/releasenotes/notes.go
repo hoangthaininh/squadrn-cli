@@ -61,8 +61,8 @@ func diffDeps(old, now map[string]dep) []change {
 	return out
 }
 
-// agentRange is the tested range of one agent, by its product name.
-type agentRange struct{ name, min, max string }
+// agentRange is the tested range and the ceiling of one agent, by its product name.
+type agentRange struct{ name, min, max, ceiling string }
 
 // notes is the markdown GoReleaser puts above the commit list.
 type notes struct {
@@ -76,15 +76,16 @@ func (n notes) render() string {
 	var b strings.Builder
 	if t, _ := parseTag(n.tag); t.prerelease() {
 		v := strings.TrimPrefix(n.tag, "v")
-		fmt.Fprintf(&b, "> **Pre-release for testing.** The install script and Homebrew keep installing the latest\n")
-		fmt.Fprintf(&b, "> release; to try this one:\n>\n")
+		fmt.Fprintf(&b, "> **Pre-release for testing.** The install script and Homebrew install only stable\n")
+		fmt.Fprintf(&b, "> releases; to try this one:\n>\n")
 		fmt.Fprintf(&b, "> ```sh\n> curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/download/%s/install.sh | SQUADRN_VERSION=%s sh\n> ```\n\n", n.tag, v)
 	}
 	b.WriteString("## Tested agent versions\n\n")
 	for _, a := range n.agents {
-		fmt.Fprintf(&b, "- %s %s to %s\n", a.name, a.min, a.max)
+		fmt.Fprintf(&b, "- %s %s to %s, accepted below %s\n", a.name, a.min, a.max, a.ceiling)
 	}
-	b.WriteString("\nWith another version, `sqd sync` stops until you pass `--force`, and `sqd doctor` warns.\n\n")
+	b.WriteString("\nA newer version below the ceiling works without a warning. With an older version, or at the\n" +
+		"ceiling and past it, `sqd sync` stops until you pass `--force`, and `sqd doctor` warns.\n\n")
 	b.WriteString("## Tracked docs\n\n")
 	fmt.Fprintf(&b, "squadrn relies on %d sections of the Claude Code, Claude API and Codex docs, listed in\n", n.deps)
 	b.WriteString("`tools/docscheck/docs.toml`. ")
@@ -103,6 +104,6 @@ func (n notes) render() string {
 			b.WriteString("\n")
 		}
 	}
-	b.WriteString("\n")
-	return b.String()
+	// GoReleaser puts a blank line between the header and "## Changelog" itself.
+	return strings.TrimRight(b.String(), "\n")
 }

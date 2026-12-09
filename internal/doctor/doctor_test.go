@@ -247,6 +247,24 @@ func TestRun_HealthyMachinePasses(t *testing.T) {
 	}
 }
 
+// A newer release below the ceiling is an info line, not a problem (ADR 0032).
+func TestRun_AcceptedVersionIsInfo(t *testing.T) {
+	f := newFixture(t)
+	checks := f.run(t, "CLAUDE_VERSION=2.1.340")
+	if Failed(checks) {
+		t.Fatalf("an accepted version is a problem:\n%s", dump(checks))
+	}
+	for _, c := range checks {
+		if c.Level == LevelWarn || c.Level == LevelFail {
+			t.Errorf("unexpected problem %s: %s", c.Code, c.Message)
+		}
+	}
+	want := "machine | info | claude | version 2.1.340 (tested up to 2.1.337, accepted below 2.2.0)"
+	if got := dump(checks); !strings.Contains(got, want) {
+		t.Errorf("missing %q in\n%s", want, got)
+	}
+}
+
 func TestRun_FindsEachProblem(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -264,6 +282,9 @@ func TestRun_FindsEachProblem(t *testing.T) {
 		{name: "expiring", knobs: []string{"CLAUDE_EXPIRES=2026-12-12T00:00:00Z"}, code: "auth.expiring", level: LevelWarn, text: "ends on 2026-12-12"},
 		{name: "plugin", knobs: []string{`CLAUDE_PLUGINS=[{"id": "squadrn-core@inline", "enabled": false}]`}, code: "plugin.not_loaded", level: LevelFail},
 		{name: "untested", knobs: []string{"CODEX_VERSION=0.999.0"}, code: "agent.version_untested", level: LevelWarn, text: "version 0.999.0 (tested range"},
+		{name: "at ceiling", knobs: []string{"CLAUDE_VERSION=2.2.0"}, code: "agent.version_untested", level: LevelWarn, text: "version 2.2.0 (tested range"},
+		{name: "older", knobs: []string{"CLAUDE_VERSION=2.1.200"}, code: "agent.version_unsupported", level: LevelWarn, text: "version 2.1.200 (tested range"},
+		{name: "unreadable", knobs: []string{"CLAUDE_VERSION=beta"}, code: "agent.version_unreadable", level: LevelWarn, text: "could not read the claude version"},
 		{name: "codex signed out", knobs: []string{"CODEX_STATUS=Not logged in"}, code: "auth.signed_out", level: LevelFail, text: "acme-codex"},
 		{name: "launcher fails", knobs: []string{"LAUNCH_EXIT=4"}, code: "launch.wrapper_invalid", level: LevelFail, text: "exited with status 4"},
 		{name: "timeout", setup: func(_ *testing.T, f *fixture) { f.d.Timeout = time.Second }, knobs: []string{"CLAUDE_SLEEP=5"}, code: "agent.timeout", level: LevelWarn, text: "claude auth status gave no answer"},

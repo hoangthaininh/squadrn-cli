@@ -316,7 +316,8 @@ func TestVersion_PrintsLdflagsValues(t *testing.T) {
 	}
 
 	// A release build outside Homebrew's Cellar came from the install script.
-	tested := "Tested with Claude Code 2.1.293 to 2.1.337 and Codex 0.171.0 to 0.174.0\n"
+	tested := "Tested with Claude Code 2.1.293 to 2.1.337 and Codex 0.171.0 to 0.174.0\n" +
+		"Accepts Claude Code below 2.2.0 and Codex below 0.179.0\n"
 	want := "squadrn 1.2.3 (abc1234, built 2026-12-04T10:00:00Z)\n" + tested +
 		"Update with: curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh\n"
 	if string(out) != want {

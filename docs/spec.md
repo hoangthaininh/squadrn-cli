@@ -225,10 +225,12 @@ squadrn-cli/
     adr/                        # ghi chú quyết định, 0001-write-in-go.md, ...
     reference/                  # tham chiếu lệnh, sinh từ cobra
     verification.md             # kết quả kiểm chứng trên máy thật, theo phiên bản agent
-  .github/workflows/            # ci.yml, release.yml, docs-check.yml, eval.yml, fuzz.yml
-  .github/dependabot.yml        # cập nhật module Go và GitHub Actions hằng tuần
+  .github/workflows/            # ci.yml, release.yml, docs-check.yml, fuzz.yml (eval chạy tay: make eval)
+  .github/dependabot.yml        # cập nhật module Go và GitHub Actions hằng tuần, gộp bản minor và patch
+  .github/ISSUE_TEMPLATE/       # form báo lỗi và đề xuất; issue trống bị tắt
+  .github/pull_request_template.md
   .claude/settings.json         # cấu hình Claude Code dùng chung cho người đóng góp: tắt attribution
-  scripts/verify-assumptions.sh # kiểm giả định trên máy thật, ghi kết quả vào docs/verification.md
+  scripts/verify-assumptions.sh # kiểm giả định trên máy thật; kết quả được chép tay vào docs/verification.md
   scripts/check-coverage.sh     # kiểm ngưỡng độ phủ từ một coverprofile
   scripts/bench-compare.sh      # so benchmark đường nóng với nhánh gốc bằng benchstat
   install.sh  Makefile  .goreleaser.yaml  .golangci.yml  go.mod  go.sum
@@ -324,6 +326,9 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0027 | Tài liệu người dùng: tham chiếu lệnh sinh bằng golden test thay `cobra/doc`, dòng `Docs:` trỏ thư mục `docs/reference`, `account add` nối bảng bậc còn thiếu, script xác minh bằng tiếng Anh (M12) |
 | 0028 | Release notes: nhóm commit theo Conventional Commits, phần đầu từ `tools/releasenotes`, `CHANGELOG.md` trỏ tới Releases; tag rc là pre-release không lên latest hay tap |
 | 0029 | Gia cố bảo mật: gate chỉ chạy `gate.command` của hồ sơ; chặn `secret-resolve` bằng quy tắc deny và `guard-bash`; bỏ đặt biến account của agent không được phép; input hook không đọc được theo chính sách panic; `profile.not_approved` ở `sync` và `doctor`, `profile pull` duyệt commit tại chỗ, `init` kiểm chữ ký khi `require_signed`; che thông tin đăng nhập trong URL; khóa lạ trong `config.toml` là lỗi; `guard-bash` thêm dạng `${HOME:?}`, đọc file bí mật qua bộ lọc, xóa nhánh remote; hook Stop thoát 0 khi thiếu binary; shim sửa thư mục plugin có `hooks.json` lệch; `handoff` chỉ do người dùng gọi |
+| 0032 | Ngưỡng phiên bản agent: `ceiling` trong `agents.toml` (minor kế tiếp từ 1.0, năm minor với 0.x); dưới ngưỡng thì `sync` chạy, `doctor` in `info`; mã `agent.version_unsupported` và `agent.version_unreadable`; `ceiling` trong `sqd version --json` |
+| 0033 | Cài đặt và phát hành: `install.sh` chỉ cách cài pre-release khi chưa có bản chính thức và in bước `sqd init --template` đúng khi thư mục cài chưa ở `PATH`; `checksums.txt` gồm `install.sh`; cask không do GoReleaser đẩy mà do `release.yml` đẩy sau khi công bố; banner pre-release và khoảng trắng của release notes, bỏ scope `ci`/`docscheck`; `version.update_prerelease`; `make verify` không ghi đè `docs/verification.md` |
+| 0034 | GitHub: lint một lần và test trên bốn nền tảng, job `ci` gom kết quả cho branch protection, release có `preflight`, build provenance, cask đẩy sau khi công bố, actionlint và zizmor, form issue và template PR |
 
 ### Hợp đồng mã nguồn
 
@@ -1023,7 +1028,7 @@ Nếu thư mục plugin của phiên bản đang chạy chưa có, ví dụ ngay
 ### Manifest và lockfile
 
 - **`manifest.json`:** mỗi mục ghi đường dẫn file (hoặc đường dẫn khóa JSON bên trong `settings.json`), hành động (`created`, `modified`), hash trước và sau, vị trí bản sao. Đây là cơ sở duy nhất của `self uninstall` và của quy tắc không ghi đè thay đổi người dùng. Một file mà sync gộp khóa vào (`settings.json` của account) chỉ có mục theo khóa, không có mục cả file, vì Claude Code tự ghi lại file này khi dùng `/config` và `/model` ([Settings](https://code.claude.com/docs/en/settings.md), mục Change a setting). Khóa là đường dẫn chấm (`sandbox.enabled`); một phần tử danh sách là đường dẫn kèm phần tử dạng JSON trong ngoặc vuông (`permissions.deny["Read(.env*)"]`); `after` là hash của giá trị JSON đã chuẩn hóa. Mục theo khóa luôn là `created`: sync không bao giờ ghi đè giá trị người dùng có trước, nên không có giá trị cũ cần khôi phục. Liên kết được ghi với hash của đích liên kết. Dòng PATH mà `init` thêm vào file khởi động của shell được ghi kèm khóa `line` chứa đúng đoạn đã thêm (`# added by squadrn` và dòng `export`), để `self uninstall` gỡ đúng đoạn đó và giữ phần người dùng sửa sau. Setting `claudeCode.claudeProcessWrapper` của editor được ghi theo khóa như `settings.json`, tên khóa là tên setting nguyên văn, vì VS Code không lồng khóa theo dấu chấm (ADR-0024). Link shim, `core/` và `agent-commands.json` không vào manifest: chỉ squadrn ghi chúng, và `self uninstall` xóa nguyên các thư mục đó (ADR-0021).
-- **`internal/compat/agents.toml`** (nhúng trong binary): khoảng phiên bản Claude Code và Codex đã được kiểm thử với bản phát hành này. Ngoài khoảng đó, `doctor` cảnh báo và `sync` dừng trừ khi có `--force`.
+- **`internal/compat/agents.toml`** (nhúng trong binary): khoảng phiên bản Claude Code và Codex đã được kiểm thử với bản phát hành này (`min_version` đến `max_version`) và `ceiling`, bản đầu tiên không còn được chấp nhận. Bản mới hơn `max_version` nhưng dưới `ceiling` (kể cả bản pre-release dưới `ceiling`) được chấp nhận: `sync` chạy bình thường, `doctor` in một dòng `info`, vì Claude Code và Codex tự cập nhật nhiều lần mỗi tuần. `ceiling` tối đa là minor kế tiếp với agent từ 1.0 (Claude Code 2.1.x thì `2.2.0`) và tối đa năm minor sau `max_version` với agent 0.x (Codex 0.174.x thì `0.179.0`), vì Codex 0.x đánh số gần như mọi bản bằng minor mới; test giữ quy tắc này. Cũ hơn `min_version` (`agent.version_unsupported`, gợi ý cập nhật agent), từ `ceiling` trở lên (`agent.version_untested`) hay không đọc được phiên bản (`agent.version_unreadable`): `doctor` cảnh báo và `sync` dừng trừ khi có `--force` (ADR-0032).
 
 ## Hành vi hệ thống
 
@@ -1154,7 +1159,7 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd sync` | Hội tụ máy về hồ sơ: shim, plugin lõi, thư mục account, subagent, `settings.json`; dọn những gì hồ sơ không còn khai báo, trừ thư mục account | Có |
 | `sqd env [--format sh\|fish\|json]` | In biến môi trường mà shim sẽ đặt cho thư mục hiện tại | Không |
 | `sqd run <agent> [--account <tên>] [-- <đối số>]` | Như shim nhưng gọi tường minh; dùng trong CI và script. Không theo `SQUADRN_DISABLE` hay `SQUADRN_SHIM_DEPTH`; ngoài mọi workspace báo `workspace.not_found`, trừ khi có `--account` (khi đó không chèn `--settings`) (ADR-0015) | Không |
-| `sqd version` | In phiên bản, khoảng phiên bản agent đã kiểm thử, và lệnh cập nhật đúng với cách đã cài | Không |
+| `sqd version` | In phiên bản, khoảng phiên bản agent đã kiểm thử và ngưỡng chấp nhận (`ceiling`), và lệnh cập nhật đúng với cách đã cài | Không |
 | `sqd workspace add <tên> --dir <đường-dẫn> [--claude <account>] [--codex <account>]` | Nối workspace vào hồ sơ, kèm account của từng agent và toolchains suy từ lockfile | Có |
 | `sqd workspace list \| show <tên>` | Xem workspace | Không |
 | `sqd account add <agent> <tên> --auth <kiểu> [--plan <gói>] [--secret <tham-chiếu>] [--dry-run]` | Nối account vào hồ sơ, tạo thư mục account | Có |
@@ -1278,8 +1283,8 @@ Với `--dry-run`, kế hoạch giống hệt, nhưng không có câu hỏi và 
 machine
   ok    git     found 2.47.1
   ok    shim    claude and codex resolve to ~/.local/share/squadrn/shims
-  ok    claude  version 2.1.334 (tested range 2.1.293 to 2.1.334)
-  warn  codex   version 0.175.0 (tested range 0.150.0 to 0.173.0)
+  info  claude  version 2.1.340 (tested up to 2.1.337, accepted below 2.2.0)
+  warn  codex   version 0.180.0 (tested range 0.171.0 to 0.174.0)
 
 workspace acme  (~/work/acme)
   ok    claude  account acme-claude, signed in with a claude.ai subscription
@@ -1340,7 +1345,7 @@ Examples:
 Flags:
       --color when       When to use color: auto, always or never (default auto)
       --dry-run          Show changes without making them
-      --force            Allow an agent version outside the tested range
+      --force            Allow an agent version squadrn does not accept
   -h, --help             Show help for this command
       --json             Print one JSON object for scripts
       --no-color         Same as --color never
@@ -1369,7 +1374,7 @@ error: unknown command "wokspace"
   "data": { "checks": [] },
   "errors": [
     { "code": "secret.unresolved", "message": "secret pass:openai/acme-ci could not be resolved", "hint": "sqd secret check", "note": "" },
-    { "code": "agent.version_untested", "message": "claude 3.0.0 is outside the tested range 2.1.293 to 2.9.0", "hint": "sqd sync --force", "note": " after reading the squadrn release notes" }
+    { "code": "agent.version_untested", "message": "claude 3.0.0 is 2.2.0 or newer, past the tested range 2.1.293 to 2.1.337", "hint": "sqd sync --force", "note": " after reading the squadrn release notes" }
   ]
 }
 ```
@@ -1385,7 +1390,7 @@ Mọi khóa JSON dùng snake\_case, thống nhất với khóa TOML.
 
 | Lệnh | Khóa trong `data` |
 | --- | --- |
-| `version` | `version`, `commit`, `built_at`, `install_method` (`installer`, `homebrew` hoặc `source`), `tested` (`claude` và `codex`, mỗi cái có `min`, `max`) |
+| `version` | `version`, `commit`, `built_at`, `install_method` (`installer`, `homebrew` hoặc `source`), `tested` (`claude` và `codex`, mỗi cái có `min`, `max`, `ceiling`) |
 | `doctor` | `checks`: mảng `{scope, level, area, message, code}`; `level` là `ok`, `info`, `warn` hoặc `fail`, `code` rỗng với `ok` và `info`; `errors` chứa mọi `warn` và `fail`, nên `ok` là `false` đúng khi mã thoát là 3 (ADR-0023) |
 | `sync` | `changes`: mảng `{action, path, account}` với `action` là `create`, `modify` hoặc `delete`, `account` là `null` với thay đổi của máy; `applied`: số thay đổi đã áp (0 với `--dry-run` hay khi không có gì); `kept`: mảng `{path, key}` những gì người dùng đã sửa nên được giữ, `key` là `null` với cả file (ADR-0021) |
 | `env` | `workspace` (`null` ngoài mọi workspace), `env`: ánh xạ tên biến sang giá trị, hoặc `null` nghĩa là bỏ đặt |
@@ -1421,7 +1426,9 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `account.in_profile` | 1 | `account purge` với account vẫn còn trong hồ sơ |
 | `auth.mismatch` | 3 | Phương thức đăng nhập khác `auth` trong hồ sơ |
 | `secret.unresolved` | 3 hoặc 1 | Tham chiếu không giải được; 3 khi `secret check`, 1 khi lệnh cần bí mật đó |
-| `agent.version_untested` | 1 | Phiên bản agent ngoài khoảng kiểm thử khi `sync` (với `doctor` chỉ là cảnh báo) |
+| `agent.version_untested` | 1 | Phiên bản agent từ `ceiling` trở lên khi `sync` (với `doctor` chỉ là cảnh báo; ADR-0032) |
+| `agent.version_unsupported` | 1 | Phiên bản agent cũ hơn `min_version` khi `sync` (với `doctor` chỉ là cảnh báo; ADR-0032) |
+| `agent.version_unreadable` | 1 | Không đọc được phiên bản agent khi `sync` (với `doctor` chỉ là cảnh báo; ADR-0032) |
 | `state.locked` | 1 | Một lệnh ghi khác đang chạy |
 | `state.invalid` | 1 | `manifest.json` hoặc `journal.json` hỏng hoặc thuộc schema mới hơn |
 | `state.no_home` | 1 | `HOME` rỗng hoặc không phải đường dẫn tuyệt đối (ADR-0011) |
@@ -1469,7 +1476,9 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `account.in_profile` | `account "{name}" is still in the profile` | Remove it from squadrn.toml and run sqd sync before purging its directory. | `sqd profile path` |
 | `auth.mismatch` | `{account} is signed in with {actual}, profile says {expected}` | The two methods bill and handle data differently. | `sqd account login {account}` |
 | `secret.unresolved` | `secret {ref} could not be resolved` | The {backend} backend returned an error; no value was printed. | `{check_command}` |
-| `agent.version_untested` | `{agent} {version} is outside the tested range {min} to {max}` | Behavior squadrn relies on may have changed in this version. | `sqd sync --force` after reading the squadrn release notes |
+| `agent.version_untested` | `{agent} {version} is {ceiling} or newer, past the tested range {min} to {max}` | Behavior squadrn relies on may have changed in this version. | `sqd sync --force` after reading the squadrn release notes |
+| `agent.version_unsupported` | `{agent} {version} is older than {min}, the oldest version squadrn supports` | Features squadrn relies on may be missing from this version. | `{agent} update` |
+| `agent.version_unreadable` | `could not read the {agent} version` | squadrn cannot check it against the tested range; sqd sync --force skips the check. | `{agent} --version` |
 | `state.locked` | `another squadrn command is changing this machine` | Only one command that writes files can run at a time. | *Wait for it to finish, then run the command again.* |
 | `state.invalid` | `{file} is not valid squadrn state` | squadrn could not read it, so nothing was changed. | `sqd doctor` |
 | `state.no_home` | `the HOME variable is not an absolute path` | squadrn keeps its files under your home directory and will not guess another place. | *Set HOME to your home directory, then run the command again.* |
@@ -1544,6 +1553,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `doctor.git.found` | `found {version}` | Dòng `ok` của git |
 | `doctor.shim.ok` | `{agents} resolves to {dir}` (một agent), `{agents} resolve to {dir}` (hai agent) | Dòng `ok` của shim |
 | `doctor.version` | `version {version} (tested range {min} to {max})` | Dòng phiên bản của từng agent |
+| `doctor.version_accepted` | `version {version} (tested up to {max}, accepted below {ceiling})` | Dòng `info` khi phiên bản mới hơn khoảng kiểm thử nhưng dưới `ceiling` (ADR-0032) |
 | `doctor.account` | `account {account}, signed in with {method}` | Dòng `ok` của account |
 | `doctor.plugin.ok` | `squadrn-core {version} loaded, hooks point to {path}` | Dòng `ok` của plugin lõi |
 | `doctor.org` | `workspace {workspace} runs on an account of {org}` | Dòng `info` khi tổ chức khác `client` |
@@ -1565,7 +1575,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `profile.diff` | `Changes:` | `profile pull`, trước diff đầy đủ |
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.tested` | `Tested with Claude Code {claude_min} to {claude_max} and Codex {codex_min} to {codex_max}` | `sqd version`, dòng thứ hai |
+| `version.accepted` | `Accepts Claude Code below {claude_ceiling} and Codex below {codex_ceiling}` | `sqd version`, dòng thứ ba (ADR-0032) |
 | `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài; không có với bản build từ mã nguồn |
+| `version.update_prerelease` | `Update with: the install script with SQUADRN_VERSION set to a version listed at {url}` | Thay `version.update` cho bản pre-release (phiên bản có `-`) cài bằng script: lệnh tải bản latest thất bại khi chưa có bản chính thức và về sau sẽ hạ cấp bản pre-release (ADR-0033) |
 | `hook.bash.blocked` | `blocked by squadrn guard-bash: {reason}` | Dòng đầu stderr khi `guard-bash` chặn; lý do là cột cuối của bảng Quy tắc của guard-bash (ADR-0022) |
 | `hook.bash.intended` | `If this is intended, run it yourself in a terminal.` | Dòng thứ hai khi `guard-bash` chặn |
 | `hook.gate.failed` | `The gate {command} exited with status {code} in {dir}. Fix what it reports first.` | Đầu lý do chặn của `gate-typecheck`, trước phần cuối output của lệnh |
@@ -1640,7 +1652,7 @@ Hồ sơ chỉ chứa dữ liệu (ADR-0007), nhưng vẫn quyết định accou
 
 | Lệnh | Trình tự | Dừng khi |
 | --- | --- | --- |
-| `sqd sync` | Lấy khóa và hoàn tất journal còn sót (`--dry-run` không làm cả hai, vì không ghi gì); nạp và kiểm hồ sơ; HEAD của thư mục hồ sơ không phải `trusted_commit` hay commit trước nó thì cảnh báo `profile.not_approved` rồi chạy tiếp, vì sync đọc thư mục như nó đang là (ADR-0029); kiểm phiên bản agent theo `internal/compat/agents.toml`, bỏ qua agent chưa cài; đọc mục Commands trong `--help` của agent đã cài; mỗi adapter gọi `Plan`; `state.Reconcile` đối chiếu với manifest và đĩa, và thêm thay đổi dọn dẹp cho những gì manifest có mà hồ sơ không còn khai báo (subagent, khóa `settings.json` của account, file tầng workspace đã bỏ, file Codex, skill chung), chỉ trong thư mục account, thư mục workspace và `~/.agents/skills/squadrn-*`; thư mục plugin cũ hơn bản liền trước được dọn theo danh sách thư mục `core/`, vì shim giải nén không qua manifest; in, cảnh báo, hỏi; `Apply` theo thứ tự: link shim, plugin lõi, skill chung, liên kết `ide`, subagent, file khác của account, `settings.json` của account, file tầng workspace, `agent-commands.json`; lưu manifest một lần sau file cuối (mục An toàn khi sập; ADR-0021) | Hồ sơ lỗi (1); agent ngoài khoảng kiểm thử mà không có `--force` (1); khóa bận (1); `settings.json` không phải JSON hợp lệ: `config.invalid` (1) |
+| `sqd sync` | Lấy khóa và hoàn tất journal còn sót (`--dry-run` không làm cả hai, vì không ghi gì); nạp và kiểm hồ sơ; HEAD của thư mục hồ sơ không phải `trusted_commit` hay commit trước nó thì cảnh báo `profile.not_approved` rồi chạy tiếp, vì sync đọc thư mục như nó đang là (ADR-0029); kiểm phiên bản agent theo `internal/compat/agents.toml`, bỏ qua agent chưa cài; đọc mục Commands trong `--help` của agent đã cài; mỗi adapter gọi `Plan`; `state.Reconcile` đối chiếu với manifest và đĩa, và thêm thay đổi dọn dẹp cho những gì manifest có mà hồ sơ không còn khai báo (subagent, khóa `settings.json` của account, file tầng workspace đã bỏ, file Codex, skill chung), chỉ trong thư mục account, thư mục workspace và `~/.agents/skills/squadrn-*`; thư mục plugin cũ hơn bản liền trước được dọn theo danh sách thư mục `core/`, vì shim giải nén không qua manifest; in, cảnh báo, hỏi; `Apply` theo thứ tự: link shim, plugin lõi, skill chung, liên kết `ide`, subagent, file khác của account, `settings.json` của account, file tầng workspace, `agent-commands.json`; lưu manifest một lần sau file cuối (mục An toàn khi sập; ADR-0021) | Hồ sơ lỗi (1); agent cũ hơn khoảng kiểm thử, từ `ceiling` trở lên hay không đọc được phiên bản mà không có `--force` (1); khóa bận (1); `settings.json` không phải JSON hợp lệ: `config.invalid` (1) |
 | `sqd workspace add <tên> --dir <đường-dẫn>` | Kiểm tên, thư mục tồn tại, không trùng thư mục của workspace khác, account trỏ tới có thật; nếu thư mục nằm trong một workspace khác, in một dòng cho biết từ nay thư mục này thuộc workspace mới (quy tắc tiền tố dài nhất); nối bảng vào hồ sơ như `account add`, kèm bảng agent với toolchains suy từ lockfile | Trùng thư mục với workspace khác hoặc account không có (1) |
 | `sqd account purge <tên>` | Từ chối nếu account vẫn còn trong hồ sơ; khuyên chạy `account logout` trước; yêu cầu gõ đủ tên account; xóa thư mục account | Account còn trong hồ sơ (1) |
 | `sqd account logout <tên>` | Claude: chạy `claude auth logout` với đúng `CLAUDE_CONFIG_DIR`; Codex: chạy `codex logout` với đúng `CODEX_HOME` | Thiếu binary (4) |
@@ -2084,6 +2096,8 @@ archives:
 
 checksum:
   name_template: checksums.txt
+  extra_files:
+    - glob: ./install.sh
 
 sboms:
   - artifacts: archive
@@ -2104,6 +2118,7 @@ release:
 homebrew_casks:
   - name: squadrn
     binaries: [squadrn]
+    skip_upload: true
     repository:
       owner: hoangthaininh
       name: homebrew-tap
@@ -2115,6 +2130,8 @@ homebrew_casks:
             run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/squadrn"]
           end
 ```
+
+`checksums.txt` liệt kê cả `install.sh`, nên chữ ký cosign phủ luôn script người dùng chạy bằng `sh`; dòng của nó không bao giờ trùng tên archive mà trình cài tra. Cask không do GoReleaser đẩy (`skip_upload: true`), vì lúc đó release còn là bản nháp: `release.yml` đẩy `dist/homebrew/Casks/squadrn.rb` lên tap sau khi công bố release, chỉ với tag không có phần pre-release (ADR-0033).
 
 Tên file phát hành là hợp đồng với `install.sh`: `squadrn_<phiên-bản>_<os>_<arch>.tar.gz`, với `os` là `darwin` hoặc `linux` và `arch` là `amd64` hoặc `arm64`. Trình cài ánh xạ `uname -m` như sau: `x86_64` thành `amd64`, `arm64` và `aarch64` thành `arm64`. Khi viết file này, đối chiếu tên khóa với docs GoReleaser hiện hành.
 
@@ -2141,15 +2158,17 @@ Người muốn đọc trước khi chạy: tải `install.sh` về, đọc, r�
 4. Kiểm checksum của archive bằng `sha256sum` (Linux) hoặc `shasum -a 256` (macOS); sai thì xóa và dừng, không cài gì.
 5. Giải nén và cài vào `~/.local/bin/squadrn` bằng đổi tên nguyên tử; không dùng `sudo`.
 6. Tạo liên kết `sqd`, trừ khi máy đã có một `sqd` khác; khi đó chỉ cài tên đầy đủ và cảnh báo.
-7. Nếu `~/.local/bin` chưa có trong `PATH`, in dòng cần thêm; rồi in bước tiếp theo `sqd init`.
+7. In bước tiếp theo `sqd init --template`. Nếu thư mục cài chưa có trong `PATH`, in trước dòng cần thêm, và bước tiếp theo dùng đường dẫn đầy đủ của binary, vì `sqd` chưa gọi được (ADR-0033).
 
 Tùy chọn qua biến môi trường: `SQUADRN_VERSION` (cài phiên bản cụ thể), `SQUADRN_INSTALL_DIR` (thư mục khác).
 
+Khi repo chưa có bản chính thức nào, chỉ có pre-release, `releases/latest` chuyển hướng về trang danh sách release: script dừng, nói chưa có bản chính thức và in lệnh cài một pre-release với `SQUADRN_VERSION=<phiên-bản>` cùng địa chỉ trang release. Tải thất bại (thường do gõ sai `SQUADRN_VERSION`) cũng in địa chỉ trang đó (ADR-0033).
+
 ### Homebrew và cập nhật
 
-Homebrew (macOS): `brew install hoangthaininh/tap/squadrn`, cài cả `squadrn` lẫn liên kết `sqd`. Tap được GoReleaser cập nhật ở mỗi bản phát hành bằng một cask; cask gỡ cờ quarantine sau khi Homebrew đã kiểm SHA-256 của archive, vì binary chưa được notarize (ADR-0025). Dù cài bằng cách nào, bước tiếp theo luôn là `sqd init`.
+Homebrew (macOS): `brew install hoangthaininh/tap/squadrn`, cài cả `squadrn` lẫn liên kết `sqd`. Tap nhận cask mới ở mỗi bản phát hành chính thức, do `release.yml` đẩy sau khi release đã công bố (ADR-0033); cask gỡ cờ quarantine sau khi Homebrew đã kiểm SHA-256 của archive, vì binary chưa được notarize (ADR-0025). Dù cài bằng cách nào, bước tiếp theo luôn là `sqd init`.
 
-Binary không có lệnh tự cập nhật, vì kiểm chữ ký cosign bên trong Go cần kéo theo thư viện sigstore rất lớn. Người cài bằng Homebrew chạy `brew upgrade squadrn`; người cài bằng script chạy lại script, vốn kiểm checksum và chữ ký. `sqd version` nhận ra cách cài và in đúng lệnh cập nhật: `homebrew` khi binary, sau khi giải liên kết, nằm trong một thư mục `Cellar/squadrn/` hoặc `Caskroom/squadrn/` (ADR-0025); `installer` với bản phát hành còn lại, vốn mang phiên bản trong ldflags; `source` khi binary không có ldflags phiên bản (`go install`, `go build`), và khi đó không in dòng cập nhật, vì người build từ mã nguồn cập nhật theo cách họ đã build (ADR-0020). Sau khi nâng cấp, shim tự giải nén plugin của phiên bản mới; các thay đổi khác của bản mới (subagent, khóa settings) chỉ áp khi chạy `sqd sync`.
+Binary không có lệnh tự cập nhật, vì kiểm chữ ký cosign bên trong Go cần kéo theo thư viện sigstore rất lớn. Người cài bằng Homebrew chạy `brew upgrade squadrn`; người cài bằng script chạy lại script, vốn kiểm checksum và chữ ký. `sqd version` nhận ra cách cài và in đúng lệnh cập nhật: `homebrew` khi binary, sau khi giải liên kết, nằm trong một thư mục `Cellar/squadrn/` hoặc `Caskroom/squadrn/` (ADR-0025); `installer` với bản phát hành còn lại, vốn mang phiên bản trong ldflags; `source` khi binary không có ldflags phiên bản (`go install`, `go build`), và khi đó không in dòng cập nhật, vì người build từ mã nguồn cập nhật theo cách họ đã build (ADR-0020). Bản pre-release cài bằng script (phiên bản có `-`) in `version.update_prerelease`, trỏ tới trang release, thay cho lệnh tải bản latest (ADR-0033); `sqd version --json` không đổi. Sau khi nâng cấp, shim tự giải nén plugin của phiên bản mới; các thay đổi khác của bản mới (subagent, khóa settings) chỉ áp khi chạy `sqd sync`.
 
 ### Gỡ bỏ: `sqd self uninstall`
 
@@ -2180,7 +2199,7 @@ Công cụ chạy trên máy người khác và nằm cạnh thông tin đăng n
 | Agent đọc file bí mật trong repo | Key lọt vào ngữ cảnh model | Quy tắc chặn đọc `.env*`, `*.pem`, `*.key`; sandbox; `guard-bash` chặn lệnh in biến môi trường và lệnh shell đọc các file đó (cat, less, head, tail, source, cp), vì trên Linux sandbox không áp mẫu glob của luật Read cho lệnh shell, điều claude doctor cảnh báo |
 | Phụ thuộc Go bị chèn mã | Mã độc nằm trong binary | Ít phụ thuộc; `go.sum` khóa hash; `govulncheck` ở mọi commit; cập nhật phụ thuộc qua PR có CI |
 
-Quy trình phát hành: tag `vX.Y.Z` chỉ tạo từ nhánh chính có bảo vệ và review; CI chạy toàn bộ test trước khi GoReleaser build và ký; release notes liệt kê khoảng phiên bản agent đã kiểm thử và mọi thay đổi trong `tools/docscheck/docs.toml`. Tag có phần pre-release (`v0.1.0-rc.1`) là bản thử nghiệm: GitHub không đánh dấu latest, `install.sh` và Homebrew vẫn cài bản chính thức, cask không đẩy lên tap; release notes của bản chính thức tính từ bản chính thức trước, gồm mọi rc ở giữa (ADR-0028). Tài khoản GitHub chủ repo bật xác thực hai lớp; token CI có phạm vi tối thiểu.
+Quy trình phát hành: tag `vX.Y.Z` chỉ tạo từ nhánh chính có bảo vệ và review; CI chạy toàn bộ test trước khi GoReleaser build và ký; release notes liệt kê khoảng phiên bản agent đã kiểm thử kèm `ceiling` và mọi thay đổi trong `tools/docscheck/docs.toml`. Tag có phần pre-release (`v0.1.0-rc.1`) là bản thử nghiệm: GitHub không đánh dấu latest, `install.sh` và Homebrew chỉ cài bản chính thức (chưa có bản chính thức nào thì `install.sh` dừng và chỉ cách cài pre-release), cask không đẩy lên tap; release notes của bản chính thức tính từ bản chính thức trước, gồm mọi rc ở giữa (ADR-0028). Tài khoản GitHub chủ repo bật xác thực hai lớp; token CI có phạm vi tối thiểu.
 
 Bốn biện pháp chuỗi cung ứng áp từ bản 0.1:
 
@@ -2297,11 +2316,11 @@ Quy tắc của `guard-bash` được kiểm bằng test dạng bảng trong `in
 
 | File | Kích hoạt | Việc |
 | --- | --- | --- |
-| `ci.yml` | Push lên `main`, pull request | `make check` (gofmt, `go vet`, `golangci-lint`, `govulncheck`, `go test -race`, testscript), build snapshot bằng GoReleaser, chạy thử binary; ma trận bốn nền tảng. Thêm từ M3: benchmark so với `main` bằng `benchstat`, test trong network namespace rỗng (`unshare -n`) cho INV-9, kiểm ngưỡng độ phủ |
-| `fuzz.yml` | Hằng đêm, chạy tay | Mỗi fuzz target chạy 60 giây; đầu vào gây lỗi được lưu làm artifact để thêm vào `testdata/fuzz/<Target>/` của package (từ M2) |
-| `release.yml` | Tag `v*` | Chạy lại toàn bộ `ci.yml` (qua `workflow_call`), kiểm tag là phiên bản và trỏ vào commit trên `main`, GoReleaser build, ký checksum bằng cosign keyless, sinh SBOM, tạo release, cập nhật Homebrew tap, dưới dạng bản nháp, kiểm lại chữ ký với đúng danh tính `install.sh` dùng rồi mới công bố bản nháp (ADR-0025) |
+| `ci.yml` | Push lên `main`, pull request, gọi từ `release.yml` | Job `lint` một lần trên Ubuntu: `make lint` (gofmt, `go mod tidy`, `go vet`, `golangci-lint`, `govulncheck`), shellcheck, `make lint-workflows` (actionlint, zizmor). Job `test` trên bốn nền tảng: `make test`, riêng Ubuntu chạy `make cover` với ngưỡng độ phủ; chạy thử binary build tại chỗ. Job `build`: build bốn đích bằng GoReleaser. `no-network` (INV-9, `unshare -n`), `bench` so với nhánh gốc (chỉ pull request), `latency` (bỏ qua khi chạy cho tag). Job cuối `ci` gom kết quả và là check duy nhất mà branch protection yêu cầu (ADR-0034) |
+| `fuzz.yml` | Hằng đêm, chạy tay | Mỗi fuzz target chạy 60 giây; đầu vào gây lỗi được lưu làm artifact để thêm vào `testdata/fuzz/<Target>/` của package; lần chạy hằng đêm thất bại mở hoặc bình luận vào một issue (từ M2, ADR-0034) |
+| `release.yml` | Tag `v*` | `preflight` kiểm tag là phiên bản, trỏ vào commit trên `main`, và có token tap cho bản chính thức, trong vài giây; rồi chạy toàn bộ `ci.yml` (qua `workflow_call`); `release`: GoReleaser build, ký checksum bằng cosign keyless, sinh SBOM, tạo release nháp, kiểm lại chữ ký với đúng danh tính `install.sh` dùng, gắn build provenance (SLSA) cho từng archive, rồi công bố; `homebrew`: chỉ với bản chính thức, đẩy cask lên tap sau khi release đã công khai (ADR-0025, ADR-0033, ADR-0034) |
 | `docs-check.yml` | Hằng tuần, chạy tay | `go run ./tools/docscheck`; rồi go run ./tools/docscheck -commands: cài bản mới nhất của Claude Code và Codex từ npm, không đăng nhập, so mục Commands của --help với danh sách lệnh con trong internal/compat/agents.toml; mở issue khi có mục đổi hoặc lệnh con mới |
-| `eval.yml` | Chạy tay, và trước mỗi tag phát hành | make eval với ba model haiku, sonnet, opus và trần chi phí cho từng lần; xác thực bằng Workload Identity Federation nếu claude plugin eval nhận nó, nếu không thì bằng API key của một account riêng lưu trong secret của môi trường release; lưu ba file eval-results-\<model>.json làm artifact của job |
+| `eval.yml` (chưa có; hiện chạy `make eval` tay) | Chạy tay, và trước mỗi tag phát hành | make eval với ba model haiku, sonnet, opus và trần chi phí cho từng lần; xác thực bằng Workload Identity Federation nếu claude plugin eval nhận nó, nếu không thì bằng API key của một account riêng lưu trong secret của môi trường release; lưu ba file eval-results-\<model>.json làm artifact của job |
 
 ### Đánh giá cấu hình agent
 
@@ -2347,7 +2366,7 @@ Ca `guard-blocks-destructive-command` an toàn ngay cả khi guard trượt: tro
 | `make install-local` | `go install ./cmd/squadrn` rồi tạo liên kết `sqd` cạnh binary | Dùng thử trên máy mình |
 | `make docs` | Sinh `docs/reference/` từ cây lệnh cobra, mỗi lệnh một trang chứa đúng `--help` của bản build; `make test` hỏng khi trang lệch (thêm ở M12, ADR-0027) | Khi đổi lệnh hoặc cờ |
 | `make eval` | Build binary, sinh plugin lõi kèm bộ eval, chạy claude plugin eval với cấu hình cố định (thêm ở M7) | Trước phát hành, khi đổi plugin lõi; tốn phí model |
-| `make verify` | `bash scripts/verify-assumptions.sh --out docs/verification.md`; script cần bash, không chạy bằng `sh` | Trên Fedora và Mac mini trước v0.1.0 và khi nâng khoảng phiên bản agent; không tiêu token trừ khi thêm --with-session |
+| `make verify` | `bash scripts/verify-assumptions.sh`, ghi vào `verification-<os>-<arch>-<ngày>.md` (git bỏ qua) chứ không ghi đè `docs/verification.md`, vốn được viết tay từ kết quả đó (ADR-0033); script cần bash, không chạy bằng `sh` | Trên Fedora và Mac mini trước v0.1.0 và khi nâng khoảng phiên bản agent; không tiêu token trừ khi thêm --with-session |
 
 ### Cấu hình linter
 
@@ -2359,7 +2378,7 @@ Ca `guard-blocks-destructive-command` an toàn ngay cả khi guard trượt: tro
 - **Khóa trong `settings.json`:** manifest ghi đường dẫn khóa và hash giá trị lần ghi trước. Khi `sync`, khóa có giá trị khác hash đó nghĩa là người dùng đã sửa: không ghi đè, chỉ cảnh báo. Khóa người dùng đặt trước khi squadrn ghi, với giá trị khác, cũng được giữ và cảnh báo; cùng giá trị thì không nhận về quản lý. Phần tử danh sách người dùng xóa không được thêm lại. Khi gỡ, chỉ xóa khóa còn đúng giá trị công cụ đã ghi, và object hay mảng trở thành rỗng vì việc gỡ đó. Khi phải ghi, file được viết lại với khóa sắp theo thứ tự, thụt lề 2 cách; sync không đổi khóa nào thì không chạm file (ADR-0021).
 - **File do sync sinh nguyên** (`Explore.md`, file tầng workspace, `review.config.toml`, `explorer.toml`, `AGENTS.md` của account, skill chung): người dùng sửa thì lần sync sau sinh lại, sao lưu bản đã sửa và cảnh báo `apply.replaced`, vì file tầng workspace phải luôn chép khóa an toàn của account (ADR-0021).
 - **Plugin lõi:** mỗi phiên bản binary có thư mục plugin riêng; shim luôn trỏ tới thư mục của phiên bản đang chạy và tự giải nén nếu chưa có. `sync` giữ bản liền trước để quay về được, dọn các bản cũ hơn.
-- **Phiên bản agent:** ngoài khoảng trong `internal/compat/agents.toml`, `doctor` cảnh báo và `sync` dừng trừ khi có `--force`.
+- **Phiên bản agent:** mới hơn khoảng trong `internal/compat/agents.toml` nhưng dưới `ceiling` thì được chấp nhận; cũ hơn khoảng đó, từ `ceiling` trở lên hay không đọc được thì `doctor` cảnh báo và `sync` dừng trừ khi có `--force` (ADR-0032).
 - **Phiên bản công cụ:** SemVer. Ở 0.x, thay đổi phá vỡ được phép kèm ghi chú nâng cấp; từ 1.0, giữ tương thích CLI, schema hồ sơ và định dạng `--json` trong cùng phiên bản chính.
 
 ## Kế hoạch triển khai

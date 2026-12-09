@@ -1,5 +1,9 @@
 # Facts about the agents that squadrn has checked against their docs and their binaries.
-# Outside the tested range, doctor warns and sync stops unless --force is given.
+# From max_version up to the ceiling, which is left out, a version is accepted: doctor
+# reports it as info and sync goes on. Below min_version, or at the ceiling and past it,
+# doctor warns and sync stops unless --force is given (ADR 0032). The ceiling is at most the
+# next minor release for an agent at 1.0 or later, and at most five minor releases past
+# max_version for a 0.x agent.
 #
 # The shim decides per first argument: a "session" subcommand gets the workspace arguments;
 # a "non_session" one keeps its arguments as typed; a subcommand in sync's help cache keeps
@@ -11,6 +15,7 @@ install_url = "https://code.claude.com/docs/en/setup"
 # aliases point to; 2.1.337 is the newest release checked on a real machine.
 min_version = "2.1.293"
 max_version = "2.1.337"
+ceiling = "2.2.0"
 # Every settings.json key squadrn writes, in the account file or the workspace layer.
 # claude doctor does not report unknown keys, so this list is what docscheck follows.
 settings_keys = [
@@ -43,6 +48,8 @@ install_url = "https://learn.chatgpt.com/docs/codex/cli"
 # The releases checked on a real machine: 0.171.0 and 0.173.0 on macOS, 0.174.0 in Docker.
 min_version = "0.171.0"
 max_version = "0.174.0"
+# Codex 0.x gives most releases a new minor number, so the ceiling sits five minors ahead.
+ceiling = "0.179.0"
 # Codex accepts -c before and after every subcommand (codex-cli 0.171.0 and 0.173.0).
 non_session = [
   "login", "logout", "completion", "update", "doctor", "mcp", "plugin", "features",
