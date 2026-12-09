@@ -28,6 +28,22 @@ var updateCommands = map[string]string{
 	methodInstaller: "curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh",
 }
 
+const releasesURL = "https://github.com/hoangthaininh/squadrn-cli/releases"
+
+// updateLine is the update hint for this install method and version, false for a build from
+// source. A pre-release from the install script gets the releases page instead of the
+// latest-release command, which fails while no release exists and would later downgrade it.
+func updateLine(method, v string) (string, bool) {
+	if method == methodInstaller && strings.Contains(v, "-") {
+		return msg.Text("version.update_prerelease", map[string]string{"url": releasesURL}), true
+	}
+	c, ok := updateCommands[method]
+	if !ok {
+		return "", false
+	}
+	return msg.Text("version.update", map[string]string{"command": c}), true
+}
+
 // installMethod tells how this binary was installed: Homebrew keeps it in its Cellar, or
 // in its Caskroom for the cask the release publishes,
 // whatever flags the formula built it with; a release build, from the install script,
@@ -168,8 +184,8 @@ func (a *app) runVersion(cmd *cobra.Command) error {
 	}), msg.Text("version.accepted", map[string]string{
 		"claude_ceiling": claude.Ceiling, "codex_ceiling": codex.Ceiling,
 	})}
-	if c, ok := updateCommands[method]; ok {
-		lines = append(lines, msg.Text("version.update", map[string]string{"command": c}))
+	if line, ok := updateLine(method, b.version); ok {
+		lines = append(lines, line)
 	}
 	_, err := fmt.Fprintln(cmd.OutOrStdout(), strings.Join(lines, "\n"))
 	return stdoutErr(err)
