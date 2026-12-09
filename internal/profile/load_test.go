@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -246,17 +245,14 @@ func TestLoad_PathEscapesControlCharacters(t *testing.T) {
 	}
 }
 
-func TestLoad_DefaultSecretBackendFollowsOS(t *testing.T) {
+// secret_backend is reserved: without it the profile has none, whatever the system.
+func TestLoad_NoDefaultSecretBackend(t *testing.T) {
 	p, err := loadString(t, base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "pass"
-	if runtime.GOOS == "darwin" {
-		want = "keychain"
-	}
-	if p.Defaults.SecretBackend != want {
-		t.Errorf("SecretBackend = %q, want %q", p.Defaults.SecretBackend, want)
+	if p.Defaults.SecretBackend != "" {
+		t.Errorf("SecretBackend = %q, want none", p.Defaults.SecretBackend)
 	}
 }
 

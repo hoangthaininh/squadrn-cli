@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
-	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 )
 
 // formatFlag is the value of env --format.
@@ -63,7 +63,7 @@ func (a *app) runEnv(format string) error {
 	var names []string
 	if inside {
 		vars := m.Env(ws)
-		final := envMap(workspace.Apply(os.Environ(), vars))
+		final := envMap(agent.Apply(os.Environ(), vars))
 		for _, v := range vars {
 			names = append(names, v.Name)
 			if v.Value != nil {

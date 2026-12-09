@@ -18,9 +18,10 @@ import (
 // it, comments and order included. The whole new content is validated first: an invalid
 // result returns its *ValidationError and leaves the file untouched. The write is atomic and
 // goes through a symlink to its target with the target's mode; a file saved while the new
-// content was being validated is left as it is, with state.file_changed.
-func AppendTable(path, table string) error {
-	home, err := xdg.Home(os.Getenv)
+// content was being validated is left as it is, with state.file_changed. getenv gives HOME,
+// which expands "~" in workspace directories.
+func AppendTable(path, table string, getenv func(string) string) error {
+	home, err := xdg.Home(getenv)
 	if err != nil {
 		return msg.New("state.no_home", nil)
 	}
@@ -36,7 +37,7 @@ func AppendTable(path, table string) error {
 		return readErr(path, err)
 	}
 	content := appended(old, table)
-	if _, err := parse(content, home); err != nil {
+	if _, err := parse(content, home, nil); err != nil {
 		return err
 	}
 	afterValidate()
@@ -52,8 +53,8 @@ func AppendTable(path, table string) error {
 
 // CheckAppend validates the profile at path as AppendTable would leave it, without writing:
 // a dry run and the question before appending show only a table that can be appended.
-func CheckAppend(path, table string) error {
-	home, err := xdg.Home(os.Getenv)
+func CheckAppend(path, table string, getenv func(string) string) error {
+	home, err := xdg.Home(getenv)
 	if err != nil {
 		return msg.New("state.no_home", nil)
 	}
@@ -64,7 +65,7 @@ func CheckAppend(path, table string) error {
 	if err != nil {
 		return readErr(path, err)
 	}
-	_, err = parse(appended(old, table), home)
+	_, err = parse(appended(old, table), home, nil)
 	return err
 }
 

@@ -6,6 +6,7 @@ rm $WORK/fake/git
 env SHELL=/bin/zsh
 exec sh -c 'printf "alias ll=\"ls -l\"" > "$HOME/.zshrc"'
 exec sqd init --template --yes
+stdout '^The shims need this line in ~/.zshrc:$'
 stdout '^  export PATH="\$HOME/.local/share/squadrn/shims:\$PATH"$'
 stdout '^Added the line to ~/.zshrc\.$'
 stdout '^Open a new shell to start using the shims\.$'
@@ -23,11 +24,15 @@ exec sqd init --yes
 [darwin] exists $HOME/.bash_profile
 [linux] exists $HOME/.bashrc
 
-# Without a terminal or --yes, init asks and stops: exit 2.
+# Without a terminal or --yes there is nobody to ask: init finishes and leaves the line to
+# the user.
 env SHELL=/usr/bin/zsh
 env ZDOTDIR=$WORK/zdot
-! exec sqd init
-stderr '^error: confirmation needed but no terminal is attached$'
+exec sqd init
+stdout '^Add this line to your shell.s startup file:$'
+stdout '^  export PATH="\$HOME/.local/share/squadrn/shims:\$PATH"$'
+stdout '^Open a new shell to start using the shims\.$'
+! stderr .
 ! exists $WORK/zdot/.zshrc
 
 -- zshrc.want --

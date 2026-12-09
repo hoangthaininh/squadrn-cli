@@ -3,7 +3,6 @@ package profile
 import (
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -23,7 +22,10 @@ const maxGateTimeout = 180 * time.Second
 
 var (
 	namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
-	emailShape  = regexp.MustCompile(`^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$`)
+	// policyPattern is where a workspace's policy lives: a Markdown file in policies/, one
+	// of the files a profile repository may hold (CheckFiles).
+	policyPattern = regexp.MustCompile(`^policies/[^/]+\.md$`)
+	emailShape    = regexp.MustCompile(`^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$`)
 
 	backends = []string{"pass", "keychain", "onepassword", "env"}
 	plans    = []string{"pro", "max", "ultra", "team", "enterprise", "api"}
@@ -32,17 +34,8 @@ var (
 	efforts  = []string{"low", "medium", "high", "xhigh"} // effortLevel refuses max (Model configuration)
 )
 
-// defaultBackend follows the portability table: Keychain on macOS, pass elsewhere.
-func defaultBackend() string {
-	if runtime.GOOS == "darwin" {
-		return "keychain"
-	}
-	return "pass"
-}
-
 func (d *decoder) profile(raw map[string]any) *Profile {
 	p := &Profile{
-		Defaults:   Defaults{SecretBackend: defaultBackend()},
 		Accounts:   map[string]Account{},
 		Workspaces: map[string]Workspace{},
 	}
@@ -289,7 +282,15 @@ func (d *decoder) workspace(name string, v any, accounts map[string]Account) (Wo
 	}
 	ws.Claude = d.accountRef(path, m, AgentClaude, accounts)
 	ws.Codex = d.accountRef(path, m, AgentCodex, accounts)
-	ws.Policy, _ = d.str(path, m, "policy")
+	if s, ok := d.str(path, m, "policy"); ok {
+		switch {
+		case !policyPattern.MatchString(s):
+			d.add(join(path, "policy"), msg.Text("profile.problem.policy_path", nil))
+		case d.files != nil && !d.files[s]:
+			d.add(join(path, "policy"), msg.Text("profile.problem.policy_missing", nil))
+		}
+		ws.Policy = s
+	}
 	ws.Client, _ = d.str(path, m, "client")
 	if v, ok := m["gate"]; ok {
 		ws.Gate = d.gate(join(path, "gate"), v)
@@ -408,8 +409,9 @@ func (d *decoder) agentConfig(path []string, v any) AgentConfig {
 	return c
 }
 
-// crossChecks applies the rules that span tables: tiers for every Claude plan in use and
-// directories shared by two workspaces.
+// crossChecks applies the rules that span tables: tiers for every Claude plan in use, the
+// Codex tier table of a workspace that picks a Codex model by tier, and directories shared
+// by two workspaces.
 func (d *decoder) crossChecks(p *Profile) {
 	for name, a := range p.Accounts {
 		if a.Agent != AgentClaude || !slices.Contains(plans, a.Plan) {
@@ -427,6 +429,9 @@ func (d *decoder) crossChecks(p *Profile) {
 	sort.Strings(names)
 	for i, name := range names {
 		ws := p.Workspaces[name]
+		if ws.Codex != "" && ws.Agent.Tier != "" && p.Tiers.Codex == nil {
+			d.add([]string{"workspace", name, "agent", "tier"}, msg.Text("profile.problem.no_codex_tier", nil))
+		}
 		for _, other := range names[:i] {
 			if ws.canonicalDir == "" || p.Workspaces[other].canonicalDir == "" {
 				continue // a missing or bad dir, already reported

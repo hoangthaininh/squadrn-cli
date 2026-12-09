@@ -221,7 +221,7 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 	if ok, err := a.confirmAppend(path, table, o.dryRun); err != nil || !ok {
 		return err
 	}
-	if err := profile.AppendTable(path, table); err != nil {
+	if err := profile.AppendTable(path, table, a.getenv); err != nil {
 		return err
 	}
 	dir := agent.AccountDir(m.Dirs, acct)
@@ -313,7 +313,7 @@ func tomlString(s string) string {
 // whether to go on. A dry run shows the table and stops; a no leaves the file as it is.
 // Appending changes the user's file, so the default answer is no.
 func (a *app) confirmAppend(path, table string, dryRun bool) (bool, error) {
-	if err := profile.CheckAppend(path, table); err != nil {
+	if err := profile.CheckAppend(path, table, a.getenv); err != nil {
 		return false, err
 	}
 	p := a.printer()

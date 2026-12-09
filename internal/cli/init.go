@@ -88,7 +88,7 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 		return err
 	}
 	dir := filepath.Dir(path)
-	existed, err := a.initProfile(cmd, dir, path, o)
+	source, err := a.initProfile(cmd, dir, path, o)
 	if err != nil {
 		return err
 	}
@@ -104,10 +104,10 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	keys := []config.Key{{Name: "profile_dir", Value: dir}}
 	// The commit is trusted once, when init puts the profile here. A profile that was already
 	// here keeps its trusted commit: commits since then are reviewed by profile pull.
-	if head != "" && (!existed || cfg.TrustedCommit == "") {
+	if head != "" && (source != sourceExisting || cfg.TrustedCommit == "") {
 		// With require_signed, the first commit trusted needs a signature too, as each one
-		// profile pull brings does (ADR 0029).
-		if cfg.RequireSigned {
+		// profile pull brings does (ADR 0029); a template commit init just made is its own.
+		if cfg.RequireSigned && source != sourceTemplate && source != sourceSeeded {
 			if _, err := gitOut(ctx, dir, "verify-commit", head); err != nil {
 				return msg.New("profile.unsigned", map[string]string{"commit": head[:12], "dir": shellWord(dir)})
 			}
@@ -122,6 +122,13 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	}
 	if err := a.initPathLine(dirs, home); err != nil {
 		return err
+	}
+	if source == sourceSeeded {
+		p.Next("git -C " + shellWord(p.Path(dir)) + " push -u origin HEAD")
+	}
+	if len(prof.Accounts) == 0 {
+		p.Next("sqd account add claude <name> --auth subscription --plan <plan>")
+		return nil
 	}
 	for _, name := range slices.Sorted(maps.Keys(prof.Accounts)) {
 		p.Next("sqd account login " + name)
@@ -153,51 +160,176 @@ func (a *app) initDependencies(dirs xdg.Dirs, self string) error {
 	return nil
 }
 
+// profileSource is where init found or got the profile.
+type profileSource int
+
+const (
+	sourceExisting profileSource = iota // already here
+	sourceCloned                        // cloned from --profile
+	sourceTemplate                      // written from the template
+	sourceSeeded                        // an empty repository cloned, the template committed in it
+)
+
 // initProfile puts a profile at dir: an existing one is kept; otherwise --profile clones,
 // --template writes the template, and without either init asks, which needs a terminal.
-// It reports whether the profile was already there.
-func (a *app) initProfile(cmd *cobra.Command, dir, path string, o initOptions) (bool, error) {
+// An existing profile with --profile must already come from that URL: init never replaces
+// it (ADR 0030). A clone without squadrn.toml is seeded with the template when the
+// repository is empty, and removed otherwise.
+func (a *app) initProfile(cmd *cobra.Command, dir, path string, o initOptions) (profileSource, error) {
+	ctx := cmd.Context()
 	p := a.printer()
 	if _, err := os.Stat(path); err == nil {
+		if o.profileURL != "" {
+			if err := a.sameRemote(ctx, dir, o.profileURL); err != nil {
+				return sourceExisting, err
+			}
+		}
 		p.Line(msg.Text("init.profile_exists", map[string]string{"path": p.Path(path)}))
-		return true, nil
+		return sourceExisting, nil
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return false, msg.IOError(msg.Text("io.read", nil), path, err)
+		return sourceExisting, msg.IOError(msg.Text("io.read", nil), path, err)
 	}
 	url := o.profileURL
 	if url == "" && !o.template {
 		if !p.Interactive() {
-			return false, usageWhy(cmd, msg.Text("usage.missing_profile_source", nil), msg.Text("usage.why_profile_source", nil))
+			return sourceExisting, usageWhy(cmd, msg.Text("usage.missing_profile_source", nil), msg.Text("usage.why_profile_source", nil))
 		}
 		answer, err := p.Ask(msg.Text("init.ask_url", nil))
 		if err != nil {
-			return false, err
+			return sourceExisting, err
 		}
 		url = answer
 	}
 	if url == "" {
-		return false, writeTemplate(cmd.Context(), dir, path)
+		if err := writeTemplate(ctx, dir, path); err != nil {
+			return sourceTemplate, err
+		}
+		p.Line(msg.Text("init.template_created", map[string]string{"dir": p.Path(dir)}))
+		return sourceTemplate, nil
 	}
 	p.Line(msg.Text("init.cloning", map[string]string{"url": redactURL(url), "dir": p.Path(dir)}))
+	_, statErr := os.Stat(dir)
+	dirExisted := statErr == nil
 	// "--" ends the options: a URL starting with "-" is not read as one.
-	return false, a.gitTerm(cmd.Context(), "", "clone", "--no-recurse-submodules", "--", url, dir)
+	if err := a.gitTerm(ctx, "", "clone", "--no-recurse-submodules", "--", url, dir); err != nil {
+		return sourceCloned, err
+	}
+	if _, err := os.Stat(path); err == nil {
+		return sourceCloned, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return sourceCloned, msg.IOError(msg.Text("io.read", nil), path, err)
+	}
+	if gitHead(ctx, dir) == "" {
+		// A new, empty profile repository: start it from the template, for the user to push.
+		if err := writeProfileTemplate(path); err != nil {
+			return sourceSeeded, err
+		}
+		if err := commitTemplate(ctx, dir); err != nil {
+			return sourceSeeded, err
+		}
+		p.Line(msg.Text("init.seeded", map[string]string{"url": redactURL(url), "dir": p.Path(dir)}))
+		return sourceSeeded, nil
+	}
+	if err := removeClone(dir, dirExisted); err != nil {
+		return sourceCloned, err
+	}
+	return sourceCloned, msg.New("profile.no_toml", map[string]string{"url": redactURL(url)})
 }
 
-// writeTemplate writes the template profile into a new Git repository with no commit yet,
-// so the user's first commit is theirs.
-func writeTemplate(ctx context.Context, dir, path string) error {
-	backend := "pass"
-	if runtime.GOOS == "darwin" {
-		backend = "keychain"
+// sameRemote is nil when the profile in dir comes from url, and otherwise the error that
+// says how to share it there or to clone url instead. The URLs in the hint are redacted
+// like every printed URL, so one with a token needs it typed back.
+func (a *app) sameRemote(ctx context.Context, dir, url string) error {
+	p := a.printer()
+	shown, wanted := shellWord(p.Path(dir)), shellWord(redactURL(url))
+	out, err := gitOut(ctx, dir, "remote", "get-url", "--", remoteOf(ctx, dir))
+	if err != nil {
+		return msg.New("profile.no_remote", map[string]string{"dir": shown, "url": wanted})
 	}
+	have := strings.TrimSpace(out)
+	if sameURL(have, url) {
+		return nil
+	}
+	return msg.New("profile.other_remote", map[string]string{"dir": shown, "url": wanted, "remote": redactURL(have)})
+}
+
+// sameURL compares two Git URLs, ignoring a trailing slash or .git.
+func sameURL(a, b string) bool {
+	norm := func(s string) string {
+		s = strings.TrimSuffix(strings.TrimSpace(s), "/")
+		return strings.TrimSuffix(s, ".git")
+	}
+	return norm(a) == norm(b)
+}
+
+// removeClone takes away a clone that holds no profile, so init can run again: the whole
+// folder when the clone made it, else what the clone put in it.
+func removeClone(dir string, dirExisted bool) error {
+	if !dirExisted {
+		if err := os.RemoveAll(dir); err != nil {
+			return msg.IOError(msg.Text("io.delete", nil), dir, err)
+		}
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return msg.IOError(msg.Text("io.read", nil), dir, err)
+	}
+	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
+		if err := os.RemoveAll(path); err != nil {
+			return msg.IOError(msg.Text("io.delete", nil), path, err)
+		}
+	}
+	return nil
+}
+
+// writeTemplate writes the template profile into a new Git repository and commits it, so
+// init pins a commit and profile status has one to compare with.
+func writeTemplate(ctx context.Context, dir, path string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return msg.IOError(msg.Text("io.create", nil), dir, err)
 	}
-	if err := state.WriteAtomic(path, []byte(profile.Template(backend)), 0o644); err != nil {
+	if err := writeProfileTemplate(path); err != nil {
 		return err
 	}
-	_, err := gitOut(ctx, dir, "init", "--quiet")
+	if _, err := gitOut(ctx, dir, "init", "--quiet"); err != nil {
+		return err
+	}
+	return commitTemplate(ctx, dir)
+}
+
+func writeProfileTemplate(path string) error {
+	return state.WriteAtomic(path, []byte(profile.Template(profile.SchemaURLFor(Version()))), 0o644)
+}
+
+// templateIdentity signs the template commit when git has no identity of its own: git
+// would otherwise guess one from the host name, or fail. It is used for that commit only.
+var templateIdentity = []string{"-c", "user.name=squadrn", "-c", "user.email=squadrn@localhost"}
+
+// commitTemplate commits squadrn.toml as the profile's first commit, with the user's Git
+// identity when one is set in git's config or environment, else templateIdentity.
+func commitTemplate(ctx context.Context, dir string) error {
+	if _, err := gitOut(ctx, dir, "add", "--", workspace.ProfileFile); err != nil {
+		return err
+	}
+	var args []string
+	if !gitIdentity(ctx, dir) {
+		args = append(args, templateIdentity...)
+	}
+	args = append(args, "commit", "--quiet", "--no-verify", "-m", msg.Text("init.commit_message", nil))
+	_, err := gitOut(ctx, dir, args...)
 	return err
+}
+
+// gitIdentity reports whether git knows the user's name and email without guessing them.
+func gitIdentity(ctx context.Context, dir string) bool {
+	for _, v := range []string{"GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"} {
+		if _, err := gitOut(ctx, dir, "-c", "user.useConfigOnly=true", "var", v); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // checkProfileRepo validates the profile with the files of its HEAD commit, and returns
@@ -253,6 +385,14 @@ func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 	if strings.Contains(string(data), line) {
 		return nil
 	}
+	if !a.yes && !p.Interactive() {
+		// Nobody to ask: the rest of init is done, so leave the line to the user.
+		p.Line(msg.Text("init.path_manual", nil))
+		p.Line("  " + line)
+		p.Line(msg.Text("init.new_shell", nil))
+		return nil
+	}
+	p.Line(msg.Text("init.path_line", map[string]string{"file": p.Path(file)}))
 	p.Line("  " + line)
 	ok, err := p.Confirm(msg.Text("init.path_confirm", map[string]string{"file": p.Path(file)}), true)
 	if err != nil {

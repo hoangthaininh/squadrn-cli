@@ -25,11 +25,12 @@ func Load(path, home string) (*Profile, error) {
 	if err != nil {
 		return nil, readErr(path, err)
 	}
-	return parse(data, home)
+	return parse(data, home, nil)
 }
 
-// parse decodes and validates a profile document.
-func parse(data []byte, home string) (*Profile, error) {
+// parse decodes and validates a profile document. files, when not nil, are the paths of the
+// commit the document comes from, and a policy must be one of them.
+func parse(data []byte, home string, files map[string]bool) (*Profile, error) {
 	var raw map[string]any
 	if err := toml.Unmarshal(data, &raw); err != nil {
 		var de *toml.DecodeError
@@ -47,21 +48,27 @@ func parse(data []byte, home string) (*Profile, error) {
 			}),
 		}}}
 	}
-	d := &decoder{data: data, home: home}
+	d := &decoder{data: data, home: home, files: files}
 	p := d.profile(raw)
 	if len(d.problems) > 0 {
-		slices.SortFunc(d.problems, func(a, b Problem) int {
-			return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Message, b.Message))
-		})
+		sortProblems(d.problems)
 		return nil, &ValidationError{Problems: d.problems}
 	}
 	return p, nil
+}
+
+// sortProblems orders problems by path, then by message, as ValidationError promises.
+func sortProblems(problems []Problem) {
+	slices.SortFunc(problems, func(a, b Problem) int {
+		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Message, b.Message))
+	})
 }
 
 // decoder turns the generic TOML tree into a Profile, collecting every problem on the way.
 type decoder struct {
 	data     []byte
 	home     string
+	files    map[string]bool // the commit's paths; nil when there is no commit to check
 	problems []Problem
 	lines    map[string]int // first line of each key path, computed on the first unknown key
 }

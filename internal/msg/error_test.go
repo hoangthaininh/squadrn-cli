@@ -58,6 +58,12 @@ var specCodes = map[string]int{
 	"agent.timeout":             3,
 	// sqd sync and sqd doctor (ADR 0029)
 	"profile.not_approved": 3,
+	// sqd init and sqd profile pull (ADR 0030)
+	"profile.no_remote":    1,
+	"profile.other_remote": 1,
+	"profile.no_upstream":  1,
+	"profile.diverged":     1,
+	"profile.no_toml":      1,
 }
 
 func TestCatalog_CodesMatchSpec(t *testing.T) {

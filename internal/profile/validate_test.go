@@ -34,6 +34,12 @@ func lineOf(doc, s string) string {
 	return strconv.Itoa(strings.Count(doc[:i], "\n") + 1)
 }
 
+const codexTiers = `[tier.codex]
+fast     = "gpt-6-luna"
+balanced = "gpt-6.2-sol"
+deep     = "gpt-6.2-sol"
+`
+
 const codexAccount = `[account.x-codex]
 agent = "codex"
 auth  = "subscription"
@@ -69,7 +75,7 @@ func ruleCases() []ruleCase {
 		{"account.keys", "known keys", base, nil},
 		{"workspace.table", "tables", base, nil},
 		{"gate.table", "table", with("[workspace.acme.gate]\ncommand = \"make check\""), nil},
-		{"agent.table", "table", with("[workspace.acme.agent]\ntier = \"fast\""), nil},
+		{"agent.table", "table", with("[workspace.acme.agent]\ntier = \"fast\"", codexTiers), nil},
 		{"tier.table", "tables", base, nil},
 		{"schema", "current schema", base, nil},
 		{"schema", "missing", replaced("schema = 1\n", ""), []Problem{problem("schema", "profile.problem.required", nil)}},
@@ -155,6 +161,11 @@ func ruleCases() []ruleCase {
 		{"workspace.accounts", "codex key names a claude account", with("[workspace.globex]\ndir = \"~/globex\"\ncodex = \"acme-claude\""), []Problem{problem("workspace.globex.codex", "profile.problem.wrong_agent", map[string]string{"name": "acme-claude", "agent": "claude"})}},
 
 		{"workspace.text", "policy and client", with("[workspace.globex]\ndir = \"~/globex\"\npolicy = \"policies/globex.md\"\nclient = \"Globex Corp.\""), nil},
+		{"workspace.policy", "a Markdown file in policies/", with("[workspace.globex]\ndir = \"~/globex\"\npolicy = \"policies/globex terms.md\""), nil},
+		{"workspace.policy", "outside policies/", with("[workspace.globex]\ndir = \"~/globex\"\npolicy = \"globex.md\""), []Problem{problem("workspace.globex.policy", "profile.problem.policy_path", nil)}},
+		{"workspace.policy", "not Markdown", with("[workspace.globex]\ndir = \"~/globex\"\npolicy = \"policies/globex.txt\""), []Problem{problem("workspace.globex.policy", "profile.problem.policy_path", nil)}},
+		{"workspace.policy", "in a subfolder", with("[workspace.globex]\ndir = \"~/globex\"\npolicy = \"policies/a/globex.md\""), []Problem{problem("workspace.globex.policy", "profile.problem.policy_path", nil)}},
+		{"workspace.policy", "only the extension", with("[workspace.globex]\ndir = \"~/globex\"\npolicy = \"policies/.md\""), []Problem{problem("workspace.globex.policy", "profile.problem.policy_path", nil)}},
 		{"workspace.text", "client not a string", with("[workspace.globex]\ndir = \"~/globex\"\nclient = 1"), []Problem{problem("workspace.globex.client", "profile.problem.not_string", nil)}},
 
 		{"gate.timeout", "90 seconds", with("[workspace.acme.gate]\ncommand = \"make check\"\ntimeout = \"90s\""), nil},
@@ -166,7 +177,10 @@ func ruleCases() []ruleCase {
 
 		{"agent.toolchains", "all six", with("[workspace.acme.agent]\ntoolchains = [\"pnpm\", \"npm\", \"yarn\", \"bun\", \"go\", \"uv\"]"), nil},
 		{"agent.toolchains", "unknown toolchain", with("[workspace.acme.agent]\ntoolchains = [\"go\", \"maven\"]"), []Problem{problem("workspace.acme.agent.toolchains[1]", "profile.problem.toolchain", map[string]string{"name": "maven"})}},
-		{"agent.tier", "deep", with("[workspace.acme.agent]\ntier = \"deep\""), nil},
+		{"agent.tier", "deep", with("[workspace.acme.agent]\ntier = \"deep\"", codexTiers), nil},
+		{"agent.tier", "codex without [tier.codex]", with("[workspace.acme.agent]\ntier = \"deep\""), []Problem{problem("workspace.acme.agent.tier", "profile.problem.no_codex_tier", nil)}},
+		{"agent.tier", "claude only, no [tier.codex] needed", replaced("codex  = \"acme-codex\"\n", "") + "\n[workspace.acme.agent]\ntier = \"deep\"", nil},
+		{"agent.tier", "a model does not stand in for [tier.codex]", with("[workspace.acme.agent]\ntier = \"deep\"\nmodel = \"opus\""), []Problem{problem("workspace.acme.agent.tier", "profile.problem.no_codex_tier", nil)}},
 		{"agent.tier", "unknown tier", with("[workspace.acme.agent]\ntier = \"turbo\""), []Problem{problem("workspace.acme.agent.tier", "profile.problem.tier_choice", nil)}},
 		{"agent.effort", "xhigh", with("[workspace.acme.agent]\neffort = \"xhigh\""), nil},
 		{"agent.effort", "max, which effortLevel refuses", with("[workspace.acme.agent]\neffort = \"max\""), []Problem{problem("workspace.acme.agent.effort", "profile.problem.effort_choice", nil)}},
