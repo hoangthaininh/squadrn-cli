@@ -37,6 +37,37 @@ signs:
     args: ["sign-blob", "--bundle=${signature}", "${artifact}", "--yes"]
     artifacts: checksum
 
+# The release notes: commits since the previous tag, grouped by their Conventional Commits
+# type. A breaking change (type!) is listed first, whatever its type. Maintenance types are
+# left out: they change nothing a user runs. release.yml puts the tested agent versions and
+# the tracked docs changes above it (tools/releasenotes).
+changelog:
+  use: git
+  sort: asc
+  abbrev: 7
+  format: "{{ .Message }} ({{ .SHA }})"
+  filters:
+    exclude:
+      - '^(chore|ci|test|build|style|refactor)(\(.+\))?:'
+  groups:
+    - title: Breaking changes
+      regexp: '^\w+(\(.+\))?!:'
+      order: 0
+    - title: Features
+      regexp: '^feat(\(.+\))?:'
+      order: 1
+    - title: Fixes
+      regexp: '^fix(\(.+\))?:'
+      order: 2
+    - title: Performance
+      regexp: '^perf(\(.+\))?:'
+      order: 3
+    - title: Documentation
+      regexp: '^docs(\(.+\))?:'
+      order: 4
+    - title: Other changes
+      order: 999
+
 release:
   github:
     owner: hoangthaininh
