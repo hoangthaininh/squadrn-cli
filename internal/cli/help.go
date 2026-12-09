@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -36,8 +37,15 @@ func newHelpCmd() *cobra.Command {
 // Flags (local and global together) and a link to the docs. It writes through the Printer,
 // which keeps a failed write for Execute to report, since cobra's help function returns
 // nothing.
-func (a *app) renderHelp(cmd *cobra.Command, _ []string) {
+func (a *app) renderHelp(cmd *cobra.Command, args []string) {
 	a.command = commandPath(cmd)
+	// --help after a name that is no command of cmd: the same error as without --help.
+	if len(args) > 0 && cmd.HasAvailableSubCommands() {
+		if rest := cmd.Flags().Args(); len(rest) > 0 {
+			a.helpErr = unknownCommand(cmd, rest)
+			return
+		}
+	}
 	p := a.printer()
 	var b strings.Builder
 	b.WriteString(cmd.Short + "\n")
@@ -53,7 +61,7 @@ func (a *app) renderHelp(cmd *cobra.Command, _ []string) {
 
 	if cmd.Example != "" {
 		section(&b, msg.Text("help.examples", nil))
-		for _, line := range strings.Split(cmd.Example, "\n") {
+		for _, line := range alignExamples(cmd.Example) {
 			b.WriteString("  " + line + "\n")
 		}
 	}
@@ -85,6 +93,37 @@ func (a *app) renderHelp(cmd *cobra.Command, _ []string) {
 	b.WriteString("\n" + msg.Text("help.docs", map[string]string{"url": msg.Text("help.docs_url", nil)}) + "\n")
 
 	p.Help(b.String())
+}
+
+// exampleGap splits an example into its command and its description: two spaces or more.
+var exampleGap = regexp.MustCompile(`^(.*?\S) {2,}(\S.*)$`)
+
+// alignExamples lines up the descriptions of the examples one column after the longest
+// command that has one, so the catalog needs no padding that could drift. A command without
+// a description keeps its own line.
+func alignExamples(examples string) []string {
+	lines := strings.Split(examples, "\n")
+	type pair struct{ command, text string }
+	pairs := make([]pair, len(lines))
+	width := 0
+	for i, line := range lines {
+		m := exampleGap.FindStringSubmatch(line)
+		if m == nil {
+			pairs[i] = pair{command: line}
+			continue
+		}
+		pairs[i] = pair{m[1], m[2]}
+		width = max(width, len(m[1]))
+	}
+	out := make([]string, len(lines))
+	for i, pr := range pairs {
+		if pr.text == "" {
+			out[i] = pr.command
+			continue
+		}
+		out[i] = fmt.Sprintf("%-*s  %s", width, pr.command, pr.text)
+	}
+	return out
 }
 
 func section(b *strings.Builder, title string) {

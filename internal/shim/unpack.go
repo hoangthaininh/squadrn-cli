@@ -9,12 +9,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"text/template"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/assets"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -157,19 +157,7 @@ func placeCore(target string, files map[string][]byte, replace bool) error {
 	if aside != "" {
 		_ = os.RemoveAll(filepath.Dir(aside))
 	}
-	return syncDir(core)
-}
-
-func syncDir(dir string) error {
-	d, err := os.Open(dir) //nolint:gosec // squadrn's own core folder
-	if err != nil {
-		return err
-	}
-	defer func() { _ = d.Close() }()
-	if err := d.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) && !errors.Is(err, syscall.ENOTSUP) {
-		return err
-	}
-	return nil
+	return state.SyncDir(core)
 }
 
 // HookBinary is the squadrn path that hooks.json runs: the squadrn on pathEnv when it is the

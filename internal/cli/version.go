@@ -20,24 +20,27 @@ const (
 	methodSource    = "source"
 )
 
-// updateCommands are what a user runs to update, by install method (spec "Homebrew và cập
+// updateCommand is what a user runs to update, by install method (spec "Homebrew và cập
 // nhật"). There is no self-update: the install script checks checksums and signatures. A
-// build from source is updated the way it was built, so it has no entry.
-var updateCommands = map[string]string{
-	methodHomebrew:  "brew upgrade squadrn",
-	methodInstaller: "curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh",
+// build from source is updated the way it was built, so it has none.
+func updateCommand(method string) (string, bool) {
+	switch method {
+	case methodHomebrew:
+		return msg.Text("update.homebrew", nil), true
+	case methodInstaller:
+		return msg.Text("update.installer", nil), true
+	}
+	return "", false
 }
-
-const releasesURL = "https://github.com/hoangthaininh/squadrn-cli/releases"
 
 // updateLine is the update hint for this install method and version, false for a build from
 // source. A pre-release from the install script gets the releases page instead of the
 // latest-release command, which fails while no release exists and would later downgrade it.
 func updateLine(method, v string) (string, bool) {
 	if method == methodInstaller && strings.Contains(v, "-") {
-		return msg.Text("version.update_prerelease", map[string]string{"url": releasesURL}), true
+		return msg.Text("version.update_prerelease", map[string]string{"url": msg.Text("url.releases", nil)}), true
 	}
-	c, ok := updateCommands[method]
+	c, ok := updateCommand(method)
 	if !ok {
 		return "", false
 	}

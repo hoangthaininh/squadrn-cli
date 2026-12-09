@@ -66,9 +66,9 @@ func LoadManifest(stateDir string) (*Manifest, error) {
 	if err := decodeStrict(b, &mf); err != nil || mf.Schema != stateSchema {
 		return nil, invalid(path)
 	}
-	seen := make(map[[2]string]bool, len(mf.Entries))
+	seen := make(map[[3]string]bool, len(mf.Entries))
 	for _, e := range mf.Entries {
-		key := [2]string{e.Path, e.JSONKey}
+		key := [3]string{e.Path, e.JSONKey, e.Line}
 		if !validEntry(stateDir, e) || seen[key] {
 			return nil, invalid(path)
 		}
@@ -85,7 +85,10 @@ func (m *Manifest) Save() error {
 		if c := strings.Compare(a.Path, b.Path); c != 0 {
 			return c
 		}
-		return strings.Compare(a.JSONKey, b.JSONKey)
+		if c := strings.Compare(a.JSONKey, b.JSONKey); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Line, b.Line)
 	})
 	entries := m.Entries
 	if entries == nil {
@@ -102,7 +105,7 @@ func (m *Manifest) Save() error {
 }
 
 func (m *Manifest) index(path string) int {
-	return slices.IndexFunc(m.Entries, func(e Entry) bool { return e.Path == path && e.JSONKey == "" })
+	return slices.IndexFunc(m.Entries, func(e Entry) bool { return e.Path == path && e.JSONKey == "" && e.Line == "" })
 }
 
 func (m *Manifest) entry(path string) Entry {

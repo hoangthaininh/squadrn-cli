@@ -21,10 +21,11 @@ exec sqd account add claude beta-claude --auth subscription --plan max --yes
 exec sqd account add claude solo-claude --auth subscription --plan pro --yes
 stdout '^  deep     = "sonnet"$'
 
-# A plan outside the list is one problem on the account, with no tier table appended.
+# A plan outside the list is a mistake in the flags, exit 2, with nothing appended.
 ! exec sqd account add claude odd-claude --auth subscription --plan Max --yes
-stderr '^  account.odd-claude.plan: must be pro, max, ultra, team, enterprise or api$'
-stderr '^error: profile has 1 problem$'
+stderr '^error: invalid value "Max" for --plan$'
+stderr '^  Use pro, max, ultra, team, enterprise or api\.$'
+! grep 'odd-claude' $HOME/.config/squadrn/profile/squadrn.toml
 ! grep 'tier.claude.Max' $HOME/.config/squadrn/profile/squadrn.toml
 
 # Codex accounts have no plan table to add.

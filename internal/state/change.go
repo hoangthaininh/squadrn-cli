@@ -42,9 +42,10 @@ type Change struct {
 	// Planned marks a change Reconcile made from the disk; Before is the hash of what the
 	// path held then ("" for nothing). Apply refuses it with state.file_changed if the path
 	// changed since, such as a save while the user was reading the plan.
-	Planned bool
-	Before  string
-	Account string // for display only
+	Planned   bool
+	Before    string
+	Account   string // for display only
+	Workspace string // for display only: the change belongs to this workspace's files
 }
 
 // Key is one managed key of a JSON file, as the manifest records it.
@@ -69,9 +70,8 @@ type Plan []Change
 
 // ApplyOptions control Apply.
 type ApplyOptions struct {
-	DryRun bool
-	Stamp  time.Time       // names the backup directory
-	Done   <-chan struct{} // closed: stop at the next step boundary (Ctrl+C)
+	Stamp time.Time       // names the backup directory
+	Done  <-chan struct{} // closed: stop at the next step boundary (Ctrl+C)
 }
 
 const (

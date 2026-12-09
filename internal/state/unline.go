@@ -22,24 +22,78 @@ type LineRemoval struct {
 	mode   fs.FileMode
 }
 
+// PlanLineRemovals plans taking every appended text of entries back out, in the order Do
+// must run them: per file, the text appended last first, each planned on the content the one
+// before leaves, so the file comes back as it was when nobody edited it since.
+func PlanLineRemovals(entries []Entry) ([]LineRemoval, error) {
+	var paths []string
+	byPath := map[string][]Entry{}
+	for _, e := range entries {
+		if _, ok := byPath[e.Path]; !ok {
+			paths = append(paths, e.Path)
+		}
+		byPath[e.Path] = append(byPath[e.Path], e)
+	}
+	var out []LineRemoval
+	for _, path := range paths {
+		target := path
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			target = resolved
+		}
+		data, mode, err := readWithMode(target)
+		missing := errors.Is(err, fs.ErrNotExist)
+		if err != nil && !missing {
+			return nil, readErr(path, err)
+		}
+		for _, e := range latestFirst(byPath[path]) {
+			u := LineRemoval{Entry: e, target: target}
+			if !missing {
+				u = removeLine(e, target, data, mode)
+				if u.Found {
+					data = u.data
+				}
+			}
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+
+// latestFirst orders the entries of one file from the text appended last: an entry whose
+// file hash after the append is another one's hash before came first.
+func latestFirst(entries []Entry) []Entry {
+	rest := slices.Clone(entries)
+	var out []Entry
+	for len(rest) > 0 {
+		i := slices.IndexFunc(rest, func(e Entry) bool {
+			return !slices.ContainsFunc(rest, func(f Entry) bool { return f.Line != e.Line && f.Before == e.After })
+		})
+		if i < 0 {
+			i = 0 // edited since in a way that hides the order: any order still removes them
+		}
+		out = append(out, rest[i])
+		rest = slices.Delete(rest, i, i+1)
+	}
+	return out
+}
+
 // PlanLineRemoval works out the file at e.Path without e.Line and the blank line AppendLine
 // put before it. Of the two ways AppendLine can have joined the text, it picks the one that
 // gives back the file as it was, by its hash; edits made since stay either way.
 func PlanLineRemoval(e Entry) (LineRemoval, error) {
-	u := LineRemoval{Entry: e, target: e.Path}
-	if resolved, err := filepath.EvalSymlinks(e.Path); err == nil {
-		u.target = resolved
+	us, err := PlanLineRemovals([]Entry{e})
+	if err != nil {
+		return LineRemoval{Entry: e}, err
 	}
-	data, mode, err := readWithMode(u.target)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return u, nil
-	case err != nil:
-		return u, readErr(e.Path, err)
-	}
+	return us[0], nil
+}
+
+// removeLine plans taking e.Line out of data, the content of target.
+func removeLine(e Entry, target string, data []byte, mode fs.FileMode) LineRemoval {
+	u := LineRemoval{Entry: e, target: target}
 	i := bytes.LastIndex(data, []byte(e.Line))
 	if e.Line == "" || i < 0 {
-		return u, nil
+		return u
 	}
 	head, tail := data[:i], data[i+len(e.Line):]
 	join := func(n int) []byte { return slices.Concat(head[:len(head)-n], tail) }
@@ -54,7 +108,7 @@ func PlanLineRemoval(e Entry) (LineRemoval, error) {
 	}
 	u.Found, u.data, u.mode, u.before = true, out, mode, hashOf(data)
 	u.Delete = e.Action == EntryCreated && len(out) == 0
-	return u, nil
+	return u
 }
 
 // Do writes the file planned, or deletes it, then drops the entry from m; the caller saves m.
@@ -76,7 +130,7 @@ func (u LineRemoval) Do(m *Manifest) error {
 			return err
 		}
 	}
-	if i := m.index(filepath.Clean(u.Entry.Path)); i >= 0 {
+	if i := m.lineIndex(filepath.Clean(u.Entry.Path), u.Entry.Line); i >= 0 {
 		m.Entries = slices.Delete(m.Entries, i, i+1)
 	}
 	return nil

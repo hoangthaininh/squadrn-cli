@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
+	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -142,8 +145,8 @@ func (a *app) newAccountPurgeCmd() *cobra.Command {
 		Short:   msg.Text("help.account.purge.short", nil),
 		Example: msg.Text("help.account.purge.examples", nil),
 		Args:    accountArg,
-		RunE: func(_ *cobra.Command, args []string) error {
-			return a.runAccountPurge(args[0], dryRun)
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.runAccountPurge(cmd.Context(), args[0], dryRun)
 		},
 	}
 	f := cmd.Flags()
@@ -154,9 +157,12 @@ func (a *app) newAccountPurgeCmd() *cobra.Command {
 }
 
 // runAccountPurge deletes the folder of an account the profile no longer has (spec "sqd
-// account purge"). The folder holds the sign-in and the session history, so the user types
-// the account's name; Enter or y is not enough.
-func (a *app) runAccountPurge(name string, dryRun bool) error {
+// account purge"), under the state lock like every command that writes. The folder holds
+// the sign-in and the session history, so the user types the account's name; Enter or y is
+// not enough. A name with both a Claude and a Codex folder loses both, which the plan says.
+// The background sessions of a Claude account stop first, as self uninstall does, so none
+// keeps running from a deleted folder.
+func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) error {
 	m, err := a.machine()
 	if err != nil {
 		return err
@@ -165,26 +171,45 @@ func (a *app) runAccountPurge(name string, dryRun bool) error {
 		return msg.New("account.in_profile", map[string]string{"name": name})
 	}
 	p := a.printer()
-	var dir string
-	for _, ag := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
-		d := agent.AccountDir(m.Dirs, profile.Account{Name: name, Agent: ag})
-		if _, err := os.Lstat(d); err == nil {
-			dir = d
-			break
+	var found []profile.Account
+	if profile.ValidName(name) {
+		for _, ag := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+			acct := profile.Account{Name: name, Agent: ag}
+			if _, err := os.Lstat(agent.AccountDir(m.Dirs, acct)); err == nil {
+				found = append(found, acct)
+			}
 		}
 	}
-	if dir == "" || !profile.ValidName(name) {
+	if len(found) == 0 {
 		// Nothing left to delete, as after an earlier purge: running it again is safe.
 		p.Line(msg.Text("purge.nothing", map[string]string{"account": name}))
 		return nil
 	}
-	p.Line(msg.Text("purge.logout_first", map[string]string{"account": name}))
+	if !dryRun {
+		release, err := state.Lock(m.Dirs.State, lockWait)
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
+	if len(found) > 1 {
+		p.WarnLine(msg.Text("purge.both", map[string]string{"account": name}))
+	}
+	var shown []string
+	for _, acct := range found {
+		dir := agent.AccountDir(m.Dirs, acct)
+		shown = append(shown, p.Path(dir))
+		p.Line(msg.Text("purge.logout_first", map[string]string{"account": name}))
+		p.Line("  " + logoutCommand(p, acct.Agent, dir))
+	}
 	if dryRun {
-		p.Line(msg.Text("purge.would_delete", map[string]string{"dir": p.Path(dir)}))
+		for _, dir := range shown {
+			p.Line(msg.Text("purge.would_delete", map[string]string{"dir": dir}))
+		}
 		p.Line(msg.Text("apply.dry_run", nil))
 		return nil
 	}
-	ok, err := p.ConfirmTyped(msg.Text("purge.confirm", map[string]string{"account": name, "dir": p.Path(dir)}), name)
+	ok, err := p.ConfirmTyped(msg.Text("purge.confirm", map[string]string{"account": name, "dir": joinAnd(shown)}), name)
 	if err != nil {
 		return err
 	}
@@ -192,9 +217,28 @@ func (a *app) runAccountPurge(name string, dryRun bool) error {
 		p.Cancelled()
 		return nil
 	}
-	if err := os.RemoveAll(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return msg.IOError(msg.Text("io.delete", nil), dir, err)
+	for _, acct := range found {
+		dir := agent.AccountDir(m.Dirs, acct)
+		if acct.Agent == profile.AgentClaude {
+			a.stopSupervisors(ctx, p, []string{dir}, m.Dirs)
+		}
+		if err := os.RemoveAll(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return msg.IOError(msg.Text("io.delete", nil), dir, err)
+		}
+		p.Line(msg.Text("purge.done", map[string]string{"dir": p.Path(dir)}))
 	}
-	p.Line(msg.Text("purge.done", map[string]string{"dir": p.Path(dir)}))
 	return nil
+}
+
+// logoutCommand is the agent's own sign-out for the account folder dir, run past the shim:
+// the account is gone from the profile, so sqd account logout cannot reach it.
+func logoutCommand(p *ui.Printer, ag profile.Agent, dir string) string {
+	shown := p.Path(dir)
+	if shellWord(shown) != shown {
+		shown = shellWord(dir) // a quoted ~ would not expand
+	}
+	if ag == profile.AgentCodex {
+		return msg.Text("purge.logout.codex", map[string]string{"dir": shown})
+	}
+	return msg.Text("purge.logout.claude", map[string]string{"dir": shown})
 }

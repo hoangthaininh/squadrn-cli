@@ -91,7 +91,11 @@ func (p *Printer) canAsk() error {
 	default:
 		return nil
 	}
-	return msg.New("usage.confirmation_required", map[string]string{"command": p.opts.Command, "reason": reason})
+	retry := p.opts.Retry
+	if retry == "" {
+		retry = strings.TrimSpace(p.opts.Command + " --yes")
+	}
+	return msg.New("usage.confirmation_required", map[string]string{"command_line": retry, "reason": reason})
 }
 
 // Cancelled tells the user that a cancelled question left their files as they were.

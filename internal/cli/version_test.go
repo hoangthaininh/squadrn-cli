@@ -141,7 +141,7 @@ func TestInstallMethod(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: installMethod = %q, want %q", c.name, got, c.want)
 		}
-		if _, ok := updateCommands[got]; ok != c.hasUpdate {
+		if _, ok := updateCommand(got); ok != c.hasUpdate {
 			t.Errorf("%s: update command present = %v, want %v", c.name, ok, c.hasUpdate)
 		}
 	}

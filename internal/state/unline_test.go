@@ -149,3 +149,46 @@ func appendFile(t *testing.T, path, text string) {
 		t.Fatal(err)
 	}
 }
+
+// Two lines appended to one file, as after init with another shim folder, each have an
+// entry, and removing both, newest first, gives back the file as it was.
+func TestPlanLineRemovals_TakesOutEveryLine(t *testing.T) {
+	dir := t.TempDir()
+	rc := filepath.Join(dir, ".zshrc")
+	if err := os.WriteFile(rc, []byte("alias ll='ls -l'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := &Manifest{dir: filepath.Join(dir, "state")}
+	second := "# added by squadrn\nexport PATH=\"$HOME/other:$PATH\"\n"
+	for _, text := range []string{unlineText, second} {
+		if _, err := AppendLine(m, rc, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(m.Entries) != 2 {
+		t.Fatalf("entries = %+v, want one per line", m.Entries)
+	}
+	if err := m.Save(); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadManifest(m.dir)
+	if err != nil || len(loaded.Entries) != 2 {
+		t.Fatalf("LoadManifest() = %+v, %v", loaded, err)
+	}
+
+	us, err := PlanLineRemovals(loaded.Entries)
+	if err != nil || len(us) != 2 || us[0].Entry.Line != second {
+		t.Fatalf("PlanLineRemovals() = %+v, %v; want the newest line first", us, err)
+	}
+	for _, u := range us {
+		if err := u.Do(loaded); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := os.ReadFile(rc); string(got) != "alias ll='ls -l'\n" {
+		t.Fatalf(".zshrc = %q", got)
+	}
+	if len(loaded.Entries) != 0 {
+		t.Fatalf("entries left: %+v", loaded.Entries)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestWriteAtomic_WritesContentAndExactMode(t *testing.T) {
@@ -147,5 +148,37 @@ func TestMkdirAll_CreatesEachLevelAndRejectsAFile(t *testing.T) {
 	}
 	if err := mkdirAll(aFile(t), 0o700); err == nil {
 		t.Fatal("mkdirAll over a regular file succeeded")
+	}
+}
+
+// Sweep deletes what a killed process left, once it is old enough not to be in use.
+func TestSweep_RemovesOldLeftovers(t *testing.T) {
+	dir := t.TempDir()
+	old := time.Now().Add(-2 * time.Hour)
+	for _, name := range []string{tempPrefix + "a", unpackPrefix + "b", tempPrefix + "new", "keep"} {
+		path := filepath.Join(dir, name)
+		if strings.HasPrefix(name, unpackPrefix) {
+			if err := os.MkdirAll(filepath.Join(path, "v"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if name != tempPrefix+"new" {
+			if err := os.Chtimes(path, old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	Sweep(time.Hour, dir, filepath.Join(dir, "missing"))
+
+	entries, _ := os.ReadDir(dir)
+	var left []string
+	for _, e := range entries {
+		left = append(left, e.Name())
+	}
+	if strings.Join(left, ",") != tempPrefix+"new,keep" {
+		t.Fatalf("left = %v", left)
 	}
 }

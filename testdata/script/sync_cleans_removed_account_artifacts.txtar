@@ -6,13 +6,13 @@ cp profile.toml $HOME/.config/squadrn/profile/squadrn.toml
 exec sqd sync --yes
 stdout '^  - ~/.local/share/squadrn/accounts/claude/globex-claude/agents/Explore.md$'
 stdout '^  - ~/.local/share/squadrn/accounts/claude/globex-claude/ide$'
-stdout '^  ~ ~/.local/share/squadrn/accounts/claude/globex-claude/settings.json  \(claudeMdExcludes, .*processWrapper'
+stdout '^  - ~/.local/share/squadrn/accounts/claude/globex-claude/settings.json  \(claudeMdExcludes, .*processWrapper'
 stdout '^  - ~/.local/share/squadrn/workspaces/globex/settings.json$'
 ! exists $HOME/.local/share/squadrn/accounts/claude/globex-claude/agents/Explore.md
 ! exists $HOME/.local/share/squadrn/accounts/claude/globex-claude/ide
 ! exists $HOME/.local/share/squadrn/workspaces/globex/settings.json
 exists $HOME/.local/share/squadrn/accounts/claude/globex-claude
-! grep processWrapper $HOME/.local/share/squadrn/accounts/claude/globex-claude/settings.json
+! exists $HOME/.local/share/squadrn/accounts/claude/globex-claude/settings.json
 
 # Without a Codex account the Codex files and the shared skills go too.
 stdout '^  - ~/.local/share/squadrn/accounts/codex/acme-codex/config.toml$'

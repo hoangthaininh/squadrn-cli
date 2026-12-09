@@ -4,6 +4,7 @@ package cli
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -32,6 +33,8 @@ type app struct {
 	json                  bool   // --json, on the commands that have it
 	yes, quiet            bool   // --yes and --quiet, on the commands that have them
 	command               string // command path after "sqd", known once flags are parsed
+	args                  []string
+	helpErr               error // an unknown command named with --help, reported instead of the help
 	p                     *ui.Printer
 }
 
@@ -73,7 +76,7 @@ func (n noColorFlag) Set(v string) error {
 // stdoutErr reports a failed write of a command's result, such as a closed pipe or a full
 // disk, as state.io_failed instead of an internal error.
 func stdoutErr(err error) error {
-	return state.IOError(msg.Text("io.write", nil), msg.Text("io.stdout", nil), err)
+	return msg.IOError(msg.Text("io.write", nil), msg.Text("io.stdout", nil), err)
 }
 
 // exitCode ends a command that printed its own error with that exit code.
@@ -88,7 +91,7 @@ func (c choiceError) Error() string { return string(c) }
 
 // Execute runs the command tree with args (without the program name) and returns the exit code.
 func Execute(args []string, stdin, stdout, stderr *os.File, getenv func(string) string) int {
-	a := &app{stdin: stdin, stdout: stdout, stderr: stderr, getenv: getenv}
+	a := &app{stdin: stdin, stdout: stdout, stderr: stderr, getenv: getenv, args: args}
 	root := a.newRootCmd()
 	root.SetArgs(args)
 	root.SetIn(stdin)
@@ -99,10 +102,83 @@ func Execute(args []string, stdin, stdout, stderr *os.File, getenv func(string) 
 	if cmd != nil && cmd.Name() != cobra.ShellCompRequestCmd {
 		a.command = commandPath(cmd) // also for errors raised before any run hook
 	}
+	if err == nil {
+		err = a.helpErr
+	}
+	if err != nil && cmd != nil {
+		err = cobraError(cmd, err)
+	}
 	if err == nil && a.p != nil {
 		err = a.p.Err() // output lost to a full disk or a closed terminal is not success
 	}
 	return a.exit(err, writes)
+}
+
+// cobraError turns an error cobra raised after the flags parsed, which carries its own
+// English text, into usage.invalid: a group of flags that cannot be used together. Any
+// other error is returned as it is.
+func cobraError(cmd *cobra.Command, err error) error {
+	var e *msg.Error
+	if errors.As(err, &e) || errors.As(err, new(exitCode)) || errors.Is(err, ui.ErrCancelled) {
+		return err
+	}
+	if cmd.ValidateFlagGroups() == nil {
+		return err
+	}
+	for _, group := range exclusiveGroups(cmd) {
+		var set []string
+		for _, name := range group {
+			if f := cmd.Flags().Lookup(name); f != nil && f.Changed {
+				set = append(set, "--"+name)
+			}
+		}
+		if len(set) > 1 {
+			return usageWhy(cmd, msg.Text("usage.flags_exclusive", map[string]string{"flags": joinAnd(set)}), msg.Text("usage.why_flags_exclusive", nil))
+		}
+	}
+	return usage(cmd, msg.Text("usage.flag_error", nil), "")
+}
+
+// exclusiveGroups are the groups of flags cmd marks mutually exclusive, as cobra records them.
+func exclusiveGroups(cmd *cobra.Command) [][]string {
+	const annotation = "cobra_annotation_mutually_exclusive"
+	seen := map[string]bool{}
+	var out [][]string
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		for _, g := range f.Annotations[annotation] {
+			if !seen[g] {
+				seen[g] = true
+				out = append(out, strings.Fields(g))
+			}
+		}
+	})
+	return out
+}
+
+// joinAnd joins names as "a and b", or "a, b and c".
+func joinAnd(names []string) string {
+	if len(names) == 1 {
+		return names[0]
+	}
+	return msg.Text("usage.and", map[string]string{"first": strings.Join(names[:len(names)-1], ", "), "second": names[len(names)-1]})
+}
+
+// retryLine is the command line after "sqd" that answers yes: the arguments as typed,
+// quoted for a shell, with --yes before any "--".
+func retryLine(args []string) string {
+	words := make([]string, 0, len(args)+1)
+	added := false
+	for _, arg := range args {
+		if arg == "--" && !added {
+			words = append(words, "--yes")
+			added = true
+		}
+		words = append(words, shellWord(arg))
+	}
+	if !added {
+		words = append(words, "--yes")
+	}
+	return strings.Join(words, " ")
 }
 
 // exit reports err and returns the exit code; writes is state.Writes() before the command ran.
@@ -120,18 +196,27 @@ func (a *app) exit(err error, writes int64) int {
 		}
 		return exitInterrupted
 	}
-	var invalid *profile.ValidationError
-	if errors.As(err, &invalid) {
-		for _, pr := range invalid.Problems {
-			a.printer().Problem(pr.Path, pr.Message)
-		}
-	}
+	err = withProblems(err)
 	a.printer().Error(err)
 	var e *msg.Error
 	if errors.As(err, &e) {
 		return msg.ExitCode(e.Code)
 	}
 	return exitError
+}
+
+// withProblems returns a profile.invalid error with the problems of the profile attached, so
+// text and JSON both list them; any other error is returned as it is.
+func withProblems(err error) error {
+	var invalid *profile.ValidationError
+	if !errors.As(err, &invalid) {
+		return err
+	}
+	e := msg.New("profile.invalid", map[string]string{"count": strconv.Itoa(len(invalid.Problems))})
+	for _, pr := range invalid.Problems {
+		e.Problems = append(e.Problems, msg.Problem{Path: pr.Path, Message: pr.Message})
+	}
+	return e
 }
 
 // printer returns the Printer of this run, made on first use, after the flags are parsed.
@@ -144,6 +229,7 @@ func (a *app) printer() *ui.Printer {
 			Quiet:   a.quiet,
 			Yes:     a.yes,
 			Command: a.command,
+			Retry:   retryLine(a.args),
 			Home:    a.getenv("HOME"),
 			Getenv:  a.getenv,
 		})
@@ -166,6 +252,9 @@ func (a *app) newRootCmd() *cobra.Command {
 				return unknownCommand(cmd.Root(), []string{cmd.CalledAs()})
 			}
 			a.command = commandPath(cmd)
+			if home := a.getenv("SQUADRN_HOME"); home != "" && !filepath.IsAbs(home) && !hidden(cmd) {
+				a.printer().WarnLine(msg.Text("config.relative_home", map[string]string{"value": home}))
+			}
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -186,11 +275,37 @@ func (a *app) newRootCmd() *cobra.Command {
 	root.SetHelpCommand(newHelpCmd())
 	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		a.command = commandPath(cmd)
+		// --json after the flag that failed was never parsed; the error still honors it.
+		if cmd.Flags().Lookup("json") != nil && wantsJSON(a.args) {
+			a.json = true
+		}
 		return flagError(cmd, err)
 	})
 	root.AddCommand(a.newVersionCmd(), a.newDoctorCmd(), a.newSyncCmd(), a.newEnvCmd(), a.newRunCmd(), a.newWhichCmd(), a.newStatuslineCmd(),
 		a.newInitCmd(), a.newProfileCmd(), a.newWorkspaceCmd(), a.newAccountCmd(), a.newIDECmd(), a.newSecretCmd(), a.newSelfCmd(), a.newInternalCmd())
+	// Every level suggests the same way: "account lst" finds list as "lst" finds nothing else.
+	var near func(*cobra.Command)
+	near = func(c *cobra.Command) {
+		c.SuggestionsMinimumDistance = root.SuggestionsMinimumDistance
+		for _, sub := range c.Commands() {
+			near(sub)
+		}
+	}
+	near(root)
 	return root
+}
+
+// wantsJSON reports whether --json is among args, before any "--".
+func wantsJSON(args []string) bool {
+	for _, arg := range args {
+		switch arg {
+		case "--":
+			return false
+		case "--json", "--json=true":
+			return true
+		}
+	}
+	return false
 }
 
 // flagError turns a pflag parse error into usage.invalid with a detail from the catalog, so
@@ -248,6 +363,17 @@ func usageWhy(cmd *cobra.Command, detail, why string) error {
 		"command": commandPath(cmd),
 		"why":     why,
 	})
+}
+
+// hidden reports whether cmd or a parent is hidden: commands other programs run, such as a
+// hook, whose output must stay as they expect.
+func hidden(cmd *cobra.Command) bool {
+	for c := cmd; c != nil; c = c.Parent() {
+		if c.Hidden {
+			return true
+		}
+	}
+	return false
 }
 
 // commandPath is the command path without the program name: "" for the root, "version".

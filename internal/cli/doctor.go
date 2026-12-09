@@ -11,6 +11,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/doctor"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -54,12 +55,12 @@ func (a *app) runDoctor(cmd *cobra.Command, only string) error {
 		if _, ok := m.Profile.Workspaces[only]; only != "" && !ok {
 			return unknownWorkspace(cmd, m.Profile, only)
 		}
-		host, err := a.host(home, dirs)
-		if err != nil {
-			return err
+		// Without its own binary the account checks cannot run; the rest still can.
+		if m.Host, err = a.host(home, dirs); err != nil {
+			d.HostErr = err
+		} else {
+			d.Machine = &m
 		}
-		m.Host = host
-		d.Machine = &m
 	}
 	p := a.printer()
 	done := p.Progress(msg.Text("doctor.progress", nil))
@@ -112,6 +113,11 @@ func (a *app) printDoctor(checks []doctor.Check, m *workspace.Machine) {
 			scope = c.Scope
 		}
 		p.Status(c.Level, c.Area, c.Message)
+		if c.Problem != nil {
+			for _, pr := range c.Problem.Problems {
+				p.Line("    " + ui.ProblemLine(pr))
+			}
+		}
 	}
 	if m != nil {
 		a.printManual(doctor.Agents(m))

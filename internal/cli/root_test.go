@@ -54,6 +54,12 @@ func TestExecute_MapsOutcomesToExitCodes(t *testing.T) {
 		{name: "far from help gets no suggestion", args: []string{"hxyz"}, wantCode: exitUsage, wantStderr: "Check the list of commands in the help."},
 		{name: "cobra completion command is unknown", args: []string{"__complete", "v"}, wantCode: exitUsage, wantStderr: "error: unknown command \"__complete\"\n  Check the list of commands in the help.\n  Run: sqd --help\n"},
 		{name: "help output names the docs root", args: []string{"help", "version"}, wantCode: 0, wantStdout: "Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference\n"},
+		{name: "exclusive flags are a usage error", args: []string{"init", "--profile", "x", "--template"}, wantCode: exitUsage, wantStderr: "error: --profile and --template cannot be used together\n  Use only one of them.\n  Run: sqd init --help\n"},
+		{name: "render-plugin takes no argument", args: []string{"internal", "render-plugin", "extra", "--out", "x"}, wantCode: exitUsage, wantStderr: "error: unexpected argument \"extra\"\n"},
+		{name: "a typo with --help is still a typo", args: []string{"wokspace", "--help"}, wantCode: exitUsage, wantStderr: "error: unknown command \"wokspace\"\n  Did you mean \"workspace\"?\n"},
+		{name: "a typo of a subcommand with --help", args: []string{"account", "lst", "--help"}, wantCode: exitUsage, wantStderr: "Did you mean \"list\"?"},
+		{name: "a flag error after --json is JSON", args: []string{"version", "--json", "--nope"}, wantCode: exitUsage, wantStdout: "\"code\": \"usage.invalid\""},
+		{name: "a flag error before --json is JSON", args: []string{"version", "--nope", "--json"}, wantCode: exitUsage, wantStdout: "\"message\": \"unknown flag --nope\""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -187,6 +193,63 @@ func TestExecute_HelpWriteFailureExitsWithError(t *testing.T) {
 	}
 	if errOut := readFile(t, stderr); !strings.HasPrefix(errOut, "error: could not write standard output: ") {
 		t.Fatalf("stderr = %q", errOut)
+	}
+}
+
+// The Run: line of a confirmation repeats the command as typed, quoted for a shell, plus
+// --yes before any "--".
+func TestRetryLine_KeepsArgumentsAndFlags(t *testing.T) {
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"account", "purge", "old-claude"}, "account purge old-claude --yes"},
+		{[]string{"sync", "-w", "acme", "--quiet"}, "sync -w acme --quiet --yes"},
+		{[]string{"account", "purge", "it's"}, `account purge 'it'\''s' --yes`},
+		{[]string{"run", "claude", "--", "-p", "x y"}, "run claude --yes -- -p 'x y'"},
+	} {
+		if got := retryLine(tt.args); got != tt.want {
+			t.Errorf("retryLine(%q) = %q, want %q", tt.args, got, tt.want)
+		}
+	}
+}
+
+func TestExecute_ConfirmationHintRepeatsTheCommand(t *testing.T) {
+	stdout, stderr := tempFile(t, "stdout"), tempFile(t, "stderr")
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".local", "share", "squadrn", "core"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"HOME": home}
+
+	code := Execute([]string{"self", "uninstall", "--purge"}, nil, stdout, stderr, func(k string) string { return env[k] })
+
+	errOut := readFile(t, stderr)
+	if code != exitUsage || !strings.Contains(errOut, "  Run: sqd self uninstall --purge --yes\n") {
+		t.Fatalf("Execute() = %d, stderr = %q", code, errOut)
+	}
+}
+
+// The help lines up example descriptions itself; a command without one keeps its line.
+func TestAlignExamples(t *testing.T) {
+	got := alignExamples("sqd a  First\nsqd longer command\nsqd bb   Second")
+	want := []string{"sqd a   First", "sqd longer command", "sqd bb  Second"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("alignExamples() = %q, want %q", got, want)
+	}
+}
+
+func TestHelp_HidesStatusline(t *testing.T) {
+	stdout, stderr := tempFile(t, "stdout"), tempFile(t, "stderr")
+
+	if code := Execute([]string{"--help"}, nil, stdout, stderr, noEnv); code != 0 {
+		t.Fatalf("Execute(--help) = %d", code)
+	}
+	if out := readFile(t, stdout); strings.Contains(out, "statusline") {
+		t.Fatalf("the root help lists statusline:\n%s", out)
+	}
+	if code := Execute([]string{"statusline", "--help"}, nil, tempFile(t, "o"), tempFile(t, "e"), noEnv); code != 0 {
+		t.Fatalf("statusline --help = %d", code)
 	}
 }
 

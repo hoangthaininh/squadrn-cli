@@ -125,9 +125,9 @@ func (a *app) ideSetup() (ideSetup, error) {
 	return s, nil
 }
 
-// readSettings reads an editor's settings and the setting's raw value; ok is false when the
+// readEditorSettings reads an editor's settings and the setting's raw value; ok is false when the
 // file does not exist.
-func readSettings(path string) (data, value string, set, ok bool, err error) {
+func readEditorSettings(path string) (data, value string, set, ok bool, err error) {
 	b, err := os.ReadFile(path) //nolint:gosec // the user's editor settings
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", "", false, false, nil
@@ -174,7 +174,7 @@ func (a *app) runIDEInstall(dryRun bool) error {
 	var edits []edit
 	found := 0
 	for _, e := range a.vscodeSettings(s.home) {
-		data, value, set, ok, err := readSettings(e.path)
+		data, value, set, ok, err := readEditorSettings(e.path)
 		switch {
 		case err != nil && errors.Is(err, errJSONC):
 			p.WarnLine(msg.Text("ide.unreadable", map[string]string{"file": p.Path(e.path)}))
@@ -268,7 +268,7 @@ func (a *app) runIDEUninstall(dryRun bool) error {
 		if !ours {
 			continue
 		}
-		data, value, set, ok, err := readSettings(e.path)
+		data, value, set, ok, err := readEditorSettings(e.path)
 		if errors.Is(err, errJSONC) {
 			// The value may still be there: keep the record and the link it points to.
 			p.WarnLine(msg.Text("ide.unreadable", map[string]string{"file": p.Path(e.path)}))
@@ -333,14 +333,17 @@ func (a *app) runIDEUninstall(dryRun bool) error {
 	if err := m.Save(); err != nil {
 		return err
 	}
-	if kept > 0 {
+	if kept == 0 {
+		if err := os.Remove(s.wrapper); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return msg.IOError(msg.Text("io.delete", nil), s.wrapper, err)
+		}
+	}
+	if len(edits) > 0 {
 		p.Line(msg.Text("ide.uninstalled", map[string]string{"count": strconv.Itoa(len(edits))}))
-		return nil
 	}
-	if err := os.Remove(s.wrapper); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return msg.IOError(msg.Text("io.delete", nil), s.wrapper, err)
+	if len(forget) > 0 {
+		p.Line(msg.Text("ide.forgot", map[string]string{"count": strconv.Itoa(len(forget))}))
 	}
-	p.Line(msg.Text("ide.uninstalled", map[string]string{"count": strconv.Itoa(len(edits))}))
 	return nil
 }
 
@@ -371,7 +374,7 @@ func (a *app) runIDEStatus() error {
 	list := []map[string]any{}
 	var rows [][]string
 	for _, e := range a.vscodeSettings(s.home) {
-		_, value, set, ok, err := readSettings(e.path)
+		_, value, set, ok, err := readEditorSettings(e.path)
 		if !ok && err == nil {
 			continue
 		}
@@ -391,7 +394,7 @@ func (a *app) runIDEStatus() error {
 				raw = v
 			}
 		}
-		list = append(list, map[string]any{"editor": e.editor, "file": e.path, "value": raw, "squadrn": set && value == s.value})
+		list = append(list, map[string]any{"editor": e.editor, "file": e.path, "value": raw, "squadrn": set && value == s.value, "readable": err == nil})
 		rows = append(rows, []string{e.editor, p.Path(e.path), label})
 	}
 	if a.json {

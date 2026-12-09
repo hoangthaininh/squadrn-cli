@@ -3,13 +3,13 @@
 # sqd which
 
 ```text
-Explain what the shim does for an agent in this directory.
+Explain what the shim does for an agent in this folder.
 
 Usage:
   sqd which <agent> [flags]
 
 Examples:
-  sqd which claude         Show workspace, account, binary and variables
+  sqd which claude        Show workspace, account, binary and variables
   sqd which codex --json  The same as JSON
 
 Flags:

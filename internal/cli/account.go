@@ -3,7 +3,6 @@ package cli
 import (
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -119,12 +118,12 @@ func (a *app) runAccountShow(cmd *cobra.Command, name string) error {
 	none := msg.Text("field.none", nil)
 	row := func(label, value string) []string { return []string{label, orNone(value, none)} }
 	p.Table(row(msg.Text("field.account", nil), acct.Name), [][]string{
-		row(strings.ToLower(msg.Text("field.agent", nil)), string(acct.Agent)),
-		row(strings.ToLower(msg.Text("field.plan", nil)), acct.Plan),
-		row(strings.ToLower(msg.Text("field.auth", nil)), string(acct.Auth)),
+		row(msg.Text("field.row.agent", nil), string(acct.Agent)),
+		row(msg.Text("field.row.plan", nil), acct.Plan),
+		row(msg.Text("field.row.auth", nil), string(acct.Auth)),
 		row(msg.Text("field.secret", nil), string(acct.Secret)),
 		row(msg.Text("field.identity", nil), acct.Identity),
-		row(strings.ToLower(msg.Text("field.dir", nil)), p.Path(dir)),
+		row(msg.Text("field.row.dir", nil), p.Path(dir)),
 		row(msg.Text("field.workspaces", nil), strings.Join(used, ", ")),
 	})
 	return nil
@@ -214,9 +213,11 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 		p.WarnLine(msg.Text("account.console_shared", map[string]string{"name": name, "other": other}))
 	}
 	table := accountTable(acct)
-	// A plan outside the list gets its own problem from the profile check, not a table.
-	if _, ok := m.Profile.Tiers.Claude[acct.Plan]; ag == profile.AgentClaude && !ok && profile.ValidPlan(acct.Plan) {
+	if _, ok := m.Profile.Tiers.Claude[acct.Plan]; ag == profile.AgentClaude && !ok {
 		table += "\n" + profile.TierTable(acct.Plan) // every plan needs its tier table
+	}
+	if err := profile.CheckAppend(path, table, a.getenv); err != nil {
+		return err
 	}
 	if ok, err := a.confirmAppend(path, table, o.dryRun); err != nil || !ok {
 		return err
@@ -229,12 +230,13 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 		return msg.IOError(msg.Text("io.create", nil), dir, err)
 	}
 	p.Line(msg.Text("account.added", map[string]string{"name": name}))
-	p.Next("sqd account login " + name)
-	p.Next("git -C " + shellWord(p.Path(filepath.Dir(path))) + " diff")
+	// The order of the docs: accounts, then the workspaces that use them, sync, login.
+	p.Next("sqd workspace add <name> --dir <path> --" + string(ag) + " " + name)
 	return nil
 }
 
-// accountFromFlags checks the flags of account add before anything is read or written.
+// accountFromFlags checks the flags of account add before anything is read or written, so a
+// mistyped flag is a usage error and never a problem of the profile.
 func accountFromFlags(cmd *cobra.Command, ag profile.Agent, name string, o accountAddOptions) (profile.Account, error) {
 	acct := profile.Account{Name: name, Agent: ag, Plan: o.plan, Auth: profile.Auth(o.auth), Secret: secret.Ref(o.secret)}
 	switch {
@@ -246,6 +248,10 @@ func accountFromFlags(cmd *cobra.Command, ag profile.Agent, name string, o accou
 		return acct, usageWhy(cmd, msg.Text("usage.invalid_value", map[string]string{"value": o.auth, "flag": "--auth"}), msg.Text("usage.why_auth", nil))
 	case ag == profile.AgentClaude && o.plan == "":
 		return acct, usageWhy(cmd, msg.Text("usage.missing_plan", nil), msg.Text("usage.why_plan", nil))
+	case ag == profile.AgentClaude && !profile.ValidPlan(o.plan):
+		return acct, usageWhy(cmd, msg.Text("usage.invalid_value", map[string]string{"value": o.plan, "flag": "--plan"}), msg.Text("usage.why_plan", nil))
+	case ag == profile.AgentClaude && acct.Auth == profile.AuthWIF && o.plan != "api":
+		return acct, usageWhy(cmd, msg.Text("usage.wif_plan", nil), msg.Text("usage.why_wif_plan", nil))
 	case acct.Auth == profile.AuthAPIKey && o.secret == "":
 		return acct, usageWhy(cmd, msg.Text("usage.missing_secret", nil), msg.Text("usage.why_secret", nil))
 	case acct.Auth != profile.AuthAPIKey && o.secret != "":
@@ -311,11 +317,9 @@ func tomlString(s string) string {
 
 // confirmAppend shows the table to append to the profile at path and asks; it reports
 // whether to go on. A dry run shows the table and stops; a no leaves the file as it is.
-// Appending changes the user's file, so the default answer is no.
+// Appending changes the user's file, so the default answer is no. The caller has checked
+// the table with profile.CheckAppend.
 func (a *app) confirmAppend(path, table string, dryRun bool) (bool, error) {
-	if err := profile.CheckAppend(path, table, a.getenv); err != nil {
-		return false, err
-	}
 	p := a.printer()
 	p.Line(msg.Text("profile.append", map[string]string{"path": p.Path(path)}))
 	for _, line := range strings.Split(strings.TrimSuffix(table, "\n"), "\n") {

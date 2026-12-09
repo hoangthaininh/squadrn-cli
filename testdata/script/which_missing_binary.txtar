@@ -1,0 +1,26 @@
+# Without the agent binary, which still explains the workspace, account and variables, marks
+# the binary missing and ends with dependency.missing, exit 4; the JSON keeps its keys.
+machine
+rm $WORK/fake/codex
+mkdir $WORK/only
+exec sh -c 'ln -s "$(command -v sqd)" "$WORK/only/sqd"'
+env PATH=$WORK/only:$WORK/fake:/usr/bin:/bin
+cd $HOME/work/acme/api
+! exec sqd which codex
+stdout '^codex runs with account acme-codex of workspace acme\.$'
+stdout '^account +acme-codex$'
+stdout '^binary +\(missing\)$'
+stdout '^ +CODEX_HOME=~/.local/share/squadrn/accounts/codex/acme-codex$'
+stderr '^error: codex is not installed$'
+exec sh -c 'sqd which codex > /dev/null 2>&1; echo "exit $?"'
+stdout '^exit 4$'
+
+! exec sqd which codex --json
+stdout '"account": "acme-codex"'
+stdout '"real_binary": null'
+stdout '"binary_found": false'
+stdout '"code": "dependency.missing"'
+! stderr .
+
+exec sqd which claude --json
+stdout '"binary_found": true'

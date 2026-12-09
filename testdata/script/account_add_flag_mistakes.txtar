@@ -1,0 +1,27 @@
+# A mistake in the flags of account add is a usage error, exit 2, said in terms of the flag,
+# and the profile is not touched; a name in use is account.exists, exit 1.
+fresh
+cp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
+
+! exec sqd account add claude new-claude --auth subscription --plan maxx --yes
+stderr '^error: invalid value "maxx" for --plan$'
+stderr '^  Use pro, max, ultra, team, enterprise or api\.$'
+stderr '^  Run: sqd account add --help$'
+! stderr 'profile has'
+exec sh -c 'sqd account add claude new-claude --auth subscription --plan maxx --yes 2>/dev/null; echo "exit $?"'
+stdout '^exit 2$'
+
+! exec sqd account add claude new-claude --auth wif --plan max --yes
+stderr '^error: --auth wif needs --plan api on a Claude account$'
+
+! exec sqd account add claude acme-claude --auth subscription --plan max --yes
+stderr '^error: account "acme-claude" already exists$'
+exec sh -c 'sqd account add claude acme-claude --auth subscription --plan max --yes 2>/dev/null; echo "exit $?"'
+stdout '^exit 1$'
+cmp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
+
+# A flag error honors --json even when --json comes after the flag that failed.
+! exec sqd sync --nope --json
+stdout '"code": "usage.invalid"'
+stdout '"message": "unknown flag --nope"'
+! stderr .

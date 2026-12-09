@@ -26,11 +26,13 @@ type Options struct {
 	Color   string // auto (or empty), always or never
 	JSON    bool
 	Quiet   bool
-	Verbose bool
 	Yes     bool
 	Command string // command path after "sqd", such as "account add"; for hints and JSON
-	Home    string // paths under it are shown with ~
-	Getenv  func(string) string
+	// Retry is the command line after "sqd" that answers yes, shell-quoted: the arguments
+	// as typed plus --yes, for the Run: line of usage.confirmation_required.
+	Retry  string
+	Home   string // paths under it are shown with ~
+	Getenv func(string) string
 }
 
 // Printer writes all user-facing output. Its methods may be called from several goroutines,
@@ -82,7 +84,7 @@ func newPrinter(stdout, stderr *os.File, opts Options, isTerm func(*os.File) boo
 	return p
 }
 
-// Status prints one check result: a level label (ok, warn, fail, skip), an area and a message.
+// Status prints one check result: a level label (ok, info, warn, fail), an area and a message.
 // Quiet mode keeps failures only; JSON mode prints nothing.
 func (p *Printer) Status(level, area, message string) {
 	if p.opts.JSON || (p.opts.Quiet && level != "fail") {
@@ -95,31 +97,31 @@ func (p *Printer) Status(level, area, message string) {
 	_ = p.write(p.out, fmt.Sprintf("  %s %-7s %s\n", label, msg.Escape(area), msg.Escape(message)))
 }
 
-var levelStyles = map[string]style{"ok": green, "info": cyan, "warn": yellow, "fail": red, "skip": dim}
+var levelStyles = map[string]style{"ok": green, "info": cyan, "warn": yellow, "fail": red}
 
-// Error prints err in three parts: what happened, why, and what to run next. An error that
-// is not a *msg.Error is a bug and is shown as internal.unexpected. In JSON mode the error
-// goes into the JSON envelope on stdout instead.
+// Error prints err in three parts: what happened, why, and what to run next, after the
+// problems the error counts, one "  <path>: <message>" line each. An error that is not a
+// *msg.Error is a bug and is shown as internal.unexpected. In JSON mode the error, problems
+// included, goes into the JSON envelope on stdout instead.
 func (p *Printer) Error(err error) {
 	e := asMsg(err)
 	if p.opts.JSON {
 		_ = p.JSON(p.opts.Command, nil, []*msg.Error{e})
 		return
 	}
-	_ = p.write(p.err, p.threeParts(paint(p.errColor, red, msg.Text("error.label", nil)), e))
+	var b strings.Builder
+	for _, pr := range e.Problems {
+		b.WriteString("  " + msg.Escape(ProblemLine(pr)) + "\n")
+	}
+	_ = p.write(p.err, b.String()+p.threeParts(paint(p.errColor, red, msg.Text("error.label", nil)), e))
 }
 
-// Problem prints one problem of a list the error after it counts, such as the rules a
-// profile breaks: "  <path>: <message>" on stderr. JSON mode prints none.
-func (p *Printer) Problem(path, message string) {
-	if p.opts.JSON {
-		return
+// ProblemLine is one problem of a list as text: "<path>: <message>", or the message alone.
+func ProblemLine(pr msg.Problem) string {
+	if pr.Path == "" {
+		return pr.Message
 	}
-	line := message
-	if path != "" {
-		line = path + ": " + message
-	}
-	_ = p.write(p.err, "  "+msg.Escape(line)+"\n")
+	return pr.Path + ": " + pr.Message
 }
 
 // Warn prints a problem that does not stop the command, in the three parts of an error under
@@ -164,11 +166,11 @@ func (p *Printer) threeParts(label string, e *msg.Error) string {
 // hint renders "Run: <command>", or "Next: <command>" when next is true. Only the command is
 // colored, so what looks runnable can be copied and run.
 func hint(color, next bool, command string) string {
-	label := msg.Text("hint.run", map[string]string{"command": ""})
+	label := msg.Text("hint.run", nil)
 	if next {
-		label = msg.Text("hint.next", map[string]string{"command": ""})
+		label = msg.Text("hint.next", nil)
 	}
-	return paint(color, dim, strings.TrimSpace(label)) + " " + paint(color, cyan, command)
+	return paint(color, dim, label) + " " + paint(color, cyan, command)
 }
 
 // Next ends a successful result with the command to run next, on stdout. Quiet and JSON modes
@@ -202,14 +204,6 @@ func (p *Printer) Line(text string) {
 		return
 	}
 	_ = p.write(p.out, msg.Escape(text)+"\n")
-}
-
-// Verbose prints a detail line on stderr, only with --verbose and never in JSON mode.
-func (p *Printer) Verbose(line string) {
-	if !p.opts.Verbose || p.opts.JSON {
-		return
-	}
-	_ = p.write(p.err, paint(p.errColor, dim, msg.Escape(line))+"\n")
 }
 
 // Table prints rows under a header on stdout, columns aligned two spaces apart and the last

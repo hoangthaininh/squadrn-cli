@@ -40,8 +40,8 @@ var ErrInterrupted = errors.New("apply interrupted")
 
 // Apply writes the plan through the intent journal (INV-7): it records every change with its
 // before and target hashes, backs up and writes each file or link atomically, saves the
-// manifest and then removes the journal. The caller holds the lock and has run Recover. With
-// DryRun it only validates. Each path appears once; a file change to a path that is a symlink
+// manifest and then removes the journal. The caller holds the lock and has run Recover; a
+// dry run prints the plan and never calls it. Each path appears once; a file change to a path that is a symlink
 // is refused, and so is a JSONKey change, which Reconcile folds into its file. A Do change
 // runs in its place in the order, outside the journal. If a write fails, a file changed since
 // the plan was made, or opts.Done closes, Apply stops there: the changes already made stay
@@ -55,7 +55,7 @@ func (pl Plan) Apply(m *Manifest, opts ApplyOptions) error {
 // Apply as a crash would, without any cleanup.
 func (pl Plan) apply(m *Manifest, opts ApplyOptions, crashPoint func(string) error) error {
 	steps, err := pl.steps(m, opts)
-	if err != nil || opts.DryRun {
+	if err != nil {
 		return err
 	}
 	journalPath := filepath.Join(m.dir, journalFile)
@@ -201,7 +201,7 @@ func (pl Plan) steps(m *Manifest, opts ApplyOptions) ([]step, error) {
 		if err != nil {
 			return nil, err
 		}
-		if c.Planned && before != c.Before && !opts.DryRun {
+		if c.Planned && before != c.Before {
 			return nil, msg.New("state.file_changed", map[string]string{"path": c.Path})
 		}
 		s := step{Action: c.Action, Path: c.Path, Before: before, Keys: c.Keys}

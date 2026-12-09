@@ -47,7 +47,10 @@ func (r *runner) machine(p *probes) []Check {
 	case timedOut(p.git.err):
 		add(problem(scope, LevelWarn, "git", r.timeout("git --version")))
 	default:
-		add(problem(scope, LevelWarn, "git", missing("git", msg.Text("doctor.purpose.git", nil), msg.Text("doctor.url.git", nil))))
+		add(problem(scope, LevelWarn, "git", missing("git", msg.Text("init.git_purpose", nil), msg.Text("url.git", nil))))
+	}
+	if r.d.HostErr != nil {
+		add(problemWith(scope, LevelFail, "squadrn", msg.Text("doctor.host_failed", nil), asMsg(r.d.HostErr)))
 	}
 	if r.d.Machine == nil {
 		return append(out, r.nameConflict(scope)...)
@@ -77,12 +80,14 @@ func (r *runner) shims(scope string, used []profile.Agent) []Check {
 			ok = append(ok, string(a))
 			continue
 		}
-		where := msg.Text("doctor.not_found", nil)
-		if found {
-			where = xdg.Abbreviate(path, r.d.Home)
+		if !found {
+			out = append(out, problem(scope, LevelFail, "shim", msg.New("shim.missing", map[string]string{
+				"agent": string(a), "dir": xdg.Abbreviate(dir, r.d.Home),
+			})))
+			continue
 		}
 		out = append(out, problem(scope, LevelFail, "shim", msg.New("shim.not_first", map[string]string{
-			"agent": string(a), "path": where, "dir": xdg.Abbreviate(dir, r.d.Home),
+			"agent": string(a), "path": xdg.Abbreviate(path, r.d.Home), "dir": xdg.Abbreviate(dir, r.d.Home),
 		})))
 	}
 	if len(out) > 0 || len(ok) == 0 {
@@ -195,7 +200,7 @@ func (r *runner) instructions(scope string) []Check {
 			if acct.Agent != profile.AgentClaude {
 				continue
 			}
-			settings, err := readSettings(agent.AccountDir(r.d.Dirs, acct))
+			settings, err := readAccountSettings(agent.AccountDir(r.d.Dirs, acct))
 			if err != nil {
 				continue // a missing account is reported in its workspace
 			}
@@ -265,6 +270,10 @@ func (r *runner) nameConflict(scope string) []Check {
 // warning; hooks that run another program fail every hook, so that is a failure.
 func (r *runner) core(scope string) []Check {
 	coreMissing := []Check{problem(scope, LevelWarn, "plugin", msg.New("state.core_missing", map[string]string{"version": r.d.Version}))}
+	if _, err := os.Lstat(agent.CoreDir(r.d.Dirs, r.d.Version)); err != nil {
+		return []Check{problemWith(scope, LevelWarn, "plugin", msg.Text("doctor.core.not_unpacked", map[string]string{"version": r.d.Version}),
+			msg.New("state.core_missing", map[string]string{"version": r.d.Version}))}
+	}
 	bins, err := hookBinaries(r.hooksFile())
 	if err != nil {
 		return coreMissing

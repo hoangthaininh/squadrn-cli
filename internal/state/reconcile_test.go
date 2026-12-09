@@ -461,9 +461,6 @@ func TestApply_DoChangesRunInOrderOutsideTheJournal(t *testing.T) {
 	if !reflect.DeepEqual(order, []string{"do"}) || len(e.manifest().Entries) != 1 {
 		t.Fatalf("order = %v, entries = %+v", order, e.manifest().Entries)
 	}
-	if err := pl.Apply(e.manifest(), ApplyOptions{Stamp: stamp, DryRun: true}); err != nil || len(order) != 1 {
-		t.Fatalf("a dry run ran a Do change: %v %v", order, err)
-	}
 }
 
 func TestApply_StopsAtStepBoundaryWhenDone(t *testing.T) {
@@ -773,6 +770,61 @@ func TestApply_RefusesAPathChangedSinceThePlan(t *testing.T) {
 			}
 			if content(t, e.path("settings.json")) != `{"model":"sonnet"}` {
 				t.Error("Apply overwrote the save made after the plan")
+			}
+		})
+	}
+}
+
+// A file that held only squadrn's keys goes when they all go, instead of staying as {}.
+func TestReconcile_CleanupDeletesAnEmptiedSettingsFile(t *testing.T) {
+	e := newReconcileEnv(t)
+	path := e.path("settings.json")
+	e.sync(keyChanges(path, managedKeys))
+
+	pl, notices := e.sync(nil)
+
+	if len(pl) != 1 || pl[0].Action != ActionDelete || len(notices) != 0 {
+		t.Fatalf("plan = %+v, notices = %v", pl, notices)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("settings.json is still there: %v", err)
+	}
+	if n := len(e.manifest().Entries); n != 0 {
+		t.Errorf("manifest keeps %d entries, want none", n)
+	}
+}
+
+// Cleanup alone, as at uninstall, keeps a settings file it cannot edit, with a notice,
+// rather than failing the whole plan; a sync that wants keys there still stops.
+func TestReconcile_CleanupKeepsALinkOrBrokenFile(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		breakFile func(e reconcileEnv, path string)
+	}{
+		{"not JSON", func(e reconcileEnv, _ string) { e.write("settings.json", `{"permissions": `) }},
+		{"a link", func(e reconcileEnv, path string) {
+			e.write("elsewhere.json", "{}")
+			if err := os.Remove(path); err != nil {
+				e.t.Fatal(err)
+			}
+			if err := os.Symlink(e.path("elsewhere.json"), path); err != nil {
+				e.t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newReconcileEnv(t)
+			path := e.path("settings.json")
+			e.sync(keyChanges(path, managedKeys))
+			tt.breakFile(e, path)
+
+			pl, notices, err := Reconcile(nil, e.manifest(), everywhere)
+
+			if err != nil || len(pl) != 0 || len(notices) != 1 || notices[0].Path != path || notices[0].Key != "" {
+				t.Fatalf("Reconcile() = %+v, %v, %v", pl, notices, err)
+			}
+			if _, _, err := Reconcile(keyChanges(path, managedKeys), e.manifest(), everywhere); err == nil {
+				t.Fatal("a sync that wants keys in the file went on")
 			}
 		})
 	}

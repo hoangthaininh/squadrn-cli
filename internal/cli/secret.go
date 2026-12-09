@@ -132,6 +132,7 @@ func (a *app) runSecretCheck(ctx context.Context) error {
 		p.Line(msg.Text("secret.check_clean", map[string]string{"count": count}))
 	default:
 		p.Line(msg.Text("secret.check_summary", map[string]string{"fail": strconv.Itoa(failed), "count": count}))
+		p.Run(errs[0])
 		return exitCode(exitCheckFailed)
 	}
 	return nil

@@ -144,9 +144,9 @@ func showRows(ws profile.Workspace, settings string, path func(string) string, n
 	c := ws.Agent
 	row := func(label, value string) []string { return []string{label, orNone(value, none)} }
 	return row(msg.Text("field.workspace", nil), ws.Name), [][]string{
-		row(strings.ToLower(msg.Text("field.dir", nil)), path(ws.Dir)),
-		row(strings.ToLower(msg.Text("field.claude", nil)), ws.Claude),
-		row(strings.ToLower(msg.Text("field.codex", nil)), ws.Codex),
+		row(msg.Text("field.row.dir", nil), path(ws.Dir)),
+		row(msg.Text("field.row.claude", nil), ws.Claude),
+		row(msg.Text("field.row.codex", nil), ws.Codex),
 		row(msg.Text("field.policy", nil), ws.Policy),
 		row(msg.Text("field.client", nil), ws.Client),
 		row(msg.Text("field.toolchains", nil), strings.Join(c.Toolchains, ", ")),

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // RecoveryReport says what Recover did with a journal left by an interrupted run.
@@ -159,6 +160,29 @@ func (m *Manifest) recordLandedKeys(s step) {
 		}
 	}
 }
+
+// Sweep deletes what a killed process left in dirs: the temporary files of WriteAtomic and
+// Link, and the folders the shim and sync unpack the core plugin into, named .sqd-unpack-.
+// Only entries older than age go, since a shim, which takes no lock, may be unpacking now.
+func Sweep(age time.Duration, dirs ...string) {
+	cutoff := time.Now().Add(-age)
+	for _, dir := range dirs {
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			name := e.Name()
+			if !strings.HasPrefix(name, tempPrefix) && !strings.HasPrefix(name, unpackPrefix) {
+				continue
+			}
+			if fi, err := e.Info(); err != nil || fi.ModTime().After(cutoff) {
+				continue
+			}
+			_ = os.RemoveAll(filepath.Join(dir, name))
+		}
+	}
+}
+
+// unpackPrefix names the temporary folders of the core plugin, as the shim and sync make them.
+const unpackPrefix = ".sqd-unpack-"
 
 // removeTemps deletes temporary files WriteAtomic left in dir when its process was killed.
 func removeTemps(dir string) {

@@ -51,15 +51,18 @@ type Deps struct {
 	// ProfileErr says why the profile could not be loaded.
 	Machine    *workspace.Machine
 	ProfileErr error
-	Dirs       xdg.Dirs
-	Home       string
-	Getenv     func(string) string
-	GOOS       string
-	Version    string // squadrn's own
-	Self       string // the running squadrn binary
-	Only       string // check only this workspace; "" checks all
-	Timeout    time.Duration
-	Now        time.Time
+	// HostErr says why squadrn could not describe its own binary to the adapters; the
+	// account checks need it, so Machine is nil then too.
+	HostErr error
+	Dirs    xdg.Dirs
+	Home    string
+	Getenv  func(string) string
+	GOOS    string
+	Version string // squadrn's own
+	Self    string // the running squadrn binary
+	Only    string // check only this workspace; "" checks all
+	Timeout time.Duration
+	Now     time.Time
 	// Approval compares the profile HEAD with trusted_commit: profile.not_approved when the
 	// HEAD is not a commit the user approved, else nil. Nil skips the check.
 	Approval func(ctx context.Context) *msg.Error
@@ -169,8 +172,17 @@ func problemWith(scope, level, area, message string, e *msg.Error) Check {
 	return Check{Scope: scope, Level: level, Area: area, Message: message, Code: e.Code, Problem: e}
 }
 
-// asMsg returns err as a catalog error, or internal.unexpected when it is not one.
+// asMsg returns err as a catalog error, or internal.unexpected when it is not one. A profile
+// that breaks rules keeps its list of problems.
 func asMsg(err error) *msg.Error {
+	var invalid *profile.ValidationError
+	if errors.As(err, &invalid) {
+		e := msg.New("profile.invalid", map[string]string{"count": strconv.Itoa(len(invalid.Problems))})
+		for _, pr := range invalid.Problems {
+			e.Problems = append(e.Problems, msg.Problem{Path: pr.Path, Message: pr.Message})
+		}
+		return e
+	}
 	var e *msg.Error
 	if errors.As(err, &e) {
 		return e

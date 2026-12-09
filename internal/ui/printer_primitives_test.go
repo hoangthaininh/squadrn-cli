@@ -43,17 +43,6 @@ func TestNext_PrintsTheCommandOnStdout(t *testing.T) {
 	}
 }
 
-func TestVerbose_OnlyWithVerbose(t *testing.T) {
-	h := newHarness(t, Options{}, false)
-	h.p.Verbose("hidden")
-	v := newHarness(t, Options{Verbose: true}, false)
-	v.p.Verbose("reading\nprofile")
-
-	if h.stderr(t) != "" || v.stderr(t) != "reading\\nprofile\n" || v.stdout(t) != "" {
-		t.Fatalf("quiet stderr = %q, verbose stderr = %q", h.stderr(t), v.stderr(t))
-	}
-}
-
 func TestTable_AlignsColumnsAndEscapesCells(t *testing.T) {
 	h := newHarness(t, Options{}, false)
 
@@ -113,7 +102,6 @@ func TestProgress_IsErasedAroundOtherOutputAndAtTheEnd(t *testing.T) {
 
 	done := h.p.Progress("checking\naccounts")
 	h.p.Status("ok", "profile", "valid")
-	h.p.Verbose("not shown")
 	done()
 
 	wantErr := "checking\\naccounts" + eraseLine + "checking\\naccounts" + eraseLine
@@ -174,7 +162,6 @@ func TestErr_NamesStandardError(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	h.p.Verbose("x")
 	h.p.Error(errors.New("boom"))
 
 	if err := h.p.Err(); err == nil || !strings.HasPrefix(err.Error(), "could not write standard error: ") {
@@ -206,7 +193,7 @@ func TestJSON_SplitsHintAndNote(t *testing.T) {
 		err        *msg.Error
 		hint, note string
 	}{
-		{"command only", msg.New("state.invalid", map[string]string{"file": "x"}), "sqd doctor", ""},
+		{"command only", msg.New("state.core_missing", map[string]string{"version": "1.0.0"}), "sqd sync", ""},
 		{"note only", msg.New("state.locked", nil), "", "Wait for it to finish, then run the command again."},
 		{"command and note", msg.New("internal.unexpected", map[string]string{"summary": "x"}), "sqd doctor --json", ", then attach the output to a GitHub issue"},
 		{"unknown code", msg.New("made.up", nil), "sqd doctor --json", ", then attach the output to a GitHub issue"},
@@ -259,5 +246,38 @@ func TestJSON_WriteFailureIsIOFailed(t *testing.T) {
 	var e *msg.Error
 	if !errors.As(err, &e) || e.Code != "state.io_failed" || !errors.Is(h.p.Err(), err) {
 		t.Fatalf("JSON() = %v, Err() = %v", err, h.p.Err())
+	}
+}
+
+// The problems an error counts come before it in text, and in its JSON as problems; an error
+// without any has no problems key.
+func TestError_ListsProblems(t *testing.T) {
+	e := msg.New("profile.invalid", map[string]string{"count": "1"})
+	e.Problems = []msg.Problem{{Path: "account.x.plan", Message: "must be pro\nor max"}}
+
+	h := newHarness(t, Options{}, false)
+	h.p.Error(e)
+	if got := h.stderr(t); !strings.HasPrefix(got, "  account.x.plan: must be pro\\nor max\nerror: profile has 1 problem\n") {
+		t.Fatalf("stderr = %q", got)
+	}
+
+	j := newHarness(t, Options{JSON: true}, false)
+	j.p.Error(e)
+	var env struct {
+		Errors []struct {
+			Problems []map[string]string `json:"problems"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal([]byte(j.stdout(t)), &env); err != nil || len(env.Errors) != 1 {
+		t.Fatalf("stdout = %q, %v", j.stdout(t), err)
+	}
+	if p := env.Errors[0].Problems; len(p) != 1 || p[0]["path"] != "account.x.plan" || p[0]["message"] != "must be pro\nor max" {
+		t.Fatalf("problems = %v", p)
+	}
+
+	k := newHarness(t, Options{JSON: true}, false)
+	k.p.Error(msg.New("state.locked", nil))
+	if strings.Contains(k.stdout(t), "problems") {
+		t.Fatalf("an error without problems has the key: %s", k.stdout(t))
 	}
 }

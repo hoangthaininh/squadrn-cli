@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"time"
@@ -84,6 +85,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		if err != nil {
 			return err
 		}
+		state.Sweep(time.Hour, filepath.Join(dirs.Data, "core"), agent.ShimDir(dirs))
 	}
 	m, err := workspace.Load(dirs, home, a.getenv, Version())
 	if err != nil {
