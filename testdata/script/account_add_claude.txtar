@@ -22,7 +22,8 @@ exec sqd account add claude beta-claude --auth subscription --plan max --yes
 stdout '^Added account beta-claude to the profile\.$'
 stdout '^Next: sqd account login beta-claude$'
 stdout '^Next: git -C ~/.config/squadrn/profile diff$'
-exec sh -c 'head -c "$(wc -c < "$WORK/before.toml")" "$HOME/.config/squadrn/profile/squadrn.toml" | cmp - "$WORK/before.toml"'
+exec sh -c 'head -c "$(wc -c < "$WORK/before.toml")" "$HOME/.config/squadrn/profile/squadrn.toml" > "$WORK/prefix.toml"'
+cmp $WORK/prefix.toml $WORK/before.toml
 grep '^\[account.beta-claude\]$' $HOME/.config/squadrn/profile/squadrn.toml
 grep '^plan  = "max"$' $HOME/.config/squadrn/profile/squadrn.toml
 exec sh -c 'ls -ld "$HOME/.local/share/squadrn/accounts/claude/beta-claude" | cut -c1-10'
