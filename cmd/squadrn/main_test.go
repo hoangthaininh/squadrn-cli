@@ -126,7 +126,8 @@ func cmdMachine(ts *testscript.TestScript, neg bool, args []string) {
 
 // versionedAgent stands in for a real agent that sync detects: --version and --help answer
 // like the real ones (the help's Commands section has a wrapped description and an alias),
-// anything else prints its arguments and environment. FAKE_CLAUDE_VERSION and FAKE_CODEX_VERSION override
+// claude auth status, claude plugin list and codex login status answer as signed in with
+// the core plugin loaded, anything else prints its arguments and environment. FAKE_CLAUDE_VERSION and FAKE_CODEX_VERSION override
 // the versions, which default to ones compat has tested.
 const versionedAgent = `#!/bin/sh
 name=$(basename "$0")
@@ -148,7 +149,21 @@ Commands:
 
 HELP
 	;;
-*) echo "real $name args: $*"; env | sort ;;
+*)
+	case "$name $1 $2" in
+	"claude auth status")
+		# Signed in to the account folder it was started for; FAKE_AUTH_METHOD overrides how.
+		printf '{"loggedIn": true, "authMethod": "%s", "email": "dev@acme.com", "configDirectory": "%s", "apiKeySource": "sk-ant-fake-key-from-status"}\n' \
+			"${FAKE_AUTH_METHOD:-claude.ai}" "$CLAUDE_CONFIG_DIR"
+		exit 0 ;;
+	"claude plugin list")
+		echo '[{"id": "squadrn-core@inline", "enabled": true}]'
+		exit 0 ;;
+	"codex login status")
+		echo "Logged in using ChatGPT" >&2
+		exit 0 ;;
+	esac
+	echo "real $name args: $*"; env | sort ;;
 esac
 `
 

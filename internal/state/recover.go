@@ -169,3 +169,27 @@ func removeTemps(dir string) {
 		}
 	}
 }
+
+// Pending counts the changes a journal left by an interrupted run still holds, without
+// finishing them or taking the lock, for sqd doctor. A journal that Recover would refuse is
+// state.invalid.
+func Pending(stateDir string) (int, error) {
+	path := filepath.Join(stateDir, journalFile)
+	b, err := os.ReadFile(path) //nolint:gosec // the journal lives in squadrn's own state directory
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, readErr(path, err)
+	}
+	var j journal
+	if err := decodeStrict(b, &j); err != nil || j.Schema != stateSchema {
+		return 0, invalid(path)
+	}
+	for _, s := range j.Steps {
+		if !validStep(stateDir, s) {
+			return 0, invalid(path)
+		}
+	}
+	return len(j.Steps), nil
+}

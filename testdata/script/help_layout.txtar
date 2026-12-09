@@ -21,6 +21,7 @@ Examples:
   sqd help version  Show help for one command
 
 Commands:
+  doctor      Check shims, sign-ins, versions and secrets; spends no tokens
   env         Print the environment the shim sets in this directory
   run         Run an agent with the account of this workspace
   secret      Check the secret references of the profile

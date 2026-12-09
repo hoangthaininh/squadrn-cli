@@ -1,0 +1,21 @@
+# After sync, doctor finds nothing wrong: exit 0, the spec's layout, no session opened.
+fresh
+exec sqd sync --yes
+exec sqd doctor
+stdout '^machine$'
+stdout '^  ok    shim    claude and codex resolve to ~/\.local/share/squadrn/shims$'
+stdout '^  ok    claude  version 2\.1\.337 \(tested range \S+ to \S+\)$'
+stdout '^workspace acme  \(~/work/acme\)$'
+stdout '^  ok    claude  account acme-claude, signed in with a claude\.ai subscription$'
+stdout '^  ok    plugin  squadrn-core \S+ loaded, hooks point to /\S+$'
+stdout '^  ok    codex   account acme-codex, signed in with ChatGPT$'
+stdout '^All checks passed\.$'
+! stdout 'sk-ant'
+! stderr .
+
+# --workspace limits the workspace scope to one workspace; a wrong name is a usage error.
+exec sqd doctor --workspace home
+stdout '^workspace home  \(~/code\)$'
+! stdout '^workspace acme'
+! exec sqd doctor --workspace nope
+stderr '^error: unknown workspace "nope"'

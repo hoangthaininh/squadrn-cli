@@ -1,0 +1,11 @@
+# A claude before the shims on PATH runs without the workspace's account.
+fresh
+exec sqd sync --yes
+mkdir $WORK/early
+cp $WORK/fake/claude $WORK/early/claude
+chmod 755 $WORK/early/claude
+env PATH=$WORK/early:$PATH
+! exec sqd doctor
+stdout '^  fail  shim    claude on PATH is \S+/early/claude'
+! stdout 'claude and codex resolve to'
+stdout '^1 failure, 0 warnings$'

@@ -95,7 +95,7 @@ func (p *Printer) Status(level, area, message string) {
 	_ = p.write(p.out, fmt.Sprintf("  %s %-7s %s\n", label, msg.Escape(area), msg.Escape(message)))
 }
 
-var levelStyles = map[string]style{"ok": green, "warn": yellow, "fail": red, "skip": dim}
+var levelStyles = map[string]style{"ok": green, "info": cyan, "warn": yellow, "fail": red, "skip": dim}
 
 // Error prints err in three parts: what happened, why, and what to run next. An error that
 // is not a *msg.Error is a bug and is shown as internal.unexpected. In JSON mode the error
@@ -165,6 +165,21 @@ func (p *Printer) Next(command string) {
 		return
 	}
 	_ = p.write(p.out, hint(p.outColor, true, msg.Escape(command))+"\n")
+}
+
+// Run ends a check that found problems with what to do about e, on stdout: "Run: <command>"
+// and its note, or the note alone when no command fixes it. Quiet and JSON modes print
+// nothing.
+func (p *Printer) Run(e *msg.Error) {
+	if p.opts.JSON || p.opts.Quiet {
+		return
+	}
+	command, note := msg.RunParts(e)
+	if command == "" {
+		_ = p.write(p.out, msg.Escape(note)+"\n")
+		return
+	}
+	_ = p.write(p.out, hint(p.outColor, false, msg.Escape(command))+msg.Escape(note)+"\n")
 }
 
 // Line prints a summary line on stdout, such as the count at the end of a check. Quiet and
