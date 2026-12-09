@@ -1,0 +1,128 @@
+name: docs-check
+
+# Tells the maintainer when Claude Code or Codex changed a behavior squadrn depends on: the
+# sections listed in tools/docscheck/docs.toml, the pages of each docs index, and the
+# subcommands of the newest agent releases. A change opens an issue, or comments on the open
+# one; docs.toml is updated by hand after checking squadrn against the new text.
+
+on:
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.report.outputs.changed }}
+      report: ${{ steps.report.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # go run would turn every exit status into 1, so the tool is built once.
+      - name: Build docscheck
+        run: go build -o "$RUNNER_TEMP/docscheck" ./tools/docscheck
+
+      # Exit status bit 1 is a change and goes to the issue; bit 2 means something could not
+      # be checked and fails the run. Both can be set.
+      - name: Compare the docs
+        run: |
+          set +e
+          "$RUNNER_TEMP/docscheck" >"$RUNNER_TEMP/docs.txt" 2>&1
+          echo $? >"$RUNNER_TEMP/docs.code"
+          cat "$RUNNER_TEMP/docs.txt"
+
+      # The newest releases, without signing in: --help opens no session. The npm packages are
+      # the installs both docs list (Claude Code: Setup, Install with npm; Codex: CLI, npm).
+      - name: Install the newest agents
+        run: |
+          npm install -g --prefix "$RUNNER_TEMP/agents" @anthropic-ai/claude-code@latest @openai/codex@latest
+          echo "$RUNNER_TEMP/agents/bin" >>"$GITHUB_PATH"
+
+      - name: Compare the subcommands
+        run: |
+          set +e
+          claude --version
+          codex --version
+          "$RUNNER_TEMP/docscheck" -commands >"$RUNNER_TEMP/commands.txt" 2>&1
+          echo $? >"$RUNNER_TEMP/commands.code"
+          cat "$RUNNER_TEMP/commands.txt"
+
+      # Runs after a failed step too, so a change already found still reaches the issue. A
+      # step that did not run counts as not checked.
+      - name: Report
+        id: report
+        if: ${{ !cancelled() }}
+        run: |
+          docs=$(cat "$RUNNER_TEMP/docs.code" 2>/dev/null || echo 2)
+          commands=$(cat "$RUNNER_TEMP/commands.code" 2>/dev/null || echo 2)
+          part() {
+            echo "## $1"
+            echo '```'
+            if [ -f "$2" ]; then
+              # Two parts of 100 lines of 300 bytes stay under the 65536 limit of an issue body.
+              grep -v '^same ' "$2" | head -n 100 | cut -c 1-300
+              lines=$(grep -vc '^same ' "$2")
+              if [ "$lines" -gt 100 ]; then echo "... $((lines - 100)) more lines in the run log"; fi
+            else
+              echo "(did not run)"
+            fi
+            echo '```'
+          }
+          {
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            part docscheck "$RUNNER_TEMP/docs.txt"
+            part 'docscheck -commands' "$RUNNER_TEMP/commands.txt"
+          } >"$RUNNER_TEMP/report.md"
+          changed=false
+          if [ $((docs & 1)) = 1 ] || [ $((commands & 1)) = 1 ]; then changed=true; fi
+          delimiter="report_$(openssl rand -hex 16)"
+          {
+            echo "changed=$changed"
+            echo "report<<$delimiter"
+            cat "$RUNNER_TEMP/report.md"
+            echo "$delimiter"
+          } >>"$GITHUB_OUTPUT"
+          if [ "$docs" -gt 3 ] || [ $((docs & 2)) = 2 ]; then echo "::error::docscheck could not check everything (exit $docs)"; exit 1; fi
+          if [ "$commands" -gt 3 ] || [ $((commands & 2)) = 2 ]; then echo "::error::docscheck -commands could not check everything (exit $commands)"; exit 1; fi
+
+  # Runs no code from the repository or from npm: it only files what the check job found, also
+  # when part of the check could not run.
+  issue:
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.changed == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPORT: ${{ needs.check.outputs.report }}
+        run: |
+          title="docscheck: the agent docs or commands changed"
+          printf '%s\n' "$REPORT" >"$RUNNER_TEMP/body.md"
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi

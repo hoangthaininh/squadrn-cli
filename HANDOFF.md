@@ -1,91 +1,81 @@
-# Handoff: release
+# Handoff: docs check
 
 ## Goal
-`sqd self uninstall`, `install.sh`, the full `.goreleaser.yaml` (archives, checksums, cosign
-signing, SBOM, release, Homebrew cask) and `.github/workflows/release.yml`. Done when
-`make check` is green; `uninstall_restores_home` passes; the installer refuses a wrong
-checksum and a wrong signature against a fake release server; and the GoReleaser snapshot
-release runs.
+`tools/docscheck` and `.github/workflows/docs-check.yml`. Done when `make check` is green and,
+against fake docs pages, the tool reports `same`, `changed` and `missing` correctly.
 
 ## Allowed files
-`install.sh`, `.goreleaser.yaml`, `.github/workflows/{release,ci}.yml`, `Makefile`,
-`README.md`, `internal/cli/{self_uninstall,root,version}.go` and tests,
-`internal/state/unline.go` and test, `internal/msg/catalog.go`,
-`cmd/squadrn/{main_test,install_test}.go`, `testdata/script/{uninstall_*,help_layout}.txtar`,
-`docs/spec.md`, `docs/adr/0025-release.md`.
+`tools/docscheck/**` (code, tests, `docs.toml`, `sections/`, `index/`),
+`.github/workflows/docs-check.yml`, `internal/agent/help.go` and test (moved from
+`internal/cli/sync_plan.go` and `sync_test.go`), `Makefile`, `docs/spec.md`,
+`docs/adr/0026-docscheck.md`, `HANDOFF.md`.
 
 ## Decisions and reasons
-Approved by the owner on 2026-12-09 ("ok duyệt hết theo đề xuất, làm đi"); all in ADR 0025.
-- Homebrew is a cask (`homebrew_casks`), not the deprecated `brews` formula. It targets
-  macOS, links `sqd` too, and clears the quarantine flag after Homebrew checked the SHA-256.
-  On Linux, users install with `install.sh`. `sqd version` reads `Caskroom/squadrn/` as
-  homebrew.
-- `sqd self uninstall [--purge] [--dry-run] [--yes]`, with new texts `uninstall.*` added to
-  the spec table.
-- The branch was cut from `main` after PR #25 merged.
-- `syft` and `cosign` are installed on this Mac with Homebrew.
+Approved by the owner on 2026-12-09: the diff comes from stored section text, new pages from
+stored page lists, and `-commands` is part of this milestone. All in ADR 0026.
+- `-record` writes `sections/<id>.md` and `index/<host>.txt`, never `docs.toml`.
+- A section runs from an exact-text ATX heading to the next heading of the same or a higher
+  level. Headings in fences and in block quotes do not count. A duplicate heading is `missing`.
+- The spec's 25 ids stay; 30 more ids `<id>.<part>` track other sections of the same
+  behavior, 12 of them one per settings key in `agents.toml` (all but `$schema`).
+- Status `error`. The exit status is bits: 1 for any change (including new or removed index
+  pages, and a dep page that left its index), 2 for what could not be checked, 3 for both.
+- `-commands`: a new subcommand exits 1. A listed one missing from `--help` is only printed,
+  since `claude daemon` is hidden from `claude --help` (2.1.340).
+- docs-check.yml: weekly and by hand. The check job is read-only and installs the newest
+  agents with npm without signing in. A separate job with `issues: write` opens the issue or
+  comments on the open one.
 
-Decided and recorded (no observable change, or forced by the tools):
-- The snapshot is `goreleaser release --snapshot --clean --skip=sign` (`make snapshot`).
-  Open-source GoReleaser has no `signs.if` (it is a Pro feature), and `cmd` and `artifacts`
-  take no templates. Keyless cosign outside the workflow would ask for a browser sign-in and
-  write the signer to the public Rekor log.
-- `release.yml`:
-  - runs `ci.yml` through `workflow_call`, with a concurrency group per tag;
-  - checks the tap token, that the tag is a version, and that it is on `main`;
-  - releases as a draft, verifies with the identity install.sh uses, then publishes.
-- `install.sh` refuses:
-  - a version outside `[0-9A-Za-z.+-]` that does not start with `d.d.d`;
-  - checksums.txt without exactly one line for the archive;
-  - a SHA-256 that is not 64 hex digits;
-  - a squadrn in the archive that is a link or not a file.
-  It extracts only `squadrn`, uses `--proto '=https' --tlsv1.2`, and replaces the binary with
-  a rename. Its texts live in the script: it runs before any binary exists.
-- PATH lines are removed by `state.PlanLineRemoval`. It picks between the two ways
-  `AppendLine` can have joined the text by the recorded `before` hash.
-- A failed `claude daemon stop --any` is reported only when `claude daemon status` (exit 1
-  when none runs, per the CLI reference) says a supervisor runs.
-- A folder holding a file the user changed is not deleted whole. The backups of kept files
-  stay in the state folder. Empty folders squadrn made stay. The config folder stays.
-- Only a release binary in the install.sh folder is deleted; anything else is left with a
-  hint. Editor and line edits are saved to the manifest one by one.
-- `sqd hel`, `helo` and `HELP` still suggest `help`, not the new `self`.
-- `testdata` checks: `snapshot` lists every file and link under HOME. The fake `claude`
-  answers `daemon stop` and `daemon status`. Extra script: `uninstall_keeps_user_changes`.
+Decided and recorded (no observable change):
+- `parseCommands` became `agent.ParseCommands`, shared by sync and docscheck. A test checks
+  that neither `cmd/squadrn` nor `internal/...` depends on `tools/docscheck`.
+- Fetches: HTTPS only; the three index hosts only, redirects included; 30 s; 8 MiB; User-Agent
+  `squadrn-docscheck`.
+- Spec fixes: the Codex index URL (`https://learn.chatgpt.com/llms.txt`; the old
+  `developers.openai.com/codex/llms.txt` answers 308 to `learn.chatgpt.com/docs/llms.txt`), and
+  `code.claude.com/docs/llms.txt` in the features table. `code.claude.com/llms.txt` serves the
+  same file.
+- docscheck output is for the maintainer and is not in `internal/msg`.
 
 ## Done and not done
-Done: everything in the goal; four uninstall testscripts; `cmd/squadrn/install_test.go`
-(sh and dash, 16 refusals each, a real HTTPS server and the real curl); README install
-section; spec and ADR 0025.
-Not done: no tag, no real release, no push to a tap (outside this milestone by request).
-GitHub artifact attestations (SLSA L2) and the reproducible-build job are 1.0 goals in the
-spec, not this milestone.
+Done: the tool, 55 deps with real hashes from the live docs on 2026-12-09, recorded
+sections and page lists, the workflow, `make docscheck`, the spec, ADR 0026.
+Not done: the workflow has not run on GitHub (no push). The baseline hashes record the docs
+as they are today. Every squadrn behavior was checked against these pages in earlier
+milestones; this milestone did not check each one again.
 
 ## Verification
-- `make check`: exit 0 (golangci-lint 0 issues, govulncheck none, `go test -race ./...`).
-- `make cover`: all packages over their floor, total 90.4%.
-- `make snapshot` (`goreleaser release --snapshot --clean --skip=sign`, GoReleaser 2.20.2,
-  syft 1.57.2): exit 0. It made 4 archives, 4 SBOMs, `checksums.txt` and the cask, and did
-  not call cosign. The darwin/amd64 binary prints its version.
-- `goreleaser check`: valid, no deprecated keys. `actionlint`: clean. `shellcheck -s sh
-  install.sh` and `dash -n`: clean.
-- Mutation check: disabling install.sh's checksum comparison fails 5 installer tests, and
-  disabling the cosign check fails 2.
-- No real account or token was used; every agent and cosign in the tests is fake.
-- `/code-review` (high): 9 findings, all fixed, with a test where one was possible:
-  - (important) the cask had no `sqd`;
-  - (important) uninstall deleted a release binary it had not installed, and failed late on
-    a root-owned one;
-  - (important) the manifest was not saved between edits outside Apply;
-  - (nit) `hel`/`helo` suggested `self`;
-  - (nit) the plan showed the state folder deleted when its backups stay;
-  - (nit) the purge count included stray files;
-  - (nit) the release was published before its signature was verified, and an empty tap
-    token was not caught;
-  - (nit) two tags on one commit shared a CI concurrency group;
-  - (nit) a trailing slash in SQUADRN_INSTALL_DIR gave a needless PATH hint.
+- `make check`: exit 0. `make cover`: total 90.5%.
+- Live run (2026-12-09): `go run ./tools/docscheck` gives 55 same, 0 changed, 0 missing,
+  exit 0. `-commands` with Claude Code 2.1.340 and codex-cli 0.171.0: 0 new; `claude daemon`
+  is not in the help; exit 0.
+- llms.txt: all three indexes answer 200 with `- [Title](https://….md)` entries (231, 1030
+  and 216 distinct pages). All 25 pages answer 200 without a redirect, and every dep's page
+  is in its index (a test checks this against the recorded lists).
+- `actionlint` on docs-check.yml: clean.
+- No real account or token was used; `--help` opens no session.
+- `/code-review` (high): 10 findings. 9 fixed, with a test where one was possible; 1 already
+  in the code before this milestone, left open (below):
+  - (important) `go run` turns exit 2 into 1. The workflow now builds the tool once.
+  - (important) the Report step was skipped when npm failed, so a change already found was
+    lost. It now runs unless the run was cancelled, and a step that did not run counts as
+    not checked.
+  - (important) exit 2 outranked 1, so an error hid a change. The exit status is now bits.
+  - (nit) an agent missing from `agents.toml` would make every subcommand look new;
+  - (nit) the recorded page list was assumed sorted;
+  - (nit) `-commands -record` silently recorded nothing; it is now refused;
+  - (nit) the issue body was cut by bytes inside a code fence; each part is now cut by lines;
+  - (nit) a code block indented 4 or more spaces was not seen as code;
+  - (nit) a one-line helper in the wrong file.
 
-## To check on a real machine (release)
+## Open: propose before changing
+- `agent.ParseCommands` reads only the first word of each Commands line. It misses clap's
+  `[aliases: …]`, which `codex --help` prints, so `codex a` (an alias of `apply`) is treated
+  as a prompt and gets the workspace arguments, and `-commands` cannot see a new alias. The
+  behavior predates this milestone. Fixing it changes what the shim does, so it needs
+  approval.
+
+## Carried over from release: to check on a real machine
 - The first tag: the keyless signature, `cosign verify-blob` with the release.yml identity,
   the draft publish step, and the cask push with `HOMEBREW_TAP_TOKEN`.
 - `brew install hoangthaininh/tap/squadrn` on macOS. Whether the quarantine step runs, both
@@ -98,7 +88,7 @@ spec, not this milestone.
 - `sqd self uninstall` on this Mac: the existing `~/.local/bin/squadrn` is a link to
   `~/.local/share/squadrn/bin`, an older layout this code does not know. Not run here.
 
-## Risks for review
+## Carried over from release: risks for review
 - Without cosign, install.sh checks integrity only: `checksums.txt` comes from the same
   place as the archive. The warning says so.
 - The cask's `xattr` step bypasses Gatekeeper for an unnotarized binary. Apple may disable

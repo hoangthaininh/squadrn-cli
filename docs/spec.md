@@ -1728,7 +1728,7 @@ Khi review, vài phát hiện chắc chắn có giá trị hơn nhiều phát hi
 
 ### Ma trận khai thác Claude Code
 
-Mục tiêu không phải bật mọi tính năng, mà là mọi tính năng đều được xét có chủ đích. Bảng dưới đi qua toàn bộ các nhóm trong chỉ mục docs chính thức (`code.claude.com/llms.txt`) và ghi quyết định cho từng nhóm. Khi Claude Code ra tính năng mới, `tools/docscheck` báo trang mới và bảng này được cập nhật.
+Mục tiêu không phải bật mọi tính năng, mà là mọi tính năng đều được xét có chủ đích. Bảng dưới đi qua toàn bộ các nhóm trong chỉ mục docs chính thức (`code.claude.com/docs/llms.txt`) và ghi quyết định cho từng nhóm. Khi Claude Code ra tính năng mới, `tools/docscheck` báo trang mới và bảng này được cập nhật.
 
 | Nhóm | Tính năng | Quyết định | Trong squadrn |
 | --- | --- | --- | --- |
@@ -2219,7 +2219,24 @@ used_by  = ["sync", "env", "doctor"]
 | `api.wif` | Biến federation, ANTHROPIC\_CONFIG\_DIR, profile đang active | WIF reference |
 | `api.models` | Model ID mà mỗi bí danh trỏ tới | Models overview |
 
-Cách chạy: `go run ./tools/docscheck` tải chỉ mục docs (code.claude.com/docs/llms.txt của Claude Code, platform.claude.com/llms.txt cho trang Claude API và Workload Identity Federation, `llms.txt` của Codex), tải bản markdown của từng trang, cắt đúng phần theo tiêu đề, chuẩn hóa khoảng trắng, tính hash và so. Kết quả mỗi mục là `same`, `changed` (kèm diff) hoặc `missing`; có mục đổi thì thoát với mã khác 0. Nhịp: bắt buộc sạch trước mỗi bản phát hành; CI chạy hằng tuần và mở issue khi có mục đổi; chạy lại khi nâng khoảng phiên bản trong `internal/compat/agents.toml`.
+Một id có thêm phần sau (`claude.auth-precedence.setup-token`, `claude.settings.<khóa>`) theo dõi một mục khác của cùng hành vi, khi một tiêu đề không chứa hết hành vi đó. `claude.settings.<khóa>` có cho mọi khóa trong `settings_keys` của `internal/compat/agents.toml` trừ `$schema`, vì `$schema` không phải là một thiết lập. Đầu file có một bảng `[[index]]` cho mỗi chỉ mục; trang của mọi mục phải thuộc host của một chỉ mục.
+
+Cách chạy: `go run ./tools/docscheck` (hoặc `make docscheck`) tải ba chỉ mục docs: `https://code.claude.com/docs/llms.txt` của Claude Code, `https://platform.claude.com/llms.txt` cho trang Claude API và Workload Identity Federation, và `https://learn.chatgpt.com/llms.txt` của Codex (`developers.openai.com/codex/llms.txt` chuyển hướng về đó). Sau đó nó tải bản markdown của từng trang và cắt phần theo tiêu đề. Một phần chạy từ tiêu đề ATX có chữ đúng bằng `section` tới tiêu đề kế tiếp cùng cấp hoặc cao hơn, nên gồm cả mục con. Tiêu đề trong khối code và trong khối trích dẫn không tính. Phần cắt ra được chuẩn hóa: bỏ khoảng trắng ở hai đầu dòng, gộp khoảng trắng liền nhau, bỏ dòng trống. Rồi nó tính hash `sha256` và so. Kết quả mỗi mục:
+- `same`;
+- `changed`, kèm diff với bản đã lưu trong `tools/docscheck/sections/<id>.md`;
+- `missing`: trang trả 404 hoặc 410, không còn tiêu đề, hoặc có hai tiêu đề trùng chữ;
+- `error`: lỗi mạng, HTTP khác, hoặc chuyển hướng ra ngoài ba host. Kết quả này không nói gì về docs.
+
+Danh sách trang của mỗi chỉ mục được so với `tools/docscheck/index/<host>.txt` để báo trang mới và trang mất. Mục có trang không còn trong chỉ mục cũng được báo. Mã thoát là tổng các bit:
+- 0: không có gì đổi;
+- bit 1: có mục `changed` hoặc `missing`, hoặc có trang thêm hay mất;
+- bit 2: có phần không kiểm được.
+
+Vì vậy 3 nghĩa là vừa có thay đổi vừa có phần không kiểm được, và lỗi ở một chỗ không che mất thay đổi ở chỗ khác.
+
+`-record` ghi lại `sections/` và `index/` từ lần đọc đó, để lần sau có diff và danh sách trang. Công cụ không bao giờ ghi `docs.toml`: người duy trì kiểm squadrn với văn bản mới rồi tự sửa `hash` và `verified`.
+
+`-commands` so mục Commands trong `--help` của `claude` và `codex` trên PATH với `session` và `non_session` (bỏ cờ). Có lệnh con mới thì bật bit 1. Lệnh có trong danh sách nhưng không có trong `--help` chỉ được in ra: agent ẩn một số lệnh (`claude daemon`), và `--help` không phân biệt lệnh ẩn với lệnh đã bỏ. Nhịp: bắt buộc sạch trước mỗi bản phát hành; CI chạy hằng tuần và mở issue khi có mục đổi; chạy lại khi nâng khoảng phiên bản trong `internal/compat/agents.toml`.
 
 ## Kiểm thử và CI
 
