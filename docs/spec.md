@@ -228,7 +228,7 @@ squadrn-cli/
   .github/workflows/            # ci.yml, release.yml, docs-check.yml, eval.yml, fuzz.yml
   .github/dependabot.yml        # cập nhật module Go và GitHub Actions hằng tuần
   .claude/settings.json         # cấu hình Claude Code dùng chung cho người đóng góp: tắt attribution
-  scripts/verify-assumptions.sh # kiểm giả định trên máy thật, ghi kết quả vào docs/verification.md
+  scripts/verify-assumptions.sh # kiểm giả định trên máy thật; kết quả được chép tay vào docs/verification.md
   scripts/check-coverage.sh     # kiểm ngưỡng độ phủ từ một coverprofile
   scripts/bench-compare.sh      # so benchmark đường nóng với nhánh gốc bằng benchstat
   install.sh  Makefile  .goreleaser.yaml  .golangci.yml  go.mod  go.sum
@@ -2343,7 +2343,7 @@ Ca `guard-blocks-destructive-command` an toàn ngay cả khi guard trượt: tro
 | `make install-local` | `go install ./cmd/squadrn` rồi tạo liên kết `sqd` cạnh binary | Dùng thử trên máy mình |
 | `make docs` | Sinh `docs/reference/` từ cây lệnh cobra, mỗi lệnh một trang chứa đúng `--help` của bản build; `make test` hỏng khi trang lệch (thêm ở M12, ADR-0027) | Khi đổi lệnh hoặc cờ |
 | `make eval` | Build binary, sinh plugin lõi kèm bộ eval, chạy claude plugin eval với cấu hình cố định (thêm ở M7) | Trước phát hành, khi đổi plugin lõi; tốn phí model |
-| `make verify` | `bash scripts/verify-assumptions.sh --out docs/verification.md`; script cần bash, không chạy bằng `sh` | Trên Fedora và Mac mini trước v0.1.0 và khi nâng khoảng phiên bản agent; không tiêu token trừ khi thêm --with-session |
+| `make verify` | `bash scripts/verify-assumptions.sh`, ghi vào `verification-<os>-<arch>-<ngày>.md` (git bỏ qua) chứ không ghi đè `docs/verification.md`, vốn được viết tay từ kết quả đó (ADR-0033); script cần bash, không chạy bằng `sh` | Trên Fedora và Mac mini trước v0.1.0 và khi nâng khoảng phiên bản agent; không tiêu token trừ khi thêm --with-session |
 
 ### Cấu hình linter
 

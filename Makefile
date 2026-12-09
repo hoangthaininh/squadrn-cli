@@ -69,4 +69,4 @@ install-local:
 	fi
 
 verify:
-	bash scripts/verify-assumptions.sh --out docs/verification.md
+	bash scripts/verify-assumptions.sh
