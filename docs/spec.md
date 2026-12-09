@@ -331,6 +331,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0032 | Ngưỡng phiên bản agent: `ceiling` trong `agents.toml` (minor kế tiếp từ 1.0, năm minor với 0.x); dưới ngưỡng thì `sync` chạy, `doctor` in `info`; mã `agent.version_unsupported` và `agent.version_unreadable`; `ceiling` trong `sqd version --json` |
 | 0033 | Cài đặt và phát hành: `install.sh` chỉ cách cài pre-release khi chưa có bản chính thức và in bước `sqd init --template` đúng khi thư mục cài chưa ở `PATH`; `checksums.txt` gồm `install.sh`; cask không do GoReleaser đẩy mà do `release.yml` đẩy sau khi công bố; banner pre-release và khoảng trắng của release notes, bỏ scope `ci`/`docscheck`; `version.update_prerelease`; `make verify` không ghi đè `docs/verification.md` |
 | 0034 | GitHub: lint một lần và test trên bốn nền tảng, job `ci` gom kết quả cho branch protection, release có `preflight`, build provenance, cask đẩy sau khi công bố, actionlint và zizmor, form issue và template PR |
+| 0035 | Skill `commit-message` theo quy ước commit của chính repo, chỉ dùng Conventional Commits khi repo không có; mô tả không còn đọc như điều kiện kích hoạt cho model |
 
 ### Hợp đồng mã nguồn
 
@@ -1898,11 +1899,11 @@ disable-model-invocation: true
 ```yaml
 # skills/commit-message/SKILL.md (frontmatter)
 name: commit-message
-description: Writes a Conventional Commits message from the staged diff. Use when the user asks for a commit message or wants to commit staged changes.
+description: Writes a commit message for the staged changes in the repository's own commit convention, or Conventional Commits when it has none, and commits after confirmation.
 disable-model-invocation: true
 ```
 
-Thân skill `commit-message`: chỉ đọc `git diff --staged`; dòng tiêu đề theo `type(scope): mô tả`, tối đa 72 ký tự, mệnh lệnh, không chấm cuối; hỏi trước khi chạy `git commit -F -`. Kèm ba ví dụ đầu vào và đầu ra, chẳng hạn diff thêm kiểm tra hạn token cho `fix(auth): reject expired refresh tokens`, diff chỉ đổi tài liệu cho `docs(readme): document shim installation on macOS`, và diff đổi nhiều package cho một dòng tiêu đề kèm thân liệt kê từng thay đổi.
+Thân skill `commit-message`: chỉ đọc `git diff --staged`; theo quy ước commit của chính repo (quy tắc trong `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, cấu hình commitlint, `.gitmessage`, hoặc mẫu chung của 20 tiêu đề gần nhất trong `git log`); chỉ khi repo không có quy ước mới dùng `type(scope): mô tả`, tối đa 72 ký tự, mệnh lệnh, không chấm cuối (ADR-0035); hỏi trước khi chạy `git commit -F -`. Kèm ba ví dụ cho repo không có quy ước riêng đầu vào và đầu ra, chẳng hạn diff thêm kiểm tra hạn token cho `fix(auth): reject expired refresh tokens`, diff chỉ đổi tài liệu cho `docs(readme): document shim installation on macOS`, và diff đổi nhiều package cho một dòng tiêu đề kèm thân liệt kê từng thay đổi.
 
 ### Khóa `settings.json` do `sync` quản lý
 
