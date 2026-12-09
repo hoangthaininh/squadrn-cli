@@ -44,8 +44,8 @@ the docs or the safer reading.
    the code its message already uses.
 8. **Help.**
    - A mistyped command can be suggested `help` (cobra skips it).
-   - The Docs line links the README root until the docs have a section per command (M12);
-     the `#command` anchors pointed nowhere.
+   - The Docs line links the README root until the docs have a section per command (the user
+     docs work); the `#command` anchors pointed nowhere.
    - The program name at the start of the Usage line is cyan, the spec's "product name in
      `--help`".
    - Cobra's hidden `__complete` and `__completeNoDesc` commands are unknown commands until

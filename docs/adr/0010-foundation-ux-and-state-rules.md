@@ -41,10 +41,10 @@ left behavior users and scripts can observe undefined:
 ## Consequences
 
 - `docs/spec.md` gains the new code and messages, the prompt rule, the `SQUADRN_HOME` layout
-  and this ADR's row; the M12 troubleshooting guide needs a `state.invalid` entry.
+  and this ADR's row; the user troubleshooting guide needs a `state.invalid` entry.
 - `sqd sync > plan.txt` can still ask for confirmation, while `sqd sync < /dev/null` fails with
   `usage.confirmation_required` instead of waiting for input.
 
 ## Status
 
-Accepted, 2026-12-04, approved by the project owner during M1.
+Accepted, 2026-12-04, approved by the project owner during the foundation work.

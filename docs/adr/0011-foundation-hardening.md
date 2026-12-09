@@ -21,7 +21,7 @@ inconsistent or left open:
 ## Decision
 
 1. `msg` escapes every placeholder value: C0 and C1 controls, DEL, invalid UTF-8 and the
-   bidirectional override and isolate characters print as `\n`, `\x1b`, `‮` and so on.
+   bidirectional override and isolate characters print as `\n`, `\x1b`, `\u202e` and so on.
    The printer escapes check areas, messages, plan paths and JSON keys the same way.
 2. Usage errors keep the public code `usage.invalid` and take their first line from the
    catalog: `unknown command "{name}"`, `unexpected argument "{name}"` (a command without
@@ -55,8 +55,8 @@ inconsistent or left open:
 - JSON output carries the same escaped values in `message` and `hint`: a consumer that
   prints them to a terminal stays safe, and a hint for a path holding control characters was
   not runnable unquoted anyway.
-- A workspace written as `Café` in NFC does not match a directory spelled in NFD; the M12
-  troubleshooting guide should say so.
+- A workspace written as `Café` in NFC does not match a directory spelled in NFD; the
+  user troubleshooting guide should say so.
 
 ## Status
 

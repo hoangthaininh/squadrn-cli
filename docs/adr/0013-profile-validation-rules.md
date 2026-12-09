@@ -2,7 +2,7 @@
 
 ## Context
 
-Milestone M2 implements `profile.Load`, every validation rule, `WorkspaceFor`, `Model` and
+The profile work implements `profile.Load`, every validation rule, `WorkspaceFor`, `Model` and
 `AppendTable`. The spec's rule list left several observable points open or wrong: how each
 problem is worded, whether unknown keys count, what "Opus" and "an open allow rule" mean,
 what a domain is, how a Codex account uses Workload Identity Federation, and how
@@ -52,8 +52,8 @@ what a domain is, how a Codex account uses Workload Identity Federation, and how
     verification list.
 11. **Syntax errors.** A TOML syntax error stops the decoder, so it is reported as the only
     problem, with line, column and reason. Every value problem is still reported together.
-12. **JSON Schema.** Generating `schema/squadrn.schema.json` moves to M9 in the milestone
-    table.
+12. **JSON Schema.** Generating `schema/squadrn.schema.json` moves to the management-commands
+    work in the implementation plan.
 13. **Problem paths of list entries** carry the index, `agent.allow[2]`, so a repeated or
     long list points at the entry to fix.
 14. **`dir` may not contain control characters**: no directory matches a NUL, and the value
@@ -73,7 +73,7 @@ what a domain is, how a Codex account uses Workload Identity Federation, and how
 - `agent.domains` entries with a port are refused, although Claude Code's
   `sandbox.network.allowedDomains` accepts `host:port` (Sandboxing, "Network isolation");
   a later change can allow them.
-- `agent.model` and `agent.advisor` are checked by shape until `internal/compat` (M5)
+- `agent.model` and `agent.advisor` are checked by shape until `internal/compat` (the adapters work)
   lists known models; toolchains are a fixed list until then.
 
 ## Status
