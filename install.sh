@@ -31,15 +31,23 @@ need() {
 }
 
 fetch() {
-	curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$2" "$1" || die "could not download $1"
+	curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$2" "$1" ||
+		die "could not download $1; the releases are listed at $releases"
 }
 
 # latest prints the version of the newest release, read from the redirect of releases/latest.
+# With only pre-releases published, GitHub redirects to the list of releases instead.
 latest() {
 	url=$(curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "$releases/latest") ||
 		die "could not find the latest release at $releases/latest"
 	case "$url" in
 	*/releases/tag/*) printf '%s\n' "${url##*/releases/tag/}" ;;
+	*/releases | */releases/)
+		printf '%s\n' "error: squadrn has no stable release yet, only pre-releases for testing." \
+			"To install a pre-release, pick its version at $releases and run:" \
+			"  curl -fsSL $releases/download/v<version>/install.sh | SQUADRN_VERSION=<version> sh" >&2
+		exit 1
+		;;
 	*) die "could not find the latest release at $releases/latest" ;;
 	esac
 }
@@ -167,14 +175,15 @@ main() {
 		ln -s squadrn "$link"
 	fi
 
+	# sqd init --template is the first step in the docs; off PATH, the full path works now.
 	case ":${PATH:-}:" in
-	*":$dir:"*) ;;
+	*":$dir:"*) say "Next: $name init --template" ;;
 	*)
 		say "$dir is not on your PATH. Add this line to your shell's startup file:"
 		say "  export PATH=\"$dir:\$PATH\""
+		say "Next: $dir/$name init --template"
 		;;
 	esac
-	say "Next: $name init"
 }
 
 main "$@"

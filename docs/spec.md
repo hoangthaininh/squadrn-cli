@@ -2130,9 +2130,11 @@ Người muốn đọc trước khi chạy: tải `install.sh` về, đọc, r�
 4. Kiểm checksum của archive bằng `sha256sum` (Linux) hoặc `shasum -a 256` (macOS); sai thì xóa và dừng, không cài gì.
 5. Giải nén và cài vào `~/.local/bin/squadrn` bằng đổi tên nguyên tử; không dùng `sudo`.
 6. Tạo liên kết `sqd`, trừ khi máy đã có một `sqd` khác; khi đó chỉ cài tên đầy đủ và cảnh báo.
-7. Nếu `~/.local/bin` chưa có trong `PATH`, in dòng cần thêm; rồi in bước tiếp theo `sqd init`.
+7. In bước tiếp theo `sqd init --template`. Nếu thư mục cài chưa có trong `PATH`, in trước dòng cần thêm, và bước tiếp theo dùng đường dẫn đầy đủ của binary, vì `sqd` chưa gọi được (ADR-0033).
 
 Tùy chọn qua biến môi trường: `SQUADRN_VERSION` (cài phiên bản cụ thể), `SQUADRN_INSTALL_DIR` (thư mục khác).
+
+Khi repo chưa có bản chính thức nào, chỉ có pre-release, `releases/latest` chuyển hướng về trang danh sách release: script dừng, nói chưa có bản chính thức và in lệnh cài một pre-release với `SQUADRN_VERSION=<phiên-bản>` cùng địa chỉ trang release. Tải thất bại (thường do gõ sai `SQUADRN_VERSION`) cũng in địa chỉ trang đó (ADR-0033).
 
 ### Homebrew và cập nhật
 
