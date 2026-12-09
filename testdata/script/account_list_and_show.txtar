@@ -1,0 +1,17 @@
+# account list and show describe the profile's accounts; show never prints a secret value.
+fresh
+exec sqd account list
+stdout '^NAME +AGENT +PLAN +AUTH +DIR$'
+stdout '^acme-claude +claude +max +subscription +~/.local/share/squadrn/accounts/claude/acme-claude$'
+stdout '^acme-codex +codex +- +subscription +~/.local/share/squadrn/accounts/codex/acme-codex$'
+exec sqd account list --json
+stdout '"name": "acme-codex"'
+stdout '"plan": null'
+stdout '"config_dir": "\S+/accounts/codex/acme-codex"'
+exec sqd account show acme-claude
+stdout '^account +acme-claude$'
+stdout '^workspaces +acme, shared$'
+exec sqd account show acme-claude --json
+stdout '"workspaces": \['
+! exec sqd account show acme-claud
+stderr '^error: unknown account "acme-claud"$'

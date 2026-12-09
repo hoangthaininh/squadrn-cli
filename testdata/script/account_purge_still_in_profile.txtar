@@ -1,0 +1,20 @@
+# purge deletes only the folder of an account the profile no longer has, after the user
+# types its name.
+fresh
+mkdir $HOME/.local/share/squadrn/accounts/claude/acme-claude
+! exec sqd account purge acme-claude --yes
+stderr '^error: account "acme-claude" is still in the profile$'
+exists $HOME/.local/share/squadrn/accounts/claude/acme-claude
+
+mkdir $HOME/.local/share/squadrn/accounts/claude/old-claude
+! exec sqd account purge old-claude
+stderr '^error: confirmation needed but no terminal is attached$'
+exec sqd account purge old-claude --dry-run
+stdout '^would delete ~/.local/share/squadrn/accounts/claude/old-claude$'
+exists $HOME/.local/share/squadrn/accounts/claude/old-claude
+exec sqd account purge old-claude --yes
+stdout '^Sign out first with sqd account logout old-claude'
+stdout '^Deleted ~/.local/share/squadrn/accounts/claude/old-claude\.$'
+! exists $HOME/.local/share/squadrn/accounts/claude/old-claude
+exec sqd account purge old-claude --yes
+stdout '^Account old-claude has no folder on this machine; nothing to delete\.$'

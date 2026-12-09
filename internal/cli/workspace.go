@@ -22,7 +22,7 @@ func (a *app) newWorkspaceCmd() *cobra.Command {
 			return cmd.Help()
 		},
 	}
-	cmd.AddCommand(a.newWorkspaceListCmd(), a.newWorkspaceShowCmd())
+	cmd.AddCommand(a.newWorkspaceListCmd(), a.newWorkspaceShowCmd(), a.newWorkspaceAddCmd())
 	return cmd
 }
 

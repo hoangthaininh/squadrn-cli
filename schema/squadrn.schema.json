@@ -1,0 +1,238 @@
+{
+  "$comment": "Generated from internal/profile by make schema; do not edit.",
+  "$id": "https://raw.githubusercontent.com/hoangthaininh/squadrn-cli/main/schema/squadrn.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "account": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
+          "auth": {
+            "enum": [
+              "subscription",
+              "api-key",
+              "wif"
+            ],
+            "type": "string"
+          },
+          "identity": {
+            "format": "email",
+            "type": "string"
+          },
+          "plan": {
+            "enum": [
+              "pro",
+              "max",
+              "ultra",
+              "team",
+              "enterprise",
+              "api"
+            ],
+            "type": "string"
+          },
+          "secret": {
+            "description": "Reference to the API key, such as pass:openai/acme-ci; never the key.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "auth"
+        ],
+        "type": "object"
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{1,31}$"
+      },
+      "type": "object"
+    },
+    "defaults": {
+      "additionalProperties": false,
+      "properties": {
+        "secret_backend": {
+          "enum": [
+            "pass",
+            "keychain",
+            "onepassword",
+            "env"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "schema": {
+      "const": 1,
+      "type": "integer"
+    },
+    "tier": {
+      "additionalProperties": false,
+      "properties": {
+        "claude": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "balanced": {
+                "type": "string"
+              },
+              "deep": {
+                "type": "string"
+              },
+              "fast": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "propertyNames": {
+            "enum": [
+              "pro",
+              "max",
+              "ultra",
+              "team",
+              "enterprise",
+              "api"
+            ]
+          },
+          "type": "object"
+        },
+        "codex": {
+          "additionalProperties": false,
+          "properties": {
+            "balanced": {
+              "type": "string"
+            },
+            "deep": {
+              "type": "string"
+            },
+            "fast": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "workspace": {
+      "additionalProperties": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": {
+            "additionalProperties": false,
+            "properties": {
+              "advisor": {
+                "type": "string"
+              },
+              "allow": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "code_mode": {
+                "type": "boolean"
+              },
+              "cross_session": {
+                "type": "boolean"
+              },
+              "domains": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "effort": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ],
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "tier": {
+                "enum": [
+                  "fast",
+                  "balanced",
+                  "deep"
+                ],
+                "type": "string"
+              },
+              "toolchains": {
+                "items": {
+                  "enum": [
+                    "pnpm",
+                    "npm",
+                    "yarn",
+                    "bun",
+                    "go",
+                    "uv"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "claude": {
+            "pattern": "^[a-z][a-z0-9-]{1,31}$",
+            "type": "string"
+          },
+          "client": {
+            "type": "string"
+          },
+          "codex": {
+            "pattern": "^[a-z][a-z0-9-]{1,31}$",
+            "type": "string"
+          },
+          "dir": {
+            "description": "Absolute path or one that starts with ~/.",
+            "type": "string"
+          },
+          "gate": {
+            "additionalProperties": false,
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "timeout": {
+                "pattern": "^[0-9]+(\\.[0-9]+)?(ms|s|m)$",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "dir"
+        ],
+        "type": "object"
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{1,31}$"
+      },
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema"
+  ],
+  "title": "squadrn profile (squadrn.toml)",
+  "type": "object"
+}

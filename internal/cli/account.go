@@ -1,0 +1,348 @@
+package cli
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/secret"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
+)
+
+func (a *app) newAccountCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "account",
+		Short:   msg.Text("help.account.short", nil),
+		Example: msg.Text("help.account.examples", nil),
+		Args:    unknownCommand,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cmd.Help()
+		},
+	}
+	cmd.AddCommand(a.newAccountListCmd(), a.newAccountShowCmd(), a.newAccountAddCmd(),
+		a.newAccountLoginCmd(), a.newAccountLogoutCmd(), a.newAccountPurgeCmd())
+	return cmd
+}
+
+func (a *app) newAccountListCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "list",
+		Short:   msg.Text("help.account.list.short", nil),
+		Example: msg.Text("help.account.list.examples", nil),
+		Args:    unknownCommand,
+		RunE: func(*cobra.Command, []string) error {
+			return a.runAccountList()
+		},
+	}
+	a.jsonFlag(cmd)
+	return cmd
+}
+
+// runAccountList lists the accounts of the profile with the folder each one signs in from.
+func (a *app) runAccountList() error {
+	m, err := a.machine()
+	if err != nil {
+		return err
+	}
+	p := a.printer()
+	names := slices.Sorted(maps.Keys(m.Profile.Accounts))
+	if a.json {
+		list := make([]map[string]any, 0, len(names))
+		for _, name := range names {
+			acct := m.Profile.Accounts[name]
+			list = append(list, map[string]any{
+				"name": acct.Name, "agent": acct.Agent, "plan": nullable(acct.Plan), "auth": acct.Auth,
+				"config_dir": agent.AccountDir(m.Dirs, acct),
+			})
+		}
+		return p.JSON(a.command, map[string]any{"accounts": list}, nil)
+	}
+	none := msg.Text("field.none", nil)
+	rows := make([][]string, 0, len(names))
+	for _, name := range names {
+		acct := m.Profile.Accounts[name]
+		rows = append(rows, []string{acct.Name, string(acct.Agent), orNone(acct.Plan, none), string(acct.Auth), p.Path(agent.AccountDir(m.Dirs, acct))})
+	}
+	p.Table([]string{msg.Text("field.name", nil), msg.Text("field.agent", nil), msg.Text("field.plan", nil), msg.Text("field.auth", nil), msg.Text("field.dir", nil)}, rows)
+	return nil
+}
+
+func (a *app) newAccountShowCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "show <name>",
+		Short:   msg.Text("help.account.show.short", nil),
+		Example: msg.Text("help.account.show.examples", nil),
+		Args:    accountArg,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.runAccountShow(cmd, args[0])
+		},
+	}
+	a.jsonFlag(cmd)
+	return cmd
+}
+
+// runAccountShow shows one account: how it signs in, its folder, and the workspaces that use
+// it. The secret is shown as its reference, which is not secret; never its value.
+func (a *app) runAccountShow(cmd *cobra.Command, name string) error {
+	m, err := a.machine()
+	if err != nil {
+		return err
+	}
+	acct, err := findAccount(cmd, m.Profile, name)
+	if err != nil {
+		return err
+	}
+	var used []string
+	for _, wsName := range slices.Sorted(maps.Keys(m.Profile.Workspaces)) {
+		ws := m.Profile.Workspaces[wsName]
+		if ws.Claude == name || ws.Codex == name {
+			used = append(used, wsName)
+		}
+	}
+	dir := agent.AccountDir(m.Dirs, acct)
+	p := a.printer()
+	if a.json {
+		return p.JSON(a.command, map[string]any{"account": map[string]any{
+			"name": acct.Name, "agent": acct.Agent, "plan": nullable(acct.Plan), "auth": acct.Auth,
+			"secret": nullable(string(acct.Secret)), "identity": nullable(acct.Identity),
+			"config_dir": dir, "workspaces": nonNil(used),
+		}}, nil)
+	}
+	none := msg.Text("field.none", nil)
+	row := func(label, value string) []string { return []string{label, orNone(value, none)} }
+	p.Table(row(msg.Text("field.account", nil), acct.Name), [][]string{
+		row(strings.ToLower(msg.Text("field.agent", nil)), string(acct.Agent)),
+		row(strings.ToLower(msg.Text("field.plan", nil)), acct.Plan),
+		row(strings.ToLower(msg.Text("field.auth", nil)), string(acct.Auth)),
+		row(msg.Text("field.secret", nil), string(acct.Secret)),
+		row(msg.Text("field.identity", nil), acct.Identity),
+		row(strings.ToLower(msg.Text("field.dir", nil)), p.Path(dir)),
+		row(msg.Text("field.workspaces", nil), strings.Join(used, ", ")),
+	})
+	return nil
+}
+
+// findAccount returns the account name of p, or a usage error that suggests the nearest name.
+func findAccount(cmd *cobra.Command, p *profile.Profile, name string) (profile.Account, error) {
+	acct, ok := p.Accounts[name]
+	if ok {
+		return acct, nil
+	}
+	detail := msg.Text("usage.unknown_account", map[string]string{"name": name})
+	if s := nearest(name, slices.Collect(maps.Keys(p.Accounts))); s != "" {
+		return acct, usage(cmd, detail, s)
+	}
+	return acct, usageWhy(cmd, detail, msg.Text("usage.why_account", nil))
+}
+
+type accountAddOptions struct {
+	auth, plan, secret string
+	dryRun             bool
+}
+
+func (a *app) newAccountAddCmd() *cobra.Command {
+	var o accountAddOptions
+	cmd := &cobra.Command{
+		Use:     "add <agent> <name>",
+		Short:   msg.Text("help.account.add.short", nil),
+		Example: msg.Text("help.account.add.examples", nil),
+		Args:    agentAndName,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.runAccountAdd(cmd, profile.Agent(args[0]), args[1], o)
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&o.auth, "auth", "", msg.Text("help.flag.auth", nil))
+	f.StringVar(&o.plan, "plan", "", msg.Text("help.flag.plan", nil))
+	f.StringVar(&o.secret, "secret", "", msg.Text("help.flag.secret", nil))
+	f.BoolVar(&o.dryRun, "dry-run", false, msg.Text("help.flag.dry_run", nil))
+	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
+	f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
+	return cmd
+}
+
+// agentAndName takes an agent and a name, the arguments of account add.
+func agentAndName(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 {
+		return usageWhy(cmd, msg.Text("usage.missing_agent", nil), msg.Text("usage.why_agent", nil))
+	}
+	if err := checkAgent(cmd, args[0]); err != nil {
+		return err
+	}
+	return oneArg(cmd, args[1:], msg.Text("usage.missing_account", nil), msg.Text("usage.why_account_name", nil))
+}
+
+// runAccountAdd appends an [account.<name>] table to the profile (spec "sqd account add"):
+// check the flags, refuse a name in use, check that an API key's reference resolves, show
+// the table, ask, append through profile.AppendTable, then make the account's folder.
+func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o accountAddOptions) error {
+	acct, err := accountFromFlags(cmd, ag, name, o)
+	if err != nil {
+		return err
+	}
+	m, err := a.machine()
+	if err != nil {
+		return err
+	}
+	if _, ok := m.Profile.Accounts[name]; ok {
+		return msg.New("account.exists", map[string]string{"name": name})
+	}
+	p := a.printer()
+	if acct.Auth == profile.AuthAPIKey {
+		done := p.Progress(msg.Text("secret.progress", map[string]string{"ref": string(acct.Secret)}))
+		v, err := resolve(cmd.Context(), acct.Secret)
+		v.Wipe()
+		done()
+		if err != nil {
+			return unresolved(acct.Secret)
+		}
+	}
+	path, err := a.profilePath()
+	if err != nil {
+		return err
+	}
+	if other := consoleAccount(m.Profile, acct); other != "" {
+		p.WarnLine(msg.Text("account.console_shared", map[string]string{"name": name, "other": other}))
+	}
+	table := accountTable(acct)
+	if ok, err := a.confirmAppend(path, table, o.dryRun); err != nil || !ok {
+		return err
+	}
+	if err := profile.AppendTable(path, table); err != nil {
+		return err
+	}
+	dir := agent.AccountDir(m.Dirs, acct)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return msg.IOError(msg.Text("io.create", nil), dir, err)
+	}
+	p.Line(msg.Text("account.added", map[string]string{"name": name}))
+	p.Next("sqd account login " + name)
+	p.Next("git -C " + shellWord(p.Path(filepath.Dir(path))) + " diff")
+	return nil
+}
+
+// accountFromFlags checks the flags of account add before anything is read or written.
+func accountFromFlags(cmd *cobra.Command, ag profile.Agent, name string, o accountAddOptions) (profile.Account, error) {
+	acct := profile.Account{Name: name, Agent: ag, Plan: o.plan, Auth: profile.Auth(o.auth), Secret: secret.Ref(o.secret)}
+	switch {
+	case !profile.ValidName(name):
+		return acct, usageWhy(cmd, msg.Text("usage.invalid_name", map[string]string{"name": name}), msg.Text("usage.why_name", nil))
+	case o.auth == "":
+		return acct, usageWhy(cmd, msg.Text("usage.missing_auth", nil), msg.Text("usage.why_auth", nil))
+	case acct.Auth != profile.AuthSubscription && acct.Auth != profile.AuthAPIKey && acct.Auth != profile.AuthWIF:
+		return acct, usageWhy(cmd, msg.Text("usage.invalid_value", map[string]string{"value": o.auth, "flag": "--auth"}), msg.Text("usage.why_auth", nil))
+	case ag == profile.AgentClaude && o.plan == "":
+		return acct, usageWhy(cmd, msg.Text("usage.missing_plan", nil), msg.Text("usage.why_plan", nil))
+	case acct.Auth == profile.AuthAPIKey && o.secret == "":
+		return acct, usageWhy(cmd, msg.Text("usage.missing_secret", nil), msg.Text("usage.why_secret", nil))
+	case acct.Auth != profile.AuthAPIKey && o.secret != "":
+		return acct, usageWhy(cmd, msg.Text("usage.unexpected_secret", map[string]string{"auth": o.auth}), msg.Text("usage.why_secret", nil))
+	case o.secret != "" && !acct.Secret.Valid():
+		return acct, usageWhy(cmd, msg.Text("usage.invalid_secret", map[string]string{"ref": o.secret}), msg.Text("usage.why_secret", nil))
+	}
+	return acct, nil
+}
+
+// consoleAccount is another Claude account that signs in to the Claude Console without an
+// API key, when acct is one too: Claude Code keeps that sign-in outside the configuration
+// folder, so two of them cannot be kept apart (Authentication docs).
+func consoleAccount(p *profile.Profile, acct profile.Account) string {
+	if !isConsole(acct) {
+		return ""
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Accounts)) {
+		if isConsole(p.Accounts[name]) {
+			return name
+		}
+	}
+	return ""
+}
+
+// isConsole reports whether acct signs in to the Claude Console: plan api, no API key.
+func isConsole(acct profile.Account) bool {
+	return acct.Agent == profile.AgentClaude && acct.Plan == "api" && acct.Auth == profile.AuthSubscription
+}
+
+// accountTable is the TOML table account add appends, aligned like the spec's samples.
+func accountTable(acct profile.Account) string {
+	keys := [][2]string{{"agent", string(acct.Agent)}}
+	if acct.Plan != "" {
+		keys = append(keys, [2]string{"plan", acct.Plan})
+	}
+	keys = append(keys, [2]string{"auth", string(acct.Auth)})
+	if acct.Secret != "" {
+		keys = append(keys, [2]string{"secret", string(acct.Secret)})
+	}
+	return tomlTable("account."+acct.Name, keys)
+}
+
+// tomlTable writes a table of string keys with the = signs aligned.
+func tomlTable(name string, keys [][2]string) string {
+	width := 0
+	for _, kv := range keys {
+		width = max(width, len(kv[0]))
+	}
+	var b strings.Builder
+	b.WriteString("[" + name + "]\n")
+	for _, kv := range keys {
+		b.WriteString(kv[0] + strings.Repeat(" ", width-len(kv[0])) + " = " + tomlString(kv[1]) + "\n")
+	}
+	return b.String()
+}
+
+// tomlString quotes s as a TOML basic string.
+func tomlString(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\t", `\t`)
+	return `"` + r.Replace(s) + `"`
+}
+
+// confirmAppend shows the table to append to the profile at path and asks; it reports
+// whether to go on. A dry run shows the table and stops; a no leaves the file as it is.
+// Appending changes the user's file, so the default answer is no.
+func (a *app) confirmAppend(path, table string, dryRun bool) (bool, error) {
+	if err := profile.CheckAppend(path, table); err != nil {
+		return false, err
+	}
+	p := a.printer()
+	p.Line(msg.Text("profile.append", map[string]string{"path": p.Path(path)}))
+	for _, line := range strings.Split(strings.TrimSuffix(table, "\n"), "\n") {
+		p.Line("  " + line)
+	}
+	if dryRun {
+		p.Line(msg.Text("apply.dry_run", nil))
+		return false, nil
+	}
+	ok, err := p.Confirm(msg.Text("profile.append_confirm", nil), false)
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		p.Cancelled()
+	}
+	return ok, nil
+}
+
+// profilePath is the squadrn.toml this machine uses.
+func (a *app) profilePath() (string, error) {
+	home, err := xdg.Home(a.getenv)
+	if err != nil {
+		return "", msg.New("state.no_home", nil)
+	}
+	return workspace.ProfilePath(xdg.DirsFor(home, a.getenv), home, a.getenv)
+}
+
+// shellWord quotes s for a shell when it holds anything but safe characters.
+func shellWord(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./~@:+=,") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}

@@ -104,25 +104,11 @@ func (r *runner) signIn(scope string, ws profile.Workspace, acct profile.Account
 			"actual": xdg.Abbreviate(st.ConfigDir, r.d.Home), "account": acct.Name,
 		})))
 	}
-	if !st.LoggedIn {
-		return append(out, problem(scope, LevelFail, area, msg.New("auth.signed_out", map[string]string{"account": acct.Name})))
-	}
-	if st.Method != acct.Auth {
-		actual := string(st.Method)
-		if actual == "" {
-			actual = msg.Text("doctor.method.other", nil)
-		}
-		return append(out, problem(scope, LevelFail, area, msg.New("auth.mismatch", map[string]string{
-			"account": acct.Name, "actual": actual, "expected": string(acct.Auth),
-		})))
-	}
-	if acct.Identity != "" && st.Email != "" && !strings.EqualFold(st.Email, acct.Identity) {
-		return append(out, problem(scope, LevelFail, area, msg.New("auth.identity_mismatch", map[string]string{
-			"account": acct.Name, "actual": st.Email, "expected": acct.Identity,
-		})))
+	if e := agent.SignInProblem(acct, st); e != nil {
+		return append(out, problem(scope, LevelFail, area, e))
 	}
 	out = append(out, line(scope, LevelOK, area, msg.Text("doctor.account", map[string]string{
-		"account": acct.Name, "method": methodName(acct.Agent, st.Method),
+		"account": acct.Name, "method": agent.MethodName(acct.Agent, st.Method),
 	})))
 	if !st.Expires.IsZero() && st.Expires.Sub(r.d.Now) < expiringWithin {
 		out = append(out, problem(scope, LevelWarn, area, msg.New("auth.expiring", map[string]string{
@@ -133,20 +119,6 @@ func (r *runner) signIn(scope string, ws profile.Workspace, acct profile.Account
 		out = append(out, line(scope, LevelInfo, area, msg.Text("doctor.org", map[string]string{"workspace": ws.Name, "org": st.Org})))
 	}
 	return out
-}
-
-// methodName says how an account is signed in, in the words of each agent.
-func methodName(a profile.Agent, m profile.Auth) string {
-	switch m {
-	case profile.AuthAPIKey:
-		return msg.Text("doctor.method.api_key", nil)
-	case profile.AuthWIF:
-		return msg.Text("doctor.method.wif", nil)
-	}
-	if a == profile.AgentCodex {
-		return msg.Text("doctor.method.chatgpt", nil)
-	}
-	return msg.Text("doctor.method.claude", nil)
 }
 
 // plugin checks that Claude Code lists the core plugin for the account.
@@ -251,7 +223,7 @@ func (r *runner) wif(scope, area string, acct profile.Account) []Check {
 		}))}
 	}
 	return []Check{line(scope, LevelOK, area, msg.Text("doctor.account", map[string]string{
-		"account": acct.Name, "method": methodName(acct.Agent, profile.AuthWIF),
+		"account": acct.Name, "method": agent.MethodName(acct.Agent, profile.AuthWIF),
 	}))}
 }
 

@@ -1,0 +1,25 @@
+# init --template sets up a machine with no profile: folders, a template profile in a new
+# Git repository, config.toml, the shim links and the next steps.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+exec sqd init --template --yes
+stdout '^Add this line to your shell.s startup file:$'
+stdout '^  export PATH="\$HOME/.local/share/squadrn/shims:\$PATH"$'
+stdout '^Next: sqd sync$'
+grep '^#:schema https://raw.githubusercontent.com/\S+/schema/squadrn.schema.json$' $HOME/.config/squadrn/profile/squadrn.toml
+grep '^schema = 1$' $HOME/.config/squadrn/profile/squadrn.toml
+[darwin] grep '^secret_backend = "keychain"' $HOME/.config/squadrn/profile/squadrn.toml
+[linux] grep '^secret_backend = "pass"' $HOME/.config/squadrn/profile/squadrn.toml
+exists $HOME/.config/squadrn/profile/.git
+grep '^profile_dir = "\S+/home/.config/squadrn/profile"$' $HOME/.config/squadrn/config.toml
+! grep 'trusted_commit' $HOME/.config/squadrn/config.toml
+exec sh -c 'ls -ld "$HOME/.local/share/squadrn" | cut -c1-10; readlink "$HOME/.local/share/squadrn/shims/claude" "$HOME/.local/share/squadrn/shims/codex"'
+stdout '^drwx------$'
+stdout 'sqd$'
+exec sqd workspace list
+
+# A second run keeps the profile.
+exec sqd init --yes
+stdout '^Using the profile at ~/.config/squadrn/profile/squadrn.toml\.$'

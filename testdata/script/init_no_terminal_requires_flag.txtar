@@ -1,0 +1,11 @@
+# With no profile and no terminal, init needs --profile or --template: exit 2.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+exec sh -c 'sqd init < /dev/null; echo "exit $?"'
+stderr '^error: missing --profile or --template$'
+stderr '^  Give the Git URL of a profile, or start from a template\.$'
+stdout '^exit 2$'
+! exists $HOME/.config/squadrn/profile
+! exec sqd init --profile file:///nowhere --template
+stderr 'none of the others can be|if any flags in the group'

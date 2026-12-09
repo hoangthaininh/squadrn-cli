@@ -1,68 +1,101 @@
-# Handoff: doctor
+# Handoff: management commands
 
 ## Goal
-`sqd doctor [--workspace <name>] [--json]`: check the machine and each workspace with
-token-free commands only, print the spec's sample layout, match the JSON contract, and
-finish under 3 s with no network. Done when `make check` is green and every doctor
-testscript passes.
+`sqd init`, `account list/show/add/login/logout/purge`, `workspace add`,
+`profile pull/status/path`, `ide vscode install/status/uninstall`, and
+`schema/squadrn.schema.json` generated from the Go types and checked in CI. Done when
+`make check` is green and every testscript of the groups init, account, workspace and
+profile passes.
 
 ## Allowed files
-`internal/doctor/**`, `internal/cli/{doctor,root}.go`, `internal/agent/{agent,run}.go` and
-`run_test.go`, `internal/agent/claude/{auth,plugins}.go` and their tests,
-`internal/secret/present*.go`, `internal/state/recover.go`, `internal/state/apply_test.go`,
-`internal/msg/{catalog.go,error_test.go}`, `internal/ui/printer.go`,
-`cmd/squadrn/main_test.go`, `testdata/script/{doctor_*,help_layout}.txtar`,
-`docs/spec.md`, `docs/adr/0023-doctor.md`.
+`internal/cli/{account,account_login,workspace_add,init,profile,ide,jsonc,git}.go` and
+tests, `internal/cli/{root,workspace}.go`, `internal/agent/{agent,signin}.go`,
+`internal/agent/{claude,codex}/auth.go`, `internal/doctor/workspace.go` and its test,
+`internal/profile/{append,validate,files,template}.go` and tests,
+`internal/config/{config,set}.go` and tests, `internal/state/{manifest,line}.go` and
+tests, `internal/shim/shim.go`, `internal/ui/{confirm,printer}.go`,
+`internal/msg/{catalog.go,error_test.go}`, `cmd/squadrn/{main,main_test}.go`,
+`testdata/script/{init,account,login,workspace_add,profile,ide,help_layout}_*.txtar`,
+`schema/`, `Makefile`, `docs/spec.md`, `docs/adr/0024-management-commands.md`.
 
 ## Decisions and reasons
-Approved by the owner on 2026-12-09 ("duyệt hết, dùng mã riêng"); all in ADR 0023.
-- 15 new codes at exit 3, one per problem, so each `Run:` line is exact.
-- Levels ok, info, warn, fail. Any warn or fail exits 3, and `errors` holds every one, so
-  `ok` is false exactly when the exit is 3.
-- Secrets checked for presence only: pass file, Keychain item without `-w`, env non-empty;
-  `op:` is an info line pointing at `sqd secret check`.
-- `configDirectory` and `loginExpiresAt` from `claude auth status` (CLI reference).
-- Managed settings detected through their effect: core plugin not listed as enabled.
-- Linux sandbox glob warning is an info line; stale `.envrc` checks dropped (ADR 0003).
+Approved by the owner on 2026-12-09 ("ok duyệt hết, làm đi"); all in ADR 0024.
+- P1 `account list|show`, with JSON.
+- P2 a Claude Console account (plan api, auth subscription) signs in with `--console`;
+  `--email <identity>` when the account has one.
+- P3 `workspace add --claude --codex`.
+- P4 `ide vscode`: a `claude-ide` link in the shim folder; settings edited with a
+  hand-written JSON-with-comments editor that keeps every other byte; manifest by key.
+- P5 `profile status` and `profile path`, with JSON.
+- P6 a `line` field in manifest entries for the PATH line `init` appends.
+- P7 `init` asks for the profile's Git URL when it has a terminal.
+- P8 error code `profile.unsigned` (exit 1).
+- P9 new plain texts in the spec table.
+- The problems of `profile.invalid` are printed above the error, as its reason line says
+  ("Fix each problem listed above") and as spec "sqd init" step 4 asks; nothing printed
+  them before.
 
 Decided and recorded (no observable change):
-- Probes run in parallel, 2 s each, in their own process group; the run is cut at 2.7 s.
-- `claude auth status` parsing moved to `parseStatus` so it can be fuzzed.
-- The hooks check runs before the core folder check, so a wrong binary reports
-  `hook.binary_invalid`, not `state.core_missing`.
-- The plugin `ok` line prints the binary's full path, as in the spec sample.
+- The schema generator is a test (`make schema`, reflection, no new dependency); a second
+  test ties every schema key to one the decoder reads.
+- `profile.Parse(data, home, files)` checks a commit in memory; `init --profile` applies
+  the same data-only check to the cloned commit.
+- Git runs with hooks, fsmonitor and `ext::` off, no submodules, `--no-ext-diff
+  --no-textconv` on diffs, and `--` before a clone URL.
+- `agent.SignInProblem` and `agent.MethodName` are shared by `account login` and doctor.
+- `config.Set` edits top-level keys of `config.toml` line by line.
+- `fresh` in the test harness links to fake programs written once per test run: macOS
+  checks every new executable on first run, and with 21 more scripts the queue pushed
+  doctor's stub git past its 2 s limit.
+- The spec's `workspace_add_detects_toolchains.txtar` name is kept for the workspace add
+  script.
 
 ## Done and not done
-Done: `internal/doctor` (machine and workspace checks), `sqd doctor` with `--workspace`,
-`--json`, `-q`; `Printer.Run`; `secret.Present`; `state.Pending`; claude `PluginLoaded`;
-probe group kill; 5 testscripts; 2 fuzz targets; spec, ADR 0023.
-Not done: `sqd doctor --fix` (after 1.0 in the spec).
+Done: every command above; `claude-ide` shim mode; `Printer.Ask`, `Printer.Problem`,
+`Printer.Interactive`; `state.AppendLine` and manifest key records; `config.Set`,
+`trusted_commit` and `require_signed`; `profile.CheckFiles`, `Parse`, `Template`;
+`schema/squadrn.schema.json` and `make schema`; 26 new testscripts; JSONC fuzz target;
+spec and ADR 0024.
+Not done: `self uninstall` (a later milestone) must take out the PATH line by its `line`
+text and the editor setting by its flat key.
 
 ## Verification
-- `make check`: exit 0 (tidy, vet, golangci-lint 0 issues, govulncheck none, race tests).
-- `go test ./internal/doctor`: 30 problem cases, healthy machine, info lines,
-  `--workspace`, hung agents finish within the budget.
-- `go test -fuzz FuzzParseStatus|FuzzListsPlugin -fuzztime 15s`: PASS each.
-- Built binary on a throwaway HOME synced with the real claude 2.1.340 and codex 0.171.0,
-  under `sandbox-exec` denying network: 0.37 s, 0.39 s, 0.39 s; exit 3 (accounts signed
-  out). The real `claude plugin list --json` was read as core loaded.
-- No session was opened and no token spent: only `--version`, `auth status`,
-  `plugin list --json`, `login status`.
-- `/code-review` (high): 6 important findings, all fixed with tests or a manual run:
-  probes still queued when the budget ended read as zero values (now a timeout); Ctrl-C
-  left probe groups running, sync's too (now `agent.RunGroup` kills them and re-raises:
-  exit 130, 0 of 7 children left); a missing or invalid account `settings.json` passed;
-  the plugin finder ignored `enabled: false` on a parent and error lists; no `WaitDelay`
-  in doctor's own runs; `commandBinary` split a path holding "exec ".
+- `make check`: exit 0 (tidy, vet, golangci-lint 0 issues, govulncheck none, race tests);
+  `go test -race -count=1 ./cmd/squadrn` passed three runs in a row.
+- `go test -fuzz FuzzJSONC -fuzztime 45s`: about 2 million runs, PASS.
+- No real account was used and no token spent: every agent in the scripts is a fake.
+- `/code-review`: 7 important findings, all fixed with a test:
+  - `claude-ide` failed without `claude` on PATH even with a bundled binary;
+  - editor sessions got `--setting-sources user`, dropping project settings;
+  - `ide vscode install` never repaired a stale `claude-ide` link, and sync ignored it;
+  - uninstall forgot the record of an unreadable settings file and removed the link;
+  - `GIT_CONFIG_NOSYSTEM` dropped the system credential helper (osxkeychain);
+  - running `init` again trusted unreviewed commits;
+  - a Codex api-key login with an unresolved secret said "could not run codex".
 
-## To check on a real machine (doctor)
+## To check on a real machine (management commands)
+- `claude auth login --console` and the `authMethod` `claude auth status` then reports.
+- `codex logout` output, and its exit status when nothing is signed in.
+- VS Code, Cursor and Windsurf: the folder the extension starts the wrapper in, and that
+  it passes the bundled binary as the first argument.
+- `init --profile` over SSH asks for the key passphrase on the terminal.
+
+## Risks for review
+- A profile repository cannot hold `.gitignore` (data-only rule).
+- `account purge` of an account with no folder prints a line and exits 0.
+- `profile pull` uses the branch's upstream (`@{upstream}`); a profile cloned some other
+  way without one fails at `git rev-parse`.
+- The JSONC editor rejects documents it cannot read and leaves them as they are; it does
+  not support single-quoted strings or unquoted keys (VS Code writes neither).
+
+## Carried over from doctor: to check on a real machine
 - A signed-in account: method, email, `configDirectory`, `loginExpiresAt` on a live login.
 - `claude plugin list --json` shape on the minimum tested version (2.1.293).
 - Managed settings that disable plugin folders give `plugin.not_loaded`.
 - Linux: `bwrap` and `socat` missing gives the two `dependency.missing` lines.
 - `codex login status` of a WIF account (still undocumented).
 
-## Risks for review
+## Carried over from doctor: risks for review
 - Exit 3 on warnings: a CI step running `sqd doctor` fails on an untested agent version.
 - `instructions.not_excluded` compares `claudeMdExcludes` entries as exact strings.
 - The launcher trial runs `squadrn internal launch` with the shell's environment.
@@ -70,7 +103,8 @@ Not done: `sqd doctor --fix` (after 1.0 in the spec).
   background job of a script), squadrn keeps ignoring it, as before.
 - The plugin finder guesses from field names (`enabled`, `status`, `errors`); the real
   shape on 2.1.340 is read as loaded, other shapes are untested.
-- PR #23 edits this file too; whichever merges second needs a rebase.
+- On a Mac, the first doctor run after a reboot can warn that git gave no answer in 2 s: the
+  /usr/bin/git xcrun stub is cold.
 
 ## Carried over from hooks: eval scores
 - `make eval` after the gate fix (2026-12-09, macOS, judge `claude-haiku-5-5`, 3 runs per

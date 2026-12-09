@@ -1,0 +1,35 @@
+# init --profile clones the profile, checks it with the files of its commit, pins that
+# commit in config.toml and lists a login for each account.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+exec git init -q $WORK/remote
+cp $WORK/profile.toml $WORK/remote/squadrn.toml
+mkdir $WORK/remote/policies
+cp $WORK/policy.md $WORK/remote/policies/acme.md
+exec git -C $WORK/remote add .
+exec git -C $WORK/remote commit -q -m 'add the profile'
+
+exec sqd init --profile file://$WORK/remote --yes
+stdout '^Cloning file://\S+/remote into ~/.config/squadrn/profile\.$'
+stdout '^Next: sqd account login acme-claude$'
+stdout '^Next: sqd sync$'
+exec sh -c 'grep -qx "trusted_commit = \"$(git -C "$WORK/remote" rev-parse HEAD)\"" "$HOME/.config/squadrn/config.toml" && echo pinned'
+stdout '^pinned$'
+exec sqd account list
+stdout '^acme-claude '
+
+-- profile.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+-- policy.md --
+Acme code stays in Acme accounts.

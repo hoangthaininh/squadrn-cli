@@ -1,0 +1,101 @@
+# ide vscode points the Claude Code extension of each installed editor at the claude-ide
+# link, keeping the file's comments, and takes out exactly what it set.
+machine
+exec sh -c 'if [ "$(uname)" = Darwin ]; then b="$HOME/Library/Application Support"; else b="$HOME/.config"; fi; mkdir -p "$b/Code/User" "$b/Cursor/User" "$b/VSCodium/User"; ln -s "$b/Code/User" "$WORK/code"; ln -s "$b/Cursor/User" "$WORK/cursor"; ln -s "$b/VSCodium/User" "$WORK/codium"'
+cp $WORK/code.json $WORK/code/settings.json
+cp $WORK/cursor.json $WORK/cursor/settings.json
+cp $WORK/codium.json $WORK/codium/settings.json
+
+exec sqd ide vscode status
+stdout '^EDITOR +FILE +SETTING$'
+stdout '^Code +\S.*Code/User/settings.json +-$'
+stdout '^Cursor +.* +other$'
+! stdout 'Windsurf'
+
+exec sqd ide vscode install --dry-run
+stdout '^Set claudeCode.claudeProcessWrapper to ~/.local/share/squadrn/shims/claude-ide in:$'
+stdout 'Dry run'
+cmp $WORK/code/settings.json $WORK/code.json
+
+! exec sqd ide vscode install
+stderr '^error: confirmation needed but no terminal is attached$'
+
+exec sqd ide vscode install --yes
+stderr 'Cursor/User/settings.json already names another program; left as it is'
+stdout '^Set in 2 files\.$'
+cmpenv $WORK/code/settings.json $WORK/code.want
+grep '"claudeCode.claudeProcessWrapper": "\S+/shims/claude-ide",$' $WORK/codium/settings.json
+cmp $WORK/cursor/settings.json $WORK/cursor.json
+exists $HOME/.local/share/squadrn/shims/claude-ide
+grep '"json_key": "claudeCode.claudeProcessWrapper"' $HOME/.local/state/squadrn/manifest.json
+exec sqd ide vscode status --json
+stdout '"squadrn": true'
+exec sqd ide vscode install --yes
+stdout '^Every editor already starts Claude Code through squadrn\.$'
+
+# The extension calls the wrapper with its own Claude Code: the session gets the account of
+# the folder's workspace and runs the editor's binary.
+mkdir $WORK/bundled
+cp $WORK/fake/claude $WORK/bundled/claude
+chmod 0755 $WORK/bundled/claude
+cd $HOME/work/acme
+exec $HOME/.local/share/squadrn/shims/claude-ide $WORK/bundled/claude --output-format stream-json
+stdout '^real claude args: .*--output-format stream-json$'
+! stdout 'setting-sources'
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+# The bundled binary is enough: no claude on PATH is needed.
+env SAVED_PATH=$PATH
+env PATH=$HOME/.local/share/squadrn/shims:/usr/bin:/bin
+exec $HOME/.local/share/squadrn/shims/claude-ide $WORK/bundled/claude --output-format stream-json
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+env PATH=$SAVED_PATH
+# Without a bundled binary, the claude on PATH.
+exec $HOME/.local/share/squadrn/shims/claude-ide --version
+stdout '^real claude args: .*--version$'
+cd $WORK
+
+# A file squadrn cannot read keeps its record, and the link stays for it.
+cp $WORK/cursor/settings.json $WORK/cursor.saved
+exec sh -c 'printf "{ \"broken\": " > "$WORK/code/settings.json.tmp"; cp "$WORK/code/settings.json" "$WORK/code.saved"; mv "$WORK/code/settings.json.tmp" "$WORK/code/settings.json"'
+exec sqd ide vscode uninstall --yes
+stderr 'Code/User/settings.json is not JSON with comments that squadrn can edit; left as it is'
+exists $HOME/.local/share/squadrn/shims/claude-ide
+grep '"json_key": "claudeCode.claudeProcessWrapper"' $HOME/.local/state/squadrn/manifest.json
+cp $WORK/code.saved $WORK/code/settings.json
+exec sqd ide vscode install --yes
+
+# Uninstall takes out the key and keeps the rest; a value the user changed stays.
+exec sh -c 'sed -i.bak "s#shims/claude-ide#my-wrapper#" "$WORK/codium/settings.json"'
+exec sqd ide vscode uninstall --yes
+stderr 'VSCodium/User/settings.json changed the setting since squadrn set it; left as it is'
+stdout '^Removed from 1 file\.$'
+cmp $WORK/code/settings.json $WORK/code.json
+grep 'my-wrapper' $WORK/codium/settings.json
+! exists $HOME/.local/share/squadrn/shims/claude-ide
+! grep 'claudeProcessWrapper' $HOME/.local/state/squadrn/manifest.json
+exec sqd ide vscode uninstall --yes
+stdout '^squadrn set no editor setting; nothing to remove\.$'
+
+-- code.json --
+// My settings
+{
+  "editor.fontSize": 14, // big
+  /* theme */
+  "workbench.colorTheme": "Default Dark+"
+}
+-- code.want --
+// My settings
+{
+  "editor.fontSize": 14, // big
+  /* theme */
+  "workbench.colorTheme": "Default Dark+",
+  "claudeCode.claudeProcessWrapper": "$HOME/.local/share/squadrn/shims/claude-ide"
+}
+-- cursor.json --
+{
+  "claudeCode.claudeProcessWrapper": "/opt/corp/launcher"
+}
+-- codium.json --
+{
+  "files.trimTrailingWhitespace": true,
+}

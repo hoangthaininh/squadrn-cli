@@ -1,6 +1,6 @@
 GOVULNCHECK_VERSION := v1.10.0
 
-.PHONY: check test cover bench latency eval build install-local verify
+.PHONY: check test cover bench latency eval build install-local verify schema
 
 check:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
@@ -12,6 +12,10 @@ check:
 
 test:
 	go test -race ./...
+
+# The JSON Schema of squadrn.toml, from the profile types; make test fails when it drifts.
+schema:
+	go test ./internal/profile -run TestSchema_MatchesTypes -update
 
 # Coverage of every package from every test, testscript children included.
 cover:

@@ -14,6 +14,7 @@ var specCodes = map[string]int{
 	"usage.invalid":               2,
 	"usage.confirmation_required": 2,
 	"dependency.missing":          4,
+	"profile.unsigned":            1,
 	"profile.not_found":           1,
 	"profile.invalid":             1,
 	"profile.dirty":               1,

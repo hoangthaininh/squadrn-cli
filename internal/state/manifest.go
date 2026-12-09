@@ -35,6 +35,9 @@ type Entry struct {
 	Before  string      `json:"before,omitempty"` // "sha256:<hex>"; empty: did not exist
 	After   string      `json:"after,omitempty"`  // empty: squadrn deleted it
 	Backup  string      `json:"backup,omitempty"` // copy of the Before content
+	// Line is the text squadrn appended to a file the user owns, such as the PATH line in a
+	// shell's startup file: uninstall removes this text and keeps the rest of the file.
+	Line string `json:"line,omitempty"`
 }
 
 // Manifest lists every file squadrn created or modified (manifest.json in the state dir).

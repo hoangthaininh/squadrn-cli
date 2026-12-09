@@ -68,3 +68,9 @@ func (c *Codex) Login(ctx context.Context, a profile.Account, t agent.Terminal) 
 	}
 	return c.host.Interact(ctx, c.Name(), []string{"login"}, vars, t)
 }
+
+// Logout runs codex logout in the account's CODEX_HOME. Codex refuses it for WIF, where the
+// environment signs in (Codex auth).
+func (c *Codex) Logout(ctx context.Context, a profile.Account, t agent.Terminal) error {
+	return c.host.Interact(ctx, c.Name(), []string{"logout"}, c.Env(a, profile.Workspace{}), t)
+}

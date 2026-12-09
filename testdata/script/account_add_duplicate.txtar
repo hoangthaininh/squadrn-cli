@@ -1,0 +1,12 @@
+# A name already in the profile is refused before anything is shown or written.
+fresh
+cp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
+! exec sqd account add claude acme-claude --auth subscription --plan max --yes
+stderr '^error: account "acme-claude" already exists$'
+stderr '^  Run: sqd account list$'
+! stdout .
+cmp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
+
+# A name the profile would reject is a usage error.
+! exec sqd account add claude Acme --auth subscription --plan max --yes
+stderr '^error: invalid name "Acme"$'

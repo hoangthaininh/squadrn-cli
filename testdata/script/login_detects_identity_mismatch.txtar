@@ -1,0 +1,16 @@
+# The email claude auth status reports must be the account's identity; login also fills it in.
+fresh
+exec sh -c 'printf "\n[account.boss-claude]\nagent = \"claude\"\nplan = \"max\"\nauth = \"subscription\"\nidentity = \"boss@acme.com\"\n" >> $HOME/.config/squadrn/profile/squadrn.toml'
+! exec sqd account login boss-claude
+stdout '^fake claude auth login --email boss@acme.com$'
+stderr '^error: boss-claude is signed in as dev@acme.com, profile expects boss@acme.com$'
+stderr '^  Run: sqd account login boss-claude$'
+
+env FAKE_EMAIL=Boss@Acme.com
+exec sqd account login boss-claude
+stdout '^boss-claude is signed in with a claude.ai subscription\.$'
+
+# A Claude Console account signs in with --console.
+exec sh -c 'printf "\n[account.console-claude]\nagent = \"claude\"\nplan = \"api\"\nauth = \"subscription\"\n\n[tier.claude.api]\nfast = \"haiku\"\nbalanced = \"sonnet\"\ndeep = \"opus\"\n" >> $HOME/.config/squadrn/profile/squadrn.toml'
+exec sqd account login console-claude
+stdout '^fake claude auth login --console$'

@@ -490,3 +490,8 @@ func validAdvisorModel(s string) bool {
 }
 
 func validCodexModel(s string) bool { return codexModel.MatchString(s) }
+
+// ValidName reports whether name may name an account or a workspace.
+func ValidName(name string) bool {
+	return namePattern.MatchString(name)
+}

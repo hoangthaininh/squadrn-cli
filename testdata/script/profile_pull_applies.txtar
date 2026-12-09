@@ -1,0 +1,57 @@
+# profile pull shows the new commits, their authors and the diff, applies them once
+# approved, and pins the new commit.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+exec git init -q $WORK/remote
+cp $WORK/v1.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote add .
+exec git -C $WORK/remote commit -q -m first
+exec sqd init --profile file://$WORK/remote --yes
+exec sqd profile pull --yes
+stdout '^Profile is up to date\.$'
+
+cp $WORK/v2.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote commit -q -am 'add globex'
+! exec sqd profile pull
+stdout '^1 new commit:$'
+stderr '^error: confirmation needed but no terminal is attached$'
+! grep globex $HOME/.config/squadrn/profile/squadrn.toml
+
+exec sqd profile pull --yes
+stdout '^  [0-9a-f]+ add globex$'
+stdout '^Authors: Owner <owner@acme.com>$'
+stdout '^\+\[account.globex-claude\]$'
+stdout '^Next: sqd sync --dry-run$'
+grep globex $HOME/.config/squadrn/profile/squadrn.toml
+exec sh -c 'grep -qx "trusted_commit = \"$(git -C "$WORK/remote" rev-parse HEAD)\"" "$HOME/.config/squadrn/config.toml" && echo pinned'
+stdout '^pinned$'
+exec sqd profile pull --yes
+stdout '^Profile is up to date\.$'
+
+-- v1.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+-- v2.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+[account.globex-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"

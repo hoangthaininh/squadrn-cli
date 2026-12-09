@@ -61,6 +61,24 @@ func (p *Printer) ConfirmTyped(question, word string) (bool, error) {
 	return strings.TrimRight(line, "\r\n") == word, nil
 }
 
+// Ask asks a question that takes a line of text and returns the answer without the line
+// break or surrounding spaces; it needs a terminal like Confirm.
+func (p *Printer) Ask(question string) (string, error) {
+	if err := p.canAsk(); err != nil {
+		return "", err
+	}
+	p.prompt(question)
+	line, err := p.readLine()
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
+}
+
+// Interactive reports whether a question can be asked: a terminal, and neither --json nor
+// --quiet.
+func (p *Printer) Interactive() bool { return p.canAsk() == nil }
+
 func (p *Printer) canAsk() error {
 	var reason string
 	switch {

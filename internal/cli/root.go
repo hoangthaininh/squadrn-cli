@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 )
@@ -119,6 +120,12 @@ func (a *app) exit(err error, writes int64) int {
 		}
 		return exitInterrupted
 	}
+	var invalid *profile.ValidationError
+	if errors.As(err, &invalid) {
+		for _, pr := range invalid.Problems {
+			a.printer().Problem(pr.Path, pr.Message)
+		}
+	}
 	a.printer().Error(err)
 	var e *msg.Error
 	if errors.As(err, &e) {
@@ -182,7 +189,7 @@ func (a *app) newRootCmd() *cobra.Command {
 		return flagError(cmd, err)
 	})
 	root.AddCommand(a.newVersionCmd(), a.newDoctorCmd(), a.newSyncCmd(), a.newEnvCmd(), a.newRunCmd(), a.newWhichCmd(), a.newStatuslineCmd(),
-		a.newWorkspaceCmd(), a.newSecretCmd(), a.newInternalCmd())
+		a.newInitCmd(), a.newProfileCmd(), a.newWorkspaceCmd(), a.newAccountCmd(), a.newIDECmd(), a.newSecretCmd(), a.newInternalCmd())
 	return root
 }
 
