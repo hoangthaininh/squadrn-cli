@@ -8,7 +8,7 @@ account it uses, next to the agents' sign-ins. Security reports are welcome and 
 Report privately through GitHub Security Advisories:
 <https://github.com/hoangthaininh/squadrn-cli/security/advisories/new>.
 
-Do not open a public issue, discussion or pull request for a vulnerability before a fix is
+Do not open a public issue or pull request for a vulnerability before a fix is
 released. Include the squadrn version (`sqd version`), your OS, the steps to reproduce, and
 what an attacker gains. Leave out real secrets and sign-in tokens; a placeholder is enough.
 
@@ -47,7 +47,29 @@ install command or `brew upgrade squadrn`.
 
 ## How releases are protected
 
-Releases are built only in CI from a tag. `checksums.txt` is signed with cosign (keyless,
-tied to this repository's release workflow), and `install.sh` refuses an archive whose
-checksum does not match. GitHub Actions are pinned to commit SHAs, dependencies are kept up to
-date by Dependabot, and `govulncheck` runs on every commit.
+Releases are built only in CI, by `release.yml`, from a tag on `main`. `checksums.txt`, which
+also covers `install.sh`, is signed with cosign (keyless, tied to the release workflow at the
+release's tag), and each archive carries SLSA build provenance. `install.sh` refuses an
+archive whose checksum does not match. GitHub Actions are pinned to commit SHAs, the workflows
+are checked with actionlint and zizmor, dependencies are kept up to date by Dependabot, and
+`govulncheck` runs on every commit.
+
+## Verify a release
+
+`install.sh` runs the first check when `cosign` is installed. To check by hand, download the
+archive, `checksums.txt` and `checksums.txt.sigstore.json` of a release, then, with the tag
+(such as `v0.1.0-rc.1`) in place of `<tag>`:
+
+```sh
+cosign verify-blob \
+  --certificate-identity "https://github.com/hoangthaininh/squadrn-cli/.github/workflows/release.yml@refs/tags/<tag>" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --bundle checksums.txt.sigstore.json checksums.txt
+shasum -a 256 --ignore-missing -c checksums.txt
+gh attestation verify <archive> --repo hoangthaininh/squadrn-cli
+```
+
+The first command proves that `checksums.txt` was signed by this repository's release
+workflow at that tag, the second that the archive matches it, and the third that GitHub
+built the archive from this repository. Releases published before the provenance step was
+added have no attestation; the signature covers them.
