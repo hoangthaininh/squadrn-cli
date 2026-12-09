@@ -24,4 +24,4 @@ Go project itself, and the spec's scenario list already assumes the testscript f
 
 ## Status
 
-Accepted, 2026-12-04, delegated by the project owner during M0.
+Accepted, 2026-12-04, delegated by the project owner during the repository scaffolding work.

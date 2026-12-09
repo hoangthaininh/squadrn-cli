@@ -28,7 +28,7 @@ after the plan was made. Neither is a bug, and each needs a different next step.
 ## Consequences
 
 - The spec's catalog tables, the extra catalog strings, the code contract and the intent
-  journal section name the new codes; the M12 troubleshooting guide needs an entry for each.
+  journal section name the new codes; the user troubleshooting guide needs an entry for each.
 - `{reason}` comes from the operating system in English, like the rest of the CLI.
 - When Recover reports several failures, the first one is shown; the journal is removed, so
   the others are not shown again. The reason line does not claim that anything changed, so

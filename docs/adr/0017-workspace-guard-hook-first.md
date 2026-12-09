@@ -68,5 +68,5 @@ rendering of `hooks.json` to sync, which comes three milestones later. Without a
   - the `internal/hook` contract;
   - the core plugin text and the `hooks.json` sample note;
   - shim step 1 (`hooks.json`) and the unpacking text;
-  - the milestone table (M3 holds `guard-workspace`, M7 the other two);
+  - the implementation plan (the shim work holds `guard-workspace`, the hooks work the other two);
   - the ADR table.
