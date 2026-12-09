@@ -28,7 +28,7 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
 ## When the spec is wrong, incomplete or outdated
 Prefer the better solution, and classify every departure from the spec:
 - Decide and record: internal details with no observable change (internal structure, algorithms,
-  extra tests, performance, fixing a wrong example in the spec). Note each one in HANDOFF.md.
+  extra tests, performance, fixing a wrong example in the spec). Note each one in the PR description.
 - Propose and wait: anything a user or a script can observe (commands, flags, output, JSON,
   error codes, file formats, profile rules), new dependencies, package boundaries, new features.
   Give the reason and the trade-off, then stop for approval. Record approved changes as an ADR in docs/adr/.

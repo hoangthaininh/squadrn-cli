@@ -235,7 +235,7 @@ squadrn-cli/
   scripts/bench-compare.sh      # so benchmark đường nóng với nhánh gốc bằng benchstat
   install.sh  Makefile  .goreleaser.yaml  .golangci.yml  go.mod  go.sum
   README.md  SECURITY.md  CONTRIBUTING.md  CHANGELOG.md  LICENSE
-  CLAUDE.md  HANDOFF.md         # chỉ dẫn cho agent; bàn giao giữa các phiên
+  CLAUDE.md                     # chỉ dẫn cho agent; bàn giao giữa các phiên nằm trong mô tả PR
 ```
 
 Hai ràng buộc của `go:embed` quyết định vị trí file nhúng: mẫu nhúng không được đi lên thư mục cha, nên plugin và dữ liệu tương thích phải nằm bên trong package nhúng chúng; và file hoặc thư mục bắt đầu bằng dấu chấm bị bỏ qua nếu không có tiền tố `all:`. Chỉ thị nhúng vì vậy liệt kê rõ `all:plugins/squadrn-core/.claude-plugin`, `plugins/squadrn-core/hooks`, `plugins/squadrn-core/skills`, và cố ý không gồm `evals/` (mục Đánh giá cấu hình agent). Hai test `TestAssets_IncludesPluginManifest` và `TestAssets_ExcludesEvals` kiểm điều này ở mọi commit.
@@ -1462,7 +1462,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `auth.wif_incomplete` | 3 | Account `wif` thiếu một biến WIF hay file token (ADR-0023) |
 | `agent.timeout` | 3 | Một lệnh doctor chạy không trả lời trong thời hạn (ADR-0023) |
 | `profile.not_approved` | 3 | HEAD của thư mục hồ sơ không phải `trusted_commit` hay commit trước nó; `doctor` cảnh báo, `sync` in cảnh báo rồi chạy tiếp (ADR-0029) |
-| `profile.no_remote` | 1 | `profile pull` với hồ sơ không có remote, hay `init --profile <url>` khi đã có hồ sơ không có remote (ADR-0030) |
+| `profile.no_remote` | 1 | `profile pull` với hồ sơ không có remote và không còn commit nào của máy này chờ duyệt (khi còn, `pull` duyệt chúng mà không cần remote), hay `init --profile <url>` khi đã có hồ sơ không có remote (ADR-0030) |
 | `profile.other_remote` | 1 | `init --profile <url>` khi đã có hồ sơ đến từ URL khác (ADR-0030) |
 | `profile.no_upstream` | 1 | `profile pull` với nhánh không theo dõi nhánh nào của remote (ADR-0030) |
 | `profile.diverged` | 1 | `profile pull` khi cả thư mục hồ sơ lẫn remote có commit mới sau `trusted_commit` (ADR-0030) |
@@ -2435,7 +2435,7 @@ Mười ba mốc, làm đúng thứ tự vì mốc sau dùng mã của mốc tr�
 - Benchmark đường nóng không chậm quá 20% so với nhánh chính.
 - Lệnh hoặc cờ mới có tài liệu tham chiếu cập nhật.
 - Không thêm phụ thuộc ngoài bảng Phụ thuộc khi chưa có ADR.
-- `HANDOFF.md` ghi lại việc đã làm, việc còn lại và bằng chứng kiểm chứng.
+- Mô tả PR ghi lại việc đã làm, việc còn lại, quyết định nội bộ và bằng chứng kiểm chứng.
 
 Sau M10, toàn bộ mục Việc cần xác minh phải chạy trên Fedora và Mac mini trước khi gắn tag `v0.1.0`.
 
@@ -2493,7 +2493,7 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
 ## When the spec is wrong, incomplete or outdated
 Prefer the better solution, and classify every departure from the spec:
 - Decide and record: internal details with no observable change (internal structure, algorithms,
-  extra tests, performance, fixing a wrong example in the spec). Note each one in HANDOFF.md.
+  extra tests, performance, fixing a wrong example in the spec). Note each one in the PR description.
 - Propose and wait: anything a user or a script can observe (commands, flags, output, JSON,
   error codes, file formats, profile rules), new dependencies, package boundaries, new features.
   Give the reason and the trade-off, then stop for approval. Record approved changes as an ADR in docs/adr/.
@@ -2517,7 +2517,7 @@ Implement milestone M2 exactly as specified.
 2. Write the tests first, then the code.
 3. Run make check until it passes.
 4. For each M2 acceptance criterion, show the evidence: test names and their output.
-5. Update HANDOFF.md.
+5. Put the decisions and the evidence in the PR description.
 
 If anything in the spec is unclear or looks wrong, stop and ask instead of guessing.
 ```
