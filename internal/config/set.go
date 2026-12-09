@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
@@ -32,7 +33,7 @@ func Set(path string, keys ...Key) error {
 var tableHeader = regexp.MustCompile(`(?m)^[ \t]*\[`)
 
 func setKey(data []byte, k Key) []byte {
-	line := []byte(k.Name + " = " + strconv.Quote(k.Value))
+	line := []byte(k.Name + " = " + tomlString(k.Value))
 	top := data
 	if loc := tableHeader.FindIndex(data); loc != nil {
 		top = data[:loc[0]]
@@ -50,4 +51,40 @@ func setKey(data []byte, k Key) []byte {
 		insert = append(insert, '\n')
 	}
 	return slices.Concat(data[:at], insert, data[at:])
+}
+
+// tomlString writes s as a TOML basic string. strconv.Quote is not one: TOML has no \x or
+// \a escape. Control characters use TOML's own escapes or \uXXXX, every other character is
+// written as it is, and a byte that is not UTF-8, which TOML cannot hold, becomes U+FFFD.
+func tomlString(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range s {
+		switch r {
+		case '"':
+			b.WriteString(`\"`)
+		case '\\':
+			b.WriteString(`\\`)
+		case '\b':
+			b.WriteString(`\b`)
+		case '\t':
+			b.WriteString(`\t`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\f':
+			b.WriteString(`\f`)
+		case '\r':
+			b.WriteString(`\r`)
+		default:
+			if r < 0x20 || r == 0x7f {
+				b.WriteString(`\u00`)
+				b.WriteString(strconv.FormatInt(int64(r)>>4, 16))
+				b.WriteString(strconv.FormatInt(int64(r)&0xf, 16))
+				continue
+			}
+			b.WriteRune(r) // utf8.RuneError for a byte that is not UTF-8
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }

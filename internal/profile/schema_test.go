@@ -3,15 +3,19 @@ package profile
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/compat"
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
 var update = flag.Bool("update", false, "rewrite schema/squadrn.schema.json from the Go types")
@@ -78,27 +82,98 @@ func isTier(key string) bool {
 	return false
 }
 
-// fieldRules are what the Go types do not say: the values a string may take and the keys a
-// table needs, from the same lists the decoder checks against.
+// fieldRules are what the Go types do not say: the values a string may take, from the same
+// lists the decoder checks against. A plan's values depend on the agent: accountRules.
 var fieldRules = map[string]map[string]any{
-	"Defaults.SecretBackend": {"enum": backends},
+	"Defaults.SecretBackend": {"enum": backends, "description": "Reserved: accepted so older profiles stay valid; squadrn does not read it."},
 	"Account.Agent":          {"enum": []Agent{AgentClaude, AgentCodex}},
-	"Account.Plan":           {"enum": plans},
+	"Account.Plan":           {"description": "Claude: pro, max, ultra, team, enterprise or api. Codex: optional, any value."},
 	"Account.Auth":           {"enum": auths},
 	"Account.Secret":         {"description": "Reference to the API key, such as pass:openai/acme-ci; never the key."},
 	"Account.Identity":       {"format": "email"},
 	"Workspace.Dir":          {"description": "Absolute path or one that starts with ~/."},
 	"Workspace.Claude":       {"pattern": namePattern.String()},
 	"Workspace.Codex":        {"pattern": namePattern.String()},
-	"Gate.Timeout":           {"pattern": `^[0-9]+(\.[0-9]+)?(ms|s|m)$`},
+	"Workspace.Policy":       {"pattern": policyPattern.String()},
+	// Go's duration syntax ("1m30s", ".5m") is wider than a pattern can say well.
+	"Gate.Timeout":           {"description": `A Go duration such as "90s", above 0 and at most 180s.`},
 	"AgentConfig.Toolchains": {"items": map[string]any{"enum": compat.ToolchainNames()}},
 	"AgentConfig.Tier":       {"enum": tiers},
 	"AgentConfig.Effort":     {"enum": efforts},
 }
 
-var requiredKeys = map[string][]string{
-	"Account":   {"agent", "auth"},
-	"Workspace": {"dir"},
+// tableDocs put each table type in a profile, so requiredKeys can ask the decoder which keys
+// it needs: the schema cannot drift from the rules.
+var tableDocs = map[string]struct{ doc, prefix string }{
+	"Defaults":    {"[defaults]", "defaults."},
+	"Account":     {"[account.ab]", "account.ab."},
+	"Workspace":   {"[workspace.ab]", "workspace.ab."},
+	"Gate":        {"[workspace.ab.gate]", "workspace.ab.gate."},
+	"AgentConfig": {"[workspace.ab.agent]", "workspace.ab.agent."},
+	"tier":        {"[tier.codex]", "tier.codex."},
+}
+
+// requiredKeys are the keys the decoder reports as required in an empty table of a type.
+func requiredKeys(table string) []string {
+	t, ok := tableDocs[table]
+	if !ok {
+		return nil
+	}
+	_, err := parse([]byte("schema = 1\n"+t.doc+"\n"), "/home/u", nil)
+	var invalid *ValidationError
+	if !errors.As(err, &invalid) {
+		return nil
+	}
+	var keys []string
+	for _, p := range invalid.Problems {
+		key, ok := strings.CutPrefix(p.Path, t.prefix)
+		if ok && !strings.Contains(key, ".") && p.Message == msg.Text("profile.problem.required", nil) {
+			keys = append(keys, key)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func TestSchema_RequiredKeysFromTheDecoder(t *testing.T) {
+	for table, want := range map[string][]string{
+		"Account": {"agent", "auth"}, "Workspace": {"dir"}, "tier": {"balanced", "deep", "fast"},
+		"Defaults": nil, "Gate": nil, "AgentConfig": nil,
+	} {
+		if got := requiredKeys(table); !slices.Equal(got, want) {
+			t.Errorf("requiredKeys(%s) = %v, want %v", table, got, want)
+		}
+	}
+}
+
+// accountRules are the account rules that span keys, as if/then pairs: a Claude account
+// needs a plan from the list, api-key needs a secret and no other auth takes one, and a
+// Claude account with wif needs plan "api".
+func accountRules() []any {
+	is := func(values map[string]string) map[string]any {
+		props := map[string]any{}
+		for k, v := range values {
+			props[k] = map[string]any{"const": v}
+		}
+		return map[string]any{"properties": props, "required": slices.Sorted(maps.Keys(values))}
+	}
+	claude, apiKey := string(AgentClaude), string(AuthAPIKey)
+	return []any{
+		map[string]any{"if": is(map[string]string{"agent": claude}), "then": map[string]any{
+			"required": []string{"plan"}, "properties": map[string]any{"plan": map[string]any{"enum": plans}},
+		}},
+		map[string]any{"if": is(map[string]string{"auth": apiKey}), "then": map[string]any{"required": []string{"secret"}}},
+		map[string]any{
+			"if": map[string]any{
+				"properties": map[string]any{"auth": map[string]any{"not": map[string]any{"const": apiKey}}},
+				"required":   []string{"auth"},
+			},
+			"then": map[string]any{"not": map[string]any{"required": []string{"secret"}}},
+		},
+		map[string]any{"if": is(map[string]string{"agent": claude, "auth": string(AuthWIF)}), "then": map[string]any{
+			"properties": map[string]any{"plan": map[string]any{"const": "api"}},
+		}},
+	}
 }
 
 // profileSchema is the JSON Schema of squadrn.toml.
@@ -106,6 +181,7 @@ func profileSchema() map[string]any {
 	tierTable := closed(map[string]any{
 		string(TierFast): str(), string(TierBalanced): str(), string(TierDeep): str(),
 	})
+	tierTable["required"] = requiredKeys("tier")
 	s := closed(map[string]any{
 		"schema":    map[string]any{"type": "integer", "const": MaxSchema},
 		"defaults":  object(reflect.TypeFor[Defaults]()),
@@ -137,8 +213,11 @@ func object(t reflect.Type) map[string]any {
 		props[snake(f.Name)] = field(t.Name()+"."+f.Name, f.Type)
 	}
 	s := closed(props)
-	if req, ok := requiredKeys[t.Name()]; ok {
+	if req := requiredKeys(t.Name()); len(req) > 0 {
 		s["required"] = req
+	}
+	if t.Name() == "Account" {
+		s["allOf"] = accountRules()
 	}
 	return s
 }

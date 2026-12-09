@@ -1,0 +1,23 @@
+# init --profile with an empty repository, such as a new one made to share a profile, seeds
+# it with the template: a commit init pins and the user pushes.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+exec git init -q --bare $WORK/empty.git
+exec sqd init --profile file://$WORK/empty.git --yes
+stdout '^file://\S+/empty.git is empty, so the template profile was committed in ~/.config/squadrn/profile; push it to share it\.$'
+stdout '^Next: git -C ~/.config/squadrn/profile push -u origin HEAD$'
+stdout '^Next: sqd account add claude <name> --auth subscription --plan <plan>$'
+grep '^schema = 1$' $HOME/.config/squadrn/profile/squadrn.toml
+exec sh -c 'grep -qx "trusted_commit = \"$(git -C "$HOME/.config/squadrn/profile" rev-parse HEAD)\"" "$HOME/.config/squadrn/config.toml" && echo pinned'
+stdout '^pinned$'
+
+# After the push the profile tracks the repository, and pull has nothing new.
+exec sh -c 'git -C "$HOME/.config/squadrn/profile" push -q -u origin HEAD'
+exec sqd profile pull --yes
+stdout '^Profile is up to date\.$'
+exec sqd profile status
+stdout '^remote +file://\S+/empty.git$'
+stdout '^state +clean$'

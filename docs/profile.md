@@ -11,22 +11,21 @@ or remove something, edit the file, then run `sqd sync`.
 
 ## Editor support
 
-The template starts with a schema line:
+The template starts with a schema line, at the tag of the release that wrote it:
 
 ```toml
-#:schema https://raw.githubusercontent.com/hoangthaininh/squadrn-cli/main/schema/squadrn.schema.json
+#:schema https://raw.githubusercontent.com/hoangthaininh/squadrn-cli/v0.1.0/schema/squadrn.schema.json
 ```
 
 Editors with Taplo or the Even Better TOML extension read it and check keys and values as
-you type.
+you type, including the rules between keys: a Claude account needs a plan, `api-key` needs a
+`secret`, and a tier table needs all three tiers. A build from source names the schema on
+`main`. After an upgrade, change the version in the line to check against the new rules.
 
 ## A complete example
 
 ```toml
 schema = 1
-
-[defaults]
-secret_backend = "pass"            # pass | keychain | onepassword | env
 
 # Name accounts after who issues and pays for them.
 [account.acme-claude]              # a Team seat from Acme
@@ -103,7 +102,7 @@ deep     = "opus"
 
 | Key | Value |
 | --- | --- |
-| `secret_backend` | `pass`, `keychain`, `onepassword` or `env`. Optional: `keychain` on macOS and `pass` elsewhere. |
+| `secret_backend` | Reserved, not used: `pass`, `keychain`, `onepassword` or `env`. Each [secret reference](#secret-references) names its own backend, so leave it out; older profiles that set it stay valid. |
 
 ## `[account.<name>]`
 
@@ -144,7 +143,7 @@ accounts and settings.
 | `claude` | The Claude account to use. Without it, `claude` may not run in this workspace (exit code 5). |
 | `codex` | The Codex account to use. Without it, `codex` may not run here. |
 | `client` | Optional free text: who owns the code. |
-| `policy` | Optional. A file in the profile repository, such as `policies/acme.md`, with the AI agreement for this workspace. |
+| `policy` | Optional. A Markdown file in the profile repository's `policies/` folder, such as `policies/acme.md`, with the AI agreement for this workspace. `sqd init` and `sqd profile pull` check that the commit holds it. |
 
 Workspaces may nest. A folder belongs to the workspace whose `dir` is its longest prefix,
 compared by whole path components, so `~/work/acme` and `~/work/acme-old` are different.
@@ -165,7 +164,7 @@ Code with `--settings`. Nothing is written into your repositories.
 | `allow` | Extra Claude Code permission rules, such as `"Bash(pnpm db:status *)"`. Rules that allow everything (`Bash`, `Bash(*)`, `Edit(~/**)`, `mcp__server__*`) are refused. |
 | `domains` | Extra host names the sandbox may reach, such as `"github.com"` or `"*.example.com"`. No scheme, path or port. |
 | `model` | The main session's model: `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan`, `default` or a full model name; `[1m]` after `sonnet`, `opus`, `opusplan` or a full name. |
-| `tier` | `fast`, `balanced` or `deep`, when `model` is not set: the model comes from the tier table of the account's plan. For Codex it is passed as `-c model="…"`. |
+| `tier` | `fast`, `balanced` or `deep`, when `model` is not set: the model comes from the tier table of the account's plan. For Codex it comes from `[tier.codex]`, which a workspace with a `codex` account and a `tier` needs, and is passed as `-c model="…"`. |
 | `effort` | `low`, `medium`, `high` or `xhigh`. |
 | `advisor` | A stronger model Claude consults at decision points: `fable`, `opus`, `sonnet` or a full name. Experimental in Claude Code. |
 | `code_mode` | `true` turns on Claude Code's experimental Code Mode. Its JavaScript runs outside the sandbox; leave it off for client work. |
@@ -202,7 +201,8 @@ the gate on:
 Tier tables map `fast`, `balanced` and `deep` to model names. They are the only place model
 names appear, so a new model is a one-line change. Every Claude plan an account uses needs its
 table, with all three keys; `sqd account add` appends one with default models when the plan
-has none. `[tier.codex]` is optional.
+has none. `[tier.codex]` is optional, unless a workspace with a `codex` account sets
+`agent.tier`.
 
 Values in Claude tier tables are `haiku`, `sonnet`, `opus`, `fable` or a full model name,
 without `[1m]`: tiers also choose models for subagents, which do not accept `best` or
@@ -229,10 +229,18 @@ This keeps a pulled profile from running code on your machine.
 
 ## Sharing a profile
 
+- `sqd init --template` commits the template and records that commit as trusted. To share
+  the profile, create an empty repository and push to it:
+  `git -C "$(sqd profile path)" remote add origin <git-url>`, then
+  `git -C "$(sqd profile path)" push -u origin HEAD`.
 - `sqd init --profile <git-url>` clones a shared profile on a new machine and records the
-  commit you accept as trusted.
+  commit you accept as trusted. An empty repository gets the template, committed for you to
+  push. `init` never replaces a profile already on the machine; it says how to push it to the
+  URL, or how to move it aside and clone the URL instead.
 - `sqd profile pull` fetches new commits, checks them, shows every change with its author,
-  and applies them only after you agree. A rewritten history is refused.
+  and applies them only after you agree. A rewritten history, one that no longer holds the
+  trusted commit, is refused. When both your clone and the remote have new commits after the
+  trusted one, `pull` asks you to `git pull --rebase` first, then reviews the result.
 - With `require_signed = true` in `~/.config/squadrn/config.toml`, every new commit must
   carry a signature git can verify.
 - `sqd profile status` shows the trusted commit and whether the clone is clean.

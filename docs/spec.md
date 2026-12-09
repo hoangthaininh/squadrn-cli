@@ -326,6 +326,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0027 | Tài liệu người dùng: tham chiếu lệnh sinh bằng golden test thay `cobra/doc`, dòng `Docs:` trỏ thư mục `docs/reference`, `account add` nối bảng bậc còn thiếu, script xác minh bằng tiếng Anh (M12) |
 | 0028 | Release notes: nhóm commit theo Conventional Commits, phần đầu từ `tools/releasenotes`, `CHANGELOG.md` trỏ tới Releases; tag rc là pre-release không lên latest hay tap |
 | 0029 | Gia cố bảo mật: gate chỉ chạy `gate.command` của hồ sơ; chặn `secret-resolve` bằng quy tắc deny và `guard-bash`; bỏ đặt biến account của agent không được phép; input hook không đọc được theo chính sách panic; `profile.not_approved` ở `sync` và `doctor`, `profile pull` duyệt commit tại chỗ, `init` kiểm chữ ký khi `require_signed`; che thông tin đăng nhập trong URL; khóa lạ trong `config.toml` là lỗi; `guard-bash` thêm dạng `${HOME:?}`, đọc file bí mật qua bộ lọc, xóa nhánh remote; hook Stop thoát 0 khi thiếu binary; shim sửa thư mục plugin có `hooks.json` lệch; `handoff` chỉ do người dùng gọi |
+| 0030 | Luồng hồ sơ: `init --profile` không thay hồ sơ đã có (`profile.no_remote`, `profile.other_remote`), repo rỗng được ghi hồ sơ mẫu, repo không có `squadrn.toml` bị xóa (`profile.no_toml`); hồ sơ mẫu được commit và ghim, không còn `secret_backend`, `#:schema` theo tag; `init` không có terminal in dòng PATH thay vì dừng; `profile pull` có `profile.no_upstream` và `profile.diverged`; `policy` trong `policies/*.md` và có trong commit; workspace Codex đặt `agent.tier` cần `[tier.codex]`; schema có quy tắc `if`/`then` |
 | 0032 | Ngưỡng phiên bản agent: `ceiling` trong `agents.toml` (minor kế tiếp từ 1.0, năm minor với 0.x); dưới ngưỡng thì `sync` chạy, `doctor` in `info`; mã `agent.version_unsupported` và `agent.version_unreadable`; `ceiling` trong `sqd version --json` |
 | 0033 | Cài đặt và phát hành: `install.sh` chỉ cách cài pre-release khi chưa có bản chính thức và in bước `sqd init --template` đúng khi thư mục cài chưa ở `PATH`; `checksums.txt` gồm `install.sh`; cask không do GoReleaser đẩy mà do `release.yml` đẩy sau khi công bố; banner pre-release và khoảng trắng của release notes, bỏ scope `ci`/`docscheck`; `version.update_prerelease`; `make verify` không ghi đè `docs/verification.md` |
 | 0034 | GitHub: lint một lần và test trên bốn nền tảng, job `ci` gom kết quả cho branch protection, release có `preflight`, build provenance, cask đẩy sau khi công bố, actionlint và zizmor, form issue và template PR |
@@ -755,7 +756,7 @@ Thư mục tài khoản chứa credentials và lịch sử do chính agent ghi. 
 schema = 1
 
 [defaults]
-secret_backend = "pass"            # pass | keychain | onepassword | env
+secret_backend = "pass"            # giữ chỗ, không mã nào đọc; mỗi tham chiếu tự ghi backend
 
 # Account đặt theo chủ sở hữu (ai cấp và trả tiền), không theo khách hàng
 [account.acme-claude]              # account Team do công ty Acme cấp
@@ -847,15 +848,17 @@ balanced = "gpt-6.2-sol"
 deep = "gpt-6.2-sol"
 ```
 
-Lõi phát hành JSON Schema của hồ sơ tại `schema/squadrn.schema.json` (từ M9), sinh từ kiểu Go và được CI kiểm khớp, để editor báo lỗi ngay khi gõ. Hồ sơ mẫu có dòng đầu `#:schema https://raw.githubusercontent.com/hoangthaininh/squadrn-cli/main/schema/squadrn.schema.json`, cú pháp chỉ định schema mà Taplo và extension Even Better TOML hiểu.
+Lõi phát hành JSON Schema của hồ sơ tại `schema/squadrn.schema.json` (từ M9), sinh từ kiểu Go và được CI kiểm khớp, để editor báo lỗi ngay khi gõ. Hồ sơ mẫu có dòng đầu `#:schema https://raw.githubusercontent.com/hoangthaininh/squadrn-cli/v<phiên-bản>/schema/squadrn.schema.json`, cú pháp chỉ định schema mà Taplo và extension Even Better TOML hiểu; URL trỏ tới tag của bản phát hành đã tạo hồ sơ, để editor kiểm theo đúng quy tắc của bản đó, và trỏ tới `main` với bản build từ mã nguồn (ADR-0030). Schema diễn đạt cả các quy tắc giữa các khóa mà JSON Schema nói được (`if`/`then`): account Claude cần `plan` trong danh sách, `plan` của account Codex là tùy ý; `api-key` cần `secret`, kiểu auth khác không có `secret`; Claude với `wif` cần `plan = "api"`; mỗi bảng bậc cần đủ ba khóa. Khóa bắt buộc trong schema lấy từ chính bộ kiểm, nên hai bên không lệch nhau. `gate.timeout` chỉ có mô tả, không có mẫu, vì cú pháp khoảng thời gian của Go rộng hơn một biểu thức chính quy viết gọn được.
 
 Quy tắc kiểm khi nạp hồ sơ (ADR-0013). Mọi vấn đề được báo cùng lúc trong một lỗi `profile.invalid`, mỗi vấn đề một dòng gồm đường dẫn khóa và một câu trong `msg` (khóa `profile.problem.*`), sắp theo đường dẫn. Vấn đề của một phần tử danh sách mang chỉ số của nó (`agent.allow[2]`). Riêng lỗi cú pháp TOML làm bộ đọc dừng, nên được báo là vấn đề duy nhất, kèm dòng, cột và lý do. Kiểu sai được báo bằng câu của squadrn (`must be a string`), không bằng chữ của thư viện TOML. Không câu nào chứa giá trị của `secret`.
 
 - `schema` phải là số mà binary hỗ trợ (mục Nâng cấp và tương thích). Gặp schema mới hơn thì đó là vấn đề duy nhất được báo, vì schema mới có thể thêm khóa và quy tắc mà binary này chưa biết.
 - Khóa không có trong mô hình dữ liệu là vấn đề, kèm số dòng của nó, để lỗi gõ như `comand` không bị bỏ qua.
-- Thiếu `[defaults]` hay `secret_backend` thì mặc định theo hệ điều hành: `keychain` trên macOS, `pass` trên hệ khác (mục Tính di động).
+- `[defaults].secret_backend` được giữ chỗ: giá trị vẫn được kiểm (`pass`, `keychain`, `onepassword`, `env`) để hồ sơ cũ còn hợp lệ, nhưng không mã nào đọc nó, vì mỗi tham chiếu bí mật tự ghi backend của nó; không có giá trị mặc định, và hồ sơ mẫu không ghi khóa này, vì một hồ sơ dùng chung cho máy macOS và Linux không có một giá trị đúng (ADR-0030).
 - Tên account và workspace đúng mẫu; account Claude bắt buộc có `plan`; `auth = "api-key"` bắt buộc có `secret`, và `secret` phải là tham chiếu (`pass:`, `keychain:`, `op://`, `env:`); kiểu auth khác không được có `secret`.
 - Khóa `claude` và `codex` của workspace trỏ tới account có thật và đúng agent. Agent không có khóa trong workspace thì không được phép ở đó: shim và `sqd run` dừng với mã 5.
+- `policy` của workspace là một file Markdown trong `policies/` (`policies/<tên>.md`, không có thư mục con), một trong những file hồ sơ được chứa. Khi kiểm hồ sơ cùng các file của một commit (`init`, `profile pull`), file đó phải có trong commit; khi nạp hồ sơ từ đĩa (shim, `sync`) thì chỉ kiểm dạng, để shim không dừng vì một file văn bản (ADR-0030).
+- Workspace có khóa `codex` và đặt `agent.tier` cần bảng `[tier.codex]`, vì shim chọn model Codex theo bậc từ bảng đó; thiếu bảng thì là vấn đề, không âm thầm bỏ model (ADR-0030).
 - Workspace được phép lồng nhau; một thư mục thuộc workspace có thư mục là tiền tố dài nhất của nó, so theo ranh giới đường dẫn đã chuẩn hóa (nên `~/work/acme` và `~/work/acme-old` là hai thư mục khác nhau). `dir` không được chứa ký tự điều khiển. Hai workspace không được có cùng thư mục, so sau khi giải liên kết và, trên macOS, không phân biệt hoa thường. Thư mục mà máy này không giải được (thư mục cha không có quyền, một file chắn đường) được so như đã viết, không bị báo lỗi, vì một hồ sơ dùng chung cho nhiều máy. Nhờ vậy người để mọi dự án trong `~/code` vẫn gắn được riêng một thư mục khách hàng bên trong. Khóa `identity` của account, nếu có, là email mà `claude auth status` phải trả về: `account login` kiểm ngay sau khi đăng nhập, `doctor` kiểm mỗi lần chạy, để một lần đăng nhập nhầm phiên trình duyệt bị phát hiện thay vì âm thầm gắn sai danh tính.
 - Mỗi gói của account Claude phải có bảng `tier.claude.<gói>` tương ứng; mỗi bảng bậc (`tier.claude.<gói>` và `tier.codex`, bảng sau là tùy chọn) phải có đủ `fast`, `balanced` và `deep`. `plan` của account Claude là `pro`, `max`, `ultra`, `team`, `enterprise` hoặc `api` (ADR-0014). `agent.effort` là một trong `low`, `medium`, `high`, `xhigh`; `effortLevel` không nhận `max` ([Model configuration](https://code.claude.com/docs/en/model-config), mục Adjust effort level). `agent.model` và `agent.advisor` là bí danh mà bảng `[claude.models]` của `internal/compat/agents.toml` liệt kê, hoặc tên model đầy đủ (ADR-0014, ADR-0020): `agent.model` nhận `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan`, `default` hoặc tên `claude-...`, và `[1m]` chỉ đi sau `sonnet`, `opus`, `opusplan` hay một tên đầy đủ, như bảng bí danh của docs; `agent.advisor` nhận `fable`, `opus`, `sonnet` hoặc tên đầy đủ, các giá trị mà `advisorModel` chấp nhận ([Advisor](https://code.claude.com/docs/en/advisor)), không kèm `[1m]`; `identity` là một địa chỉ email; `client` là chuỗi tự do. Với account Claude, `auth = "wif"` chỉ hợp lệ với `plan = "api"`; account Codex dùng `wif` với gói nào cũng được, hoặc không có gói, vì WIF của Codex (beta) chạy trong một workspace ChatGPT được quản lý ([OpenAI: Workload identity federation](https://developers.openai.com/api/docs/guides/workload-identity-federation)). Không agent nào nhận `secret` khi dùng `wif`.
 - `agent.toolchains` chỉ nhận `pnpm`, `npm`, `yarn`, `bun`, `go`, `uv`; `agent.tier` là `fast`, `balanced` hoặc `deep`; `agent.domains` là tên miền trần gồm một hay nhiều nhãn (kể cả `localhost` và punycode), có thể bắt đầu bằng `*.`, không có giao thức, đường dẫn hay cổng (chặt hơn Claude Code, vốn nhận `host:port`; nới ra khi có nhu cầu thật); `agent.allow` phải đúng cú pháp quy tắc quyền của Claude Code (`Tool` hoặc `Tool(mẫu)`, [Permissions](https://code.claude.com/docs/en/permissions), mục Permission rule syntax) và không được là quy tắc mở toàn bộ: tên công cụ trần (`Bash`), mẫu chỉ gồm ký tự đại diện và gốc đường dẫn (`Bash(*)`, `Bash(:*)`, `Read(//**)`, `Edit(~/**)`), `WebFetch(domain:*)`, server MCP trần (`mcp__github`) hay tên MCP có phần rỗng hoặc chỉ là ký tự đại diện (`mcp__github__*`). Tên MCP đầy đủ `mcp__<server>__<tool>` được đứng trần; quy tắc MCP không nhận mẫu trong ngoặc, vì Claude Code bỏ qua chúng. Mẫu rỗng như `Bash( )` là quy tắc sai. Hai dạng Claude Code bỏ qua hoặc hiểu khác ý người viết cũng bị từ chối (ADR-0014): quy tắc ghi tên trường chính của công cụ (`Bash(command:rm *)`, `Read(file_path:...)`, `Grep(path:...)`, `NotebookEdit(notebook_path:...)`, `WebFetch(url:...)`), vì Claude Code bỏ qua chúng ([Permissions](https://code.claude.com/docs/en/permissions), mục Permission rule syntax); và mẫu `Read`, `Edit`, `Cd` bắt đầu bằng một dấu `/`, vì trong file `--settings` nó tính từ thư mục chứa file đó, tức thư mục của squadrn, không phải dự án; viết `./đường-dẫn`, `//đường/dẫn/tuyệt/đối` hoặc `~/đường-dẫn`.
@@ -1074,7 +1077,7 @@ Log ra stderr theo `SQUADRN_LOG_LEVEL`; `-v` nâng lên `info` cho lần chạy 
 | Tìm binary thật | Bản cài bằng Homebrew hay installer gốc nằm ở thư mục khác nhau | Như macOS | Duyệt PATH, giải liên kết, bỏ mọi thứ trỏ về `squadrn` |
 | Khóa tiến trình | `flock` | `flock` | `syscall.Flock`; không cam kết hỗ trợ home nằm trên NFS |
 | Sandbox của Claude Code | Seatbelt có sẵn | Cần `bubblewrap` và `socat` | `init` và `doctor` kiểm trên Linux |
-| Kho bí mật mặc định | Keychain | pass | `init --template` chọn `secret_backend` theo hệ điều hành |
+| Kho bí mật | Keychain | pass | Mỗi tham chiếu ghi backend của nó (`keychain:`, `pass:`); hồ sơ dùng chung không có backend mặc định theo máy (ADR-0030) |
 | Binary tải về | Cài bằng `curl` hoặc Homebrew không gắn cờ quarantine | Không áp dụng | README hướng dẫn gỡ cờ quarantine nếu người dùng tải bằng trình duyệt |
 | Thư viện C | Không dùng | Không dùng | Tắt CGO, một binary chạy được trên cả glibc lẫn musl |
 
@@ -1455,6 +1458,11 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `auth.wif_incomplete` | 3 | Account `wif` thiếu một biến WIF hay file token (ADR-0023) |
 | `agent.timeout` | 3 | Một lệnh doctor chạy không trả lời trong thời hạn (ADR-0023) |
 | `profile.not_approved` | 3 | HEAD của thư mục hồ sơ không phải `trusted_commit` hay commit trước nó; `doctor` cảnh báo, `sync` in cảnh báo rồi chạy tiếp (ADR-0029) |
+| `profile.no_remote` | 1 | `profile pull` với hồ sơ không có remote, hay `init --profile <url>` khi đã có hồ sơ không có remote (ADR-0030) |
+| `profile.other_remote` | 1 | `init --profile <url>` khi đã có hồ sơ đến từ URL khác (ADR-0030) |
+| `profile.no_upstream` | 1 | `profile pull` với nhánh không theo dõi nhánh nào của remote (ADR-0030) |
+| `profile.diverged` | 1 | `profile pull` khi cả thư mục hồ sơ lẫn remote có commit mới sau `trusted_commit` (ADR-0030) |
+| `profile.no_toml` | 1 | `init --profile <url>` clone được một repo có commit nhưng không có `squadrn.toml`; bản clone bị xóa (ADR-0030) |
 
 ### Chuỗi thông điệp
 
@@ -1507,6 +1515,11 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `auth.wif_incomplete` | `{account} lacks {name} for Workload Identity Federation` | The agent cannot sign in without it. | *Set it in the environment of the CI job.* |
 | `agent.timeout` | `{command} gave no answer within {seconds} seconds` | The doctor stops waiting so that it never hangs, and skips this check. | *Run the command yourself to see what it waits for.* |
 | `profile.not_approved` | `profile HEAD {head} is not the commit you approved ({trusted})` | Sync and the shim read the profile folder as it is, so changes nobody reviewed take effect. | `sqd profile pull` to review them and approve them |
+| `profile.no_remote` | `profile at {dir} has no Git remote` | squadrn shares and pulls the profile through its remote, and never replaces a profile that exists. | `git -C {dir} remote add origin {url} && git -C {dir} push -u origin HEAD` |
+| `profile.other_remote` | `profile at {dir} already comes from {remote}` | An existing profile is never replaced, so {url} was not cloned. | `mv {dir} {dir}.old && sqd init --profile {url}` |
+| `profile.no_upstream` | `profile branch {branch} tracks no branch of {remote}` | New profile commits come from the branch it tracks, and it tracks none yet. | `git -C {dir} push -u {remote} HEAD` |
+| `profile.diverged` | `profile has local commits and new commits on {remote}` | Both follow the commit you trusted, so this is not a rewrite, but they cannot be fast-forwarded; nothing was changed. | `git -C {dir} pull --rebase`, then sqd profile pull to review the result |
+| `profile.no_toml` | `{url} holds no squadrn.toml` | A profile repository has squadrn.toml at its root; the clone was removed. | *Check the URL, or add squadrn.toml to that repository.* |
 
 Một test duyệt mọi mã trong danh mục và kiểm: mã nào cũng có đủ ba phần, mọi `{tên}` trong chuỗi đều có trong `Args` khi lỗi được tạo ở mã nguồn, và chuỗi tuân luật văn phong ở mục Đặc tả UX dòng lệnh.
 
@@ -1562,6 +1575,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `init.path_confirm` | `Add this line to {file}?` | Trước khi thêm dòng PATH của shim |
 | `init.new_shell` | `Open a new shell to start using the shims.` | Sau khi thêm dòng PATH |
 | `init.ask_url` | `Git URL of the profile (empty to start from a template):` | `init` không có `--profile` hay `--template`, khi có terminal |
+| `init.path_line` | `The shims need this line in {file}:` | Câu dẫn trước dòng PATH, trước khi hỏi (ADR-0030) |
+| `init.template_created` | `Created a profile from the template in {dir} and committed it.` | Sau khi `init` ghi và commit hồ sơ mẫu (ADR-0030) |
+| `init.seeded` | `{url} is empty, so the template profile was committed in {dir}; push it to share it.` | `init --profile` với repo rỗng (ADR-0030) |
 | `account.console_shared` | `{other} and {name} sign in to the Claude Console without an API key; they share one login` | Cảnh báo của `account add` cho account Claude Console thứ hai không dùng API key |
 | `purge.logout_first` | `Sign out first with sqd account logout {account} if the agent still holds a login there.` | Trước câu hỏi của `account purge` |
 | `workspace.nested` | `{dir} is inside workspace {outer}; from now on it belongs to {name}.` | `workspace add` với thư mục nằm trong workspace khác |
@@ -1593,18 +1609,18 @@ Bốn lệnh thay đổi máy nhiều nhất được đặc tả từng bước
 
 - Kiểm tiền điều kiện trước; chưa ghi gì cho tới khi mọi kiểm tra qua.
 - Mọi file bị tạo hoặc sửa đi qua manifest, nên `self uninstall` hoàn tác được.
-- Không có terminal (script, CI): không bao giờ hỏi; thiếu `--yes` thì dừng với mã 2 và nói cờ nào cần thêm.
+- Không có terminal (script, CI): không bao giờ hỏi; thiếu `--yes` thì dừng với mã 2 và nói cờ nào cần thêm. Ngoại lệ duy nhất là dòng PATH của `init`: việc chính đã xong, nên `init` in dòng đó để người dùng tự thêm rồi thoát 0 (ADR-0030).
 - Ctrl+C: dừng ở ranh giới bước, mã 130, in các bước đã xong.
 
 ### `sqd init`
 
 1. **Phụ thuộc:** kiểm `git`; thiếu thì dừng với mã 4. Thiếu `claude` hay `codex` chỉ là cảnh báo, vì người dùng có thể chỉ dùng một agent. Trên Linux, thiếu `bubblewrap` hoặc `socat` là cảnh báo nổi bật, vì khi đó sandbox của Claude Code âm thầm không chạy.
 2. **Thư mục:** tạo `~/.config/squadrn`, `~/.local/share/squadrn` (quyền 0700), `~/.local/state/squadrn`.
-3. **Nguồn hồ sơ:** `--profile <git-url>` thì clone vào `~/.config/squadrn/profile`; `--template` thì tạo hồ sơ mẫu chỉ có `schema = 1`, `secret_backend` theo hệ điều hành và chú thích hướng dẫn; không có cờ nào thì hỏi khi có terminal, dừng với mã 2 khi không có. Hồ sơ đã tồn tại thì không clone lại.
+3. **Nguồn hồ sơ:** `--profile <git-url>` thì clone vào `~/.config/squadrn/profile`; `--template` thì tạo hồ sơ mẫu chỉ có dòng `#:schema`, `schema = 1` và chú thích hướng dẫn (cách thêm account và workspace, cách thêm remote rồi push để chia sẻ) trong một repo Git mới, commit nó và in thư mục đã tạo; không có cờ nào thì hỏi khi có terminal, dừng với mã 2 khi không có. Commit hồ sơ mẫu mang danh tính Git của người dùng; git chưa có danh tính (không đoán từ tên máy, `user.useConfigOnly`) thì riêng commit này mang `squadrn <squadrn@localhost>` (ADR-0030). Hồ sơ đã tồn tại thì không clone lại và không bị thay: với `--profile <url>`, hồ sơ đó phải đến từ đúng URL (bỏ qua `/` và `.git` ở cuối), không thì dừng với `profile.no_remote` (hồ sơ chưa có remote; gợi ý thêm URL làm remote rồi push) hoặc `profile.other_remote` (remote khác; gợi ý dời hồ sơ cũ sang chỗ khác rồi chạy lại). Bản clone không có `squadrn.toml`: repo rỗng (chưa có commit) thì ghi hồ sơ mẫu vào đó, commit tại chỗ và gợi ý push; repo đã có commit thì xóa bản clone và dừng với `profile.no_toml`, để lần chạy sau clone được.
 4. **Kiểm hồ sơ.** Có lỗi thì in danh sách và dừng với mã 1, nhưng giữ nguyên bản clone để người dùng sửa.
-5. **Ghim commit:** ghi `profile_dir` và `trusted_commit` vào `config.toml`. Nếu `config.toml` đã có `require_signed = true`, commit sắp ghim phải có chữ ký hợp lệ (`git verify-commit`), không thì dừng với `profile.unsigned` và giữ bản clone (ADR-0029). Dòng `Cloning {url}` bỏ phần thông tin đăng nhập của URL.
-6. **Shim:** tạo hai liên kết `claude` và `codex` trong thư mục shim. Xác định shell từ `$SHELL` và file cấu hình tương ứng (bảng Tính di động); nếu file chưa có dòng PATH của squadrn, in đúng dòng `export PATH="$HOME/.local/share/squadrn/shims:$PATH"` và file đích, hỏi, rồi thêm kèm chú thích `# added by squadrn` và ghi vào manifest. Nhắc người dùng mở shell mới.
-7. **Bước tiếp theo:** liệt kê `sqd account login <tên>` cho từng account, sau đó `sqd sync`.
+5. **Ghim commit:** ghi `profile_dir` và `trusted_commit` vào `config.toml`. Nếu `config.toml` đã có `require_signed = true`, commit sắp ghim phải có chữ ký hợp lệ (`git verify-commit`), không thì dừng với `profile.unsigned` và giữ bản clone (ADR-0029); commit hồ sơ mẫu do chính `init` vừa tạo trên máy này không cần chữ ký. Dòng `Cloning {url}` bỏ phần thông tin đăng nhập của URL.
+6. **Shim:** tạo hai liên kết `claude` và `codex` trong thư mục shim. Xác định shell từ `$SHELL` và file cấu hình tương ứng (bảng Tính di động); nếu file chưa có dòng PATH của squadrn, in câu dẫn nêu file đích (`init.path_line`) rồi đúng dòng `export PATH="$HOME/.local/share/squadrn/shims:$PATH"`, hỏi, rồi thêm kèm chú thích `# added by squadrn` và ghi vào manifest. Không có terminal mà thiếu `--yes` thì không hỏi và không dừng: in `init.path_manual` và dòng đó để người dùng tự thêm (ADR-0030). Nhắc người dùng mở shell mới.
+7. **Bước tiếp theo:** hồ sơ mẫu vừa ghi vào repo rỗng thì trước hết `git -C <thư-mục> push -u origin HEAD`; hồ sơ chưa có account thì `sqd account add claude <name> --auth subscription --plan <plan>`, như chú thích của hồ sơ mẫu; có account thì liệt kê `sqd account login <tên>` cho từng account, sau đó `sqd sync`.
 
 ### `sqd account add <agent> <tên>`
 
@@ -1640,11 +1656,11 @@ Phương thức thực tế khác `auth` trong hồ sơ là lỗi mã 3, vì hai
 Hồ sơ chỉ chứa dữ liệu (ADR-0007), nhưng vẫn quyết định account nào xử lý mã của khách hàng nào, nên mọi thay đổi phải được thấy và chấp thuận trước khi có hiệu lực.
 
 1. **Cây làm việc phải sạch;** có thay đổi chưa commit thì dừng với mã 1.
-2. **Lấy về** bằng `git fetch`; không có commit mới thì thoát với mã 0. Riêng khi HEAD của thư mục hồ sơ có commit chưa được chấp thuận (commit tại chỗ, sau `trusted_commit`), các bước dưới áp cho chúng thay cho commit từ remote: kiểm, hiển thị từ `trusted_commit` tới HEAD, hỏi `profile.confirm_local`, không merge, rồi ghim HEAD. Nhờ vậy gợi ý của `profile.not_approved` luôn làm được (ADR-0029).
+2. **Lấy về** bằng `git fetch`; không có commit mới thì thoát với mã 0. Hồ sơ không có remote thì dừng với `profile.no_remote`, nhánh chưa theo dõi nhánh nào của remote thì dừng với `profile.no_upstream`, cả hai kèm lệnh git để sửa, thay cho lỗi thô của git (ADR-0030). Riêng khi HEAD của thư mục hồ sơ có commit chưa được chấp thuận (commit tại chỗ, sau `trusted_commit`), các bước dưới áp cho chúng thay cho commit từ remote: kiểm, hiển thị từ `trusted_commit` tới HEAD, hỏi `profile.confirm_local`, không merge, rồi ghim HEAD. Nhờ vậy gợi ý của `profile.not_approved` luôn làm được (ADR-0029).
 3. **Kiểm trước khi áp:** hồ sơ ở commit mới chỉ được chứa `squadrn.toml`, `policies/*.md`, `AGENTS.md` và `README.md`; file khác, file có quyền thực thi hay liên kết đều làm hồ sơ không hợp lệ. `squadrn.toml` được đọc trong bộ nhớ và kiểm đủ quy tắc. Không hợp lệ thì dừng, không đổi gì.
 4. **Hiển thị** số commit, tác giả và diff đầy đủ, tính từ `trusted_commit` khi nó nằm trong lịch sử của commit mới, để commit tại chỗ chưa duyệt cũng hiện ra. URL remote in ra được bỏ phần thông tin đăng nhập (`https://user:***@…`, ADR-0029).
 5. **Chấp thuận** một lần; không có terminal thì cần `--yes`.
-6. **Áp** bằng `git merge --ff-only`. Không fast-forward được nghĩa là lịch sử bị viết lại; công cụ dừng và cảnh báo rõ, vì đây có thể là dấu hiệu repo bị can thiệp.
+6. **Áp** bằng `git merge --ff-only`. Không fast-forward được mà nhánh remote vẫn chứa `trusted_commit` là hai bên cùng có commit mới sau commit đã duyệt (như `account add` commit trên hai máy): dừng với `profile.diverged`, gợi ý `git pull --rebase` rồi `sqd profile pull` để duyệt kết quả. Nhánh remote không còn chứa `trusted_commit` (hoặc máy chưa ghim commit nào) nghĩa là lịch sử bị viết lại; công cụ dừng và cảnh báo rõ (`profile.history_rewritten`), vì đây có thể là dấu hiệu repo bị can thiệp (ADR-0030).
 7. **Ghim** `trusted_commit` mới; nếu `require_signed = true`, mọi commit mới phải có chữ ký hợp lệ.
 8. **Bước tiếp theo:** gợi ý `sqd sync --dry-run`.
 
@@ -1672,6 +1688,7 @@ Hồ sơ chỉ chứa dữ liệu (ADR-0007), nhưng vẫn quyết định accou
 | Phương thức đăng nhập khác hồ sơ | 3 | `error: acme-codex is signed in with an API key, profile says subscription` |
 | Hồ sơ có thay đổi chưa commit | 1 | `error: profile has uncommitted changes` |
 | Lịch sử hồ sơ bị viết lại | 1 | `error: profile history was rewritten upstream` |
+| Hồ sơ có commit tại chỗ và commit mới trên remote | 1 | `error: profile has local commits and new commits on origin` |
 | Commit hồ sơ mới thiếu chữ ký khi `require_signed = true` | 1 | `error: profile commit 1a2b3c4d5e6f has no valid signature` |
 
 ## Adapter Claude Code
@@ -2296,7 +2313,7 @@ Mỗi kịch bản là một file trong `testdata/script/`, chạy với `HOME` 
 
 | Nhóm | Kịch bản |
 | --- | --- |
-| `init` | `init_template.txtar`, `init_profile_clone.txtar`, `init_missing_git.txtar`, `init_no_terminal_requires_flag.txtar`, `init_adds_shim_path_line.txtar`, `init_profile_rejects_executable.txtar` |
+| `init` | `init_template.txtar`, `init_profile_clone.txtar`, `init_missing_git.txtar`, `init_no_terminal_requires_flag.txtar`, `init_adds_shim_path_line.txtar`, `init_profile_rejects_executable.txtar`, `init_profile_existing.txtar`, `init_profile_empty_repo.txtar`, `init_profile_without_toml.txtar` |
 | `account` | `account_add_claude.txtar`, `account_add_duplicate.txtar`, `account_add_api_key_requires_secret.txtar`, `account_purge_still_in_profile.txtar`, `account_add_wif_rejects_secret.txtar`, `account_list_and_show.txtar`, `account_login_runs_official_command.txtar` |
 | `workspace` | `workspace_nested_most_specific_wins.txtar`, `workspace_path_case_and_symlink.txtar`, `shim_resolves_external_worktree.txtar`, `launch_refuses_cross_workspace.txtar`, `login_detects_identity_mismatch.txtar` |
 | `shim` | `shim_resolves_workspace.txtar`, `shim_passthrough_outside_workspace.txtar`, `shim_disable_env.txtar`, `shim_finds_real_binary_skipping_shims.txtar`, `shim_agent_not_allowed.txtar`, `shim_unpacks_missing_core.txtar`, `shim_non_session_subcommands_keep_args.txtar`, `shim_inserts_args_after_command_name.txtar`, `shim_unknown_subcommand_from_help_cache.txtar`, `shim_unsets_credential_env.txtar`, `shim_sets_anthropic_config_dir.txtar` |
@@ -2304,7 +2321,7 @@ Mỗi kịch bản là một file trong `testdata/script/`, chạy với `HOME` 
 | `hook` | `hook_guard_workspace.txtar`, `hook_guard_bash.txtar`, `render_plugin.txtar` |
 | `env`, `run` | `env_outside_workspace.txtar`, `run_adds_setting_sources_without_tty.txtar` |
 | `doctor` | `doctor_api_key_leak.txtar`, `doctor_hook_path_invalid.txtar`, `doctor_shim_not_first_in_path.txtar`, `doctor_json_contract.txtar`, `doctor_clean_machine.txtar` |
-| `profile` | `profile_pull_rejects_executable_files.txtar`, `profile_pull_history_rewritten.txtar`, `profile_pull_applies.txtar`, `profile_pull_dirty.txtar`, `profile_pull_unsigned.txtar`, `profile_status_and_path.txtar` |
+| `profile` | `profile_pull_rejects_executable_files.txtar`, `profile_pull_history_rewritten.txtar`, `profile_pull_applies.txtar`, `profile_pull_dirty.txtar`, `profile_pull_unsigned.txtar`, `profile_status_and_path.txtar`, `profile_pull_no_remote.txtar`, `profile_pull_diverged.txtar` |
 | `secret`, `self` | `secret_check_never_prints_values.txtar`, `uninstall_restores_home.txtar`, `uninstall_keeps_user_changes.txtar`, `uninstall_removes_wrapper_and_ide_link.txtar`, `uninstall_stops_account_daemons.txtar` |
 | which, bất biến | which\_explains\_resolution.txtar, which\_outside\_workspace.txtar, shim\_no\_recursion\_with\_version\_manager.txtar, sync\_recovers\_from\_journal.txtar |
 | agent theo workspace | workspace\_add\_detects\_toolchains.txtar, sync\_writes\_workspace\_settings.txtar, shim\_injects\_workspace\_settings.txtar, gate\_runs\_only\_the\_profile\_command.txtar, profile\_rejects\_open\_allow\_rule.txtar |

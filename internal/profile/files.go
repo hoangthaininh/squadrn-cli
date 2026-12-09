@@ -48,9 +48,18 @@ func dataFile(p string) bool {
 }
 
 // Parse validates a profile held in memory, such as squadrn.toml at a commit not yet
-// checked out, with the files of that commit: one ValidationError lists every problem.
+// checked out, with the files of that commit: one ValidationError lists every problem,
+// sorted by path. With files, a workspace's policy must be one of them; without, as for a
+// repository with no commit yet, only its form is checked.
 func Parse(data []byte, home string, files []TreeEntry) (*Profile, error) {
-	p, err := parse(data, home)
+	var paths map[string]bool
+	if len(files) > 0 {
+		paths = make(map[string]bool, len(files))
+		for _, f := range files {
+			paths[f.Path] = true
+		}
+	}
+	p, err := parse(data, home, paths)
 	extra := CheckFiles(files)
 	if len(extra) == 0 {
 		return p, err
@@ -59,9 +68,11 @@ func Parse(data []byte, home string, files []TreeEntry) (*Profile, error) {
 	switch {
 	case errors.As(err, &invalid):
 		invalid.Problems = append(extra, invalid.Problems...)
+		sortProblems(invalid.Problems)
 		return nil, invalid
 	case err != nil:
 		return nil, err
 	}
+	sortProblems(extra)
 	return nil, &ValidationError{Problems: extra}
 }

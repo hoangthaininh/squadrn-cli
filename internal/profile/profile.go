@@ -90,6 +90,8 @@ type Profile struct {
 
 // Defaults is the [defaults] table.
 type Defaults struct {
+	// SecretBackend is reserved: validated so older profiles stay valid, read by nothing.
+	// Each secret reference names its own backend.
 	SecretBackend string // pass | keychain | onepassword | env
 }
 

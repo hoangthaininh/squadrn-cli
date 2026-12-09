@@ -77,7 +77,7 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	if ok, err := a.confirmAppend(path, table, o.dryRun); err != nil || !ok {
 		return err
 	}
-	if err := profile.AppendTable(path, table); err != nil {
+	if err := profile.AppendTable(path, table, a.getenv); err != nil {
 		return err
 	}
 	p.Line(msg.Text("workspace.added", map[string]string{"name": name}))
