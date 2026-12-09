@@ -377,8 +377,8 @@ func TestInstall_RefusesWithoutChangingAnything(t *testing.T) {
 			stderr: "could not download https://github.com/hoangthaininh/squadrn-cli/releases/download/v1.2.3/checksums.txt.sigstore.json",
 		},
 		{
-			name:   "unknown version",
-			env:    []string{"SQUADRN_VERSION=9.9.9"},
+			name: "unknown version",
+			env:  []string{"SQUADRN_VERSION=9.9.9"},
 			stderr: "could not download https://github.com/hoangthaininh/squadrn-cli/releases/download/v9.9.9/" + archiveName("9.9.9") +
 				"; the releases are listed at https://github.com/hoangthaininh/squadrn-cli/releases\n",
 		},

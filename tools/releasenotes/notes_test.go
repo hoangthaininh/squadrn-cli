@@ -109,7 +109,8 @@ func TestRender_FirstPreRelease(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("render lacks %q:\n%s", want, got)
 		}
-	}	// GoReleaser adds the blank line before "## Changelog"; one more would show.
+	}
+	// GoReleaser adds the blank line before "## Changelog"; one more would show.
 	if !strings.HasSuffix(got, "This is the first release.") {
 		t.Errorf("render ends with a newline or lacks the docs line:\n%q", got)
 	}
