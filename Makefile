@@ -1,6 +1,6 @@
 GOVULNCHECK_VERSION := v1.10.0
 
-.PHONY: check test cover bench latency eval build snapshot install-local verify schema docscheck docs
+.PHONY: check test cover bench latency eval build snapshot install-local verify schema docscheck docs release-notes
 
 check:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
@@ -37,6 +37,11 @@ RUNS ?= 500
 BUDGET ?=
 latency:
 	bash scripts/shim-latency.sh $(RUNS) $(BUDGET)
+
+# The top of the release notes release.yml builds for TAG, such as make release-notes TAG=v0.1.0-rc.1.
+release-notes:
+	@test -n "$(TAG)" || { echo "usage: make release-notes TAG=v0.1.0"; exit 2; }
+	go run ./tools/releasenotes -tag $(TAG)
 
 # The docs sections squadrn depends on, compared with the live docs (tools/docscheck).
 docscheck:

@@ -40,7 +40,7 @@ signs:
 # The release notes: commits since the previous tag, grouped by their Conventional Commits
 # type. A breaking change (type!) is listed first, whatever its type. Maintenance types are
 # left out: they change nothing a user runs. release.yml puts the tested agent versions and
-# the tracked docs changes above it (tools/releasenotes).
+# the tracked docs changes above it, and picks the previous tag (tools/releasenotes).
 changelog:
   use: git
   sort: asc
@@ -74,6 +74,9 @@ release:
     name: squadrn-cli
   # Published by release.yml only after it checked the signature as install.sh does.
   draft: true
+  # A tag with a pre-release part (v0.1.0-rc.1) is a pre-release for testing: GitHub does not
+  # make it the latest release, so install.sh and the README's command keep the last release.
+  prerelease: auto
   extra_files:
     - glob: ./install.sh
 
@@ -83,6 +86,8 @@ homebrew_casks:
     # The short name the docs and every hint use; Homebrew refuses to overwrite another sqd.
     custom_block: |
       binary "squadrn", target: "sqd"
+    # A pre-release is not pushed to the tap: brew users get releases only.
+    skip_upload: auto
     homepage: https://github.com/hoangthaininh/squadrn-cli
     description: Bind project directories to Claude Code and Codex accounts.
     repository:
