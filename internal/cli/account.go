@@ -182,7 +182,8 @@ func agentAndName(cmd *cobra.Command, args []string) error {
 
 // runAccountAdd appends an [account.<name>] table to the profile (spec "sqd account add"):
 // check the flags, refuse a name in use, check that an API key's reference resolves, show
-// the table, ask, append through profile.AppendTable, then make the account's folder.
+// the table, ask, append through profile.AppendTable, then make the account's folder. A
+// Claude plan the profile has no tier table for gets one in the same append (ADR 0027).
 func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o accountAddOptions) error {
 	acct, err := accountFromFlags(cmd, ag, name, o)
 	if err != nil {
@@ -213,6 +214,10 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 		p.WarnLine(msg.Text("account.console_shared", map[string]string{"name": name, "other": other}))
 	}
 	table := accountTable(acct)
+	// A plan outside the list gets its own problem from the profile check, not a table.
+	if _, ok := m.Profile.Tiers.Claude[acct.Plan]; ag == profile.AgentClaude && !ok && profile.ValidPlan(acct.Plan) {
+		table += "\n" + profile.TierTable(acct.Plan) // every plan needs its tier table
+	}
 	if ok, err := a.confirmAppend(path, table, o.dryRun); err != nil || !ok {
 		return err
 	}
@@ -314,7 +319,10 @@ func (a *app) confirmAppend(path, table string, dryRun bool) (bool, error) {
 	p := a.printer()
 	p.Line(msg.Text("profile.append", map[string]string{"path": p.Path(path)}))
 	for _, line := range strings.Split(strings.TrimSuffix(table, "\n"), "\n") {
-		p.Line("  " + line)
+		if line != "" {
+			line = "  " + line
+		}
+		p.Line(line)
 	}
 	if dryRun {
 		p.Line(msg.Text("apply.dry_run", nil))

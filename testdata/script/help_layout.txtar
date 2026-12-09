@@ -41,7 +41,7 @@ Flags:
   -h, --help         Show help for this command
       --no-color     Same as --color never
 
-Docs: https://github.com/hoangthaininh/squadrn-cli
+Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 -- version.txt --
 Print the squadrn version.
 
@@ -59,4 +59,4 @@ Flags:
       --json         Print one JSON object for scripts
       --no-color     Same as --color never
 
-Docs: https://github.com/hoangthaininh/squadrn-cli
+Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference

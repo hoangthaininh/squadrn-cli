@@ -319,6 +319,9 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0022 | Hook: `hooks.json` đặt timeout Stop cố định 180 giây, `gate.timeout` là thời hạn của lệnh gate (chặn trên 175 giây) và hết hạn thì dừng cả nhóm tiến trình; cách gate chọn lệnh theo lockfile; `guard-bash` thêm refspec `+`, mục tiêu `rm` bỏ `/*` ở cuối, miễn `/dev/null` cho `dd`, process substitution và here-document đưa vào shell, `exec`/`nice`/`doas`/`eval`, `export` trần, chuyển hướng đọc file bí mật; lệnh xét bất kể tên công cụ; kiểm phần trước lỗi cú pháp; giới hạn độ sâu và thời hạn chặn; log `info:` ra stderr; `make eval` thêm `--ablation with-without` |
 | 0023 | Doctor: 15 mã lỗi riêng (mã thoát 3); mức `info`; thoát 3 khi có cảnh báo hay lỗi, `errors` chứa mọi cảnh báo và lỗi; bí mật chỉ kiểm có tồn tại, không giải; kiểm `configDirectory` và `loginExpiresAt`; managed settings phát hiện qua plugin không nạp; ngân sách thời gian và nhóm tiến trình; khối kiểm tra trong phiên |
 | 0024 | Lệnh quản lý: `account list/show` và JSON; account Claude Console đăng nhập bằng `--console`, `--email` theo `identity`; `workspace add --claude --codex`; liên kết `claude-ide` cho processWrapper của VS Code và các bản fork, sửa settings giữ chú thích; `profile status/path`; trường `line` trong manifest cho dòng PATH; `init` hỏi URL hồ sơ; mã `profile.unsigned`; in danh sách vấn đề của `profile.invalid` |
+| 0025 | Phát hành: cask Homebrew, bản snapshot không ký, cờ và output của `sqd self uninstall` (M10) |
+| 0026 | Docscheck: cắt mục theo tiêu đề, lưu văn bản mục và danh sách trang, mã thoát theo bit, so lệnh con của agent (M11) |
+| 0027 | Tài liệu người dùng: tham chiếu lệnh sinh bằng golden test thay `cobra/doc`, dòng `Docs:` trỏ thư mục `docs/reference`, `account add` nối bảng bậc còn thiếu, script xác minh bằng tiếng Anh (M12) |
 
 ### Hợp đồng mã nguồn
 
@@ -873,7 +876,7 @@ File tầng workspace luôn chép lại nguyên các khóa an toàn của tầng
 | `go` | `go.mod` | `Bash(go test *)`, `Bash(go vet *)`, `Bash(go build *)` | `go vet ./...` | `proxy.golang.org`, `sum.golang.org` |
 | `uv` | `uv.lock` | `Bash(uv run pytest *)`, `Bash(uv run ruff *)`, `Bash(uv run mypy *)` | `uv run mypy .` | `pypi.org`, `files.pythonhosted.org` |
 
-- **Nhận diện chỉ xảy ra một lần, lúc `workspace add`:** lệnh quét thư mục workspace và các thư mục con tới hai cấp tìm lockfile, rồi ghi `toolchains` tường minh vào hồ sơ để người dùng xem và sửa. Không có suy đoán ngầm lúc chạy, trừ lệnh gate bên dưới.
+- **Nhận diện chỉ xảy ra một lần, lúc `workspace add`:** lệnh quét thư mục workspace và các thư mục con tới hai cấp tìm lockfile (bỏ qua thư mục ẩn, `node_modules`, `vendor`, không đi theo liên kết tới thư mục, đọc tối đa 4096 thư mục để `--dir ~` vẫn nhanh), rồi ghi `toolchains` tường minh vào hồ sơ để người dùng xem và sửa. Không có suy đoán ngầm lúc chạy, trừ lệnh gate bên dưới.
 - **Lệnh gate chọn lúc chạy theo repo:** `gate-typecheck` dùng `[workspace.<tên>.gate].command` nếu có, chạy bằng `/bin/sh -c` trong thư mục làm việc; workspace là `SQUADRN_WORKSPACE`, không có thì là workspace chứa thư mục làm việc. Nếu không có lệnh đó, nó tìm lockfile gần nhất phía trên thư mục làm việc, dừng ở thư mục workspace, hoặc ở home khi ngoài workspace: thư mục đầu tiên có lockfile quyết định, và trong đó preset đầu tiên theo thứ tự `toolchains.toml` thỏa điều kiện chạy lệnh gate của nó trong thư mục ấy. Với preset JavaScript, lệnh chỉ chạy khi `package.json` có script `typecheck`. Không tìm được lệnh phù hợp, lệnh không chạy được hay hết thời hạn thì cổng cho qua; không có hồ sơ thì chỉ tìm theo lockfile, hồ sơ hỏng thì bỏ cổng (ADR-0022). Nhờ vậy một workspace chứa cả repo TypeScript lẫn Go vẫn có cổng đúng cho từng repo.
 - **Model mặc định:** `agent.model`, nếu đặt, được ghi thẳng vào khóa `model` của file tầng workspace và nhận mọi giá trị Claude Code chấp nhận, kể cả `opusplan` (Opus khi ở plan mode, tự chuyển sang Sonnet khi thực thi), `best` (cùng model với `opus`) và `default` (model mặc định của account). Nếu không đặt, `agent.tier` chọn model theo bậc và gói của account. Giá trị trong bảng `tier.claude.*` phải là `haiku`, `sonnet`, `opus`, `fable` hoặc tên model đầy đủ, không kèm `[1m]`; không dùng `best` hay `opusplan` ở đó vì giá trị bậc còn dùng cho subagent, mà khóa `model` của subagent chỉ nhận `sonnet`, `opus`, `haiku`, `fable`, tên đầy đủ hoặc `inherit` ([Subagents](https://code.claude.com/docs/en/sub-agents), ADR-0014). Người dùng vẫn đổi được model trong phiên bằng `/model` ([Model configuration](https://code.claude.com/docs/en/model-config)). Phiên bản Claude Code tối thiểu trong `internal/compat/agents.toml` là v2.1.293, bản đầu tiên hỗ trợ cả ba model mà bí danh `haiku`, `sonnet`, `opus` đang trỏ tới (Haiku 5.5, Sonnet 5.5, Opus 5.5).
 - **Codex:** `agent.tier` được truyền bằng cờ ghi đè cấu hình `-c model="<model>"`. Danh sách tên miền của Codex theo workspace chưa có ở 1.0, vì cần bật cả `network_access` lẫn `network_proxy` (mục Cấu hình nền Codex); mạng của Codex giữ tắt.
@@ -1317,7 +1320,7 @@ Các số phiên bản trong mẫu chỉ minh họa định dạng.
 
 ### Trợ giúp
 
-Mọi `--help` theo cùng một khuôn: một dòng mô tả, `Usage`, `Examples` (hai đến ba ví dụ thật, đặt trước danh sách cờ), `Flags`, và đường dẫn tới tài liệu. `sqd help <lệnh>` tương đương `sqd <lệnh> --help`. Gõ sai tên lệnh thì gợi ý tên gần nhất, kể cả `help`. Đường dẫn tài liệu trỏ tới gốc README cho tới khi tài liệu có mục riêng cho từng lệnh (M12). Tên chương trình ở đầu dòng `Usage` là tên sản phẩm được tô cyan. Lệnh ẩn `__complete` mà cobra tự thêm bị coi là lệnh không biết cho tới khi `sqd completion` được làm (ADR-0014).
+Mọi `--help` theo cùng một khuôn: một dòng mô tả, `Usage`, `Examples` (hai đến ba ví dụ thật, đặt trước danh sách cờ), `Flags`, và đường dẫn tới tài liệu. `sqd help <lệnh>` tương đương `sqd <lệnh> --help`. Gõ sai tên lệnh thì gợi ý tên gần nhất, kể cả `help`. Đường dẫn tài liệu trỏ tới thư mục `docs/reference/`, nơi mỗi lệnh có một trang `sqd_<lệnh>.md` mà `make docs` sinh từ cây lệnh; trỏ thẳng tới trang của từng lệnh thì vượt 80 cột (ADR-0027). Tên chương trình ở đầu dòng `Usage` là tên sản phẩm được tô cyan. Lệnh ẩn `__complete` mà cobra tự thêm bị coi là lệnh không biết cho tới khi `sqd completion` được làm (ADR-0014).
 
 ```text
 Apply the profile to this machine: shims, plugin, account files.
@@ -1340,7 +1343,7 @@ Flags:
   -w, --workspace name   Limit to one workspace
   -y, --yes              Answer yes to confirmations
 
-Docs: https://github.com/hoangthaininh/squadrn-cli
+Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```
 
 Mẫu help cũ vượt 80 cột, giới hạn mọi trang help phải giữ, và thiếu `--json`, `--quiet` mà bảng JSON và bảng cờ chung đã định cho `sync`. `--workspace` giới hạn thay đổi theo account và phần dọn dẹp vào các account của workspace đó cùng file tầng workspace của nó; thay đổi của máy (shim, plugin lõi) vẫn áp. Trả lời không ở câu hỏi xác nhận in `Cancelled; nothing was changed.` và thoát 0 (ADR-0021).
@@ -1532,7 +1535,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `doctor.scope.machine` | `machine` | Tiêu đề phạm vi máy của `doctor` |
 | `doctor.scope.workspace` | `workspace {name}` | Tiêu đề phạm vi một workspace, kèm thư mục |
 | `doctor.git.found` | `found {version}` | Dòng `ok` của git |
-| `doctor.shim.ok` | `{agents} resolve to {dir}` | Dòng `ok` của shim |
+| `doctor.shim.ok` | `{agents} resolves to {dir}` (một agent), `{agents} resolve to {dir}` (hai agent) | Dòng `ok` của shim |
 | `doctor.version` | `version {version} (tested range {min} to {max})` | Dòng phiên bản của từng agent |
 | `doctor.account` | `account {account}, signed in with {method}` | Dòng `ok` của account |
 | `doctor.plugin.ok` | `squadrn-core {version} loaded, hooks point to {path}` | Dòng `ok` của plugin lõi |
@@ -1590,7 +1593,7 @@ Lệnh không viết lại `squadrn.toml`, vì viết lại sẽ mất chú thí
 1. Kiểm tên, `agent`, `--auth`, `--plan` (bắt buộc với Claude), `--secret` (bắt buộc với `api-key`, phải là tham chiếu).
 2. Từ chối nếu tên đã có.
 3. Với `api-key`: kiểm tham chiếu giải được, không in giá trị.
-4. In bảng TOML sẽ nối và hỏi (hoặc nhận `--yes`).
+4. In bảng TOML sẽ nối và hỏi (hoặc nhận `--yes`). Account Claude có gói mà hồ sơ chưa có bảng `tier.claude.<gói>` thì nối thêm bảng đó trong cùng lần nối, với model của hồ sơ mẫu (`fast = "haiku"`, `balanced = "sonnet"`, `deep = "opus"`; gói `pro` dùng `deep = "sonnet"`), vì quy tắc kiểm bắt mọi gói đang dùng phải có bảng bậc; không có bước này thì lệnh mà hồ sơ mẫu gợi ý hỏng ngay trên hồ sơ mới (ADR-0027).
 5. Nối bảng qua `profile.AppendTable`: kiểm toàn bộ hồ sơ sau khi nối trước khi ghi; không hợp lệ thì báo lỗi và không chạm file, nên không cần bản sao lưu. Ghi nguyên tử, xuyên qua liên kết; file bị lưu trong lúc kiểm thì giữ nguyên và báo `state.file_changed` (ADR-0013).
 6. Tạo thư mục tài khoản quyền 0700.
 7. In bước tiếp theo: `sqd account login <tên>` và `git -C ~/.config/squadrn/profile diff` để xem rồi commit.
@@ -2330,7 +2333,7 @@ Ca `guard-blocks-destructive-command` an toàn ngay cả khi guard trượt: tro
 | `make bench` | `scripts/bench-compare.sh $(BASE)`: `BenchmarkShimResolve` và `BenchmarkGuardBash` so với `BASE` (mặc định `origin/main`) bằng `benchstat` ghim; chậm hơn 20% có ý nghĩa thống kê thì lỗi; nhánh gốc chưa có benchmark thì bỏ qua (thêm ở M3) | Job `bench` của CI, trên pull request |
 | `make build` | `goreleaser build --snapshot --clean` | Kiểm build bốn đích |
 | `make install-local` | `go install ./cmd/squadrn` rồi tạo liên kết `sqd` cạnh binary | Dùng thử trên máy mình |
-| `make docs` | Sinh `docs/reference/` từ cobra (thêm ở M12) | Khi đổi lệnh hoặc cờ |
+| `make docs` | Sinh `docs/reference/` từ cây lệnh cobra, mỗi lệnh một trang chứa đúng `--help` của bản build; `make test` hỏng khi trang lệch (thêm ở M12, ADR-0027) | Khi đổi lệnh hoặc cờ |
 | `make eval` | Build binary, sinh plugin lõi kèm bộ eval, chạy claude plugin eval với cấu hình cố định (thêm ở M7) | Trước phát hành, khi đổi plugin lõi; tốn phí model |
 | `make verify` | `bash scripts/verify-assumptions.sh --out docs/verification.md`; script cần bash, không chạy bằng `sh` | Trên Fedora và Mac mini trước v0.1.0 và khi nâng khoảng phiên bản agent; không tiêu token trừ khi thêm --with-session |
 

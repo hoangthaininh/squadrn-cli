@@ -1,13 +1,16 @@
-# squadrn-cli
+# squadrn
 
-`squadrn` (short command `sqd`) binds project directories to Claude Code and Codex accounts on
-macOS and Linux, so each directory runs the right agent account with the right configuration.
-
-> **Status:** pre-release scaffolding. Nothing here is ready for daily use yet.
+`squadrn` (short command `sqd`) binds project folders to Claude Code and Codex accounts on
+macOS and Linux. Work for a client runs with the client's account and rules, your own
+projects with your own, and you keep typing `claude` and `codex` as before.
 
 squadrn is an independent project. It is not affiliated with, endorsed by or sponsored by
-Anthropic or OpenAI. Claude Code and Codex are configured and launched as the official binaries
-you install and sign in to yourself; squadrn never reads, copies or brokers their credentials.
+Anthropic or OpenAI. "Claude" and "Claude Code" refer to Anthropic's products and "Codex" to
+OpenAI's. squadrn starts the official binaries that you install and sign in to yourself; it
+never reads, copies or brokers their credentials and never calls a model API.
+
+> **Status:** 0.x pre-release for a small group of early users. Commands, flags and files may
+> still change between versions; see the release notes before upgrading.
 
 ## Install
 
@@ -23,12 +26,67 @@ always checks the archive against `checksums.txt`, and installs nothing when eit
 
 On macOS, Homebrew works too: `brew install hoangthaininh/tap/squadrn`.
 
-Either way, the next step is `sqd init`. To update, run the install command again, or
-`brew upgrade squadrn`. To remove squadrn and restore every file it changed, run
-`sqd self uninstall` (`--purge` also deletes the account folders).
+To update, run the install command again, or `brew upgrade squadrn`. To remove squadrn and
+restore every file it changed, run `sqd self uninstall` (`--purge` also deletes the account
+folders).
 
 A binary downloaded with a browser carries macOS's quarantine flag; clear it with
 `xattr -d com.apple.quarantine ~/.local/bin/squadrn`.
+
+## Quick start
+
+```sh
+sqd init --template                  # folders, a template profile, the shims, the PATH line
+# open a new shell
+sqd account add claude personal-claude --auth subscription --plan max
+sqd workspace add personal --dir ~/code --claude personal-claude
+sqd sync                             # write account and workspace settings
+sqd account login personal-claude    # the agent's own sign-in, in the account's folder
+sqd doctor                           # check the machine and every workspace
+```
+
+Now `claude` in `~/code` runs with `personal-claude`. Add a client account and a workspace for
+the client's folder the same way; `sqd which claude` shows which account a folder uses.
+[Getting started](docs/getting-started.md) walks through each step.
+
+## How it works
+
+- **Profile.** `squadrn.toml`, in a Git repository you own, lists accounts, workspaces
+  (folder trees) and per-workspace agent settings. It holds data only: no secrets, no code.
+- **Shims.** `claude` and `codex` on your `PATH` are links to squadrn. When you start an agent,
+  squadrn finds the workspace of the current folder, points the agent at that account's
+  configuration folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), removes stray credential
+  variables, adds the workspace's settings, and replaces itself with the real binary.
+- **Sync.** `sqd sync` writes the account and workspace settings from the profile: safety
+  rules, sandbox, allowed commands and domains, models, and a plugin whose hooks guard
+  commands and keep sessions in their workspace. It shows a plan and asks before writing,
+  and records every change so `sqd self uninstall` can undo it.
+
+Nothing is written into your project repositories.
+
+## Known limits
+
+- **Editors.** The Claude Code extension for VS Code and its forks starts its own copy of
+  Claude Code, not the `claude` on `PATH`. `sqd ide vscode install` routes it through squadrn
+  with `claudeCode.claudeProcessWrapper`. Which folder each editor starts the wrapper in, and
+  how it passes the binary, has not yet been checked on a real machine for VS Code, Cursor
+  and Windsurf. Other IDEs are not covered.
+- **Deep links.** Sessions opened from `claude-cli://` links go around squadrn. squadrn stops
+  new registrations of the handler, but one registered earlier still works.
+- **Agent versions.** Each release is tested with a range of Claude Code and Codex versions,
+  which `sqd version` prints. With a newer agent, `sqd sync` stops until you pass `--force`.
+- **Shells.** The `PATH` line is written for bash and zsh. Fish users add the shims folder to
+  `PATH` themselves; `sqd env --format fish` prints fish syntax.
+- **Platforms.** macOS and Linux on amd64 and arm64. No Windows.
+
+## Documentation
+
+- [Getting started](docs/getting-started.md): from a clean machine to a first workspace.
+- [The profile](docs/profile.md): every key of `squadrn.toml` and `config.toml`.
+- [Troubleshooting](docs/troubleshooting.md): one entry per error code.
+- [Command reference](docs/reference/sqd.md): the help of every command.
+- [Decisions](docs/adr/): why squadrn works the way it does.
+- [Security](SECURITY.md) and [contributing](CONTRIBUTING.md).
 
 ## Build from source
 
@@ -37,15 +95,6 @@ Requires the Go version declared in `go.mod`.
 ```sh
 make install-local   # installs squadrn and an sqd link next to it
 sqd version
-```
-
-## Development
-
-```sh
-make check   # gofmt, go vet, golangci-lint, govulncheck, tests
-make test    # go test -race ./..., including testscript scenarios
-make build     # goreleaser snapshot for darwin and linux, amd64 and arm64
-make snapshot  # the whole release into dist/, unsigned and unpublished
 ```
 
 ## License

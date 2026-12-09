@@ -21,3 +21,17 @@ secret_backend = "` + secretBackend + `"   # pass | keychain | onepassword | env
 
 // SchemaURL is where editors fetch the JSON Schema of squadrn.toml.
 const SchemaURL = "https://raw.githubusercontent.com/hoangthaininh/squadrn-cli/main/schema/squadrn.schema.json"
+
+// TierTable is the [tier.claude.<plan>] table account add appends when the profile has none
+// for the plan: the models of the spec's sample profile, Sonnet for deep work on Pro and
+// Opus on every other plan. The user edits it like any other table.
+func TierTable(plan string) string {
+	deep := "opus"
+	if plan == "pro" {
+		deep = "sonnet"
+	}
+	return "[tier.claude." + plan + "]\n" +
+		"fast     = \"haiku\"\n" +
+		"balanced = \"sonnet\"\n" +
+		"deep     = \"" + deep + "\"\n"
+}

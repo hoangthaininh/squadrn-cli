@@ -1,0 +1,46 @@
+# On a new template profile, the account add that the template suggests works: a Claude plan
+# with no tier table gets one in the same append, shown before it is written.
+fresh
+rm $HOME/.config/squadrn
+env SHELL=/bin/sh
+exec sqd init --template --yes
+
+exec sqd account add claude acme-claude --auth subscription --plan max --dry-run
+cmp stdout dry.txt
+
+exec sqd account add claude acme-claude --auth subscription --plan max --yes
+stdout '^Added account acme-claude to the profile\.$'
+grep '^\[tier.claude.max\]$' $HOME/.config/squadrn/profile/squadrn.toml
+grep '^deep     = "opus"$' $HOME/.config/squadrn/profile/squadrn.toml
+
+# A second account on the same plan reuses the table.
+exec sqd account add claude beta-claude --auth subscription --plan max --yes
+! stdout 'tier\.claude'
+
+# Pro keeps deep work on Sonnet.
+exec sqd account add claude solo-claude --auth subscription --plan pro --yes
+stdout '^  deep     = "sonnet"$'
+
+# A plan outside the list is one problem on the account, with no tier table appended.
+! exec sqd account add claude odd-claude --auth subscription --plan Max --yes
+stderr '^  account.odd-claude.plan: must be pro, max, ultra, team, enterprise or api$'
+stderr '^error: profile has 1 problem$'
+! grep 'tier.claude.Max' $HOME/.config/squadrn/profile/squadrn.toml
+
+# Codex accounts have no plan table to add.
+exec sqd account add codex acme-codex --auth subscription --yes
+! stdout 'tier'
+exec sqd account list
+
+-- dry.txt --
+Append to ~/.config/squadrn/profile/squadrn.toml:
+  [account.acme-claude]
+  agent = "claude"
+  plan  = "max"
+  auth  = "subscription"
+
+  [tier.claude.max]
+  fast     = "haiku"
+  balanced = "sonnet"
+  deep     = "opus"
+Dry run: nothing was changed.

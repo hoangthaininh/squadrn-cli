@@ -89,7 +89,9 @@ func (r *runner) shims(scope string, used []profile.Agent) []Check {
 	if len(ok) == 2 {
 		agents = msg.Text("doctor.and", map[string]string{"first": ok[0], "second": ok[1]})
 	}
-	return []Check{line(scope, LevelOK, "shim", msg.Text("doctor.shim.ok", map[string]string{"agents": agents, "dir": xdg.Abbreviate(dir, r.d.Home)}))}
+	return []Check{line(scope, LevelOK, "shim", msg.Text("doctor.shim.ok", map[string]string{
+		"agents": agents, "count": strconv.Itoa(len(ok)), "dir": xdg.Abbreviate(dir, r.d.Home),
+	}))}
 }
 
 // version reports the agent's version against the range this release was tested with.

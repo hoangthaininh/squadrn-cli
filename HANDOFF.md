@@ -1,79 +1,96 @@
-# Handoff: docs check
+# Handoff: user docs
 
 ## Goal
-`tools/docscheck` and `.github/workflows/docs-check.yml`. Done when `make check` is green and,
-against fake docs pages, the tool reports `same`, `changed` and `missing` correctly.
+README, docs/getting-started.md, docs/profile.md, docs/troubleshooting.md, docs/reference/,
+SECURITY.md, CONTRIBUTING.md, ADRs 0001 to 0008, English for scripts/verify-assumptions.sh.
+Done when every error code has a troubleshooting entry and `make docs` makes no diff.
 
 ## Allowed files
-`tools/docscheck/**` (code, tests, `docs.toml`, `sections/`, `index/`),
-`.github/workflows/docs-check.yml`, `internal/agent/help.go` and test (moved from
-`internal/cli/sync_plan.go` and `sync_test.go`), `Makefile`, `docs/spec.md`,
-`docs/adr/0026-docscheck.md`, `HANDOFF.md`.
+`README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `docs/**` (not `docs/verification.md`),
+`.github/ISSUE_TEMPLATE/bug_report.md`, `scripts/verify-assumptions.sh`, `Makefile`,
+`internal/cli/help.go`, `reference_test.go`, `docs_commands_test.go`, `root_test.go`,
+`testdata/script/help_layout.txtar`, and the three approved fixes below.
 
 ## Decisions and reasons
-Approved by the owner on 2026-12-09: the diff comes from stored section text, new pages from
-stored page lists, and `-commands` is part of this milestone. All in ADR 0026.
-- `-record` writes `sections/<id>.md` and `index/<host>.txt`, never `docs.toml`.
-- A section runs from an exact-text ATX heading to the next heading of the same or a higher
-  level. Headings in fences and in block quotes do not count. A duplicate heading is `missing`.
-- The spec's 25 ids stay; 30 more ids `<id>.<part>` track other sections of the same
-  behavior, 12 of them one per settings key in `agents.toml` (all but `$schema`).
-- Status `error`. The exit status is bits: 1 for any change (including new or removed index
-  pages, and a dep page that left its index), 2 for what could not be checked, 3 for both.
-- `-commands`: a new subcommand exits 1. A listed one missing from `--help` is only printed,
-  since `claude daemon` is hidden from `claude --help` (2.1.340).
-- docs-check.yml: weekly and by hand. The check job is read-only and installs the newest
-  agents with npm without signing in. A separate job with `issues: write` opens the issue or
-  comments on the open one.
+Approved by the owner on 2026-12-09, all in ADR 0027:
+- `docs/reference/` comes from a golden test that runs each command's real `--help`, not
+  from `cobra/doc` (no new dependency; pages match the help byte for byte). `make docs` runs
+  it with `-update`; `make test` fails on a stale, missing or extra page.
+- `Docs:` in every help points at the `docs/reference` folder: a link to each command's page
+  is 82 to 103 columns, over the 80-column rule.
+- `verify-assumptions.sh` prints English too, not only its comments.
+- `.github/ISSUE_TEMPLATE/bug_report.md` asks for `sqd doctor --json`.
+
+Bugs found by running the quickstart, fixed with the owner's approval:
+- `sqd account add claude <name> --plan max`, the command the template profile suggests,
+  failed on a new profile: no `[tier.claude.max]` table. `account add` now appends the
+  missing tier table in the same append (haiku, sonnet, opus; sonnet for deep on pro).
+  Testscript `account_add_tier_table.txtar`.
+- `doctor.shim.ok` read "claude resolve to" with one agent. Now singular or plural.
+- `workspace add` looked for lockfiles only at the top of `--dir`; the spec says up to two
+  levels below (a bug from the management-commands milestone). It now reads the folder and
+  two levels of subfolders with `os.ReadDir`, skips hidden folders, `node_modules` and
+  `vendor`, does not follow links to folders, and reads at most 4096 folders (`--dir` on a
+  whole home directory took under 1 s here). The skip rules and the cap are now in the spec.
+  Testscript `workspace_add_scans_two_levels.txtar`.
+
+Not changed, on the owner's decision: Claude Code 2.1.340 (current) is above the tested
+range 2.1.293 to 2.1.337, so `sqd sync` needs `--force`. The docs explain it; raising the
+range waits for `make verify` on Fedora and the Mac mini.
 
 Decided and recorded (no observable change):
-- `parseCommands` became `agent.ParseCommands`, shared by sync and docscheck. A test checks
-  that neither `cmd/squadrn` nor `internal/...` depends on `tools/docscheck`.
-- Fetches: HTTPS only; the three index hosts only, redirects included; 30 s; 8 MiB; User-Agent
-  `squadrn-docscheck`.
-- Spec fixes: the Codex index URL (`https://learn.chatgpt.com/llms.txt`; the old
-  `developers.openai.com/codex/llms.txt` answers 308 to `learn.chatgpt.com/docs/llms.txt`), and
-  `code.claude.com/docs/llms.txt` in the features table. `code.claude.com/llms.txt` serves the
-  same file.
-- docscheck output is for the maintainer and is not in `internal/msg`.
+- Tests: every catalog code has exactly one `### \`code\`` entry with the catalog's exit code
+  (`internal/msg`); every `sqd` command in the hand-written docs' `sh` blocks and code spans
+  names a real command with valid flags and argument count (`internal/cli`).
+- The spec's ADR index gained the missing rows 0025 and 0026.
+- `docs/spec.md` stays in Vietnamese: it is the design spec, not user docs. `CHANGELOG.md`
+  is generated at release (spec), not written here.
 
 ## Done and not done
-Done: the tool, 55 deps with real hashes from the live docs on 2026-12-09, recorded
-sections and page lists, the workflow, `make docscheck`, the spec, ADR 0026.
-Not done: the workflow has not run on GitHub (no push). The baseline hashes record the docs
-as they are today. Every squadrn behavior was checked against these pages in earlier
-milestones; this milestone did not check each one again.
+Done: everything in the goal, ADR 0027, the spec updates (help, `make docs`, `account add`,
+`doctor.shim.ok`, ADR index).
+Not done:
+- `docs/verification.md` is still Vietnamese until `make verify` runs again on the two real
+  machines.
+- The README's known limits (editors, deep links) describe untested behavior as untested.
+- SECURITY.md promises no response time (the spec says best effort); the owner may add one.
 
 ## Verification
-- `make check`: exit 0. `make cover`: total 90.5%.
-- Live run (2026-12-09): `go run ./tools/docscheck` gives 55 same, 0 changed, 0 missing,
-  exit 0. `-commands` with Claude Code 2.1.340 and codex-cli 0.171.0: 0 new; `claude daemon`
-  is not in the help; exit 0.
-- llms.txt: all three indexes answer 200 with `- [Title](https://….md)` entries (231, 1030
-  and 216 distinct pages). All 25 pages answer 200 without a redirect, and every dep's page
-  is in its index (a test checks this against the recorded lists).
-- `actionlint` on docs-check.yml: clean.
-- No real account or token was used; `--help` opens no session.
-- `/code-review` (high): 10 findings. 9 fixed, with a test where one was possible; 1 already
-  in the code before this milestone, left open (below):
-  - (important) `go run` turns exit 2 into 1. The workflow now builds the tool once.
-  - (important) the Report step was skipped when npm failed, so a change already found was
-    lost. It now runs unless the run was cancelled, and a step that did not run counts as
-    not checked.
-  - (important) exit 2 outranked 1, so an error hid a change. The exit status is now bits.
-  - (nit) an agent missing from `agents.toml` would make every subcommand look new;
-  - (nit) the recorded page list was assumed sorted;
-  - (nit) `-commands -record` silently recorded nothing; it is now refused;
-  - (nit) the issue body was cut by bytes inside a code fence; each part is now cut by lines;
-  - (nit) a code block indented 4 or more spaces was not seen as code;
-  - (nit) a one-line helper in the wrong file.
+- `make check`: exit 0 (after the review fixes).
+- `make docs` twice: the second run changes nothing (`diff -r` empty); 33 pages.
+- Troubleshooting: `TestTroubleshooting_OneEntryPerCode` (42 codes, 42 entries) and
+  `TestTroubleshooting_ExitCodesMatch` pass.
+- Docs commands: `TestDocs_CommandsExist` passes; with `sqd acount list` and
+  `sqd sync --nope` added it fails on both, so it catches wrong names and flags.
+- Quickstart run with a build of this branch in a scratch `HOME` (`env -i`, real
+  `claude` 2.1.340 and `codex` 0.171.0, nothing signed in, no tokens): `init --template`,
+  `account add` (failed before the tier-table fix), `workspace add`, `sync` (needs `--force`
+  for 2.1.340), `which claude`, `env`, `doctor` (fails only on "not signed in"),
+  `workspace list`, `account list`, `profile status`. `account login` was not run: it opens a
+  real sign-in.
+- The sample profile in docs/profile.md loads with the real binary (`sqd workspace list`).
+- `verify-assumptions.sh`: `bash -n` clean, no non-ASCII bytes, shellcheck shows the same 10
+  findings as before. The script itself was not run (it starts real agents).
+- `/code-review` (high): 2 findings, both fixed:
+  - (important) getting-started said `workspace add` scans two levels below; the code checked
+    only the top of the folder. The code now does what the spec says (above).
+  - (important) an invalid `--plan` went into a tier table header; the table is now appended
+    only for a known plan. Case added to `account_add_tier_table.txtar`.
 
-## Open: propose before changing
-- `agent.ParseCommands` reads only the first word of each Commands line. It misses clap's
+## Carried over from docs check
+- The docs-check workflow has not run on GitHub yet: run `gh workflow run docs-check.yml`
+  once after merge.
+- Open, propose before changing: `agent.ParseCommands` reads only the first word of each Commands line. It misses clap's
   `[aliases: …]`, which `codex --help` prints, so `codex a` (an alias of `apply`) is treated
   as a prompt and gets the workspace arguments, and `-commands` cannot see a new alias. The
   behavior predates this milestone. Fixing it changes what the shim does, so it needs
   approval.
+
+## Carried over: spec items the code does not do (found while writing ADRs 0002 and 0008)
+- The spec's risk table has the shim fall back to `--plugin-dir` when
+  `CLAUDE_CODE_PLUGIN_DIRS` is turned off; the shim does not. Only doctor's
+  `plugin.not_loaded` covers it.
+- Schema migration as its own command: none yet, since only schema 1 exists.
 
 ## Carried over from release: to check on a real machine
 - The first tag: the keyless signature, `cosign verify-blob` with the release.yml identity,
