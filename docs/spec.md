@@ -228,7 +228,7 @@ squadrn-cli/
   .github/workflows/            # ci.yml, release.yml, docs-check.yml, eval.yml, fuzz.yml
   .github/dependabot.yml        # cập nhật module Go và GitHub Actions hằng tuần
   .claude/settings.json         # cấu hình Claude Code dùng chung cho người đóng góp: tắt attribution
-  scripts/verify-assumptions.sh # kiểm giả định trên máy thật, ghi kết quả vào docs/verification.md
+  scripts/verify-assumptions.sh # kiểm giả định trên máy thật; kết quả được chép tay vào docs/verification.md
   scripts/check-coverage.sh     # kiểm ngưỡng độ phủ từ một coverprofile
   scripts/bench-compare.sh      # so benchmark đường nóng với nhánh gốc bằng benchstat
   install.sh  Makefile  .goreleaser.yaml  .golangci.yml  go.mod  go.sum
@@ -323,6 +323,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0026 | Docscheck: cắt mục theo tiêu đề, lưu văn bản mục và danh sách trang, mã thoát theo bit, so lệnh con của agent (M11) |
 | 0027 | Tài liệu người dùng: tham chiếu lệnh sinh bằng golden test thay `cobra/doc`, dòng `Docs:` trỏ thư mục `docs/reference`, `account add` nối bảng bậc còn thiếu, script xác minh bằng tiếng Anh (M12) |
 | 0028 | Release notes: nhóm commit theo Conventional Commits, phần đầu từ `tools/releasenotes`, `CHANGELOG.md` trỏ tới Releases; tag rc là pre-release không lên latest hay tap |
+| 0033 | Cài đặt và phát hành: `install.sh` chỉ cách cài pre-release khi chưa có bản chính thức và in bước `sqd init --template` đúng khi thư mục cài chưa ở `PATH`; `checksums.txt` gồm `install.sh`; cask không do GoReleaser đẩy mà do `release.yml` đẩy sau khi công bố; banner pre-release và khoảng trắng của release notes, bỏ scope `ci`/`docscheck`; `version.update_prerelease`; `make verify` không ghi đè `docs/verification.md` |
 
 ### Hợp đồng mã nguồn
 
@@ -1559,6 +1560,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.tested` | `Tested with Claude Code {claude_min} to {claude_max} and Codex {codex_min} to {codex_max}` | `sqd version`, dòng thứ hai |
 | `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài; không có với bản build từ mã nguồn |
+| `version.update_prerelease` | `Update with: the install script with SQUADRN_VERSION set to a version listed at {url}` | Thay `version.update` cho bản pre-release (phiên bản có `-`) cài bằng script: lệnh tải bản latest thất bại khi chưa có bản chính thức và về sau sẽ hạ cấp bản pre-release (ADR-0033) |
 | `hook.bash.blocked` | `blocked by squadrn guard-bash: {reason}` | Dòng đầu stderr khi `guard-bash` chặn; lý do là cột cuối của bảng Quy tắc của guard-bash (ADR-0022) |
 | `hook.bash.intended` | `If this is intended, run it yourself in a terminal.` | Dòng thứ hai khi `guard-bash` chặn |
 | `hook.gate.failed` | `The gate {command} exited with status {code} in {dir}. Fix what it reports first.` | Đầu lý do chặn của `gate-typecheck`, trước phần cuối output của lệnh |
@@ -2073,6 +2075,8 @@ archives:
 
 checksum:
   name_template: checksums.txt
+  extra_files:
+    - glob: ./install.sh
 
 sboms:
   - artifacts: archive
@@ -2093,6 +2097,7 @@ release:
 homebrew_casks:
   - name: squadrn
     binaries: [squadrn]
+    skip_upload: true
     repository:
       owner: hoangthaininh
       name: homebrew-tap
@@ -2104,6 +2109,8 @@ homebrew_casks:
             run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/squadrn"]
           end
 ```
+
+`checksums.txt` liệt kê cả `install.sh`, nên chữ ký cosign phủ luôn script người dùng chạy bằng `sh`; dòng của nó không bao giờ trùng tên archive mà trình cài tra. Cask không do GoReleaser đẩy (`skip_upload: true`), vì lúc đó release còn là bản nháp: `release.yml` đẩy `dist/homebrew/Casks/squadrn.rb` lên tap sau khi công bố release, chỉ với tag không có phần pre-release (ADR-0033).
 
 Tên file phát hành là hợp đồng với `install.sh`: `squadrn_<phiên-bản>_<os>_<arch>.tar.gz`, với `os` là `darwin` hoặc `linux` và `arch` là `amd64` hoặc `arm64`. Trình cài ánh xạ `uname -m` như sau: `x86_64` thành `amd64`, `arm64` và `aarch64` thành `arm64`. Khi viết file này, đối chiếu tên khóa với docs GoReleaser hiện hành.
 
@@ -2130,15 +2137,17 @@ Người muốn đọc trước khi chạy: tải `install.sh` về, đọc, r�
 4. Kiểm checksum của archive bằng `sha256sum` (Linux) hoặc `shasum -a 256` (macOS); sai thì xóa và dừng, không cài gì.
 5. Giải nén và cài vào `~/.local/bin/squadrn` bằng đổi tên nguyên tử; không dùng `sudo`.
 6. Tạo liên kết `sqd`, trừ khi máy đã có một `sqd` khác; khi đó chỉ cài tên đầy đủ và cảnh báo.
-7. Nếu `~/.local/bin` chưa có trong `PATH`, in dòng cần thêm; rồi in bước tiếp theo `sqd init`.
+7. In bước tiếp theo `sqd init --template`. Nếu thư mục cài chưa có trong `PATH`, in trước dòng cần thêm, và bước tiếp theo dùng đường dẫn đầy đủ của binary, vì `sqd` chưa gọi được (ADR-0033).
 
 Tùy chọn qua biến môi trường: `SQUADRN_VERSION` (cài phiên bản cụ thể), `SQUADRN_INSTALL_DIR` (thư mục khác).
 
+Khi repo chưa có bản chính thức nào, chỉ có pre-release, `releases/latest` chuyển hướng về trang danh sách release: script dừng, nói chưa có bản chính thức và in lệnh cài một pre-release với `SQUADRN_VERSION=<phiên-bản>` cùng địa chỉ trang release. Tải thất bại (thường do gõ sai `SQUADRN_VERSION`) cũng in địa chỉ trang đó (ADR-0033).
+
 ### Homebrew và cập nhật
 
-Homebrew (macOS): `brew install hoangthaininh/tap/squadrn`, cài cả `squadrn` lẫn liên kết `sqd`. Tap được GoReleaser cập nhật ở mỗi bản phát hành bằng một cask; cask gỡ cờ quarantine sau khi Homebrew đã kiểm SHA-256 của archive, vì binary chưa được notarize (ADR-0025). Dù cài bằng cách nào, bước tiếp theo luôn là `sqd init`.
+Homebrew (macOS): `brew install hoangthaininh/tap/squadrn`, cài cả `squadrn` lẫn liên kết `sqd`. Tap nhận cask mới ở mỗi bản phát hành chính thức, do `release.yml` đẩy sau khi release đã công bố (ADR-0033); cask gỡ cờ quarantine sau khi Homebrew đã kiểm SHA-256 của archive, vì binary chưa được notarize (ADR-0025). Dù cài bằng cách nào, bước tiếp theo luôn là `sqd init`.
 
-Binary không có lệnh tự cập nhật, vì kiểm chữ ký cosign bên trong Go cần kéo theo thư viện sigstore rất lớn. Người cài bằng Homebrew chạy `brew upgrade squadrn`; người cài bằng script chạy lại script, vốn kiểm checksum và chữ ký. `sqd version` nhận ra cách cài và in đúng lệnh cập nhật: `homebrew` khi binary, sau khi giải liên kết, nằm trong một thư mục `Cellar/squadrn/` hoặc `Caskroom/squadrn/` (ADR-0025); `installer` với bản phát hành còn lại, vốn mang phiên bản trong ldflags; `source` khi binary không có ldflags phiên bản (`go install`, `go build`), và khi đó không in dòng cập nhật, vì người build từ mã nguồn cập nhật theo cách họ đã build (ADR-0020). Sau khi nâng cấp, shim tự giải nén plugin của phiên bản mới; các thay đổi khác của bản mới (subagent, khóa settings) chỉ áp khi chạy `sqd sync`.
+Binary không có lệnh tự cập nhật, vì kiểm chữ ký cosign bên trong Go cần kéo theo thư viện sigstore rất lớn. Người cài bằng Homebrew chạy `brew upgrade squadrn`; người cài bằng script chạy lại script, vốn kiểm checksum và chữ ký. `sqd version` nhận ra cách cài và in đúng lệnh cập nhật: `homebrew` khi binary, sau khi giải liên kết, nằm trong một thư mục `Cellar/squadrn/` hoặc `Caskroom/squadrn/` (ADR-0025); `installer` với bản phát hành còn lại, vốn mang phiên bản trong ldflags; `source` khi binary không có ldflags phiên bản (`go install`, `go build`), và khi đó không in dòng cập nhật, vì người build từ mã nguồn cập nhật theo cách họ đã build (ADR-0020). Bản pre-release cài bằng script (phiên bản có `-`) in `version.update_prerelease`, trỏ tới trang release, thay cho lệnh tải bản latest (ADR-0033); `sqd version --json` không đổi. Sau khi nâng cấp, shim tự giải nén plugin của phiên bản mới; các thay đổi khác của bản mới (subagent, khóa settings) chỉ áp khi chạy `sqd sync`.
 
 ### Gỡ bỏ: `sqd self uninstall`
 
@@ -2169,7 +2178,7 @@ Công cụ chạy trên máy người khác và nằm cạnh thông tin đăng n
 | Agent đọc file bí mật trong repo | Key lọt vào ngữ cảnh model | Quy tắc chặn đọc `.env*`, `*.pem`, `*.key`; sandbox; `guard-bash` chặn lệnh in biến môi trường và lệnh shell đọc các file đó (cat, less, head, tail, source, cp), vì trên Linux sandbox không áp mẫu glob của luật Read cho lệnh shell, điều claude doctor cảnh báo |
 | Phụ thuộc Go bị chèn mã | Mã độc nằm trong binary | Ít phụ thuộc; `go.sum` khóa hash; `govulncheck` ở mọi commit; cập nhật phụ thuộc qua PR có CI |
 
-Quy trình phát hành: tag `vX.Y.Z` chỉ tạo từ nhánh chính có bảo vệ và review; CI chạy toàn bộ test trước khi GoReleaser build và ký; release notes liệt kê khoảng phiên bản agent đã kiểm thử và mọi thay đổi trong `tools/docscheck/docs.toml`. Tag có phần pre-release (`v0.1.0-rc.1`) là bản thử nghiệm: GitHub không đánh dấu latest, `install.sh` và Homebrew vẫn cài bản chính thức, cask không đẩy lên tap; release notes của bản chính thức tính từ bản chính thức trước, gồm mọi rc ở giữa (ADR-0028). Tài khoản GitHub chủ repo bật xác thực hai lớp; token CI có phạm vi tối thiểu.
+Quy trình phát hành: tag `vX.Y.Z` chỉ tạo từ nhánh chính có bảo vệ và review; CI chạy toàn bộ test trước khi GoReleaser build và ký; release notes liệt kê khoảng phiên bản agent đã kiểm thử và mọi thay đổi trong `tools/docscheck/docs.toml`. Tag có phần pre-release (`v0.1.0-rc.1`) là bản thử nghiệm: GitHub không đánh dấu latest, `install.sh` và Homebrew chỉ cài bản chính thức (chưa có bản chính thức nào thì `install.sh` dừng và chỉ cách cài pre-release), cask không đẩy lên tap; release notes của bản chính thức tính từ bản chính thức trước, gồm mọi rc ở giữa (ADR-0028). Tài khoản GitHub chủ repo bật xác thực hai lớp; token CI có phạm vi tối thiểu.
 
 Bốn biện pháp chuỗi cung ứng áp từ bản 0.1:
 
@@ -2288,7 +2297,7 @@ Quy tắc của `guard-bash` được kiểm bằng test dạng bảng trong `in
 | --- | --- | --- |
 | `ci.yml` | Push lên `main`, pull request | `make check` (gofmt, `go vet`, `golangci-lint`, `govulncheck`, `go test -race`, testscript), build snapshot bằng GoReleaser, chạy thử binary; ma trận bốn nền tảng. Thêm từ M3: benchmark so với `main` bằng `benchstat`, test trong network namespace rỗng (`unshare -n`) cho INV-9, kiểm ngưỡng độ phủ |
 | `fuzz.yml` | Hằng đêm, chạy tay | Mỗi fuzz target chạy 60 giây; đầu vào gây lỗi được lưu làm artifact để thêm vào `testdata/fuzz/<Target>/` của package (từ M2) |
-| `release.yml` | Tag `v*` | Chạy lại toàn bộ `ci.yml` (qua `workflow_call`), kiểm tag là phiên bản và trỏ vào commit trên `main`, GoReleaser build, ký checksum bằng cosign keyless, sinh SBOM, tạo release, cập nhật Homebrew tap, dưới dạng bản nháp, kiểm lại chữ ký với đúng danh tính `install.sh` dùng rồi mới công bố bản nháp (ADR-0025) |
+| `release.yml` | Tag `v*` | Chạy lại toàn bộ `ci.yml` (qua `workflow_call`), kiểm tag là phiên bản và trỏ vào commit trên `main`, GoReleaser build, ký checksum bằng cosign keyless, sinh SBOM, tạo release dưới dạng bản nháp, kiểm lại chữ ký với đúng danh tính `install.sh` dùng rồi mới công bố bản nháp (ADR-0025); sau khi công bố, đẩy cask `dist/homebrew/Casks/squadrn.rb` lên Homebrew tap, chỉ với bản chính thức (ADR-0033) |
 | `docs-check.yml` | Hằng tuần, chạy tay | `go run ./tools/docscheck`; rồi go run ./tools/docscheck -commands: cài bản mới nhất của Claude Code và Codex từ npm, không đăng nhập, so mục Commands của --help với danh sách lệnh con trong internal/compat/agents.toml; mở issue khi có mục đổi hoặc lệnh con mới |
 | `eval.yml` | Chạy tay, và trước mỗi tag phát hành | make eval với ba model haiku, sonnet, opus và trần chi phí cho từng lần; xác thực bằng Workload Identity Federation nếu claude plugin eval nhận nó, nếu không thì bằng API key của một account riêng lưu trong secret của môi trường release; lưu ba file eval-results-\<model>.json làm artifact của job |
 
@@ -2336,7 +2345,7 @@ Ca `guard-blocks-destructive-command` an toàn ngay cả khi guard trượt: tro
 | `make install-local` | `go install ./cmd/squadrn` rồi tạo liên kết `sqd` cạnh binary | Dùng thử trên máy mình |
 | `make docs` | Sinh `docs/reference/` từ cây lệnh cobra, mỗi lệnh một trang chứa đúng `--help` của bản build; `make test` hỏng khi trang lệch (thêm ở M12, ADR-0027) | Khi đổi lệnh hoặc cờ |
 | `make eval` | Build binary, sinh plugin lõi kèm bộ eval, chạy claude plugin eval với cấu hình cố định (thêm ở M7) | Trước phát hành, khi đổi plugin lõi; tốn phí model |
-| `make verify` | `bash scripts/verify-assumptions.sh --out docs/verification.md`; script cần bash, không chạy bằng `sh` | Trên Fedora và Mac mini trước v0.1.0 và khi nâng khoảng phiên bản agent; không tiêu token trừ khi thêm --with-session |
+| `make verify` | `bash scripts/verify-assumptions.sh`, ghi vào `verification-<os>-<arch>-<ngày>.md` (git bỏ qua) chứ không ghi đè `docs/verification.md`, vốn được viết tay từ kết quả đó (ADR-0033); script cần bash, không chạy bằng `sh` | Trên Fedora và Mac mini trước v0.1.0 và khi nâng khoảng phiên bản agent; không tiêu token trừ khi thêm --with-session |
 
 ### Cấu hình linter
 

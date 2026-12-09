@@ -285,6 +285,7 @@ var texts = map[string]text{
 	"profile.append_confirm":           {kind: kindPrompt, parts: ps("Append this table to the profile?")},
 	"version.line":                     {kind: kindLabel, parts: ps("squadrn {version} ({commit}, built {date})")},
 	"version.update":                   {kind: kindLabel, parts: ps("Update with: {command}")},
+	"version.update_prerelease":        {kind: kindLabel, parts: ps("Update with: the install script with SQUADRN_VERSION set to a version listed at {url}")},
 	"version.tested":                   {kind: kindLabel, parts: ps("Tested with Claude Code {claude_min} to {claude_max} and Codex {codex_min} to {codex_max}")},
 	"version.dev":                      {kind: kindValue, parts: ps("dev")},
 	"version.unknown":                  {kind: kindValue, parts: ps("unknown")},

@@ -76,8 +76,8 @@ func (n notes) render() string {
 	var b strings.Builder
 	if t, _ := parseTag(n.tag); t.prerelease() {
 		v := strings.TrimPrefix(n.tag, "v")
-		fmt.Fprintf(&b, "> **Pre-release for testing.** The install script and Homebrew keep installing the latest\n")
-		fmt.Fprintf(&b, "> release; to try this one:\n>\n")
+		fmt.Fprintf(&b, "> **Pre-release for testing.** The install script and Homebrew install only stable\n")
+		fmt.Fprintf(&b, "> releases; to try this one:\n>\n")
 		fmt.Fprintf(&b, "> ```sh\n> curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/download/%s/install.sh | SQUADRN_VERSION=%s sh\n> ```\n\n", n.tag, v)
 	}
 	b.WriteString("## Tested agent versions\n\n")
@@ -103,6 +103,6 @@ func (n notes) render() string {
 			b.WriteString("\n")
 		}
 	}
-	b.WriteString("\n")
-	return b.String()
+	// GoReleaser puts a blank line between the header and "## Changelog" itself.
+	return strings.TrimRight(b.String(), "\n")
 }
