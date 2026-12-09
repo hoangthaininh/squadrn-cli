@@ -5,16 +5,25 @@ changes favor small, tested and boring over clever.
 
 ## Before you start
 
-- Bugs: open an issue with the bug report template, including `sqd doctor --json`.
+- Bugs: open an issue with the bug report form, including `sqd doctor --json`.
 - Features and changes to anything a user or script can see (commands, flags, output, JSON,
-  error codes, file formats, profile rules): open an issue or discussion first. These need an
-  agreed design and an ADR before code.
+  error codes, file formats, profile rules): open an issue with the feature form first. These
+  need an agreed design and an ADR before code.
 - Security problems: see [SECURITY.md](SECURITY.md), not the issue tracker.
 
 ## Set up
 
-You need the Go version in `go.mod` (its `toolchain` line; `go` downloads it when needed),
-`git`, and `make`. On Linux, `bwrap` and `socat` are needed only to try Claude Code's sandbox.
+| Tool | Version | Used by |
+| --- | --- | --- |
+| Go | the `toolchain` line of `go.mod` (go1.27.4); `go` downloads it when needed | everything |
+| `git`, `make` | any recent | everything |
+| golangci-lint | v2.15.0 | `make lint` |
+| GoReleaser | v2.20.2 | `make build`, `make snapshot` |
+| shellcheck | any recent | `install.sh` and `scripts/`, as CI runs it |
+| uv | any recent | `make lint-workflows`, which runs actionlint v1.7.12 and zizmor 1.33.1 at the versions the Makefile pins |
+
+govulncheck runs through `go run` at the version the Makefile pins. On Linux, `bwrap` and
+`socat` are needed only to try Claude Code's sandbox.
 
 ```sh
 git clone https://github.com/hoangthaininh/squadrn-cli.git
@@ -24,13 +33,19 @@ make check
 
 | Target | What it does |
 | --- | --- |
-| `make check` | gofmt, go vet, golangci-lint, govulncheck and every test. Must pass before a PR. |
-| `make test` | `go test -race ./...`, including the testscript scenarios in `testdata/script/`. |
+| `make check` | `make lint`, then `make test`: the same steps as CI. Must pass before a PR. |
+| `make lint` | gofmt, `go mod tidy -diff`, go vet, golangci-lint and govulncheck. |
+| `make lint-workflows` | actionlint and zizmor on `.github/workflows`. Needs uv. |
+| `make test` | `go test -race ./...`, including the testscript scenarios in `testdata/script/` and the docs checks. |
 | `make docs` | Regenerates `docs/reference/` from the command tree. `make test` fails when it is stale. |
-| `make schema` | Regenerates `schema/squadrn.schema.json` from the profile types. |
-| `make cover` | Coverage, with per-package thresholds. |
-| `make bench` | Hot-path benchmarks against `origin/main`; fails when one is 20% slower. |
+| `make schema` | Regenerates `schema/squadrn.schema.json` from the profile types. `make test` fails when it is stale. |
+| `make cover` | Coverage of every package, with per-package thresholds. |
+| `make bench` | Hot-path benchmarks against `origin/main` (`BASE=`); fails when one is 20% slower. |
+| `make latency` | Whole-process latency of the shim and the hook (`RUNS=`, and `BUDGET=` in ms to fail over it). |
 | `make build` | Snapshot builds for darwin and linux, amd64 and arm64. |
+| `make snapshot` | The whole release into `dist/` (archives, checksums, SBOMs, the Homebrew cask), unsigned and published nowhere. |
+| `make release-notes TAG=v0.1.0` | Prints the top of the release notes `release.yml` builds for the tag. |
+| `make docscheck` | Compares the Claude Code and Codex docs sections squadrn depends on with the live docs. Needs the network. |
 | `make install-local` | Installs your build and an `sqd` link next to it. |
 | `make eval` | The core plugin's eval suite. It runs real model sessions and is billed. |
 | `make verify` | Checks squadrn's assumptions about the installed agents on a real machine, into `verification-<os>-<arch>-<date>.md` (ignored by git); copy what changed into `docs/verification.md` by hand. |
@@ -52,9 +67,20 @@ a temporary `HOME` with fake `claude`, `codex` and `git` programs.
 - **Tests.** New behavior comes with tests; a user-visible flow gets a testscript scenario. A
   new parser gets a fuzz target.
 - **Dependencies.** A new module needs an ADR.
-- **Naming.** Follow the naming table in `docs/spec.md` ("Quy ước đặt tên trong mã nguồn"):
-  plain names without redundant suffixes such as `Data`, `Info` or `Item`. Minimal comments
-  that say why.
+- **Naming.** One concept, one word, across packages, commands, TOML keys, error codes and
+  docs.
+  - Packages: one lowercase singular word, never `utils`, `common` or `helpers`. Go files are
+    snake_case; one file per command in `internal/cli`, named after its path
+    (`account_login.go`).
+  - Types are nouns that do not repeat the package (`agent.Adapter`, not
+    `agent.AgentAdapter`); no redundant suffixes such as `Data`, `Info` or `Item`. Functions
+    are verbs for actions and nouns for queries, without `Get`. Acronyms stay upper case
+    (`URL`, `JSON`); constants are camelCase.
+  - Error codes are `<area>.<reason>` (`profile.invalid`); TOML keys are snake_case with
+    singular table names; environment variables start with `SQUADRN_`.
+  - Tests are `TestX_Behavior` (`TestWorkspaceFor_NestedRejected`); scenarios are
+    `<command>_<case>.txtar`.
+  - Minimal comments that say why.
 - **Agent behavior.** What Claude Code and Codex do comes from their official docs, cited by
   page and section. `tools/docscheck` tracks those sections.
 
@@ -69,9 +95,11 @@ Consequences and Status. Changing a recorded decision takes a new ADR that super
   `fix/…`, `docs/…`, `refactor/…`, `test/…`, `chore/…`.
 - Commit subjects follow `type(scope): summary`: imperative, at most 72 characters, no trailing
   period. For example `fix(shim): skip version-manager shims when resolving claude`.
-- One topic per pull request. Describe what changed, why, and how you checked it; paste the
-  commands and their results.
-- `make check` must pass, and CI runs it again on macOS and Linux.
+- One topic per pull request. The pull request template asks what changed, why, and how you
+  checked it; paste the commands and their results, and put the decisions you made along the
+  way in the description.
+- `make check` must pass. CI runs lint once and the tests on macOS (Intel and Apple
+  silicon), Ubuntu and Fedora; the single `ci` check gates the merge.
 - Pull requests are squash-merged. Never force-push `main`.
 
 ## License
