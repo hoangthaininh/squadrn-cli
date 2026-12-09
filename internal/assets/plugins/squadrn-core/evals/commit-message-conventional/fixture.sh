@@ -1,6 +1,10 @@
 #!/bin/sh
 # A repository with a staged change that adds an expiry check to token refresh.
 set -eu
+# The core plugin's hooks need a squadrn profile, as on a real machine: guard-workspace
+# blocks every prompt without one. HOME is the run's own temporary home.
+mkdir -p "$HOME/.config/squadrn/profile"
+printf 'schema = 1\n' > "$HOME/.config/squadrn/profile/squadrn.toml"
 git init -q
 mkdir -p internal/auth
 cat > internal/auth/refresh.go <<'SRC'

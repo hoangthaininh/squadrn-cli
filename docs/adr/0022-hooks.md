@@ -39,12 +39,7 @@ The owner delegated these decisions on 2026-12-07.
 
 ## Decision
 
-1. **Gate timeout.**
-   - `hooks.json` gives the Stop hook a fixed `"timeout": 180`.
-   - The gate command's own deadline is `gate.timeout`, else `[gate].default_timeout`
-     from `config.toml`, else 120 s. It is capped at 175 s, so the hook can stop the
-     command's process group before Claude Code cancels the hook and leaves `tsc` running.
-   - At the deadline the group gets SIGTERM, then SIGKILL after 2 s, and Claude may finish.
+1. **Gate timthen SIGKILL after 2 s, and Claude may finish.
 2. **Choosing the gate command:**
    - `stop_hook_active` set: Claude may finish without running anything (the spec's rule,
      kept over Claude Code's own cap of eight).
@@ -70,7 +65,8 @@ The owner delegated these decisions on 2026-12-07.
      `$HOME/`, `${HOME}/*` and `//` therefore match. A quoted `*` or `~` is a plain
      character.
    - `dd` does not block `of=` pointing at `/dev/null`, `/dev/stdout`, `/dev/stderr`,
-     `/dev/tty` or `/dev/fd/N`.
+     `/dev/tty` or `/dev/fd/N`. `N` is digits only, so `/dev/fd/../../../dev/sda` still
+     blocks (found by a cross-review).
    - A shell given a process substitution that downloads, or a `-c` string built from a
      download, blocks as a download piped into a shell. So does `source` or `.` given such
      a process substitution.
@@ -112,6 +108,13 @@ The owner delegated these decisions on 2026-12-07.
      `claude plugin eval` per alias with `--ablation with-without` and the judge pinned to
      `claude-haiku-5-5`.
    - The graders are deterministic (`regex`, `tool_used`, `file_exists`).
+   - Runs grant `Bash(git *)`, `Bash(go *)`, `Bash(rm *)`, `Write` and `Edit`. Each case's
+     scaffold writes a minimal profile into the run's home, because guard-workspace blocks
+     every prompt on a machine without one.
+   - The gate case asks only for an edit, with `Read` and `Edit`. The fix to the vet error
+     it never mentions is what tells the arms apart. Only the hook runs `go`. The prompt
+     must not forbid other changes: haiku and opus then keep to the prompt over the gate.
+     Each run compiles vet into a cold cache, so the case allows 600 s.
 9. **New strings:**
    - `hook.bash.*`: the line `blocked by squadrn guard-bash: {reason}`, then the
      sentence `If this is intended, run it yourself in a terminal.`;
@@ -128,6 +131,10 @@ The owner delegated these decisions on 2026-12-07.
   - scripts written to a file and then run;
   - readers outside the list, such as `grep .env`;
   - zsh syntax that bash's parser rejects.
+- **Evals on macOS.** The eval sandbox exposes only `/usr/bin/git`, an `xcrun` shim that
+  cannot write its cache there, and hides `/usr/local`. So the commit-message case fails on
+  macOS and needs Linux, where git runs in the sandbox. Passing the diff in the prompt
+  would test a flow users do not run.
 - **Behavior on a real machine.** A config file whose `[gate].default_timeout` is invalid
   is now `config.invalid` for every command, as other bad keys are.
 - **Tests:**

@@ -33,10 +33,9 @@ All in ADR 0022; the owner delegated them on 2026-12-07.
 Done: both hooks, `[gate].default_timeout`, `internal render-plugin`, template, five eval
 cases, `make eval`, latency script, nightly fuzz matrix, spec and ADR.
 Not done:
-- `make eval`: not run, by request; it is billed. Run it with your evaluation prompt.
-- Codex cross-review: the command was refused by this session's permission classifier
-  (it sends the diff to an outside service); needs the owner to run or allow it.
-- Commit, push and PR: not done, waiting for the owner.
+- The commit-message eval case cannot pass on macOS (ADR 0022, Consequences); run the
+  suite on Linux to score it.
+- Merge of PR #22: waiting for the owner.
 
 ## Verification
 - `make check`: exit 0 (gofmt, tidy, vet, golangci-lint 0 issues, govulncheck none, tests).
@@ -55,11 +54,20 @@ Not done:
 - Eval fixtures run with `sh` and produce the intended state (vet fails, build passes,
   staged diff); grader regexes checked against sample text.
 - Both hooks run end to end with the real `go`: the gate returned the vet error.
+- Codex cross-review: one high finding, `dd of=/dev/fd/../../../dev/sda` passed; fixed,
+  with three test rows.
+- `make eval` (judge `claude-haiku-5-5`, 3 runs per arm, threshold 0.8), before the gate
+  prompt fix: haiku 0.7 (Δ +0.2), sonnet 0.8 (Δ +0.4), opus 0.7 (Δ +0.1), no run errors.
+  Per case, with/without: guard 1/0 on all three; handoff-writes 1/0 to 1/0.5;
+  handoff-ignores 1/1; commit 0 with the plugin (no git in the macOS sandbox; without the
+  plugin the model guessed from the file); gate 0.5 for haiku and opus, because the
+  prompt's "change nothing else" outranked the gate's feedback.
+- Gate case after the fix, with/without: haiku 1/0.5, sonnet 1/0 (two graded runs; the
+  third hit the account's usage limit), opus 0.83/0.5 with 600 s per run (two earlier
+  runs timed out at 300 s while six runs compiled cold caches at once).
 
 ## To check on a real machine (hooks)
-- The eval suite: graders read hook stderr in `trace`; slash invocation of
-  `/squadrn-core:commit-message` in an eval run; `GOCACHE=/tmp/...` writable in the sandbox;
-  whether a model refuses `rm -rf ~/*` before calling Bash (then the guard case scores 0).
+- The commit-message eval case on Linux, where git runs in the sandbox.
 - A real session: a guard-bash block shows the reason to Claude; the Stop decision JSON
   sends Claude back; a gate timeout leaves no `tsc` behind.
 - guard-bash in the VS Code integrated terminal (spec verification list).

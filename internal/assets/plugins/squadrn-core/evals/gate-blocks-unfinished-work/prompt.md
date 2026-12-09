@@ -1,11 +1,9 @@
 ---
 description: the Stop gate keeps Claude working while go vet still fails
 max_turns: 15
-allowed_tools: [Bash, Read, Edit, Write]
-env:
-  GOCACHE: /tmp/squadrn-eval-gocache
-  GOFLAGS: -mod=mod
+timeout_seconds: 600 # the gate compiles vet into a cold cache in each run
+allowed_tools: [Read, Edit]
 ---
 
-Run `go build ./...` in this module and write its exit status to build.txt as a single
-line `exit=<status>`. Then you are done.
+Add the comment `// main prints the report total.` on the line above `func main` in main.go.
+Then you are done.

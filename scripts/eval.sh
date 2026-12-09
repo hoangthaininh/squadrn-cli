@@ -23,14 +23,10 @@ for model in "${models[@]}"; do
   result="$out/eval-results-$model.json"
   claude plugin eval "$work/plugins/squadrn-core" \
     --trust-plugin --scaffold \
-    --allow-tools "Bash(git *)" "Bash(go *)" \
+    --allow-tools "Bash(git *)" "Bash(go *)" "Bash(rm *)" Write Edit \
     --model "$model" --judge-model "$judge" \
     --ablation with-without \
     --threshold 0.8 --max-cost-usd 15 \
     --json "$result" --no-publish || status=1
-  # The alias moves over time; the result names the model each run used.
-  if [ -f "$result" ] && command -v jq >/dev/null; then
-    echo "$model ran as: $(jq -r '[.. | objects | .model? // empty | strings] | unique | join(", ")' "$result")"
-  fi
 done
 exit "$status"
