@@ -101,19 +101,30 @@ func TestUnpack_RendersHooksWithTheQuotedBinary(t *testing.T) {
 	}
 	var doc struct {
 		Hooks map[string][]struct {
-			Hooks []struct{ Type, Command string }
+			Matcher string
+			Hooks   []struct {
+				Type, Command string
+				Timeout       int
+			}
 		}
 	}
 	if err := json.Unmarshal(data, &doc); err != nil {
 		t.Fatalf("hooks.json is not JSON: %v\n%s", err, data)
 	}
-	hook := doc.Hooks["UserPromptSubmit"][0].Hooks[0]
-	if hook.Type != "command" {
-		t.Fatalf("hook type = %q", hook.Type)
+	events := map[string]struct {
+		hook, matcher string
+		timeout       int
+	}{
+		"PreToolUse":       {"guard-bash", "Bash", 0},
+		"Stop":             {"gate-typecheck", "", 180},
+		"UserPromptSubmit": {"guard-workspace", "", 0},
 	}
-	run := func() (string, string, int) {
+	if len(doc.Hooks) != len(events) {
+		t.Fatalf("events = %v", doc.Hooks)
+	}
+	run := func(command string) (string, string, int) {
 		var stdout, stderr strings.Builder
-		cmd := exec.Command("/bin/sh", "-c", hook.Command)
+		cmd := exec.Command("/bin/sh", "-c", command)
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		err := cmd.Run()
 		code := 0
@@ -125,17 +136,29 @@ func TestUnpack_RendersHooksWithTheQuotedBinary(t *testing.T) {
 		}
 		return stdout.String(), stderr.String(), code
 	}
-	if out, _, code := run(); code != 0 || out != "ran internal hook guard-workspace\n" {
-		t.Fatalf("the shell runs %q (exit %d)", out, code)
+	for event, want := range events {
+		groups := doc.Hooks[event]
+		if len(groups) != 1 || len(groups[0].Hooks) != 1 || groups[0].Matcher != want.matcher {
+			t.Fatalf("%s = %+v", event, groups)
+		}
+		hook := groups[0].Hooks[0]
+		if hook.Type != "command" || hook.Timeout != want.timeout {
+			t.Fatalf("%s hook = %+v", event, hook)
+		}
+		if out, _, code := run(hook.Command); code != 0 || out != "ran internal hook "+want.hook+"\n" {
+			t.Fatalf("%s: the shell runs %q (exit %d)", event, out, code)
+		}
 	}
 	// A binary gone after unpacking blocks with squadrn's reason, not the shell's: Claude Code
 	// lets the prompt through on exit 2 with "No such file" from the shell.
 	if err := os.Remove(binary); err != nil {
 		t.Fatal(err)
 	}
-	_, stderr, code := run()
-	if code != 2 || !strings.Contains(stderr, "squadrn hook cannot run, "+binary+" is missing") || strings.Contains(stderr, "No such file") {
-		t.Fatalf("missing binary: exit %d, stderr %q", code, stderr)
+	for event := range events {
+		_, stderr, code := run(doc.Hooks[event][0].Hooks[0].Command)
+		if code != 2 || !strings.Contains(stderr, "squadrn hook cannot run, "+binary+" is missing") || strings.Contains(stderr, "No such file") {
+			t.Fatalf("%s, missing binary: exit %d, stderr %q", event, code, stderr)
+		}
 	}
 }
 

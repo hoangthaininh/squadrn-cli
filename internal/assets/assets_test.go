@@ -23,8 +23,10 @@ func TestAssets_IncludesHooksTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), "{{.Binary}} internal hook guard-workspace") {
-		t.Fatalf("hooks.json.tmpl does not run guard-workspace:\n%s", data)
+	for _, name := range []string{"guard-workspace", "guard-bash", "gate-typecheck"} {
+		if !strings.Contains(string(data), "{{.Binary}} internal hook "+name+`"`) {
+			t.Fatalf("hooks.json.tmpl does not run %s:\n%s", name, data)
+		}
 	}
 	if _, err := fs.Stat(Plugins(), "squadrn-core/hooks/hooks.json"); err == nil {
 		t.Fatal("a rendered hooks.json is embedded; only the template belongs in the binary")

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
@@ -34,6 +35,13 @@ func TestLoad_ReadsProfileDir(t *testing.T) {
 	}
 }
 
+func TestLoad_ReadsGateTimeout(t *testing.T) {
+	c, err := Load(write(t, "[gate]\ndefault_timeout = \"90s\""), "/home/me")
+	if err != nil || c.GateTimeout != 90*time.Second {
+		t.Fatalf("Load = %+v, %v", c, err)
+	}
+}
+
 func TestLoad_MissingFileIsTheDefault(t *testing.T) {
 	c, err := Load(filepath.Join(t.TempDir(), FileName), "/home/me")
 	if err != nil || c != (Config{}) {
@@ -46,6 +54,11 @@ func TestLoad_RejectsBadFiles(t *testing.T) {
 		{"profile_dir = ", "line 1, column"},
 		{"profile_dir = 3", "profile_dir must be a string"},
 		{`profile_dir = "relative/dir"`, "profile_dir must be an absolute path or start with ~/"},
+		{"gate = 1", "gate must be a table"},
+		{"[gate]\ndefault_timeout = 90", "gate.default_timeout must be a string"},
+		{"[gate]\ndefault_timeout = \"soon\"", "gate.default_timeout must be a duration such as \"90s\""},
+		{"[gate]\ndefault_timeout = \"181s\"", "gate.default_timeout must be more than 0s and at most 180s"},
+		{"[gate]\ndefault_timeout = \"0s\"", "gate.default_timeout must be more than 0s and at most 180s"},
 	}
 	for _, tt := range tests {
 		_, err := Load(write(t, tt.content), "/home/me")

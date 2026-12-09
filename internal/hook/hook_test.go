@@ -186,18 +186,46 @@ func FuzzHookInput(f *testing.F) {
 	f.Add([]byte(`{"hook_event_name":"UserPromptSubmit","cwd":"/tmp"}`))
 	f.Add([]byte(`{"cwd":"\u0000\u202e"}`))
 	f.Add([]byte(`{"tool_input":{"command":[1,{"a":null}]}}`))
+	f.Add([]byte(`{"tool_name":"Bash","tool_input":{"command":"sudo rm -rf ~"}}`))
+	f.Add([]byte(`{"hook_event_name":"Stop","cwd":"/","stop_hook_active":"yes"}`))
 	home := f.TempDir()
 	getenv := func(k string) string {
 		return map[string]string{"HOME": home, "SQUADRN_HOME": filepath.Join(home, "sq"), "SQUADRN_WORKSPACE": "acme"}[k]
 	}
+	f.Setenv("PATH", "") // a gate found by lockfile cannot start a real program
 	f.Fuzz(func(t *testing.T, data []byte) {
-		var out, errOut bytes.Buffer
-		code := Main(context.Background(), GuardWorkspace, bytes.NewReader(data), &out, &errOut, getenv)
-		if code != ExitAllow && code != ExitBlock {
-			t.Fatalf("exit %d", code)
-		}
-		if code == ExitBlock && errOut.Len() == 0 {
-			t.Fatal("blocked without a reason")
+		for _, name := range []string{GuardWorkspace, GuardBash, GateTypecheck} {
+			var out, errOut bytes.Buffer
+			code := Main(context.Background(), name, bytes.NewReader(data), &out, &errOut, getenv)
+			if code != ExitAllow && code != ExitBlock {
+				t.Fatalf("%s: exit %d", name, code)
+			}
+			if code == ExitBlock && errOut.Len() == 0 {
+				t.Fatalf("%s: blocked without a reason", name)
+			}
+			if out.Len() > 0 && !json.Valid(out.Bytes()) {
+				t.Fatalf("%s: stdout is not JSON: %q", name, out.String())
+			}
 		}
 	})
+}
+
+func TestGuardWorkspace_DeadlineAndPanicBlockWithAReason(t *testing.T) {
+	t.Cleanup(func() { checkWorkspace = guardWorkspace })
+	checkWorkspace = func(Input, func(string) string) Result { panic("boom") }
+	m := newMachine(t, profileBody)
+	code, _, stderr := m.main(t, GuardWorkspace, prompt(m.home))
+	if code != ExitBlock || !strings.Contains(stderr, "guard-workspace failed unexpectedly") {
+		t.Fatalf("panic: exit %d, stderr %q", code, stderr)
+	}
+
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	checkWorkspace = func(Input, func(string) string) Result { <-release; return Result{Exit: ExitAllow} }
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := Run(ctx, GuardWorkspace, prompt(m.home), m.getenv)
+	if r.Exit != ExitBlock || !strings.Contains(r.Stderr, "guard-workspace took too long to check") {
+		t.Fatalf("deadline: %+v", r)
+	}
 }

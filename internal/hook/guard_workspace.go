@@ -11,6 +11,9 @@ import (
 // Claude Code starts background processes before it knows their directory.
 const GuardWorkspace = "guard-workspace"
 
+// checkWorkspace runs the check; tests replace it.
+var checkWorkspace = guardWorkspace
+
 func guardWorkspace(in Input, getenv func(string) string) Result {
 	if in.Cwd == "" {
 		return Result{Exit: ExitAllow}

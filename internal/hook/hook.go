@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
@@ -37,14 +38,35 @@ type Result struct {
 	Exit   int    // ExitAllow or ExitBlock, never 1
 	Stdout string // decision JSON, for Stop
 	Stderr string // the reason of a block, shown to the user and to Claude
+	event  string // a line worth logging at info, when the hook lets it pass
+}
+
+// deadlines are the hard limits of each hook, apart from Claude Code's own timeout (spec
+// "Đầu vào đối kháng"); the gate takes its own from the workspace.
+var deadlines = map[string]time.Duration{
+	GuardWorkspace: 5 * time.Second,
+	GuardBash:      guardDeadline,
+}
+
+// onPanic is what a hook does if it panics: the guards of risky actions fail open, the guard
+// of identity fails closed, as for their other errors.
+var onPanic = map[string]int{
+	GuardWorkspace: ExitBlock,
+	GuardBash:      ExitAllow,
+	GateTypecheck:  ExitAllow,
 }
 
 // Run runs the hook called name. getenv is the environment of the Claude Code session, which
 // hooks inherit.
-func Run(_ context.Context, name string, in Input, getenv func(string) string) Result {
+func Run(ctx context.Context, name string, in Input, getenv func(string) string) Result {
 	switch name {
 	case GuardWorkspace:
-		return guardWorkspace(in, getenv)
+		check := checkWorkspace // read before the goroutine starts
+		return withDeadline(ctx, GuardWorkspace, func() Result { return check(in, getenv) })
+	case GuardBash:
+		return guardBash(ctx, in)
+	case GateTypecheck:
+		return gateTypecheck(ctx, in, getenv)
 	default:
 		// The core plugin and the binary come from the same version, so a name this binary
 		// does not know means a broken install; refusing keeps a guard from going silent.
@@ -55,9 +77,9 @@ func Run(_ context.Context, name string, in Input, getenv func(string) string) R
 // Main reads the event from stdin, runs the hook and writes its output; it returns the exit
 // code. Input that is too large or not JSON lets the event pass: a hook is a safety net, and
 // blocking every event after a format change in Claude Code would do more harm.
-func Main(ctx context.Context, name string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) int {
+func Main(ctx context.Context, name string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) (code int) {
 	var in Input
-	if name == GuardWorkspace { // an unknown name blocks whatever the input
+	if _, known := onPanic[name]; known { // an unknown name blocks whatever the input
 		data, err := io.ReadAll(io.LimitReader(stdin, MaxInput+1))
 		if err != nil || len(data) > MaxInput {
 			return ExitAllow
@@ -66,11 +88,57 @@ func Main(ctx context.Context, name string, stdin io.Reader, stdout, stderr io.W
 		if in, ok = decode(data); !ok {
 			return ExitAllow
 		}
+		if d, ok := deadlines[name]; ok {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, d)
+			defer cancel()
+		}
+		defer func() {
+			if recover() != nil {
+				code = onPanic[name]
+				if code == ExitBlock {
+					_, _ = io.WriteString(stderr, panicked(name).Stderr)
+				}
+			}
+		}()
 	}
 	r := Run(ctx, name, in, getenv)
 	_, _ = io.WriteString(stdout, r.Stdout)
 	_, _ = io.WriteString(stderr, r.Stderr)
+	if r.event != "" && logsInfo(getenv) {
+		_, _ = io.WriteString(stderr, msg.Text("hook.log.line", map[string]string{"line": r.event})+"\n")
+	}
 	return r.Exit
+}
+
+// withDeadline runs a hook that fails closed and watches no context itself: past the
+// deadline it blocks, and a panic blocks with a reason too.
+func withDeadline(ctx context.Context, name string, hook func() Result) Result {
+	done := make(chan Result, 1)
+	go func() {
+		defer func() {
+			if recover() != nil {
+				done <- panicked(name)
+			}
+		}()
+		done <- hook()
+	}()
+	select {
+	case r := <-done:
+		return r
+	case <-ctx.Done():
+		return block(msg.New("internal.unexpected", map[string]string{"summary": msg.Text("hook.too_slow", map[string]string{"name": name})}))
+	}
+}
+
+func panicked(name string) Result {
+	return block(msg.New("internal.unexpected", map[string]string{"summary": msg.Text("hook.panic", map[string]string{"name": name})}))
+}
+
+// logsInfo reports whether SQUADRN_LOG_LEVEL shows info lines; the default is warn.
+func logsInfo(getenv func(string) string) bool {
+	level := getenv("SQUADRN_LOG_LEVEL")
+	return level == "info" || level == "debug"
 }
 
 // decode reads the event field by field, so a field of an unexpected type, perhaps one the

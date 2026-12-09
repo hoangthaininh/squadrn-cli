@@ -1,0 +1,11 @@
+# render-plugin writes the core plugin for make eval, hooks.json rendered with the absolute
+# path of this binary.
+exec squadrn internal render-plugin --out $WORK/out
+exists out/squadrn-core/.claude-plugin/plugin.json
+exists out/squadrn-core/skills/handoff/SKILL.md
+! exists out/squadrn-core/hooks/hooks.json.tmpl
+grep 'exec ''/\S+'' internal hook guard-bash"' out/squadrn-core/hooks/hooks.json
+grep '"timeout": 180' out/squadrn-core/hooks/hooks.json
+
+! exec squadrn internal render-plugin
+stderr '--out is required'

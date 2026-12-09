@@ -21,6 +21,10 @@ jobs:
             package: ./internal/xdg
           - target: FuzzEscape
             package: ./internal/msg
+          - target: FuzzGuardBash
+            package: ./internal/hook
+          - target: FuzzHookInput
+            package: ./internal/hook
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
