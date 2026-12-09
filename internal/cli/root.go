@@ -189,7 +189,7 @@ func (a *app) newRootCmd() *cobra.Command {
 		return flagError(cmd, err)
 	})
 	root.AddCommand(a.newVersionCmd(), a.newDoctorCmd(), a.newSyncCmd(), a.newEnvCmd(), a.newRunCmd(), a.newWhichCmd(), a.newStatuslineCmd(),
-		a.newInitCmd(), a.newProfileCmd(), a.newWorkspaceCmd(), a.newAccountCmd(), a.newIDECmd(), a.newSecretCmd(), a.newInternalCmd())
+		a.newInitCmd(), a.newProfileCmd(), a.newWorkspaceCmd(), a.newAccountCmd(), a.newIDECmd(), a.newSecretCmd(), a.newSelfCmd(), a.newInternalCmd())
 	return root
 }
 
@@ -278,17 +278,21 @@ func suggestion(cmd *cobra.Command, name string) string {
 	if name == "" {
 		return ""
 	}
-	for _, s := range cmd.SuggestionsFor(name) {
-		if s != name {
-			return s
-		}
-	}
 	const help = "help" // a subcommand of the root only
 	lower := strings.ToLower(name)
-	if cmd.HasParent() || name == help {
-		return ""
+	nearHelp := !cmd.HasParent() && name != help &&
+		(strings.HasPrefix(help, lower) || levenshtein(lower, help) <= cmd.SuggestionsMinimumDistance)
+	for _, s := range cmd.SuggestionsFor(name) {
+		if s == name {
+			continue
+		}
+		// help wins a tie: "helo" is as near to "self" as to "help", and meant help.
+		if nearHelp && levenshtein(lower, help) <= levenshtein(lower, s) {
+			return help
+		}
+		return s
 	}
-	if strings.HasPrefix(help, lower) || levenshtein(lower, help) <= cmd.SuggestionsMinimumDistance {
+	if nearHelp {
 		return help
 	}
 	return ""

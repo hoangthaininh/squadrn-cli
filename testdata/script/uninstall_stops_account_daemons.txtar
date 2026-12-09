@@ -1,0 +1,35 @@
+# Before the launcher goes, uninstall stops the background-session supervisor of each Claude
+# account, with claude daemon stop --any under that account's CLAUDE_CONFIG_DIR.
+fresh
+exec sqd sync --yes
+env FAKE_DAEMON_LOG=$WORK/daemon.log
+
+# A dry run stops nothing.
+exec sqd self uninstall --dry-run
+stdout '^The background sessions of 3 Claude accounts stop first\.$'
+! exists $WORK/daemon.log
+
+# A stop that fails while the supervisor still runs is reported, and uninstall goes on.
+env FAKE_DAEMON_STOP_EXIT=1 FAKE_DAEMON_STATUS_EXIT=0
+exec sqd self uninstall --yes
+stderr 'background sessions of acme-claude still run; stop them with claude daemon stop --any'
+stdout '^Uninstalled squadrn\.$'
+grep '^daemon stop --any CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$' $WORK/daemon.log
+grep '^daemon stop --any CLAUDE_CONFIG_DIR=\S+/accounts/claude/globex-claude$' $WORK/daemon.log
+grep '^daemon stop --any CLAUDE_CONFIG_DIR=\S+/accounts/claude/home-claude$' $WORK/daemon.log
+! grep 'codex' $WORK/daemon.log
+
+# With no supervisor running, a failed stop is no news.
+exec sqd sync --yes
+env FAKE_DAEMON_STOP_EXIT=1 FAKE_DAEMON_STATUS_EXIT=1
+exec sqd self uninstall --yes
+! stderr 'still run'
+
+# --purge deletes the account folders too, after the daemons stopped.
+exec sqd sync --yes
+env FAKE_DAEMON_STOP_EXIT=0
+rm $WORK/daemon.log
+exec sqd self uninstall --purge --yes
+stdout '^To sign an account out first, run sqd account logout <name>\.$'
+exists $WORK/daemon.log
+! exists $HOME/.local/share/squadrn

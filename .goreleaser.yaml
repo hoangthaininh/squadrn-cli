@@ -1,4 +1,6 @@
-# Builds only. Archives, checksums, SBOM, signing, release and Homebrew tap arrive in M10.
+# Release build: four targets, tar.gz archives, checksums.txt signed with cosign keyless in
+# the release workflow, an SBOM per archive, the GitHub release with install.sh, and the
+# Homebrew cask. The archive and checksum names are a contract with install.sh.
 version: 2
 project_name: squadrn
 
@@ -16,3 +18,53 @@ builds:
       - -X github.com/hoangthaininh/squadrn-cli/internal/cli.version={{ .Version }}
       - -X github.com/hoangthaininh/squadrn-cli/internal/cli.commit={{ .Commit }}
       - -X github.com/hoangthaininh/squadrn-cli/internal/cli.builtAt={{ .CommitDate }}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "squadrn_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+sboms:
+  - artifacts: archive
+
+signs:
+  # Keyless: the certificate names the release workflow at its tag, the identity install.sh
+  # checks. A snapshot has no workflow identity to sign with: run it with --skip=sign.
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args: ["sign-blob", "--bundle=${signature}", "${artifact}", "--yes"]
+    artifacts: checksum
+
+release:
+  github:
+    owner: hoangthaininh
+    name: squadrn-cli
+  # Published by release.yml only after it checked the signature as install.sh does.
+  draft: true
+  extra_files:
+    - glob: ./install.sh
+
+homebrew_casks:
+  - name: squadrn
+    binaries: [squadrn]
+    # The short name the docs and every hint use; Homebrew refuses to overwrite another sqd.
+    custom_block: |
+      binary "squadrn", target: "sqd"
+    homepage: https://github.com/hoangthaininh/squadrn-cli
+    description: Bind project directories to Claude Code and Codex accounts.
+    repository:
+      owner: hoangthaininh
+      name: homebrew-tap
+      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+    commit_author:
+      name: squadrn-release
+      email: squadrn-release@users.noreply.github.com
+    hooks:
+      post:
+        # The binaries are not notarized; Homebrew checked the archive's SHA-256 first.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/squadrn"]
+          end

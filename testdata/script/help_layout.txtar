@@ -29,6 +29,7 @@ Commands:
   profile     Bring in and inspect the shared profile
   run         Run an agent with the account of this workspace
   secret      Check the secret references of the profile
+  self        Manage the squadrn installation
   statusline  Print the workspace and account of this Claude Code session
   sync        Apply the profile to this machine: shims, plugin, account files
   version     Print the squadrn version

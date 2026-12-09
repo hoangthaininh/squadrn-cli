@@ -28,13 +28,14 @@ var updateCommands = map[string]string{
 	methodInstaller: "curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh",
 }
 
-// installMethod tells how this binary was installed: Homebrew keeps it in its Cellar,
+// installMethod tells how this binary was installed: Homebrew keeps it in its Cellar, or
+// in its Caskroom for the cask the release publishes,
 // whatever flags the formula built it with; a release build, from the install script,
 // carries the version in ldflags; anything else (go install, go build) was built from
 // source. exe is the binary with links resolved.
 func installMethod(ldflagsVersion, exe string) string {
 	switch {
-	case strings.Contains(filepath.ToSlash(exe), "/Cellar/squadrn/"):
+	case strings.Contains(filepath.ToSlash(exe), "/Cellar/squadrn/"), strings.Contains(filepath.ToSlash(exe), "/Caskroom/squadrn/"):
 		return methodHomebrew
 	case ldflagsVersion == "":
 		return methodSource

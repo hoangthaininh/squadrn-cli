@@ -1,6 +1,6 @@
 GOVULNCHECK_VERSION := v1.10.0
 
-.PHONY: check test cover bench latency eval build install-local verify schema
+.PHONY: check test cover bench latency eval build snapshot install-local verify schema
 
 check:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
@@ -40,6 +40,11 @@ eval:
 
 build:
 	goreleaser build --snapshot --clean
+
+# The whole release into dist/ (archives, checksums.txt, SBOMs, the Homebrew cask), published
+# nowhere. Signing is keyless in release.yml only: a snapshot has no workflow identity.
+snapshot:
+	goreleaser release --snapshot --clean --skip=sign
 
 install-local:
 	go install ./cmd/squadrn

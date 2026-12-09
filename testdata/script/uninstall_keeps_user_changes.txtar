@@ -1,0 +1,29 @@
+# What the user changed after squadrn wrote it stays, and uninstall says so: an edited shared
+# skill and workspace layer, a line added above squadrn's PATH line, an editor setting
+# pointed elsewhere. squadrn's own lines still go.
+fresh
+env SHELL=/bin/zsh
+exec sh -c 'printf "alias ll=\"ls -l\"\n" > "$HOME/.zshrc"; if [ "$(uname)" = Darwin ]; then b="$HOME/Library/Application Support"; else b="$HOME/.config"; fi; mkdir -p "$b/Code/User"; echo "{}" > "$b/Code/User/settings.json"; ln -s "$b/Code/User/settings.json" "$WORK/code.json"'
+exec sqd init --yes
+exec sqd sync --yes
+exec sqd ide vscode install --yes
+
+exec sh -c 'echo "my note" >> "$HOME/.agents/skills/squadrn-handoff/SKILL.md"; echo "{\"model\": \"opus\"}" > "$HOME/.local/share/squadrn/workspaces/acme/settings.json"; { echo "export EDITOR=vi"; cat "$HOME/.zshrc"; } > "$WORK/z" && cat "$WORK/z" > "$HOME/.zshrc"'
+exec sh -c 'echo "{\"claudeCode.claudeProcessWrapper\": \"/opt/mine\"}" > "$WORK/code.json"'
+
+exec sqd self uninstall --yes
+stderr 'skills/squadrn-handoff/SKILL.md was changed outside squadrn; left as is'
+stderr 'workspaces/acme/settings.json was changed outside squadrn; left as is'
+stderr 'Code/User/settings.json changed the setting since squadrn set it; left as it is'
+stdout '^Uninstalled squadrn\.$'
+grep 'my note' $HOME/.agents/skills/squadrn-handoff/SKILL.md
+! exists $HOME/.agents/skills/squadrn-commit-message/SKILL.md
+grep 'opus' $HOME/.local/share/squadrn/workspaces/acme/settings.json
+! exists $HOME/.local/share/squadrn/workspaces/globex/settings.json
+cmp $HOME/.zshrc $WORK/zshrc.want
+grep '/opt/mine' $WORK/code.json
+! exists $HOME/.local/state/squadrn/manifest.json
+
+-- zshrc.want --
+export EDITOR=vi
+alias ll="ls -l"

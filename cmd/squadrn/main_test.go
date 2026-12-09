@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,7 +41,7 @@ func TestScript(t *testing.T) {
 	testscript.Run(t, testscript.Params{
 		Dir: filepath.Join("..", "..", "testdata", "script"),
 		Cmds: map[string]func(*testscript.TestScript, bool, []string){
-			"machine": cmdMachine, "fresh": cmdFresh, "holdlock": cmdHoldLock,
+			"machine": cmdMachine, "fresh": cmdFresh, "holdlock": cmdHoldLock, "snapshot": cmdSnapshot,
 		},
 	})
 }
@@ -171,6 +174,13 @@ HELP
 	"codex login status")
 		echo "${FAKE_CODEX_STATUS:-Logged in using ChatGPT}" >&2
 		exit 0 ;;
+	"claude daemon stop")
+		# The supervisor of one config folder: FAKE_DAEMON_LOG records each stop.
+		[ -n "${FAKE_DAEMON_LOG:-}" ] && echo "$* CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR" >> "$FAKE_DAEMON_LOG"
+		exit "${FAKE_DAEMON_STOP_EXIT:-0}" ;;
+	"claude daemon status")
+		# Exits 1 when no supervisor runs, as the CLI reference says.
+		exit "${FAKE_DAEMON_STATUS_EXIT:-1}" ;;
 	esac
 	echo "real $name args: $*"; env | sort ;;
 esac
@@ -331,4 +341,51 @@ func TestVersion_PrintsLdflagsValues(t *testing.T) {
 	if !strings.HasSuffix(string(out), tested+"Update with: brew upgrade squadrn\n") {
 		t.Fatalf("squadrn version from the Cellar = %q", out)
 	}
+}
+
+// cmdSnapshot writes to file one line for every file and link under $HOME: its path, and
+// its mode and content hash or its link target. Folders are not listed: uninstall leaves the
+// empty folders squadrn made, as it cannot tell them from the user's. Paths under one of the
+// excluded prefixes, relative to $HOME, are left out.
+func cmdSnapshot(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) < 1 {
+		ts.Fatalf("usage: snapshot file [exclude...]")
+	}
+	home := ts.Getenv("HOME")
+	var b strings.Builder
+	err := filepath.WalkDir(home, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(home, path)
+		for _, ex := range args[1:] {
+			if rel == ex || strings.HasPrefix(rel, ex+string(filepath.Separator)) {
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+		}
+		switch {
+		case d.Type()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(&b, "%s -> %s\n", rel, target)
+		case d.Type().IsRegular():
+			data, err := os.ReadFile(path) //nolint:gosec // a file of the script's own HOME
+			if err != nil {
+				return err
+			}
+			fi, err := d.Info()
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(&b, "%s %v %x\n", rel, fi.Mode().Perm(), sha256.Sum256(data))
+		}
+		return nil
+	})
+	ts.Check(err)
+	ts.Check(os.WriteFile(ts.MkAbs(args[0]), []byte(b.String()), 0o600))
 }

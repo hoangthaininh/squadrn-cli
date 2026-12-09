@@ -1,0 +1,30 @@
+# Account folders stay, but nothing in them may still point at the binary uninstall deletes:
+# processWrapper and apiKeyHelper leave settings.json, with the user's own keys kept, and the
+# ide link and the claude-ide link for editors go.
+fresh
+exec sh -c 'printf "[account.ci-claude]\nagent = \"claude\"\nplan  = \"max\"\nauth  = \"api-key\"\nsecret = \"env:CI_CLAUDE_KEY\"\n[workspace.ci]\ndir = \"~/ci\"\nclaude = \"ci-claude\"\n" >> "$HOME/.config/squadrn/profile/squadrn.toml"'
+mkdir $HOME/ci
+mkdir $HOME/.local/share/squadrn/accounts/claude/acme-claude
+cp $WORK/user-settings.json $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+exec sh -c 'if [ "$(uname)" = Darwin ]; then b="$HOME/Library/Application Support"; else b="$HOME/.config"; fi; mkdir -p "$b/Cursor/User"; echo "{}" > "$b/Cursor/User/settings.json"; ln -s "$b/Cursor/User/settings.json" "$WORK/cursor.json"'
+exec sqd sync --yes
+exec sqd ide vscode install --yes
+grep 'claudeProcessWrapper' $WORK/cursor.json
+grep '"processWrapper"' $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+grep '"apiKeyHelper"' $HOME/.local/share/squadrn/accounts/claude/ci-claude/settings.json
+exec test -L $HOME/.local/share/squadrn/accounts/claude/acme-claude/ide
+exists $HOME/.local/share/squadrn/shims/claude-ide
+
+exec sqd self uninstall --yes
+stdout '^Uninstalled squadrn\.$'
+cmp $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json $WORK/user-settings.json
+! grep 'processWrapper|apiKeyHelper' $HOME/.local/share/squadrn/accounts/claude/ci-claude/settings.json
+! exec test -L $HOME/.local/share/squadrn/accounts/claude/acme-claude/ide
+! grep 'claudeProcessWrapper' $WORK/cursor.json
+! exists $HOME/.local/share/squadrn/shims
+exists $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+
+-- user-settings.json --
+{
+  "model": "opus"
+}

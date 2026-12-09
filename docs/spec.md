@@ -1077,7 +1077,7 @@ Mục này đặc tả những tính chất hệ thống phải giữ ở mọi 
 | INV-2 Duy nhất | Mỗi thư mục được giải về đúng một workspace: workspace có thư mục là tiền tố dài nhất của nó. Kết quả không phụ thuộc thứ tự khai báo trong hồ sơ. | Test tính chất: hoán vị thứ tự các bảng và lồng ngẫu nhiên, kết quả giải không đổi |
 | INV-3 Lũy đẳng | `sync` chạy lần hai ngay sau lần một cho kế hoạch rỗng. | `sync_idempotent.txtar` |
 | INV-4 Tất định | Kế hoạch chỉ phụ thuộc hồ sơ, manifest, trạng thái file, phiên bản binary và mục Commands trong `--help` của agent; cùng đầu vào cho cùng kế hoạch, sắp theo thứ tự `Apply` rồi theo đường dẫn (ADR-0021). | Lập kế hoạch hai lần, và từ hồ sơ đảo thứ tự bảng, so từng byte (`sync_dry_run.txtar`) |
-| INV-5 Khả hồi | `self uninstall` sau khi cài trả mọi đường dẫn được quản lý về trạng thái trước khi cài. | `uninstall_restores_home.txtar` |
+| INV-5 Khả hồi | `self uninstall` sau khi cài trả mọi đường dẫn được quản lý về trạng thái trước khi cài; thư mục rỗng squadrn tạo ra được để lại (ADR-0025). | `uninstall_restores_home.txtar` |
 | INV-6 Kín bí mật | Không giá trị bí mật nào xuất hiện trong stdout, stderr, file do công cụ ghi, hay đối số tiến trình. Ngoại lệ duy nhất là stdout của `internal secret-resolve` khi stdout là pipe: đó là kênh trao key cho `apiKeyHelper` (ADR-0019). | Test quét output, file sinh ra, và `/proc/<pid>/cmdline` trên Linux |
 | INV-7 An toàn khi sập | Dừng đột ngột ở bất kỳ điểm nào trong `Apply` để mỗi file ở đúng một trong hai trạng thái cũ hoặc mới; lần chạy ghi tiếp theo tự hoàn tất hoặc báo rõ. | Test tiêm lỗi tại từng bước của `Apply` |
 | INV-8 Không đệ quy | Shim và launcher không bao giờ gọi lại chính chúng, kể cả khi agent được cài qua trình quản lý phiên bản. | `shim_no_recursion_with_version_manager.txtar` |
@@ -1157,7 +1157,7 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd profile status \| path` | Xem hồ sơ không dùng mạng: thư mục, remote, nhánh, commit đã tin, HEAD, cây sạch hay không và số commit sau commit đã tin; `path` in đường dẫn tuyệt đối của thư mục hồ sơ, dùng được với `cd` | Không |
 | `sqd secret check` | Kiểm mọi tham chiếu bí mật giải được, không in giá trị | Không |
 | `sqd completion bash \| zsh` | In script tự hoàn thành lệnh cho shell | Không |
-| `sqd self uninstall [--purge]` | Gỡ công cụ, shim và dòng PATH; khôi phục mọi file đã sửa | Có |
+| `sqd self uninstall [--purge] [--dry-run] [--yes]` | Gỡ công cụ, shim và dòng PATH; khôi phục mọi file đã sửa (ADR-0025) | Có |
 | `sqd which <agent>` | Giải thích shim sẽ làm gì ở thư mục hiện tại: workspace, account, binary thật, biến môi trường, và lý do. Lệnh đầu tiên cần chạy khi agent dùng nhầm account. In một câu lý do rồi bảng hai cột `workspace`, `account`, `binary`, `settings`, `args`, `env`, `reason`; workspace không cho agent là câu trả lời, thoát 0 (ADR-0015) | Không |
 | `sqd statusline` | In một dòng cho statusline của Claude Code: workspace và account đang dùng, đọc từ biến shim đặt; không gọi mạng, không đọc credentials. Dạng `{workspace} ({account})`; thiếu biến thì không in gì; luôn thoát 0, vì Claude Code ẩn dòng của lệnh lỗi (ADR-0015) | Không |
 | `sqd ide vscode install \| status \| uninstall` | Tùy chọn: trỏ setting claudeCode.claudeProcessWrapper của VS Code, Insiders, VSCodium, Cursor và Windsurf tới liên kết `claude-ide` trong thư mục shim, để agent do extension khởi động dùng đúng account; chỉ sửa file settings đã có, giữ chú thích, không ghi đè giá trị người dùng tự đặt, ghi manifest theo khóa; `uninstall` chỉ gỡ giá trị còn đúng như squadrn đã ghi (ADR-0024) | Có, khi install hoặc uninstall |
@@ -1508,6 +1508,17 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `apply.recovery_conflict` | `{path} changed during an interrupted run; left as is` | Cảnh báo cho mỗi file người dùng sửa giữa lần chạy bị ngắt và lần này |
 | `apply.kept` | `{path} was changed outside squadrn; left as is` | Cảnh báo của `sync` cho file người dùng hay agent đã sửa mà sync giữ nguyên (ADR-0021) |
 | `apply.kept_key` | `{key} in {path} was changed outside squadrn; left as is` | Cảnh báo của `sync` cho khóa `settings.json` người dùng đặt hay đã sửa (ADR-0021) |
+| `uninstall.confirm` | `Uninstall squadrn?` | Câu hỏi của `self uninstall` sau kế hoạch (ADR-0025) |
+| `uninstall.purge_hint` | `To sign an account out first, run sqd account logout <name>.` | Trước câu hỏi thứ hai của `self uninstall --purge` |
+| `uninstall.purge_confirm` | `Delete {count} account folders with their sign-ins and history?` | Câu hỏi thứ hai của `self uninstall --purge` |
+| `uninstall.supervisors` | `The background sessions of {count} Claude accounts stop first.` | Kế hoạch của `self uninstall`: supervisor của từng account Claude dừng trước khi launcher bị xóa |
+| `uninstall.supervisor_running` | `background sessions of {account} still run; stop them with claude daemon stop --any` | Cảnh báo khi `daemon stop` lỗi mà `daemon status` cho thấy supervisor vẫn chạy |
+| `uninstall.keep_accounts` | `Account folders stay in {dir}: they hold sign-ins and history; --purge deletes them.` | Kế hoạch của `self uninstall` không có `--purge` |
+| `uninstall.keep_config` | `Your profile and config.toml stay in {dir}.` | Kế hoạch của `self uninstall`: thư mục cấu hình được giữ |
+| `uninstall.line_gone` | `{path} no longer holds the lines squadrn added; left as is` | Cảnh báo khi người dùng đã tự gỡ dòng PATH |
+| `uninstall.backups` | `Backups of the files you changed stay in {dir}.` | Sau khi gỡ, khi một file được giữ vì người dùng đã sửa còn bản sao lưu |
+| `uninstall.done` | `Uninstalled squadrn.` | Dòng kết quả của `self uninstall` |
+| `uninstall.keep_binary` | `The binary at {path} was not installed by install.sh; delete it the way you installed it.` | Sau khi gỡ, với binary build từ mã nguồn hay nằm ngoài thư mục cài của `install.sh` |
 | `apply.replaced` | `{path} was changed outside squadrn; it is regenerated and the old file kept in a backup` | Cảnh báo của `sync` khi sinh lại file do squadrn sinh mà người dùng đã sửa (ADR-0021) |
 | `cancelled` | `Cancelled; nothing was changed.` | Ctrl+C trước khi ghi |
 | `hint.next` | `Next: {command}` | Bước tiếp theo khi không có lỗi |
@@ -2030,7 +2041,7 @@ Mọi bản phát hành được build trong CI từ một tag, có file checksu
 
 ### Build và phát hành
 
-GoReleaser build bốn đích với `CGO_ENABLED=0`, gắn phiên bản vào binary qua `ldflags`, đóng gói `tar.gz`, sinh `checksums.txt`, và ký file checksum bằng cosign. Docs GoReleaser nêu rằng ký riêng file checksum thường là đủ, và có mẫu ký bằng cosign ở dạng bundle `.sigstore.json` ([GoReleaser signing](https://goreleaser.com/customization/sign/)). Ký keyless trong GitHub Actions nên không có khóa bí mật nào phải giữ. Homebrew tap có từ bản 1.0; tap do GoReleaser sinh chạy được cả trên Linux ([GoReleaser](https://goreleaser.com/blog/rust-zig)).
+GoReleaser build bốn đích với `CGO_ENABLED=0`, gắn phiên bản vào binary qua `ldflags`, đóng gói `tar.gz`, sinh `checksums.txt`, và ký file checksum bằng cosign. Docs GoReleaser nêu rằng ký riêng file checksum thường là đủ, và có mẫu ký bằng cosign ở dạng bundle `.sigstore.json` ([GoReleaser signing](https://goreleaser.com/customization/sign/)). Ký keyless trong GitHub Actions nên không có khóa bí mật nào phải giữ. Homebrew tap có từ bản 1.0, ở dạng cask: GoReleaser coi `brews` (formula) là deprecated từ v2.10 và hướng sang `homebrew_casks` ([GoReleaser deprecations](https://goreleaser.com/deprecations/)); docs chưa nói cask cài được trên Linux, nên trên Linux trình cài là đường chính (ADR-0025). Bản snapshot không ký: chữ ký keyless cần danh tính của workflow phát hành, nên `make snapshot` chạy `goreleaser release --snapshot --clean --skip=sign`; điều kiện `if` của `signs` chỉ có ở GoReleaser Pro.
 
 ```yaml
 # .goreleaser.yaml
@@ -2074,6 +2085,20 @@ release:
     name: squadrn-cli
   extra_files:
     - glob: ./install.sh
+
+homebrew_casks:
+  - name: squadrn
+    binaries: [squadrn]
+    repository:
+      owner: hoangthaininh
+      name: homebrew-tap
+      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/squadrn"]
+          end
 ```
 
 Tên file phát hành là hợp đồng với `install.sh`: `squadrn_<phiên-bản>_<os>_<arch>.tar.gz`, với `os` là `darwin` hoặc `linux` và `arch` là `amd64` hoặc `arm64`. Trình cài ánh xạ `uname -m` như sau: `x86_64` thành `amd64`, `arm64` và `aarch64` thành `arm64`. Khi viết file này, đối chiếu tên khóa với docs GoReleaser hiện hành.
@@ -2107,9 +2132,9 @@ Tùy chọn qua biến môi trường: `SQUADRN_VERSION` (cài phiên bản cụ
 
 ### Homebrew và cập nhật
 
-Homebrew (macOS và Linux): `brew install hoangthaininh/tap/squadrn`. Tap được GoReleaser cập nhật ở mỗi bản phát hành; đối chiếu tên khóa cấu hình hiện hành trong docs GoReleaser khi viết phần này của `.goreleaser.yaml`. Dù cài bằng cách nào, bước tiếp theo luôn là `sqd init`.
+Homebrew (macOS): `brew install hoangthaininh/tap/squadrn`, cài cả `squadrn` lẫn liên kết `sqd`. Tap được GoReleaser cập nhật ở mỗi bản phát hành bằng một cask; cask gỡ cờ quarantine sau khi Homebrew đã kiểm SHA-256 của archive, vì binary chưa được notarize (ADR-0025). Dù cài bằng cách nào, bước tiếp theo luôn là `sqd init`.
 
-Binary không có lệnh tự cập nhật, vì kiểm chữ ký cosign bên trong Go cần kéo theo thư viện sigstore rất lớn. Người cài bằng Homebrew chạy `brew upgrade squadrn`; người cài bằng script chạy lại script, vốn kiểm checksum và chữ ký. `sqd version` nhận ra cách cài và in đúng lệnh cập nhật: `homebrew` khi binary, sau khi giải liên kết, nằm trong một thư mục `Cellar/squadrn/`; `installer` với bản phát hành còn lại, vốn mang phiên bản trong ldflags; `source` khi binary không có ldflags phiên bản (`go install`, `go build`), và khi đó không in dòng cập nhật, vì người build từ mã nguồn cập nhật theo cách họ đã build (ADR-0020). Sau khi nâng cấp, shim tự giải nén plugin của phiên bản mới; các thay đổi khác của bản mới (subagent, khóa settings) chỉ áp khi chạy `sqd sync`.
+Binary không có lệnh tự cập nhật, vì kiểm chữ ký cosign bên trong Go cần kéo theo thư viện sigstore rất lớn. Người cài bằng Homebrew chạy `brew upgrade squadrn`; người cài bằng script chạy lại script, vốn kiểm checksum và chữ ký. `sqd version` nhận ra cách cài và in đúng lệnh cập nhật: `homebrew` khi binary, sau khi giải liên kết, nằm trong một thư mục `Cellar/squadrn/` hoặc `Caskroom/squadrn/` (ADR-0025); `installer` với bản phát hành còn lại, vốn mang phiên bản trong ldflags; `source` khi binary không có ldflags phiên bản (`go install`, `go build`), và khi đó không in dòng cập nhật, vì người build từ mã nguồn cập nhật theo cách họ đã build (ADR-0020). Sau khi nâng cấp, shim tự giải nén plugin của phiên bản mới; các thay đổi khác của bản mới (subagent, khóa settings) chỉ áp khi chạy `sqd sync`.
 
 ### Gỡ bỏ: `sqd self uninstall`
 
@@ -2118,7 +2143,9 @@ Binary không có lệnh tự cập nhật, vì kiểm chữ ký cosign bên tro
 3. Gỡ dòng PATH đã thêm vào file cấu hình shell.
 4. Mặc định giữ thư mục account vì chúng chứa đăng nhập và lịch sử; `--purge` xóa cả những thư mục này sau một câu xác nhận nêu rõ sẽ mất gì, và khuyên chạy `sqd account logout` trước.
 5. Với thư mục account được giữ lại, gỡ mọi khóa do công cụ quản lý khỏi `settings.json` theo manifest, gồm `processWrapper` và `apiKeyHelper`: cả hai trỏ tới binary sắp bị xóa, và nếu sót `processWrapper`, Claude Code từ chối khởi động mọi phiên nền của account đó vì launcher không chạy được. Gỡ liên kết `ide`, dừng supervisor của từng account (`claude daemon stop --any` với `CLAUDE_CONFIG_DIR` của account) để không còn tiến trình giữ launcher cũ, và gỡ setting VS Code nếu `sqd ide` đã đặt.
-6. Cài bằng script: xóa binary và liên kết `sqd` cuối cùng. Cài bằng Homebrew: nhắc người dùng chạy `brew uninstall squadrn`.
+6. Cài bằng script: xóa binary và liên kết `sqd` cuối cùng. Cài bằng Homebrew: nhắc người dùng chạy `brew uninstall squadrn`. Build từ mã nguồn, hay binary phát hành nằm ngoài thư mục cài của `install.sh` (`SQUADRN_INSTALL_DIR` hoặc `~/.local/bin`): giữ binary và in đường dẫn của nó.
+
+Lệnh in kế hoạch rồi hỏi một lần (mặc định No; không có terminal thì cần `--yes`), `--dry-run` chỉ in kế hoạch; `--purge` hỏi thêm một câu. Supervisor dừng trước mọi bước ghi. Thư mục cấu hình (hồ sơ, `config.toml`) được giữ và nêu ra. Thư mục nào còn chứa file người dùng đã sửa thì không bị xóa nguyên; bản sao lưu của những file đó được giữ trong thư mục state. Thư mục rỗng mà squadrn tạo ra (như `~/.agents/skills`) được để lại, vì không phân biệt được với thư mục của người dùng (ADR-0025).
 
 ### Ngân sách hiệu năng
 
@@ -2227,7 +2254,7 @@ Mỗi kịch bản là một file trong `testdata/script/`, chạy với `HOME` 
 | `env`, `run` | `env_outside_workspace.txtar`, `run_adds_setting_sources_without_tty.txtar` |
 | `doctor` | `doctor_api_key_leak.txtar`, `doctor_hook_path_invalid.txtar`, `doctor_shim_not_first_in_path.txtar`, `doctor_json_contract.txtar`, `doctor_clean_machine.txtar` |
 | `profile` | `profile_pull_rejects_executable_files.txtar`, `profile_pull_history_rewritten.txtar`, `profile_pull_applies.txtar`, `profile_pull_dirty.txtar`, `profile_pull_unsigned.txtar`, `profile_status_and_path.txtar` |
-| `secret`, `self` | `secret_check_never_prints_values.txtar`, `uninstall_restores_home.txtar`, `uninstall_removes_wrapper_and_ide_link.txtar`, `uninstall_stops_account_daemons.txtar` |
+| `secret`, `self` | `secret_check_never_prints_values.txtar`, `uninstall_restores_home.txtar`, `uninstall_keeps_user_changes.txtar`, `uninstall_removes_wrapper_and_ide_link.txtar`, `uninstall_stops_account_daemons.txtar` |
 | which, bất biến | which\_explains\_resolution.txtar, which\_outside\_workspace.txtar, shim\_no\_recursion\_with\_version\_manager.txtar, sync\_recovers\_from\_journal.txtar |
 | agent theo workspace | workspace\_add\_detects\_toolchains.txtar, sync\_writes\_workspace\_settings.txtar, shim\_injects\_workspace\_settings.txtar, gate\_picks\_command\_by\_nearest\_lockfile.txtar, profile\_rejects\_open\_allow\_rule.txtar |
 | launcher, ide, statusline | `launch_execs_args_unchanged.txtar`, `launch_silent_without_stdin.txtar`, `launch_matches_by_account_without_workspace_env.txtar`, `ide_vscode_install_status_uninstall.txtar`, `statusline_prints_workspace_and_account.txtar` |
@@ -2240,7 +2267,7 @@ Quy tắc của `guard-bash` được kiểm bằng test dạng bảng trong `in
 | --- | --- | --- |
 | `ci.yml` | Push lên `main`, pull request | `make check` (gofmt, `go vet`, `golangci-lint`, `govulncheck`, `go test -race`, testscript), build snapshot bằng GoReleaser, chạy thử binary; ma trận bốn nền tảng. Thêm từ M3: benchmark so với `main` bằng `benchstat`, test trong network namespace rỗng (`unshare -n`) cho INV-9, kiểm ngưỡng độ phủ |
 | `fuzz.yml` | Hằng đêm, chạy tay | Mỗi fuzz target chạy 60 giây; đầu vào gây lỗi được lưu làm artifact để thêm vào `testdata/fuzz/<Target>/` của package (từ M2) |
-| `release.yml` | Tag `v*` | Chạy lại toàn bộ test, GoReleaser build, ký checksum bằng cosign keyless, sinh SBOM, tạo release, cập nhật Homebrew tap |
+| `release.yml` | Tag `v*` | Chạy lại toàn bộ `ci.yml` (qua `workflow_call`), kiểm tag là phiên bản và trỏ vào commit trên `main`, GoReleaser build, ký checksum bằng cosign keyless, sinh SBOM, tạo release, cập nhật Homebrew tap, dưới dạng bản nháp, kiểm lại chữ ký với đúng danh tính `install.sh` dùng rồi mới công bố bản nháp (ADR-0025) |
 | `docs-check.yml` | Hằng tuần, chạy tay | `go run ./tools/docscheck`; rồi go run ./tools/docscheck -commands: cài bản mới nhất của Claude Code và Codex từ npm, không đăng nhập, so mục Commands của --help với danh sách lệnh con trong internal/compat/agents.toml; mở issue khi có mục đổi hoặc lệnh con mới |
 | `eval.yml` | Chạy tay, và trước mỗi tag phát hành | make eval với ba model haiku, sonnet, opus và trần chi phí cho từng lần; xác thực bằng Workload Identity Federation nếu claude plugin eval nhận nó, nếu không thì bằng API key của một account riêng lưu trong secret của môi trường release; lưu ba file eval-results-\<model>.json làm artifact của job |
 
@@ -2319,7 +2346,7 @@ Mười ba mốc, làm đúng thứ tự vì mốc sau dùng mã của mốc tr�
 | M7 Hook | Thêm vào `internal/hook` có sẵn `guard-workspace`: `guard-bash` dùng `mvdan.cc/sh`; `gate-typecheck` với nhóm tiến trình và timeout | Test dạng bảng cho `guard-bash` gồm các dạng né mẫu; fuzz target chạy sạch; bộ eval của plugin lõi đạt ngưỡng 0.8; hook đạt ngân sách ở mục Tính đúng đắn và hiệu năng |
 | M8 Doctor | Mọi kiểm tra ở mục Kiểm chứng của hai adapter, shim và mục Hành vi hệ thống | Mọi kịch bản nhóm `doctor` |
 | M9 Lệnh quản lý | `init`, `account add/login/logout/purge` (kiểm `identity`), `workspace add`, `profile pull/status/path`, `ide vscode`; sinh `schema/squadrn.schema.json` từ kiểu Go và kiểm khớp trong CI | Mọi kịch bản nhóm `init`, `account`, `workspace`, `profile` |
-| M10 Phát hành | `self uninstall`, `install.sh`, `.goreleaser.yaml` bổ sung archives, checksum, ký cosign, SBOM, release và Homebrew tap, `release.yml` | `uninstall_restores_home`; trình cài từ chối checksum sai và chữ ký sai trong test với máy chủ giả; `goreleaser release --snapshot --clean` chạy được |
+| M10 Phát hành | `self uninstall`, `install.sh`, `.goreleaser.yaml` bổ sung archives, checksum, ký cosign, SBOM, release và Homebrew tap, `release.yml` | `uninstall_restores_home`; trình cài từ chối checksum sai và chữ ký sai trong test với máy chủ giả; `goreleaser release --snapshot --clean --skip=sign` (`make snapshot`) chạy được (ADR-0025) |
 | M11 Đối chiếu docs | `tools/docscheck`, `docs-check.yml` | Với trang docs giả, phát hiện đúng `same`, `changed`, `missing` |
 | M12 Tài liệu | README, `docs/` tiếng Anh, `docs/reference/`, SECURITY.md, CONTRIBUTING.md (gồm mục Git của CLAUDE.md), ADR 0001 đến 0008, dịch chú thích của `scripts/verify-assumptions.sh` sang tiếng Anh | Mỗi mã lỗi có một mục trong hướng dẫn khắc phục sự cố; `make docs` không tạo diff |
 

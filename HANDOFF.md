@@ -1,86 +1,120 @@
-# Handoff: management commands
+# Handoff: release
 
 ## Goal
-`sqd init`, `account list/show/add/login/logout/purge`, `workspace add`,
-`profile pull/status/path`, `ide vscode install/status/uninstall`, and
-`schema/squadrn.schema.json` generated from the Go types and checked in CI. Done when
-`make check` is green and every testscript of the groups init, account, workspace and
-profile passes.
+`sqd self uninstall`, `install.sh`, the full `.goreleaser.yaml` (archives, checksums, cosign
+signing, SBOM, release, Homebrew cask) and `.github/workflows/release.yml`. Done when
+`make check` is green; `uninstall_restores_home` passes; the installer refuses a wrong
+checksum and a wrong signature against a fake release server; and the GoReleaser snapshot
+release runs.
 
 ## Allowed files
-`internal/cli/{account,account_login,workspace_add,init,profile,ide,jsonc,git}.go` and
-tests, `internal/cli/{root,workspace}.go`, `internal/agent/{agent,signin}.go`,
-`internal/agent/{claude,codex}/auth.go`, `internal/doctor/workspace.go` and its test,
-`internal/profile/{append,validate,files,template}.go` and tests,
-`internal/config/{config,set}.go` and tests, `internal/state/{manifest,line}.go` and
-tests, `internal/shim/shim.go`, `internal/ui/{confirm,printer}.go`,
-`internal/msg/{catalog.go,error_test.go}`, `cmd/squadrn/{main,main_test}.go`,
-`testdata/script/{init,account,login,workspace_add,profile,ide,help_layout}_*.txtar`,
-`schema/`, `Makefile`, `docs/spec.md`, `docs/adr/0024-management-commands.md`.
+`install.sh`, `.goreleaser.yaml`, `.github/workflows/{release,ci}.yml`, `Makefile`,
+`README.md`, `internal/cli/{self_uninstall,root,version}.go` and tests,
+`internal/state/unline.go` and test, `internal/msg/catalog.go`,
+`cmd/squadrn/{main_test,install_test}.go`, `testdata/script/{uninstall_*,help_layout}.txtar`,
+`docs/spec.md`, `docs/adr/0025-release.md`.
 
 ## Decisions and reasons
-Approved by the owner on 2026-12-09 ("ok duyệt hết, làm đi"); all in ADR 0024.
-- P1 `account list|show`, with JSON.
-- P2 a Claude Console account (plan api, auth subscription) signs in with `--console`;
-  `--email <identity>` when the account has one.
-- P3 `workspace add --claude --codex`.
-- P4 `ide vscode`: a `claude-ide` link in the shim folder; settings edited with a
-  hand-written JSON-with-comments editor that keeps every other byte; manifest by key.
-- P5 `profile status` and `profile path`, with JSON.
-- P6 a `line` field in manifest entries for the PATH line `init` appends.
-- P7 `init` asks for the profile's Git URL when it has a terminal.
-- P8 error code `profile.unsigned` (exit 1).
-- P9 new plain texts in the spec table.
-- The problems of `profile.invalid` are printed above the error, as its reason line says
-  ("Fix each problem listed above") and as spec "sqd init" step 4 asks; nothing printed
-  them before.
+Approved by the owner on 2026-12-09 ("ok duyệt hết theo đề xuất, làm đi"); all in ADR 0025.
+- Homebrew is a cask (`homebrew_casks`), not the deprecated `brews` formula. It targets
+  macOS, links `sqd` too, and clears the quarantine flag after Homebrew checked the SHA-256.
+  On Linux, users install with `install.sh`. `sqd version` reads `Caskroom/squadrn/` as
+  homebrew.
+- `sqd self uninstall [--purge] [--dry-run] [--yes]`, with new texts `uninstall.*` added to
+  the spec table.
+- The branch was cut from `main` after PR #25 merged.
+- `syft` and `cosign` are installed on this Mac with Homebrew.
 
-Decided and recorded (no observable change):
-- The schema generator is a test (`make schema`, reflection, no new dependency); a second
-  test ties every schema key to one the decoder reads.
-- `profile.Parse(data, home, files)` checks a commit in memory; `init --profile` applies
-  the same data-only check to the cloned commit.
-- Git runs with hooks, fsmonitor and `ext::` off, no submodules, `--no-ext-diff
-  --no-textconv` on diffs, and `--` before a clone URL.
-- `agent.SignInProblem` and `agent.MethodName` are shared by `account login` and doctor.
-- `config.Set` edits top-level keys of `config.toml` line by line.
-- `fresh` in the test harness links to fake programs written once per test run: macOS
-  checks every new executable on first run, and with 21 more scripts the queue pushed
-  doctor's stub git past its 2 s limit.
-- The spec's `workspace_add_detects_toolchains.txtar` name is kept for the workspace add
-  script.
+Decided and recorded (no observable change, or forced by the tools):
+- The snapshot is `goreleaser release --snapshot --clean --skip=sign` (`make snapshot`).
+  Open-source GoReleaser has no `signs.if` (it is a Pro feature), and `cmd` and `artifacts`
+  take no templates. Keyless cosign outside the workflow would ask for a browser sign-in and
+  write the signer to the public Rekor log.
+- `release.yml`:
+  - runs `ci.yml` through `workflow_call`, with a concurrency group per tag;
+  - checks the tap token, that the tag is a version, and that it is on `main`;
+  - releases as a draft, verifies with the identity install.sh uses, then publishes.
+- `install.sh` refuses:
+  - a version outside `[0-9A-Za-z.+-]` that does not start with `d.d.d`;
+  - checksums.txt without exactly one line for the archive;
+  - a SHA-256 that is not 64 hex digits;
+  - a squadrn in the archive that is a link or not a file.
+  It extracts only `squadrn`, uses `--proto '=https' --tlsv1.2`, and replaces the binary with
+  a rename. Its texts live in the script: it runs before any binary exists.
+- PATH lines are removed by `state.PlanLineRemoval`. It picks between the two ways
+  `AppendLine` can have joined the text by the recorded `before` hash.
+- A failed `claude daemon stop --any` is reported only when `claude daemon status` (exit 1
+  when none runs, per the CLI reference) says a supervisor runs.
+- A folder holding a file the user changed is not deleted whole. The backups of kept files
+  stay in the state folder. Empty folders squadrn made stay. The config folder stays.
+- Only a release binary in the install.sh folder is deleted; anything else is left with a
+  hint. Editor and line edits are saved to the manifest one by one.
+- `sqd hel`, `helo` and `HELP` still suggest `help`, not the new `self`.
+- `testdata` checks: `snapshot` lists every file and link under HOME. The fake `claude`
+  answers `daemon stop` and `daemon status`. Extra script: `uninstall_keeps_user_changes`.
 
 ## Done and not done
-Done: every command above; `claude-ide` shim mode; `Printer.Ask`, `Printer.Problem`,
-`Printer.Interactive`; `state.AppendLine` and manifest key records; `config.Set`,
-`trusted_commit` and `require_signed`; `profile.CheckFiles`, `Parse`, `Template`;
-`schema/squadrn.schema.json` and `make schema`; 26 new testscripts; JSONC fuzz target;
-spec and ADR 0024.
-Not done: `self uninstall` (a later milestone) must take out the PATH line by its `line`
-text and the editor setting by its flat key.
+Done: everything in the goal; four uninstall testscripts; `cmd/squadrn/install_test.go`
+(sh and dash, 16 refusals each, a real HTTPS server and the real curl); README install
+section; spec and ADR 0025.
+Not done: no tag, no real release, no push to a tap (outside this milestone by request).
+GitHub artifact attestations (SLSA L2) and the reproducible-build job are 1.0 goals in the
+spec, not this milestone.
 
 ## Verification
-- `make check`: exit 0 (tidy, vet, golangci-lint 0 issues, govulncheck none, race tests);
-  `go test -race -count=1 ./cmd/squadrn` passed three runs in a row.
-- `go test -fuzz FuzzJSONC -fuzztime 45s`: about 2 million runs, PASS.
-- No real account was used and no token spent: every agent in the scripts is a fake.
-- `/code-review`: 7 important findings, all fixed with a test:
-  - `claude-ide` failed without `claude` on PATH even with a bundled binary;
-  - editor sessions got `--setting-sources user`, dropping project settings;
-  - `ide vscode install` never repaired a stale `claude-ide` link, and sync ignored it;
-  - uninstall forgot the record of an unreadable settings file and removed the link;
-  - `GIT_CONFIG_NOSYSTEM` dropped the system credential helper (osxkeychain);
-  - running `init` again trusted unreviewed commits;
-  - a Codex api-key login with an unresolved secret said "could not run codex".
+- `make check`: exit 0 (golangci-lint 0 issues, govulncheck none, `go test -race ./...`).
+- `make cover`: all packages over their floor, total 90.4%.
+- `make snapshot` (`goreleaser release --snapshot --clean --skip=sign`, GoReleaser 2.20.2,
+  syft 1.57.2): exit 0. It made 4 archives, 4 SBOMs, `checksums.txt` and the cask, and did
+  not call cosign. The darwin/amd64 binary prints its version.
+- `goreleaser check`: valid, no deprecated keys. `actionlint`: clean. `shellcheck -s sh
+  install.sh` and `dash -n`: clean.
+- Mutation check: disabling install.sh's checksum comparison fails 5 installer tests, and
+  disabling the cosign check fails 2.
+- No real account or token was used; every agent and cosign in the tests is fake.
+- `/code-review` (high): 9 findings, all fixed, with a test where one was possible:
+  - (important) the cask had no `sqd`;
+  - (important) uninstall deleted a release binary it had not installed, and failed late on
+    a root-owned one;
+  - (important) the manifest was not saved between edits outside Apply;
+  - (nit) `hel`/`helo` suggested `self`;
+  - (nit) the plan showed the state folder deleted when its backups stay;
+  - (nit) the purge count included stray files;
+  - (nit) the release was published before its signature was verified, and an empty tap
+    token was not caught;
+  - (nit) two tags on one commit shared a CI concurrency group;
+  - (nit) a trailing slash in SQUADRN_INSTALL_DIR gave a needless PATH hint.
 
-## To check on a real machine (management commands)
+## To check on a real machine (release)
+- The first tag: the keyless signature, `cosign verify-blob` with the release.yml identity,
+  the draft publish step, and the cask push with `HOMEBREW_TAP_TOKEN`.
+- `brew install hoangthaininh/tap/squadrn` on macOS. Whether the quarantine step runs, both
+  links appear, and `brew uninstall` removes them. Whether Homebrew on Linux installs the
+  cask, which GoReleaser generated with `on_linux` URLs.
+- `install.sh` from a real release on macOS (shasum) and Linux (sha256sum, dash), with and
+  without cosign 3.
+- `claude daemon stop --any` with no supervisor running: its exit status (the docs give
+  none).
+- `sqd self uninstall` on this Mac: the existing `~/.local/bin/squadrn` is a link to
+  `~/.local/share/squadrn/bin`, an older layout this code does not know. Not run here.
+
+## Risks for review
+- Without cosign, install.sh checks integrity only: `checksums.txt` comes from the same
+  place as the archive. The warning says so.
+- The cask's `xattr` step bypasses Gatekeeper for an unnotarized binary. Apple may disable
+  this.
+- After uninstall, an account's `settings.json` that squadrn created holds `{}`. Account
+  folders are kept, so this is outside INV-5.
+- `install.sh` warns about any other `sqd` on PATH, an older squadrn's link included.
+
+## Carried over from management commands: to check on a real machine
 - `claude auth login --console` and the `authMethod` `claude auth status` then reports.
 - `codex logout` output, and its exit status when nothing is signed in.
 - VS Code, Cursor and Windsurf: the folder the extension starts the wrapper in, and that
   it passes the bundled binary as the first argument.
 - `init --profile` over SSH asks for the key passphrase on the terminal.
 
-## Risks for review
+## Carried over from management commands: risks for review
 - A profile repository cannot hold `.gitignore` (data-only rule).
 - `account purge` of an account with no folder prints a line and exits 0.
 - `profile pull` uses the branch's upstream (`@{upstream}`); a profile cloned some other
