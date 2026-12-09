@@ -317,6 +317,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0020 | Adapter: `workspace.Machine.Adapters()` thay `agent.All()`; `agent.Host` truyền vào lúc khởi tạo; mẫu cấu hình trong đặc tả là nguyên file và được test so từng byte; mẫu `Explore.md`; thiếu `tier.codex` thì không ghi model; luật nhận ra cách cài; chiều phụ thuộc mới của adapter và `profile` (M5) |
 | 0021 | Sync: file sinh nguyên bị sửa thì sinh lại kèm bản sao và cảnh báo, `config.toml` của Codex thì giữ; `settings.json` chỉ có mục theo khóa trong manifest, mục luôn là `created`, khóa người dùng đặt trước không bị nhận về; dạng khóa phần tử `path["giá trị"]`; chuỗi `apply.kept`, `apply.kept_key`, `apply.replaced`, khóa JSON `kept`; `--json`, `-q`, ngữ nghĩa `-w`; đường dẫn squadrn tự sở hữu ngoài manifest, plugin lõi ghi cả thư mục; skill Codex chung; agent chưa cài không kiểm phiên bản |
 | 0022 | Hook: `hooks.json` đặt timeout Stop cố định 180 giây, `gate.timeout` là thời hạn của lệnh gate (chặn trên 175 giây) và hết hạn thì dừng cả nhóm tiến trình; cách gate chọn lệnh theo lockfile; `guard-bash` thêm refspec `+`, mục tiêu `rm` bỏ `/*` ở cuối, miễn `/dev/null` cho `dd`, process substitution và here-document đưa vào shell, `exec`/`nice`/`doas`/`eval`, `export` trần, chuyển hướng đọc file bí mật; lệnh xét bất kể tên công cụ; kiểm phần trước lỗi cú pháp; giới hạn độ sâu và thời hạn chặn; log `info:` ra stderr; `make eval` thêm `--ablation with-without` |
+| 0023 | Doctor: 15 mã lỗi riêng (mã thoát 3); mức `info`; thoát 3 khi có cảnh báo hay lỗi, `errors` chứa mọi cảnh báo và lỗi; bí mật chỉ kiểm có tồn tại, không giải; kiểm `configDirectory` và `loginExpiresAt`; managed settings phát hiện qua plugin không nạp; ngân sách thời gian và nhóm tiến trình; khối kiểm tra trong phiên |
 
 ### Hợp đồng mã nguồn
 
@@ -607,8 +608,13 @@ func (p *Printer) Err() error                      // lần ghi hỏng đầu ti
 func ColorEnabled(f *os.File, flag string, getenv func(string) string) bool
 
 // internal/doctor
-type Check struct{ Scope, Area, Message, Code, Level string } // Level: ok | warn | fail
+type Check struct {
+    Scope, Level, Area, Message, Code string // Level: ok | info | warn | fail (ADR-0023)
+    Dir     string     // thư mục của workspace, cho dòng tiêu đề; không có trong JSON
+    Problem *msg.Error // đặt với warn và fail; không có trong JSON
+}
 func Run(ctx context.Context, d Deps) []Check
+func Failed(checks []Check) bool // có cảnh báo hay lỗi: doctor thoát 3
 ```
 
 ```go
@@ -1371,7 +1377,7 @@ Mọi khóa JSON dùng snake\_case, thống nhất với khóa TOML.
 | Lệnh | Khóa trong `data` |
 | --- | --- |
 | `version` | `version`, `commit`, `built_at`, `install_method` (`installer`, `homebrew` hoặc `source`), `tested` (`claude` và `codex`, mỗi cái có `min`, `max`) |
-| `doctor` | `checks`: mảng `{scope, level, area, message, code}` |
+| `doctor` | `checks`: mảng `{scope, level, area, message, code}`; `level` là `ok`, `info`, `warn` hoặc `fail`, `code` rỗng với `ok` và `info`; `errors` chứa mọi `warn` và `fail`, nên `ok` là `false` đúng khi mã thoát là 3 (ADR-0023) |
 | `sync` | `changes`: mảng `{action, path, account}` với `action` là `create`, `modify` hoặc `delete`, `account` là `null` với thay đổi của máy; `applied`: số thay đổi đã áp (0 với `--dry-run` hay khi không có gì); `kept`: mảng `{path, key}` những gì người dùng đã sửa nên được giữ, `key` là `null` với cả file (ADR-0021) |
 | `env` | `workspace` (`null` ngoài mọi workspace), `env`: ánh xạ tên biến sang giá trị, hoặc `null` nghĩa là bỏ đặt |
 | `workspace list` | `workspaces`: mảng `{name, dir, claude, codex}`; agent không có là `null` |
@@ -1412,6 +1418,21 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `internal.unexpected` | 1 | Lỗi không lường trước; thông báo kèm cách gửi báo lỗi với `sqd doctor --json` |
 | `auth.identity_mismatch` | 3 | Email đăng nhập khác identity trong hồ sơ |
 | `launch.wrong_workspace` | 1 | Launcher từ chối một tiến trình Claude Code khởi động trong thư mục của workspace khác, hoặc hook `guard-workspace` chặn prompt của một phiên như vậy (INV-10, ADR-0016) |
+| `state.pending` | 3 | Journal còn thay đổi của một lần chạy bị ngắt (ADR-0023) |
+| `shim.not_first` | 3 | `claude` hay `codex` trên PATH không phải shim (ADR-0023) |
+| `env.credential_override` | 3 | Shell có biến chọn nguồn xác thực mà shim bỏ đặt cho mọi account của agent (ADR-0023) |
+| `auth.shared_profile` | 3 | Thư mục cấu hình Anthropic dùng chung có profile đang active (ADR-0023) |
+| `instructions.not_excluded` | 3 | `~/.claude/CLAUDE.md` hay `~/.claude/rules` không nằm trong `claudeMdExcludes` của một account (ADR-0023) |
+| `install.name_conflict` | 3 | `sqd` trên PATH là chương trình khác (ADR-0023) |
+| `auth.signed_out` | 3 | Account chưa đăng nhập (ADR-0023) |
+| `auth.wrong_config_dir` | 3 | `configDirectory` của `claude auth status` khác thư mục account (ADR-0023) |
+| `auth.expiring` | 3 | Đăng nhập hết hạn trong vòng 7 ngày (ADR-0023) |
+| `plugin.not_loaded` | 3 | `claude plugin list --json` không có `squadrn-core@inline` đang bật (ADR-0023) |
+| `hook.binary_invalid` | 3 | `hooks.json` của plugin lõi chạy một binary khác squadrn đang chạy (ADR-0023) |
+| `launch.wrapper_invalid` | 3 | `processWrapper` của account thiếu, trỏ chương trình khác, hoặc launcher chạy thử lỗi (ADR-0023) |
+| `agent.version_too_old` | 3 | Phiên bản agent cũ hơn mức một khóa workspace đang bật cần (ADR-0023) |
+| `auth.wif_incomplete` | 3 | Account `wif` thiếu một biến WIF hay file token (ADR-0023) |
+| `agent.timeout` | 3 | Một lệnh doctor chạy không trả lời trong thời hạn (ADR-0023) |
 
 ### Chuỗi thông điệp
 
@@ -1445,6 +1466,21 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `launch.wrong_workspace` | `{dir} belongs to workspace "{target}", this session runs for "{current}"` | A session keeps the account and settings of the workspace it started in. | `cd {dir} && claude` |
 | `workspace.not_synced` | `workspace "{workspace}" is not set up on this machine` | {path} is missing; sqd sync writes it from the profile. | `sqd sync` |
 | `config.invalid` | `{path} is not a valid config file: {reason}` | squadrn reads the settings of this machine from it. | *Fix the file, then run the command again.* |
+| `state.pending` | `an interrupted run left {count} changes unfinished` | The next command that writes files finishes them first. | `sqd sync` |
+| `shim.not_first` | `{agent} on PATH is {path}, not the squadrn shim` | Sessions started from this shell would use the agent's default account. | *Put {dir} first on PATH in your shell's startup file.* |
+| `env.credential_override` | `{name} is set in this shell` | The shim unsets it, but an agent started without the shim would sign in with it instead. | `unset {name}` |
+| `auth.shared_profile` | `an Anthropic profile is active in {dir}` | Every account outside squadrn shares it, and it ranks above a claude.ai sign-in. | *Deactivate the profile with the tool that created it.* |
+| `instructions.not_excluded` | `{path} is not in claudeMdExcludes of account {account}` | Claude Code may load it in every workspace under your home folder. | `sqd sync` |
+| `install.name_conflict` | `sqd on PATH is {path}, another program` | Typing sqd runs that program instead of squadrn. | *Use the full name squadrn, which always works.* |
+| `auth.signed_out` | `{account} is not signed in` | Sessions in this workspace would ask to sign in. | `sqd account login {account}` |
+| `auth.wrong_config_dir` | `claude reads {actual} instead of the directory of {account}` | Something overrides CLAUDE\_CONFIG\_DIR, so sessions would use another sign-in. | `sqd which claude` |
+| `auth.expiring` | `the sign-in of {account} ends on {date}` | Sessions will ask to sign in again after that day. | `sqd account login {account}` |
+| `plugin.not_loaded` | `squadrn-core is not loaded for {account}` | Its hooks would not guard commands or workspaces; managed settings may block plugin folders. | `sqd sync` |
+| `hook.binary_invalid` | `the hooks of squadrn-core run {path}, which is not this squadrn` | Each hook would fail or run another version of squadrn. | `sqd sync` |
+| `launch.wrapper_invalid` | `the launcher of {account} cannot be used: {reason}` | Background sessions would start without the check that keeps their workspace. | `sqd sync` |
+| `agent.version_too_old` | `{agent} {version} is older than {min}, which {feature} needs` | Workspace {workspace} turns that feature on. | `{agent} update` |
+| `auth.wif_incomplete` | `{account} lacks {name} for Workload Identity Federation` | The agent cannot sign in without it. | *Set it in the environment of the CI job.* |
+| `agent.timeout` | `{command} gave no answer within {seconds} seconds` | The doctor stops waiting so that it never hangs, and skips this check. | *Run the command yourself to see what it waits for.* |
 
 Một test duyệt mọi mã trong danh mục và kiểm: mã nào cũng có đủ ba phần, mọi `{tên}` trong chuỗi đều có trong `Args` khi lỗi được tạo ở mã nguồn, và chuỗi tuân luật văn phong ở mục Đặc tả UX dòng lệnh.
 
@@ -1474,6 +1510,17 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `secret.check_clean` | `All {count} secret references resolved.` | Dòng cuối của `secret check` khi mọi tham chiếu giải được |
 | `secret.check_none` | `The profile has no secret references.` | `secret check` với hồ sơ không có account `api-key` |
 | `doctor.clean` | `All checks passed.` | `doctor` không có cảnh báo hay lỗi |
+| `doctor.progress` | `Checking this machine` | Dòng tiến độ của `doctor` |
+| `doctor.scope.machine` | `machine` | Tiêu đề phạm vi máy của `doctor` |
+| `doctor.scope.workspace` | `workspace {name}` | Tiêu đề phạm vi một workspace, kèm thư mục |
+| `doctor.git.found` | `found {version}` | Dòng `ok` của git |
+| `doctor.shim.ok` | `{agents} resolve to {dir}` | Dòng `ok` của shim |
+| `doctor.version` | `version {version} (tested range {min} to {max})` | Dòng phiên bản của từng agent |
+| `doctor.account` | `account {account}, signed in with {method}` | Dòng `ok` của account |
+| `doctor.plugin.ok` | `squadrn-core {version} loaded, hooks point to {path}` | Dòng `ok` của plugin lõi |
+| `doctor.org` | `workspace {workspace} runs on an account of {org}` | Dòng `info` khi tổ chức khác `client` |
+| `doctor.secret.missing` | `{ref} not found` | Dòng `fail` khi bí mật không có |
+| `doctor.manual` | `Check inside a session` | Tiêu đề các kiểm tra cần phiên (ADR-0023) |
 | `init.path_confirm` | `Add this line to {file}?` | Trước khi thêm dòng PATH của shim |
 | `init.new_shell` | `Open a new shell to start using the shims.` | Sau khi thêm dòng PATH |
 | `login.done` | `{account} is signed in with {method}.` | Sau `account login` |
@@ -1701,6 +1748,8 @@ Hợp đồng công khai theo SemVer từ bản 1.0: tên lệnh và cờ, outpu
 ### Kiểm chứng
 
 `doctor` không bao giờ tiêu token. Trong môi trường của từng workspace, nó chạy `claude --version`; `claude auth status`, lệnh trả JSON và thoát mã 0 khi đã đăng nhập, 1 khi chưa, để so phương thức với `auth` trong hồ sơ: `authMethod` là `claude.ai` thì ứng với `subscription`, `api_key` hay `api_key_helper` thì `api-key`, còn `oauth_token` đến từ cả token của `setup-token` lẫn WIF (kiểm trên 2.1.337), nên ứng với `wif` khi account khai báo `wif` và `subscription` trong các trường hợp còn lại; `third_party` và giá trị lạ không ứng với `auth` nào ([CLI reference](https://code.claude.com/docs/en/cli-reference.md), dòng `claude auth status`; ADR-0020); và `claude plugin list --json`, nơi plugin nạp từ `CLAUDE_CODE_PLUGIN_DIRS` hiện với hậu tố `@inline` ([Plugin loading](https://code.claude.com/docs/en/plugins/loading)). Trên Linux, nó kiểm `bubblewrap` và `socat`. Nó kiểm thêm: processWrapper trong settings của account trỏ đúng tới squadrn và launcher chạy thử được; email trong claude auth status khớp identity của account; liên kết ide tồn tại; phiên bản Claude Code đủ cho các khóa workspace đang bật (Code Mode cần v2.1.323). Khi tên tổ chức trong claude auth status khác client của workspace, nó in một dòng mức info, không phải cảnh báo hay lỗi (mục Account và workspace). Nó cảnh báo khi shell có một biến chọn nguồn xác thực mà shim bỏ đặt (mục Shim), khi `~/.config/anthropic` có profile đang active, và nhắc lại cảnh báo về mẫu glob trong sandbox mà `claude doctor` in trên Linux. Nó cũng cảnh báo nếu `~/.claude/CLAUDE.md` hoặc `~/.claude/rules/` tồn tại mà chưa nằm trong `claudeMdExcludes`. Hai kiểm tra cần phiên tương tác được in ra để người dùng tự chạy: `/context` (file chỉ dẫn đã nạp) và `/tasks` (model của subagent đang chạy).
+
+Từ `claude auth status`, doctor còn đọc hai trường ([CLI reference](https://code.claude.com/docs/en/cli-reference.md), dòng `claude auth status`; ADR-0023): `configDirectory` (v2.1.268 trở lên) phải là thư mục của account, khác thì `auth.wrong_config_dir`; `loginExpiresAt` (v2.1.318 trở lên, ngày hoặc null) còn dưới 7 ngày thì cảnh báo `auth.expiring`. Bản cũ không có hai trường này thì bỏ qua hai kiểm tra. Bí mật chỉ được kiểm có tồn tại, không bao giờ được giải: `pass:` kiểm file `.gpg`, `keychain:` chạy `security find-generic-password` không có `-w`, `env:` kiểm biến khác rỗng, `op:` in dòng info trỏ tới `sqd secret check`. Managed settings tắt thư mục plugin được phát hiện qua hệ quả: `squadrn-core@inline` không có hoặc không bật trong `claude plugin list --json` thì `plugin.not_loaded`. Mỗi lệnh doctor chạy có hạn 2 giây trong nhóm tiến trình riêng, các lệnh chạy song song, cả lần chạy bị cắt ở 2,7 giây.
 
 Một rủi ro cách ly đã được tính đến: Claude Code tìm CLAUDE.md ở mọi thư mục tổ tiên của thư mục làm việc, nên với workspace nằm dưới thư mục home, `~/.claude/CLAUDE.md` có thể được nạp như file của thư mục tổ tiên dù `CLAUDE_CONFIG_DIR` trỏ chỗ khác. `sync` vì vậy ghi `claudeMdExcludes` với đường dẫn tuyệt đối, không dùng `~` vì giá trị này không được mở rộng. Hành vi này đến từ báo cáo cộng đồng và nằm trong danh sách xác minh.
 
@@ -2161,7 +2210,7 @@ Mỗi kịch bản là một file trong `testdata/script/`, chạy với `HOME` 
 | `sync` | `sync_dry_run.txtar`, `sync_apply.txtar`, `sync_idempotent.txtar`, `sync_keeps_user_settings_keys.txtar`, `sync_cleans_removed_account_artifacts.txtar`, `sync_locked.txtar`, `sync_uses_stable_binary_path.txtar`, `sync_caches_agent_commands.txtar`, `sync_untested_agent_needs_force.txtar` |
 | `hook` | `hook_guard_workspace.txtar`, `hook_guard_bash.txtar`, `render_plugin.txtar` |
 | `env`, `run` | `env_outside_workspace.txtar`, `run_adds_setting_sources_without_tty.txtar` |
-| `doctor` | `doctor_api_key_leak.txtar`, `doctor_hook_path_invalid.txtar`, `doctor_shim_not_first_in_path.txtar`, `doctor_json_contract.txtar` |
+| `doctor` | `doctor_api_key_leak.txtar`, `doctor_hook_path_invalid.txtar`, `doctor_shim_not_first_in_path.txtar`, `doctor_json_contract.txtar`, `doctor_clean_machine.txtar` |
 | `profile` | `profile_pull_rejects_executable_files.txtar`, `profile_pull_history_rewritten.txtar` |
 | `secret`, `self` | `secret_check_never_prints_values.txtar`, `uninstall_restores_home.txtar`, `uninstall_removes_wrapper_and_ide_link.txtar`, `uninstall_stops_account_daemons.txtar` |
 | which, bất biến | which\_explains\_resolution.txtar, which\_outside\_workspace.txtar, shim\_no\_recursion\_with\_version\_manager.txtar, sync\_recovers\_from\_journal.txtar |

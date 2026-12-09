@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/agent/agenttest"
@@ -21,7 +22,13 @@ const fakeClaude = `case "$1 $2" in
   [ "$METHOD" = none ] && { printf '{"loggedIn": false, "authMethod": "none"}\n'; exit 1; }
   [ "$METHOD" = broken ] && { echo "not json"; exit 0; }
   [ "$METHOD" = crash ] && exit 3
+  [ "$METHOD" = full ] && { printf '{"loggedIn": true, "authMethod": "claude.ai", "email": "dev@acme.com", "orgName": "Acme Inc.", "configDirectory": "%s", "loginExpiresAt": "2027-01-31T00:00:00Z"}\n' "$CLAUDE_CONFIG_DIR"; exit 0; }
+  [ "$METHOD" = numeric ] && { printf '{"loggedIn": true, "authMethod": "claude.ai", "loginExpiresAt": 1798675200000}\n'; exit 0; }
   printf '{"loggedIn": true, "authMethod": "%s", "email": "dev@acme.com"}\n' "$METHOD" ;;
+"plugin list")
+  echo "plugins $CLAUDE_CODE_PLUGIN_DIRS" >> "$LOG"
+  [ "$PLUGINS" = crash ] && exit 2
+  printf '%s\n' "${PLUGINS:-[]}" ;;
 "auth login") echo "login $CLAUDE_CONFIG_DIR ${ANTHROPIC_API_KEY-unset}" >> "$LOG"; exit ${LOGIN_EXIT:-0} ;;
 *) echo "unexpected $*" >> "$LOG"; exit 9 ;;
 esac`
@@ -68,6 +75,7 @@ func TestStatus_MapsAuthMethod(t *testing.T) {
 		a := acme
 		a.Auth = tc.auth
 		got, err := c.Status(context.Background(), a)
+		got.Email, got.Org, got.ConfigDir, got.Expires = "", "", "", time.Time{} // TestStatus_ReadsAccountFields
 		if err != nil || got != tc.want {
 			t.Errorf("%s with %s: Status = %+v, %v; want %+v", tc.method, tc.auth, got, err, tc.want)
 		}
@@ -136,4 +144,62 @@ func TestLogin_WIFPrintsInstructions(t *testing.T) {
 
 func TestClaude_IsAnAdapter(t *testing.T) {
 	var _ agent.Adapter = New(planDirs, "1.0.0", agent.Host{})
+}
+
+func TestStatus_ReadsAccountFields(t *testing.T) {
+	c, _ := fake(t, "METHOD=full")
+	got, err := c.Status(context.Background(), acme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := agent.AuthStatus{LoggedIn: true, Method: profile.AuthSubscription, Email: "dev@acme.com", Org: "Acme Inc.",
+		ConfigDir: "/home/you/.local/share/squadrn/accounts/claude/acme-claude", Expires: time.Date(2027, 1, 31, 0, 0, 0, 0, time.UTC)}
+	if !strings.HasSuffix(got.ConfigDir, "accounts/claude/acme-claude") {
+		t.Errorf("ConfigDir = %q", got.ConfigDir)
+	}
+	got.ConfigDir = want.ConfigDir
+	if got != want {
+		t.Errorf("Status = %+v, want %+v", got, want)
+	}
+	// An expiry in another form is ignored, not a failure.
+	c, _ = fake(t, "METHOD=numeric")
+	got, err = c.Status(context.Background(), acme)
+	if err != nil || !got.LoggedIn || !got.Expires.IsZero() {
+		t.Errorf("numeric expiry: Status = %+v, %v", got, err)
+	}
+}
+
+func TestPluginLoaded_FindsTheCorePlugin(t *testing.T) {
+	cases := []struct {
+		list          string
+		loaded, known bool
+	}{
+		{`[{"id": "squadrn-core@inline", "enabled": true}]`, true, true},
+		{`[{"id": "squadrn-core@inline", "enabled": false}]`, false, true},
+		{`[{"name": "squadrn-core@inline"}]`, true, true},
+		{`{"plugins": [{"id": "other@market"}]}`, false, true},
+		{`{"squadrn-core@inline": {"enabled": true}}`, true, true},
+		{`["squadrn-core@inline"]`, true, true},
+		{`[]`, false, true},
+		{`squadrn-core@inline  enabled`, false, false},
+		{`{"loaded": [], "errors": [{"id": "squadrn-core@inline", "error": "blocked by managed settings"}]}`, false, true},
+		{`[{"plugin": {"id": "squadrn-core@inline"}, "enabled": false}]`, false, true},
+		{`[{"id": "squadrn-core@inline", "status": "failed"}]`, false, true},
+		{`[{"id": "squadrn-core@inline", "status": "loaded", "errors": []}]`, true, true},
+		{`{"squadrn-core@inline": {"enabled": false}}`, false, true},
+	}
+	for _, tc := range cases {
+		c, path := fake(t, "PLUGINS="+tc.list)
+		loaded, known, err := c.PluginLoaded(context.Background(), acme, CorePlugin)
+		if err != nil || loaded != tc.loaded || known != tc.known {
+			t.Errorf("%s: PluginLoaded = %v, %v, %v; want %v, %v", tc.list, loaded, known, err, tc.loaded, tc.known)
+		}
+		if log := agenttest.Log(t, path); !strings.Contains(log, "plugins /home/you/.local/share/squadrn/core/1.0.0/plugins") {
+			t.Errorf("plugin list ran with %q", log)
+		}
+	}
+	c, _ := fake(t, "PLUGINS=crash")
+	if _, _, err := c.PluginLoaded(context.Background(), acme, CorePlugin); err == nil {
+		t.Error("a failing plugin list gave no error")
+	}
 }

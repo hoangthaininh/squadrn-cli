@@ -323,3 +323,26 @@ func TestRecover_UnreadableJournalIsStateInvalid(t *testing.T) {
 		t.Fatalf("Recover() error = %v, want state.invalid", err)
 	}
 }
+
+func TestPending_CountsWithoutRecovering(t *testing.T) {
+	f := newFixture(t)
+	if n, err := Pending(f.stateDir); n != 0 || err != nil {
+		t.Fatalf("Pending without a journal = %d, %v", n, err)
+	}
+	m, _ := LoadManifest(f.stateDir)
+	crash := errors.New("crash")
+	_ = f.plan().apply(m, ApplyOptions{Stamp: stamp}, func(string) error { return crash })
+	n, err := Pending(f.stateDir)
+	if err != nil || n != len(f.plan()) {
+		t.Errorf("Pending = %d, %v; want %d", n, err, len(f.plan()))
+	}
+	if _, err := os.Stat(filepath.Join(f.stateDir, journalFile)); err != nil {
+		t.Error("Pending removed the journal")
+	}
+	if err := os.WriteFile(filepath.Join(f.stateDir, journalFile), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Pending(f.stateDir); err == nil {
+		t.Error("a broken journal gave no error")
+	}
+}

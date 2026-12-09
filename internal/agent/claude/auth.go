@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
@@ -31,17 +32,36 @@ func (c *Claude) Status(ctx context.Context, a profile.Account) (agent.AuthStatu
 	if code != 0 && code != 1 {
 		return agent.AuthStatus{}, &agent.ExitError{Name: c.Name(), Code: code}
 	}
+	return parseStatus(out, a.Auth)
+}
+
+// parseStatus reads the JSON of claude auth status; declared is the account's auth.
+func parseStatus(out []byte, declared profile.Auth) (agent.AuthStatus, error) {
 	var s struct {
 		LoggedIn   bool   `json:"loggedIn"`
 		AuthMethod string `json:"authMethod"`
+		Email      string `json:"email"`
+		OrgName    string `json:"orgName"`
+		ConfigDir  string `json:"configDirectory"` // v2.1.268 and later
+		// loginExpiresAt, v2.1.318 and later: a date, or null (CLI reference). Raw, so a
+		// form other than an RFC 3339 string is ignored instead of failing the status.
+		LoginExpiresAt json.RawMessage `json:"loginExpiresAt"`
 	}
 	if err := json.Unmarshal(out, &s); err != nil {
 		return agent.AuthStatus{}, fmt.Errorf("claude auth status: %w", err)
 	}
+	st := agent.AuthStatus{ConfigDir: s.ConfigDir}
 	if !s.LoggedIn {
-		return agent.AuthStatus{}, nil
+		return st, nil
 	}
-	return agent.AuthStatus{LoggedIn: true, Method: method(s.AuthMethod, a.Auth)}, nil
+	st.LoggedIn, st.Method, st.Email, st.Org = true, method(s.AuthMethod, declared), s.Email, s.OrgName
+	var expires string
+	if json.Unmarshal(s.LoginExpiresAt, &expires) == nil {
+		if t, err := time.Parse(time.RFC3339, expires); err == nil {
+			st.Expires = t
+		}
+	}
+	return st, nil
 }
 
 // method maps authMethod to the profile's auth. Both a setup-token and Workload Identity

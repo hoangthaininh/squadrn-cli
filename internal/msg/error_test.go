@@ -9,7 +9,7 @@ import (
 
 // The catalog in docs/spec.md, "Danh mục mã lỗi": every code with its exit code, plus
 // state.invalid (ADR 0010), state.no_home (ADR 0011), state.io_failed and state.file_changed
-// (ADR 0012).
+// (ADR 0012), and the codes of sqd doctor (ADR 0023).
 var specCodes = map[string]int{
 	"usage.invalid":               2,
 	"usage.confirmation_required": 2,
@@ -37,6 +37,22 @@ var specCodes = map[string]int{
 	"internal.unexpected":         1,
 	"auth.identity_mismatch":      3,
 	"launch.wrong_workspace":      1,
+	// sqd doctor (ADR 0023)
+	"state.pending":             3,
+	"shim.not_first":            3,
+	"env.credential_override":   3,
+	"auth.shared_profile":       3,
+	"instructions.not_excluded": 3,
+	"install.name_conflict":     3,
+	"auth.signed_out":           3,
+	"auth.wrong_config_dir":     3,
+	"auth.expiring":             3,
+	"plugin.not_loaded":         3,
+	"hook.binary_invalid":       3,
+	"launch.wrapper_invalid":    3,
+	"agent.version_too_old":     3,
+	"auth.wif_incomplete":       3,
+	"agent.timeout":             3,
 }
 
 func TestCatalog_CodesMatchSpec(t *testing.T) {

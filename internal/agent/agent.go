@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
+	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
@@ -20,6 +21,10 @@ type Install struct{ Path, Version string }
 type AuthStatus struct {
 	LoggedIn bool
 	Method   profile.Auth // empty when not signed in
+	// What claude auth status adds; empty for Codex and when the agent leaves a field out.
+	Email, Org string
+	ConfigDir  string    // the configuration directory the agent actually uses
+	Expires    time.Time // when a stored login ends; zero when unknown
 }
 
 // EnvVar is one variable the shim sets or unsets for an agent.

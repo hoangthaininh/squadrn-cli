@@ -1,0 +1,24 @@
+# The JSON contract: the envelope, every check with scope, level, area, message and code,
+# and every problem among the errors; ok is false exactly when the exit status is 3.
+fresh
+exec sqd sync --yes
+exec sqd doctor --json
+stdout '^  "schema_version": 1,$'
+stdout '^  "command": "doctor",$'
+stdout '^  "ok": true,$'
+stdout '"scope": "machine",'
+stdout '"level": "ok",'
+stdout '"area": "shim",'
+stdout '"scope": "workspace acme",'
+stdout '"errors": \[\]'
+! stderr .
+
+env FAKE_AUTH_METHOD=api_key
+! exec sqd doctor --json
+stdout '^  "ok": false,$'
+stdout '"level": "fail",'
+stdout '"code": "auth.mismatch",'
+stdout '"hint": "sqd account login acme-claude"'
+! stdout 'sk-ant'
+exec sh -c 'sqd doctor --json > /dev/null; echo "exit $?"'
+stdout '^exit 3$'
