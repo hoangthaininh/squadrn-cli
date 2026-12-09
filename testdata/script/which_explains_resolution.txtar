@@ -14,6 +14,13 @@ stdout '^ +unset ANTHROPIC_API_KEY$'
 stdout '^reason +workspace$'
 ! stdout '^real claude'
 
+# In a workspace without codex, claude runs with CODEX_HOME unset, so a nested codex
+# finds no account of another workspace.
+cd $HOME/code
+exec sqd which claude
+stdout '^ +unset CODEX_HOME$'
+cd $HOME/work/acme/api
+
 exec sqd which codex --json
 stdout '"agent": "codex"'
 stdout '"workspace": "acme"'

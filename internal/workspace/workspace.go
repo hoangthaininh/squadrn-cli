@@ -86,7 +86,9 @@ func (m Machine) Account(ws profile.Workspace, a profile.Agent) (profile.Account
 // Env is every variable the shim sets for ws, for each agent the workspace allows: a
 // nested agent (Claude Code running codex) no longer passes through the shim, since its
 // folder is gone from PATH, and must still find its own account. A ws with no name, as for
-// sqd run --account outside a workspace, unsets SQUADRN_WORKSPACE.
+// sqd run --account outside a workspace, unsets SQUADRN_WORKSPACE. The variables an agent
+// the workspace does not allow would get are unset, so an account of another workspace,
+// inherited from a parent session, does not reach a nested agent (ADR 0029).
 func (m Machine) Env(ws profile.Workspace) []agent.EnvVar {
 	var vars []agent.EnvVar
 	if ws.Name != "" {
@@ -97,6 +99,12 @@ func (m Machine) Env(ws profile.Workspace) []agent.EnvVar {
 	for _, a := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
 		if acct, ok := m.Account(ws, a); ok {
 			vars = append(vars, m.adapter(a).Env(acct, ws)...)
+			continue
+		}
+		for _, v := range m.adapter(a).Env(profile.Account{Agent: a}, ws) {
+			if v.Value != nil {
+				vars = append(vars, agent.Unset(v.Name))
+			}
 		}
 	}
 	return vars

@@ -258,6 +258,18 @@ codex = "acme-codex"
 			t.Errorf("solo allows no Claude account but sets %s", v)
 		}
 	}
+	// A parent session's Claude account must not reach an agent started in solo.
+	var unset []string
+	for _, v := range m.Env(m.Profile.Workspaces["solo"]) {
+		if v.Value == nil {
+			unset = append(unset, v.Name)
+		}
+	}
+	for _, want := range []string{"CLAUDE_CONFIG_DIR", "ANTHROPIC_CONFIG_DIR", "CLAUDE_CODE_PLUGIN_DIRS"} {
+		if !slices.Contains(unset, want) {
+			t.Errorf("solo does not unset %s: %v", want, unset)
+		}
+	}
 	unnamed := m.Env(profile.Workspace{Claude: "acme-claude"})
 	if unnamed[0].Name != "SQUADRN_WORKSPACE" || unnamed[0].Value != nil {
 		t.Errorf("a workspace without a name sets SQUADRN_WORKSPACE: %+v", unnamed[0])

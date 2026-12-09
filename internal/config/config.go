@@ -3,11 +3,13 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	toml "github.com/pelletier/go-toml/v2"
@@ -22,8 +24,8 @@ const FileName = "config.toml"
 // MaxGateTimeout bounds [gate].default_timeout, as the profile bounds gate.timeout.
 const MaxGateTimeout = 180 * time.Second
 
-// Config holds the keys of config.toml that this version reads. Keys of later milestones
-// (ui, log) are accepted and ignored until their milestone.
+// Config holds the keys of config.toml that this version reads. The reserved keys ui.color
+// and log.level are accepted and ignored; any other key is an error.
 type Config struct {
 	ProfileDir    string        // absolute, ~ expanded; empty when the file does not set it
 	TrustedCommit string        // the profile commit the user last approved; empty when unset
@@ -101,7 +103,43 @@ func Load(path, home string) (Config, error) {
 			c.GateTimeout = d
 		}
 	}
+	if err := unknownKey(data); err != "" {
+		return Config{}, invalid(path, err)
+	}
 	return c, nil
+}
+
+// known is every key config.toml may hold, the reserved ones included; values are not
+// checked here.
+type known struct {
+	ProfileDir    any `toml:"profile_dir"`
+	TrustedCommit any `toml:"trusted_commit"`
+	RequireSigned any `toml:"require_signed"`
+	UI            struct {
+		Color any `toml:"color"`
+	} `toml:"ui"`
+	Log struct {
+		Level any `toml:"level"`
+	} `toml:"log"`
+	Gate struct {
+		DefaultTimeout any `toml:"default_timeout"`
+	} `toml:"gate"`
+}
+
+// unknownKey names the first key config.toml does not know, with its line, or "" when there
+// is none: a typo such as require_sign = true must not leave a check silently off.
+func unknownKey(data []byte) string {
+	d := toml.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	var k known
+	var strict *toml.StrictMissingError
+	if err := d.Decode(&k); !errors.As(err, &strict) || len(strict.Errors) == 0 {
+		return ""
+	}
+	first := strict.Errors[0]
+	line, _ := first.Position()
+	return msg.Escape(strings.Join(first.Key(), ".")) + " " +
+		msg.Text("profile.problem.unknown_key", map[string]string{"line": strconv.Itoa(line)})
 }
 
 func invalid(path, reason string) error {

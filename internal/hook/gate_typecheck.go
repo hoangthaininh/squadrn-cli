@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -13,7 +12,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hoangthaininh/squadrn-cli/internal/compat"
 	"github.com/hoangthaininh/squadrn-cli/internal/config"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
@@ -33,9 +31,6 @@ const (
 	gateGrace  = 2 * time.Second // between SIGTERM and SIGKILL
 	gateTail   = 8 << 10         // the end of the output shown to Claude; hook.gate.truncated says 8 KiB
 )
-
-// jsToolchains are the presets that run only when package.json has a typecheck script.
-var jsToolchains = map[string]bool{"pnpm": true, "npm": true, "yarn": true, "bun": true}
 
 // gate is the command the gate runs; argv is nil when there is none.
 type gate struct {
@@ -85,8 +80,9 @@ func gateTypecheck(ctx context.Context, in Input, getenv func(string) string) Re
 	return Result{Exit: ExitAllow, Stdout: string(decision) + "\n"}
 }
 
-// findGate picks the gate for dir: the workspace's gate.command, else the preset of the
-// nearest lockfile above dir, up to the workspace's folder, or home outside workspaces. It
+// findGate picks the gate for dir: the gate.command of the session's workspace, run in dir,
+// and nothing else. The hook runs outside Claude Code's sandbox, so it never runs a command
+// the repository chooses, such as a package.json script the model can edit (ADR 0029). It
 // returns a line to log when it skips the gate.
 func findGate(dir string, getenv func(string) string) (gate, string) {
 	g := gate{timeout: defaultGateTimeout}
@@ -98,7 +94,6 @@ func findGate(dir string, getenv func(string) string) (gate, string) {
 	if c, err := config.Load(filepath.Join(dirs.Config, config.FileName), home); err == nil && c.GateTimeout > 0 {
 		g.timeout = c.GateTimeout
 	}
-	top := home
 	m, err := workspace.Load(dirs, home, getenv, "")
 	var missing *msg.Error
 	switch {
@@ -110,32 +105,13 @@ func findGate(dir string, getenv func(string) string) (gate, string) {
 			if ws.Gate.Command != "" {
 				g.argv, g.label, g.dir = []string{"/bin/sh", "-c", ws.Gate.Command}, ws.Gate.Command, dir
 			}
-			if within(dir, ws.Dir) {
-				top = ws.Dir
-			}
 		}
 	case errors.As(err, &missing) && missing.Code == "profile.not_found":
 	default:
 		return g, msg.Text("hook.log.gate_profile", nil)
 	}
 	g.timeout = min(g.timeout, maxGateRun)
-	if g.argv != nil {
-		return g, ""
-	}
-	if !within(dir, top) {
-		top = string(filepath.Separator)
-	}
-	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
-		if found, ok := presetIn(d); found {
-			if ok != nil {
-				g.argv, g.label, g.dir = strings.Fields(ok.Gate), ok.Gate, d
-			}
-			return g, ""
-		}
-		if d == top || d == filepath.Dir(d) {
-			return g, ""
-		}
-	}
+	return g, ""
 }
 
 // sessionWorkspace is the session's workspace: SQUADRN_WORKSPACE, set by the shim, else the
@@ -148,55 +124,13 @@ func sessionWorkspace(m workspace.Machine, dir string, getenv func(string) strin
 	return m.Resolve(dir)
 }
 
-func within(dir, root string) bool {
-	if root == "" {
-		return false
-	}
-	rel, err := filepath.Rel(root, dir)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
-
-// presetIn reports whether d holds a lockfile, and the first preset, in the order of
-// toolchains.toml, whose lockfile d holds and whose condition is met.
-func presetIn(d string) (bool, *compat.Toolchain) {
-	found := false
-	for _, name := range compat.ToolchainNames() {
-		tc, _ := compat.ToolchainNamed(name)
-		for _, lock := range tc.Lockfiles {
-			if _, err := os.Stat(filepath.Join(d, lock)); err != nil {
-				continue
-			}
-			found = true
-			if tc.Gate != "" && (!jsToolchains[name] || hasTypecheckScript(d)) {
-				return true, &tc
-			}
-		}
-	}
-	return found, nil
-}
-
-func hasTypecheckScript(d string) bool {
-	data, err := os.ReadFile(filepath.Join(d, "package.json")) //nolint:gosec // the project's own manifest
-	if err != nil {
-		return false
-	}
-	var pkg struct {
-		Scripts map[string]any `json:"scripts"`
-	}
-	if json.Unmarshal(data, &pkg) != nil {
-		return false
-	}
-	_, ok := pkg.Scripts["typecheck"]
-	return ok
-}
-
 // runGroup runs the gate in its own process group with an empty stdin, keeping the end of
 // its output. When ctx ends, the group gets SIGTERM, then SIGKILL after gateGrace, so a tsc
 // that pnpm started does not outlive the gate (spec "Tiến trình con và tín hiệu").
 // A command killed by a signal returns that signal's name.
 func runGroup(ctx context.Context, g gate) (int, string, *tailBuffer, error) {
 	out := &tailBuffer{}
-	cmd := exec.CommandContext(ctx, g.argv[0], g.argv[1:]...) //nolint:gosec // the gate command of the user's profile or of a preset
+	cmd := exec.CommandContext(ctx, g.argv[0], g.argv[1:]...) //nolint:gosec // the gate command of the user's profile
 	cmd.Dir = g.dir
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

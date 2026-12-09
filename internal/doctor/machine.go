@@ -31,6 +31,9 @@ func (r *runner) machine(p *probes) []Check {
 		}
 		add(problem(scope, LevelFail, area, e))
 	}
+	if e := p.approval.value; e != nil && p.approval.err == nil {
+		add(problem(scope, LevelWarn, "profile", e))
+	}
 	if _, err := state.LoadManifest(r.d.Dirs.State); err != nil {
 		add(problem(scope, LevelFail, "state", asMsg(err)))
 	} else if n, err := state.Pending(r.d.Dirs.State); err != nil {

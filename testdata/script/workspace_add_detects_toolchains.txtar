@@ -7,12 +7,15 @@ exec sqd workspace add beta --dir $HOME/work/beta --claude acme-claude --dry-run
 stdout '^  dir    = "~/work/beta"$'
 stdout '^  claude = "acme-claude"$'
 stdout '^  toolchains = \["pnpm", "go"\]$'
+stdout '^  # \[workspace\.beta\.gate\]$'
+stdout '^  # command = "pnpm typecheck"$'
 stdout '^Dry run: nothing was changed\.$'
 ! grep 'workspace.beta' $HOME/.config/squadrn/profile/squadrn.toml
 
 exec sqd workspace add beta --dir $HOME/work/beta --claude acme-claude --yes
 stdout '^Added workspace beta to the profile\.$'
 stdout '^Next: sqd sync$'
+grep '^# command = "pnpm typecheck"$' $HOME/.config/squadrn/profile/squadrn.toml
 exec sqd workspace show beta
 stdout '^toolchains +pnpm, go$'
 

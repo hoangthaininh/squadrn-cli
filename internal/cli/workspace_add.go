@@ -160,7 +160,8 @@ func skipScan(name string) bool {
 }
 
 // workspaceTable is the TOML workspace add appends, with an agent table when the folder
-// has lockfiles.
+// has lockfiles, and then the gate of the first toolchain commented out: the gate runs only
+// a command the profile names, so the user turns it on by removing the # (ADR 0029).
 func workspaceTable(name, dir, claude, codex string, toolchains []string) string {
 	keys := [][2]string{{"dir", dir}}
 	if claude != "" {
@@ -177,5 +178,11 @@ func workspaceTable(name, dir, claude, codex string, toolchains []string) string
 	for i, t := range toolchains {
 		quoted[i] = tomlString(t)
 	}
-	return table + "\n[workspace." + name + ".agent]\ntoolchains = [" + strings.Join(quoted, ", ") + "]\n"
+	table += "\n[workspace." + name + ".agent]\ntoolchains = [" + strings.Join(quoted, ", ") + "]\n"
+	for _, t := range toolchains {
+		if tc, ok := compat.ToolchainNamed(t); ok && tc.Gate != "" {
+			return table + "\n# [workspace." + name + ".gate]\n# command = " + tomlString(tc.Gate) + "\n"
+		}
+	}
+	return table
 }

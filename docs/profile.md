@@ -161,7 +161,7 @@ Code with `--settings`. Nothing is written into your repositories.
 
 | Key | Value |
 | --- | --- |
-| `toolchains` | Presets from `pnpm`, `npm`, `yarn`, `bun`, `go`, `uv`. Each allows a few commands (tests, lint, typecheck), adds its package registry to the sandbox's network list and gives the default gate command. `sqd workspace add` detects them from lockfiles in the folder and up to two levels below, skipping hidden folders, `node_modules`, `vendor` and links to folders. |
+| `toolchains` | Presets from `pnpm`, `npm`, `yarn`, `bun`, `go`, `uv`. Each allows a few commands (tests, lint, typecheck), adds its package registry to the sandbox's network list and suggests a gate command. `sqd workspace add` detects them from lockfiles in the folder and up to two levels below, skipping hidden folders, `node_modules`, `vendor` and links to folders. |
 | `allow` | Extra Claude Code permission rules, such as `"Bash(pnpm db:status *)"`. Rules that allow everything (`Bash`, `Bash(*)`, `Edit(~/**)`, `mcp__server__*`) are refused. |
 | `domains` | Extra host names the sandbox may reach, such as `"github.com"` or `"*.example.com"`. No scheme, path or port. |
 | `model` | The main session's model: `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan`, `default` or a full model name; `[1m]` after `sonnet`, `opus`, `opusplan` or a full name. |
@@ -182,11 +182,20 @@ when the check fails.
 
 | Key | Value |
 | --- | --- |
-| `command` | Optional. A shell command run with `/bin/sh -c` in the session's folder. Without it, the gate picks the command of the nearest lockfile's toolchain. |
+| `command` | Optional. A shell command run with `/bin/sh -c` in the session's folder. Without it, the gate runs nothing. |
 | `timeout` | Optional. A Go duration such as `"90s"`, above zero and at most `180s`. Default: `[gate].default_timeout` in `config.toml`, `120s` unless set. |
 
-The gate command comes from the profile and runs on every stop, so review changes to it like
-code.
+The gate command comes from the profile and runs on every stop, outside Claude Code's
+sandbox, so review changes to it like code. The gate never picks a command from the
+repository itself, such as a `typecheck` script in `package.json`: the model can edit those
+files, and the hook would run what it wrote with your full access. `sqd workspace add` writes
+the suggested command of the first toolchain it detects as a comment; remove the `#` to turn
+the gate on:
+
+```toml
+# [workspace.acme.gate]
+# command = "pnpm typecheck"
+```
 
 ## `[tier.claude.<plan>]` and `[tier.codex]`
 
@@ -246,3 +255,9 @@ level = "warn"              # debug | info | warn | error
 [gate]
 default_timeout = "120s"    # at most 180s
 ```
+
+Any other key is an error that names the key and its line, so a typo such as
+`require_sign = true` stops squadrn instead of leaving signature checks off. With
+`require_signed = true`, `sqd init --profile <url>` also checks the signature of the commit it
+pins. `sqd sync` and `sqd doctor` warn when the profile folder's HEAD is not `trusted_commit`
+or a commit before it; `sqd profile pull` reviews those commits and pins HEAD.

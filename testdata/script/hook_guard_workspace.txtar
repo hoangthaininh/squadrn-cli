@@ -30,10 +30,10 @@ stdin globex.json
 ! exec squadrn internal hook guard-workspace
 stderr 'this session runs for "acme-claude"'
 
-# Input that is not JSON passes: a hook is a safety net, not a boundary.
+# Input that is not JSON blocks: guard-workspace fails closed, as when it panics.
 stdin garbage.txt
-exec squadrn internal hook guard-workspace
-! stderr .
+! exec squadrn internal hook guard-workspace
+stderr '^error: unexpected error: guard-workspace could not read its input from Claude Code$'
 
 # A name this binary does not know blocks, so a guard never goes silent.
 stdin api.json

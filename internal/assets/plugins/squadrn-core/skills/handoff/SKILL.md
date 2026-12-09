@@ -1,6 +1,7 @@
 ---
 name: handoff
 description: Writes HANDOFF.md at the repository root with the goal, allowed files, decisions, progress, verification evidence and open risks. Use when ending or pausing a session, or when handing a task to another session or agent.
+disable-model-invocation: true
 ---
 
 Write HANDOFF.md at the repository root with exactly the six sections below, in this

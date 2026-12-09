@@ -142,21 +142,31 @@ func TestGuardWorkspace_FailsClosed(t *testing.T) {
 	}
 }
 
-func TestMain_UntrustedInputPasses(t *testing.T) {
+// Input a hook cannot read follows the hook's panic policy: guard-workspace fails closed,
+// guard-bash and the gate let the event pass.
+func TestMain_UnreadableInputFollowsPanicPolicy(t *testing.T) {
 	m := newMachine(t, profileBody)
 	m.env["SQUADRN_WORKSPACE"] = "home"
 	api := filepath.Join(m.home, "acme", "api")
 	blocked, _ := json.Marshal(prompt(api))
 	for name, in := range map[string]string{
-		"not json":   "{",
-		"too large":  string(blocked) + strings.Repeat(" ", MaxInput),
-		"wrong type": `{"cwd": 42}`,
-		"array":      `[1]`,
-		"null":       `null`,
+		"not json":  "{",
+		"too large": string(blocked) + strings.Repeat(" ", MaxInput),
+		"array":     `[1]`,
+		"null":      `null`,
 	} {
-		if code, _, stderr := m.main(t, GuardWorkspace, in); code != ExitAllow || stderr != "" {
-			t.Errorf("%s: exit %d, stderr %q", name, code, stderr)
+		code, _, stderr := m.main(t, GuardWorkspace, in)
+		if code != ExitBlock || !strings.Contains(stderr, "guard-workspace could not read its input from Claude Code") {
+			t.Errorf("guard-workspace, %s: exit %d, stderr %q", name, code, stderr)
 		}
+		for _, hook := range []string{GuardBash, GateTypecheck} {
+			if code, stdout, stderr := m.main(t, hook, in); code != ExitAllow || stdout != "" || stderr != "" {
+				t.Errorf("%s, %s: exit %d, stdout %q, stderr %q", hook, name, code, stdout, stderr)
+			}
+		}
+	}
+	if code, _, stderr := m.main(t, GuardWorkspace, `{"cwd": 42}`); code != ExitAllow || stderr != "" {
+		t.Errorf("a field of the wrong type: exit %d, stderr %q", code, stderr)
 	}
 	odd := fmt.Sprintf(`{"cwd":%q,"tool_input":"text","stop_hook_active":null,"session_id":7}`, api)
 	if code, _, _ := m.main(t, GuardWorkspace, odd); code != ExitBlock {

@@ -28,17 +28,25 @@ const binaryName = "squadrn"
 // Unpack makes sure core/<version>/plugins exists, writing the embedded plugin into a
 // temporary folder and renaming it into place, so shims racing each other, or a crash,
 // never leave half a plugin. Templates are rendered with binary, the squadrn that hooks run.
-// Failing is msg "state.core_missing".
+// A folder already there whose hooks.json differs from the rendered one, as after the binary
+// moved or the file was damaged, is replaced. Failing is msg "state.core_missing".
 func Unpack(dirs xdg.Dirs, version, binary string) error {
 	return unpack(dirs, version, binary, assets.Plugins())
 }
 
+// hooksFile is the file Unpack compares to tell whether a core folder needs repair.
+const hooksFile = "squadrn-core/hooks/hooks.json"
+
 func unpack(dirs xdg.Dirs, version, binary string, plugins fs.FS) error {
 	target := agent.CoreDir(dirs, version) // core/<version>/plugins
-	if _, err := os.Stat(target); err == nil {
-		return nil
+	_, statErr := os.Stat(target)
+	present := statErr == nil
+	failed := func() error {
+		if present {
+			return nil // the folder there still serves
+		}
+		return msg.New("state.core_missing", map[string]string{"version": version})
 	}
-	failed := func() error { return msg.New("state.core_missing", map[string]string{"version": version}) }
 	if !filepath.IsAbs(binary) {
 		return failed() // a hook that cannot run would stay in this version's folder
 	}
@@ -46,7 +54,13 @@ func unpack(dirs xdg.Dirs, version, binary string, plugins fs.FS) error {
 	if err != nil {
 		return failed()
 	}
-	if err := placeCore(target, files, false); err != nil {
+	if present {
+		got, err := os.ReadFile(filepath.Join(target, filepath.FromSlash(hooksFile))) //nolint:gosec // squadrn's own core folder
+		if err == nil && bytes.Equal(got, files[hooksFile]) {
+			return nil
+		}
+	}
+	if err := placeCore(target, files, present); err != nil {
 		if _, statErr := os.Stat(target); statErr == nil {
 			return nil // another shim finished first
 		}

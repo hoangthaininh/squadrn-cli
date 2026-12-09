@@ -21,6 +21,19 @@ stdout '^set -e ANTHROPIC_API_KEY$'
 exec sqd env --format json
 stdout '"SQUADRN_WORKSPACE": "acme"'
 stdout '"ANTHROPIC_API_KEY": null'
+
+# A workspace that allows only Claude unsets the Codex account a parent session left, and
+# keeps no Claude account from another workspace.
+env CODEX_HOME=$HOME/.local/share/squadrn/accounts/codex/acme-codex
+cd $HOME/code
+exec sqd env
+stdout '^export CLAUDE_CONFIG_DIR=''\S+/accounts/claude/home-claude''$'
+stdout '^unset CODEX_HOME$'
+! stdout 'acme'
+exec sqd env --json
+stdout '"CODEX_HOME": null'
+
+cd $HOME/work/acme
 ! exec sqd env --format csh
 stderr 'invalid value "csh" for --format'
 stderr 'Use sh, fish or json.'

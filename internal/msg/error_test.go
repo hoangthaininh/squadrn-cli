@@ -54,6 +54,8 @@ var specCodes = map[string]int{
 	"agent.version_too_old":     3,
 	"auth.wif_incomplete":       3,
 	"agent.timeout":             3,
+	// sqd sync and sqd doctor (ADR 0029)
+	"profile.not_approved": 3,
 }
 
 func TestCatalog_CodesMatchSpec(t *testing.T) {

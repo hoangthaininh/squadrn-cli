@@ -105,6 +105,13 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	// The commit is trusted once, when init puts the profile here. A profile that was already
 	// here keeps its trusted commit: commits since then are reviewed by profile pull.
 	if head != "" && (!existed || cfg.TrustedCommit == "") {
+		// With require_signed, the first commit trusted needs a signature too, as each one
+		// profile pull brings does (ADR 0029).
+		if cfg.RequireSigned {
+			if _, err := gitOut(ctx, dir, "verify-commit", head); err != nil {
+				return msg.New("profile.unsigned", map[string]string{"commit": head[:12], "dir": shellWord(dir)})
+			}
+		}
 		keys = append(keys, config.Key{Name: "trusted_commit", Value: head})
 	}
 	if err := config.Set(configPath, keys...); err != nil {
@@ -171,7 +178,7 @@ func (a *app) initProfile(cmd *cobra.Command, dir, path string, o initOptions) (
 	if url == "" {
 		return false, writeTemplate(cmd.Context(), dir, path)
 	}
-	p.Line(msg.Text("init.cloning", map[string]string{"url": url, "dir": p.Path(dir)}))
+	p.Line(msg.Text("init.cloning", map[string]string{"url": redactURL(url), "dir": p.Path(dir)}))
 	// "--" ends the options: a URL starting with "-" is not read as one.
 	return false, a.gitTerm(cmd.Context(), "", "clone", "--no-recurse-submodules", "--", url, dir)
 }

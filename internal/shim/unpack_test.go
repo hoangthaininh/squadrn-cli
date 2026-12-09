@@ -150,13 +150,18 @@ func TestUnpack_RendersHooksWithTheQuotedBinary(t *testing.T) {
 		}
 	}
 	// A binary gone after unpacking blocks with squadrn's reason, not the shell's: Claude Code
-	// lets the prompt through on exit 2 with "No such file" from the shell.
+	// lets the prompt through on exit 2 with "No such file" from the shell. Stop exits 0
+	// with the same reason: exit 2 there would keep Claude working forever.
 	if err := os.Remove(binary); err != nil {
 		t.Fatal(err)
 	}
 	for event := range events {
 		_, stderr, code := run(doc.Hooks[event][0].Hooks[0].Command)
-		if code != 2 || !strings.Contains(stderr, "squadrn hook cannot run, "+binary+" is missing") || strings.Contains(stderr, "No such file") {
+		wantCode := 2
+		if event == "Stop" {
+			wantCode = 0
+		}
+		if code != wantCode || !strings.Contains(stderr, "squadrn hook cannot run, "+binary+" is missing") || strings.Contains(stderr, "No such file") {
 			t.Fatalf("%s, missing binary: exit %d, stderr %q", event, code, stderr)
 		}
 	}
@@ -226,5 +231,34 @@ func writeExec(t *testing.T, path string) {
 	}
 	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o700); err != nil { //nolint:gosec // a test binary
 		t.Fatal(err)
+	}
+}
+
+// A core folder of the running version whose hooks.json is not the one this binary renders,
+// because the binary moved or the file was damaged, is replaced rather than kept forever.
+func TestUnpack_RepairsHooksOfThePresentVersion(t *testing.T) {
+	dirs := xdg.Dirs{Data: t.TempDir()}
+	hooks := filepath.Join(agent.CoreDir(dirs, "5.0.0"), filepath.FromSlash(hooksFile))
+	if err := Unpack(dirs, "5.0.0", "/old/squadrn"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Unpack(dirs, "5.0.0", "/new/squadrn"); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(hooks); err != nil || !strings.Contains(string(b), "/new/squadrn") || strings.Contains(string(b), "/old/squadrn") {
+		t.Fatalf("hooks.json after a move = %q, %v", b, err)
+	}
+	if err := os.WriteFile(hooks, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Unpack(dirs, "5.0.0", "/new/squadrn"); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(hooks); err != nil || !json.Valid(b) {
+		t.Fatalf("damaged hooks.json was not repaired: %q, %v", b, err)
+	}
+	entries, err := os.ReadDir(filepath.Join(dirs.Data, "core"))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("core holds %v (%v), want only 5.0.0", entries, err)
 	}
 }

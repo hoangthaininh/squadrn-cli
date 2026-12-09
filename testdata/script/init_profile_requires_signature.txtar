@@ -1,0 +1,32 @@
+# With require_signed in config.toml, init checks the signature of the commit it would pin,
+# as profile pull checks each new one; the clone stays for the user to look at (ADR 0029).
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+exec git init -q $WORK/remote
+cp $WORK/profile.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote add .
+exec git -C $WORK/remote commit -q -m first
+mkdir $HOME/.config/squadrn
+cp $WORK/config.toml $HOME/.config/squadrn/config.toml
+
+! exec sqd init --profile file://$WORK/remote --yes
+stderr '^error: profile commit [0-9a-f]{12} has no valid signature$'
+stderr '^  Run: git -C \S+/profile verify-commit [0-9a-f]{12}$'
+! grep trusted_commit $HOME/.config/squadrn/config.toml
+exists $HOME/.config/squadrn/profile/squadrn.toml
+
+-- config.toml --
+require_signed = true
+-- profile.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"

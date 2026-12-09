@@ -11,6 +11,7 @@ import (
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/agent/claude"
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
 )
@@ -18,6 +19,7 @@ import (
 // probes holds what the parallel probes found; each goroutine fills only its own fields.
 type probes struct {
 	git      result[string]
+	approval result[*msg.Error]
 	installs map[profile.Agent]*result[agent.Install]
 	accounts map[string]*accountProbe
 }
@@ -55,6 +57,12 @@ type pluginLister interface {
 // probe starts every probe that runs a program; the caller waits for them.
 func (r *runner) probe() *probes {
 	p := &probes{installs: map[profile.Agent]*result[agent.Install]{}, accounts: map[string]*accountProbe{}}
+	if r.d.Approval != nil {
+		r.spawn(func(ctx context.Context) {
+			p.approval.value = r.d.Approval(ctx)
+			p.approval.err = ctx.Err()
+		})
+	}
 	r.spawn(func(ctx context.Context) {
 		path, ok := lookPath("git", r.d.Getenv("PATH"))
 		if !ok {

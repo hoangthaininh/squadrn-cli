@@ -139,10 +139,24 @@ func partValue(b *strings.Builder, part syntax.WordPart, quoted, first bool) boo
 	return false
 }
 
+// isHome reports $HOME, ${HOME}, and the forms that expand to HOME whenever it is set, as it
+// always is: ${HOME:?}, ${HOME?msg}, ${HOME:-x}, ${HOME-x}, ${HOME:=x}, ${HOME=x}.
 func isHome(p *syntax.ParamExp) bool {
 	return p.Param != nil && p.Param.Value == "HOME" && !p.Excl && !p.Length && !p.Width && !p.IsSet &&
-		p.Index == nil && p.Slice == nil && p.Repl == nil && p.Exp == nil && p.Names == 0 &&
+		p.Index == nil && p.Slice == nil && p.Repl == nil && homeExp(p.Exp) && p.Names == 0 &&
 		p.NestedParam == nil && len(p.Modifiers) == 0 && p.Flags == nil
+}
+
+func homeExp(e *syntax.Expansion) bool {
+	if e == nil {
+		return true
+	}
+	switch e.Op {
+	case syntax.ErrorUnset, syntax.ErrorUnsetOrNull, syntax.DefaultUnset, syntax.DefaultUnsetOrNull,
+		syntax.AssignUnset, syntax.AssignUnsetOrNull:
+		return true
+	}
+	return false
 }
 
 // unescapeBare resolves backslashes outside quotes and marks a bare * and a leading ~.
