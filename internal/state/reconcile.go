@@ -161,13 +161,20 @@ func (r *reconciler) link(c Change) error {
 }
 
 // keys merges the desired keys of the JSON file at path, and removes the keys the manifest
-// holds there that nothing desires any more.
+// holds there that nothing desires any more. A file that only loses keys, as at uninstall,
+// and that squadrn cannot edit (a link, or not JSON) is kept with a notice rather than
+// stopping the whole plan; a file left as an empty object is deleted.
 func (r *reconciler) keys(path string, desired []Change) error {
 	cur, err := readCurrent(path)
 	if err != nil {
 		return err
 	}
+	cleanupOnly := len(desired) == 0
 	if cur.link {
+		if cleanupOnly {
+			r.keep(path, "")
+			return nil
+		}
 		return msg.New("state.symlink", map[string]string{"path": path})
 	}
 	if cur.dir {
@@ -176,6 +183,10 @@ func (r *reconciler) keys(path string, desired []Change) error {
 	}
 	doc, err := parseDoc(cur.data)
 	if err != nil {
+		if cleanupOnly {
+			r.keep(path, "")
+			return nil
+		}
 		return msg.New("config.invalid", map[string]string{"path": path, "reason": err.Error()})
 	}
 	var keys []Key
@@ -229,8 +240,12 @@ func (r *reconciler) keys(path string, desired []Change) error {
 		return nil
 	}
 	c := Change{Action: ActionModify, Path: path, Content: doc.encode(), Mode: cur.mode, Keys: keys}
-	if !cur.exists {
+	switch {
+	case !cur.exists:
 		c.Action, c.Mode = ActionCreate, privateMode
+	case cleanupOnly && len(doc) == 0:
+		// Nothing but squadrn's keys was there: no "{}" is left behind.
+		c.Action, c.Content, c.Mode = ActionDelete, nil, 0
 	}
 	if len(desired) > 0 {
 		c.Account = desired[0].Account

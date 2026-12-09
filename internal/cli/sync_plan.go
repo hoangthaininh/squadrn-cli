@@ -26,13 +26,13 @@ import (
 func (a *app) host(home string, dirs xdg.Dirs) (agent.Host, error) {
 	self, err := os.Executable()
 	if err != nil {
-		return agent.Host{}, state.IOError(msg.Text("io.read", nil), "squadrn", err)
+		return agent.Host{}, msg.IOError(msg.Text("io.read", nil), "squadrn", err)
 	}
 	pathEnv := a.getenv("PATH")
 	binary := shim.HookBinary(self, pathEnv)
 	if !filepath.IsAbs(binary) {
 		// hooks, the launcher and the shim links would hold a path that runs nothing
-		return agent.Host{}, state.IOError(msg.Text("io.read", nil), binary, fs.ErrNotExist)
+		return agent.Host{}, msg.IOError(msg.Text("io.read", nil), binary, fs.ErrNotExist)
 	}
 	profilePath, err := workspace.ProfilePath(dirs, home, a.getenv)
 	if err != nil {
@@ -43,7 +43,7 @@ func (a *app) host(home string, dirs xdg.Dirs) (agent.Host, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		instructions = nil
 	} else if err != nil {
-		return agent.Host{}, state.IOError(msg.Text("io.read", nil), agentsMD, err)
+		return agent.Host{}, msg.IOError(msg.Text("io.read", nil), agentsMD, err)
 	}
 	shimDir := agent.ShimDir(dirs)
 	return agent.Host{
@@ -171,7 +171,8 @@ func (in syncInput) scope() func(string) bool {
 // order puts the plan in the order Apply runs it (spec, sync): shim links, core plugin,
 // shared skills, then for the accounts the ide links, subagents, other files and
 // settings.json, then workspace layers and the help cache; by path within each. A change
-// cleanup made inside an account's folder is shown under that account.
+// cleanup made inside an account's folder is shown under that account, and a workspace
+// layer under its workspace.
 func (in syncInput) order(pl state.Plan) {
 	dirs := in.m.Dirs
 	accounts := filepath.Join(dirs.Data, "accounts")
@@ -205,7 +206,14 @@ func (in syncInput) order(pl state.Plan) {
 		return 9
 	}
 	pl.SortBy(rank)
+	layers := filepath.Join(dirs.Data, "workspaces")
 	for i, c := range pl {
+		if in.isLayer(c.Path) {
+			if rel, err := filepath.Rel(layers, c.Path); err == nil {
+				pl[i].Workspace = strings.SplitN(filepath.ToSlash(rel), "/", 2)[0]
+			}
+			continue
+		}
 		if c.Account != "" || !under(c.Path, accounts) {
 			continue
 		}
@@ -245,7 +253,7 @@ func (in syncInput) core(files map[string][]byte) state.Plan {
 		}
 		pl = append(pl, state.Change{Action: action, Path: versionDir, Do: func() error {
 			if err := shim.WriteCore(dirs, version, files); err != nil {
-				return state.IOError(msg.Text("io.write", nil), versionDir, err)
+				return msg.IOError(msg.Text("io.write", nil), versionDir, err)
 			}
 			return nil
 		}})
@@ -285,14 +293,14 @@ func (in syncInput) core(files map[string][]byte) state.Plan {
 func removeTree(path string) error {
 	tmp, err := os.MkdirTemp(filepath.Dir(path), ".sqd-unpack-")
 	if err != nil {
-		return state.IOError(msg.Text("io.delete", nil), path, err)
+		return msg.IOError(msg.Text("io.delete", nil), path, err)
 	}
 	if err := os.Rename(path, filepath.Join(tmp, "v")); err != nil {
 		_ = os.Remove(tmp)
-		return state.IOError(msg.Text("io.delete", nil), path, err)
+		return msg.IOError(msg.Text("io.delete", nil), path, err)
 	}
 	if err := os.RemoveAll(tmp); err != nil {
-		return state.IOError(msg.Text("io.delete", nil), path, err)
+		return msg.IOError(msg.Text("io.delete", nil), path, err)
 	}
 	return nil
 }

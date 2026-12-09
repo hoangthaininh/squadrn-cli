@@ -40,22 +40,15 @@ func TestColorEnabled_DecisionOrder(t *testing.T) {
 	}
 }
 
-func TestColorEnabled_RegularFileIsNotATerminal(t *testing.T) {
+func TestIsTerminal_RegularFileIsNotATerminal(t *testing.T) {
 	f, err := os.Create(filepath.Join(t.TempDir(), "out"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = f.Close() }()
-	none := func(string) string { return "" }
 
-	if ColorEnabled(f, "auto", none) {
-		t.Fatal("a regular file got color")
-	}
-	if !ColorEnabled(f, "always", none) {
-		t.Fatal("--color always was ignored")
-	}
-	if ColorEnabled(nil, "", none) {
-		t.Fatal("a nil stream got color")
+	if isTerminal(f) || isTerminal(nil) {
+		t.Fatal("a regular file or a nil stream counted as a terminal")
 	}
 }
 

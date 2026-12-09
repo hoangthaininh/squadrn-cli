@@ -9,8 +9,8 @@ Usage:
   sqd workspace <command> [flags]
 
 Examples:
-  sqd workspace list                         List every workspace
-  sqd workspace show acme                    Show one workspace
+  sqd workspace list                        List every workspace
+  sqd workspace show acme                   Show one workspace
   sqd workspace add acme --dir ~/work/acme  Append a workspace
 
 Commands:

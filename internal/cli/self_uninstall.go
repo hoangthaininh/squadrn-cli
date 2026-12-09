@@ -112,10 +112,8 @@ func (a *app) runSelfUninstall(ctx context.Context, o uninstallOptions) error {
 	}
 	if u.empty() {
 		p.Line(msg.Text("apply.nothing", nil))
-		release()
-		release = func() {}
 		if !hadState && !o.dryRun {
-			return removeState(dirs.State, false)
+			return removeState(dirs.State, false) // the lock file goes while still held
 		}
 		return nil
 	}
@@ -182,11 +180,13 @@ func (a *app) runSelfUninstall(ctx context.Context, o uninstallOptions) error {
 			return msg.IOError(msg.Text("io.delete", nil), dir, err)
 		}
 	}
-	release()
-	release = func() {}
+	// The lock file goes while still held: deleting it after the release could delete the
+	// lock of a command that started meanwhile.
 	if err := removeState(dirs.State, u.backups); err != nil {
 		return err
 	}
+	release()
+	release = func() {}
 	_ = os.Remove(dirs.Data) // only when empty: account folders may still be there
 	for _, path := range u.binary {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -209,15 +209,12 @@ func (a *app) runSelfUninstall(ctx context.Context, o uninstallOptions) error {
 func (a *app) planUninstall(dirs xdg.Dirs, m *state.Manifest, o uninstallOptions, hadState bool) (uninstallPlan, error) {
 	u := uninstallPlan{dirs: dirs, accounts: filepath.Join(dirs.Data, "accounts"), state: hadState}
 	own := map[string]bool{} // paths uninstall handles itself, outside Reconcile
+	var lines []state.Entry
 	for _, e := range m.Entries {
 		switch {
 		case e.Line != "":
 			own[e.Path] = true
-			l, err := state.PlanLineRemoval(e)
-			if err != nil {
-				return u, err
-			}
-			u.lines = append(u.lines, l)
+			lines = append(lines, e)
 		case e.JSONKey == vscodeWrapperKey:
 			own[e.Path] = true
 			if err := u.editor(e); err != nil {
@@ -225,12 +222,19 @@ func (a *app) planUninstall(dirs xdg.Dirs, m *state.Manifest, o uninstallOptions
 			}
 		}
 	}
+	var err error
+	if u.lines, err = state.PlanLineRemovals(lines); err != nil {
+		return u, err
+	}
 	changes, notices, err := state.Reconcile(nil, m, func(path string) bool { return !own[path] })
 	if err != nil {
 		return u, err
 	}
 	u.changes, u.notices = changes, notices
 	for _, n := range notices {
+		if o.purge && under(n.Path, u.accounts) {
+			continue // --purge deletes the folder, so the backup would restore nothing
+		}
 		if i := slices.IndexFunc(m.Entries, func(e state.Entry) bool { return e.Path == n.Path && e.JSONKey == "" }); n.Key == "" && i >= 0 && m.Entries[i].Backup != "" {
 			u.backups = true
 		}
@@ -263,7 +267,7 @@ func (a *app) planUninstall(dirs xdg.Dirs, m *state.Manifest, o uninstallOptions
 // editor plans taking squadrn's wrapper out of one editor's settings, as ide vscode
 // uninstall does: only a value still as squadrn wrote it goes.
 func (u *uninstallPlan) editor(e state.Entry) error {
-	data, value, set, ok, err := readSettings(e.Path)
+	data, value, set, ok, err := readEditorSettings(e.Path)
 	switch {
 	case errors.Is(err, errJSONC):
 		u.unread = append(u.unread, e.Path) // the record goes with the state folder
@@ -351,7 +355,7 @@ func (u uninstallPlan) show(p *ui.Printer, o uninstallOptions) {
 		display = append(display, state.Change{Action: state.ActionDelete, Path: path})
 	}
 	for i := range display {
-		display[i].Account = ""
+		display[i].Account, display[i].Workspace = "", ""
 	}
 	p.Plan(display)
 	for _, n := range u.notices {
@@ -447,7 +451,7 @@ func (a *app) binaryNext(p *ui.Printer) {
 	exe := executable()
 	switch {
 	case installMethod(version, exe) == methodHomebrew:
-		p.Next("brew uninstall squadrn")
+		p.Next(msg.Text("uninstall.homebrew", nil))
 	case exe != "":
 		p.Line(msg.Text("uninstall.keep_binary", map[string]string{"path": p.Path(exe)}))
 	}

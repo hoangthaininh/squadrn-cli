@@ -40,15 +40,18 @@ func (a *app) newWorkspaceAddCmd() *cobra.Command {
 }
 
 // runWorkspaceAdd appends a [workspace.<name>] table to the profile (spec "Các lệnh còn
-// lại"): the folder must exist; the profile's own rules refuse a name in use, a folder
-// another workspace has, and an account it does not have. Toolchains come from the
-// lockfiles in the folder and up to two levels below.
+// lại"): the folder must exist and the flags must name accounts of the right agent, else a
+// usage error; a name in use is workspace.exists. The profile's own rules then check the
+// whole table. Toolchains come from the lockfiles in the folder and up to two levels below.
 func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOptions) error {
 	if !profile.ValidName(name) {
 		return usageWhy(cmd, msg.Text("usage.invalid_name", map[string]string{"name": name}), msg.Text("usage.why_name", nil))
 	}
 	if o.dir == "" {
 		return usageWhy(cmd, msg.Text("usage.missing_dir", nil), msg.Text("usage.why_dir", nil))
+	}
+	if o.claude == "" && o.codex == "" {
+		return usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil), msg.Text("usage.why_workspace_agent", nil))
 	}
 	home, err := xdg.Home(a.getenv)
 	if err != nil {
@@ -63,7 +66,19 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 		return err
 	}
 	if _, ok := m.Profile.Workspaces[name]; ok {
-		return usageWhy(cmd, msg.Text("usage.workspace_exists", map[string]string{"name": name}), msg.Text("usage.why_workspace_exists", nil))
+		return msg.New("workspace.exists", map[string]string{"name": name})
+	}
+	for _, f := range []struct {
+		agent profile.Agent
+		name  string
+	}{{profile.AgentClaude, o.claude}, {profile.AgentCodex, o.codex}} {
+		if err := workspaceAccount(cmd, m.Profile, f.agent, f.name); err != nil {
+			return err
+		}
+	}
+	outer, nested := m.Profile.WorkspaceFor(dir)
+	if nested && isRoot(m.Profile, outer, dir) {
+		return usageWhy(cmd, msg.Text("usage.same_dir", map[string]string{"path": o.dir, "name": outer.Name}), msg.Text("usage.why_same_dir", nil))
 	}
 	path, err := a.profilePath()
 	if err != nil {
@@ -71,7 +86,10 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	}
 	p := a.printer()
 	table := workspaceTable(name, xdg.Abbreviate(dir, home), o.claude, o.codex, lockfileToolchains(dir))
-	if outer, ok := m.Profile.WorkspaceFor(dir); ok {
+	if err := profile.CheckAppend(path, table); err != nil {
+		return err
+	}
+	if nested {
 		p.Line(msg.Text("workspace.nested", map[string]string{"dir": p.Path(dir), "name": name, "outer": outer.Name}))
 	}
 	if ok, err := a.confirmAppend(path, table, o.dryRun); err != nil || !ok {
@@ -83,6 +101,33 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	p.Line(msg.Text("workspace.added", map[string]string{"name": name}))
 	p.Next("sqd sync")
 	return nil
+}
+
+// workspaceAccount checks the account a flag of workspace add names: it exists and is an
+// account of that flag's agent. An empty name is no account, which is allowed.
+func workspaceAccount(cmd *cobra.Command, prof *profile.Profile, ag profile.Agent, name string) error {
+	if name == "" {
+		return nil
+	}
+	acct, ok := prof.Accounts[name]
+	if !ok {
+		detail := msg.Text("usage.unknown_account", map[string]string{"name": name})
+		if s := nearest(name, accountNames(prof, ag)); s != "" {
+			return usage(cmd, detail, s)
+		}
+		return usageWhy(cmd, detail, msg.Text("usage.why_account", nil))
+	}
+	if acct.Agent != ag {
+		return usageWhy(cmd, msg.Text("usage.wrong_agent_account", map[string]string{"name": name, "agent": string(acct.Agent)}), msg.Text("usage.why_wrong_agent", nil))
+	}
+	return nil
+}
+
+// isRoot reports whether dir is the folder of ws itself, compared the way the profile
+// compares folders (links, case on macOS): ws owns dir but not the folder above it.
+func isRoot(prof *profile.Profile, ws profile.Workspace, dir string) bool {
+	parent, ok := prof.WorkspaceFor(filepath.Dir(dir))
+	return !ok || parent.Name != ws.Name
 }
 
 // absDir is path made absolute from the current folder; an error when it is not a folder.

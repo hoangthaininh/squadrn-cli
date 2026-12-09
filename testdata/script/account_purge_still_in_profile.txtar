@@ -9,12 +9,30 @@ exists $HOME/.local/share/squadrn/accounts/claude/acme-claude
 mkdir $HOME/.local/share/squadrn/accounts/claude/old-claude
 ! exec sqd account purge old-claude
 stderr '^error: confirmation needed but no terminal is attached$'
+stderr '^  Run: sqd account purge old-claude --yes$'
 exec sqd account purge old-claude --dry-run
+stdout '^The folder holds the sign-in of old-claude; to sign it out first, run:$'
+stdout '^  env SQUADRN_DISABLE=1 CLAUDE_CONFIG_DIR=~/.local/share/squadrn/accounts/claude/old-claude claude auth logout$'
 stdout '^would delete ~/.local/share/squadrn/accounts/claude/old-claude$'
 exists $HOME/.local/share/squadrn/accounts/claude/old-claude
 exec sqd account purge old-claude --yes
-stdout '^Sign out first with sqd account logout old-claude'
 stdout '^Deleted ~/.local/share/squadrn/accounts/claude/old-claude\.$'
 ! exists $HOME/.local/share/squadrn/accounts/claude/old-claude
 exec sqd account purge old-claude --yes
 stdout '^Account old-claude has no folder on this machine; nothing to delete\.$'
+
+# A name under both agents loses both folders, and the plan says so first.
+mkdir $HOME/.local/share/squadrn/accounts/claude/twin
+mkdir $HOME/.local/share/squadrn/accounts/codex/twin
+exec sqd account purge twin --yes
+stderr '^warning: "twin" names a Claude and a Codex folder; both are deleted$'
+stdout '^  env SQUADRN_DISABLE=1 CODEX_HOME=~/.local/share/squadrn/accounts/codex/twin codex logout$'
+! exists $HOME/.local/share/squadrn/accounts/claude/twin
+! exists $HOME/.local/share/squadrn/accounts/codex/twin
+
+# Purge writes, so it waits for the lock like every other write command.
+mkdir $HOME/.local/share/squadrn/accounts/claude/locked
+holdlock
+! exec sqd account purge locked --yes
+stderr '^error: another squadrn command is changing this machine$'
+exists $HOME/.local/share/squadrn/accounts/claude/locked

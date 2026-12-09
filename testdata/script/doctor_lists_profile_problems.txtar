@@ -1,0 +1,23 @@
+# The problems of an invalid profile are listed wherever profile.invalid is reported: before
+# the error in text, under the profile line of doctor, and as problems in every JSON.
+fresh
+exec sh -c 'printf "[account.bad-one]\nagent = \"claude\"\nplan = \"maxx\"\nauth = \"subscription\"\n[account.bad-two]\nagent = \"codex\"\nauth = \"nope\"\n" >> "$HOME/.config/squadrn/profile/squadrn.toml"'
+
+! exec sqd workspace list
+stderr '^  account.bad-one.plan: must be pro, max, ultra, team, enterprise or api$'
+stderr '^  account.bad-two.auth: must be subscription, api-key or wif$'
+stderr '^error: profile has 2 problems$'
+
+! exec sqd workspace list --json
+stdout '"code": "profile.invalid"'
+stdout '"problems": \['
+stdout '"path": "account.bad-one.plan",\s*"message": "must be pro, max, ultra, team, enterprise or api"'
+! stderr .
+
+! exec sqd doctor
+stdout '^  fail  profile profile has 2 problems$'
+stdout '^    account.bad-one.plan: must be pro, max, ultra, team, enterprise or api$'
+stdout '^    account.bad-two.auth: must be subscription, api-key or wif$'
+
+! exec sqd doctor --json
+stdout '"path": "account.bad-two.auth",\s*"message": "must be subscription, api-key or wif"'

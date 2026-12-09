@@ -17,6 +17,7 @@ const maxStatusInput = 1 << 20
 func (a *app) newStatuslineCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "statusline",
+		Hidden:  true, // run by Claude Code's statusLine setting, not by people
 		Short:   msg.Text("help.statusline.short", nil),
 		Example: msg.Text("help.statusline.examples", nil),
 		Args:    unknownCommand,
@@ -44,5 +45,5 @@ func (a *app) runStatusline() {
 	if !ok {
 		return
 	}
-	a.printer().Help(msg.Text("statusline.line", map[string]string{"workspace": msg.Escape(ws), "account": msg.Escape(account)}) + "\n")
+	a.printer().Help(msg.Text("statusline.line", map[string]string{"workspace": ws, "account": account}) + "\n")
 }

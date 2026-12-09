@@ -6,7 +6,14 @@ package msg
 type Error struct {
 	Code string            // "<domain>.<reason>"
 	Args map[string]string // values for the placeholders of the code's messages
+	// Problems is the list a count in the message refers to, such as the rules a profile
+	// breaks; printed before the error and kept in its JSON.
+	Problems []Problem
 }
+
+// Problem is one item of an error's list: Path is where, such as a TOML key path, and may be
+// empty; Message is a catalog sentence.
+type Problem struct{ Path, Message string }
 
 // New returns an error for code with the given placeholder values.
 func New(code string, args map[string]string) *Error {

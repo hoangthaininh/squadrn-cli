@@ -6,8 +6,10 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
 func (a *app) newWhichCmd() *cobra.Command {
@@ -25,7 +27,9 @@ func (a *app) newWhichCmd() *cobra.Command {
 }
 
 // runWhich explains what the shim would do for the agent here, without running it. A shim
-// already in the chain does not count: the question is about a new shell in this directory.
+// already in the chain does not count: the question is about a new shell in this folder.
+// A missing agent binary is reported after the explanation, which still holds: the error is
+// dependency.missing, and the binary row says it is missing.
 func (a *app) runWhich(name string) error {
 	r := a.request(name, nil)
 	getenv := r.Getenv
@@ -35,13 +39,29 @@ func (a *app) runWhich(name string) error {
 		}
 		return getenv(k)
 	}
+	var missing error
+	if r.Binary == "" {
+		shimDir := ""
+		if home, err := xdg.Home(getenv); err == nil {
+			shimDir = agent.ShimDir(xdg.DirsFor(home, getenv))
+		}
+		if _, err := shim.RealBinary(name, getenv("PATH"), shimDir, r.Self); err != nil {
+			missing, r.Binary = err, name // resolve the rest as if it were there
+		}
+	}
 	pl, err := shim.Resolve(r)
+	if missing != nil {
+		pl.Binary = ""
+	}
 	var e *msg.Error
 	if err != nil && pl.Reason == "" {
-		return err // no binary, no profile: nothing to explain but the error
+		return err // no profile: nothing to explain but the error
 	}
 	if err != nil && pl.Reason == shim.ReasonNotAllowed {
 		err = nil // the answer to the question, not a failure of sqd which
+	}
+	if err == nil {
+		err = missing
 	}
 	p := a.printer()
 	final := envMap(pl.Env)
@@ -63,8 +83,9 @@ func (a *app) runWhich(name string) error {
 			errs = []*msg.Error{e}
 		}
 		data := map[string]any{
-			"agent": name, "workspace": nil, "account": nil, "real_binary": pl.Binary,
-			"env": env, "args": nonNil(pl.Inserted), "settings_file": nil, "reason": pl.Reason,
+			"agent": name, "workspace": nil, "account": nil, "real_binary": nullable(pl.Binary),
+			"binary_found": pl.Binary != "",
+			"env":          env, "args": nonNil(pl.Inserted), "settings_file": nil, "reason": pl.Reason,
 		}
 		if pl.Workspace.Name != "" {
 			data["workspace"] = pl.Workspace.Name
@@ -88,7 +109,7 @@ func (a *app) runWhich(name string) error {
 	rows := [][]string{
 		{msg.Text("field.workspace", nil), orNone(pl.Workspace.Name, none)},
 		{msg.Text("field.account", nil), orNone(pl.Account, none)},
-		{msg.Text("field.binary", nil), p.Path(pl.Binary)},
+		{msg.Text("field.binary", nil), orNone(p.Path(pl.Binary), msg.Text("field.missing", nil))},
 		{msg.Text("field.settings", nil), orNone(p.Path(pl.SettingsFile), none)},
 		{msg.Text("field.args", nil), orNone(strings.Join(pl.Inserted, " "), none)},
 	}
@@ -109,19 +130,19 @@ func (a *app) runWhich(name string) error {
 
 // whySentence says in one sentence what the shim does and why.
 func whySentence(name string, pl shim.Plan, cwd string, path func(string) string) string {
-	ws := msg.Escape(pl.Workspace.Name)
+	ws := pl.Workspace.Name
 	switch pl.Reason {
 	case shim.ReasonDisabled:
 		return msg.Text("which.disabled", map[string]string{"agent": name})
 	case shim.ReasonOutside:
-		return msg.Text("which.outside_workspace", map[string]string{"agent": name, "dir": msg.Escape(path(cwd))})
+		return msg.Text("which.outside_workspace", map[string]string{"agent": name, "dir": path(cwd)})
 	case shim.ReasonNotAllowed:
 		return msg.Text("which.not_allowed", map[string]string{"agent": name, "workspace": ws})
 	}
 	if ws == "" {
 		ws = msg.Text("field.none", nil)
 	}
-	return msg.Text("which.workspace", map[string]string{"agent": name, "account": msg.Escape(pl.Account), "workspace": ws})
+	return msg.Text("which.workspace", map[string]string{"agent": name, "account": pl.Account, "workspace": ws})
 }
 
 func orNone(s, none string) string {

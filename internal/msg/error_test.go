@@ -24,6 +24,7 @@ var specCodes = map[string]int{
 	"workspace.not_synced":        1,
 	"config.invalid":              1,
 	"account.exists":              1,
+	"workspace.exists":            1, // ADR 0031
 	"account.in_profile":          1,
 	"auth.mismatch":               3,
 	"secret.unresolved":           1,
@@ -43,6 +44,7 @@ var specCodes = map[string]int{
 	// sqd doctor (ADR 0023)
 	"state.pending":             3,
 	"shim.not_first":            3,
+	"shim.missing":              3, // ADR 0031
 	"env.credential_override":   3,
 	"auth.shared_profile":       3,
 	"instructions.not_excluded": 3,

@@ -91,6 +91,10 @@ func syncDir(dir string) error {
 	return writeErr(dir, syncDirRaw(dir))
 }
 
+// SyncDir makes a rename or removal in dir durable and returns the system's error as it
+// is, for a caller that reports it its own way, such as the shim unpacking the core plugin.
+func SyncDir(dir string) error { return syncDirRaw(dir) }
+
 func syncDirRaw(dir string) error {
 	d, err := os.Open(dir) //nolint:gosec // dir is the parent of a path squadrn just wrote
 	if err != nil {

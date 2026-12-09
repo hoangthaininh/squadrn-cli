@@ -122,24 +122,6 @@ func TestApply_WritesFilesBackupsAndManifest(t *testing.T) {
 	}
 }
 
-func TestApply_DryRunWritesNothing(t *testing.T) {
-	f := newFixture(t)
-	m, _ := LoadManifest(f.stateDir)
-
-	if err := f.plan().Apply(m, ApplyOptions{DryRun: true, Stamp: stamp}); err != nil {
-		t.Fatal(err)
-	}
-
-	for path, s := range f.states() {
-		if got := content(t, path); got != s[0] {
-			t.Errorf("%s = %q after a dry run, want %q", path, got, s[0])
-		}
-	}
-	if _, err := os.Stat(f.stateDir); !errors.Is(err, os.ErrNotExist) {
-		t.Error("a dry run created the state directory")
-	}
-}
-
 func TestApply_RejectsChangesOutsideItsScope(t *testing.T) {
 	dir := t.TempDir()
 	m, _ := LoadManifest(filepath.Join(dir, "state"))

@@ -13,15 +13,15 @@ Examples:
   sqd account add codex acme-ci --auth api-key --secret pass:openai/acme-ci
 
 Flags:
-      --auth string     How the account signs in: subscription, api-key or wif
-      --color when      When to use color: auto, always or never (default auto)
-      --dry-run         Show changes without making them
-  -h, --help            Show help for this command
-      --no-color        Same as --color never
-      --plan string     Claude plan: pro, max, ultra, team, enterprise or api
-  -q, --quiet           Print only errors
-      --secret string   Reference to the API key, such as pass:openai/acme-ci
-  -y, --yes             Answer yes to confirmations
+      --auth method   Sign-in method: subscription, api-key or wif
+      --color when    When to use color: auto, always or never (default auto)
+      --dry-run       Show changes without making them
+  -h, --help          Show help for this command
+      --no-color      Same as --color never
+      --plan plan     Claude plan: pro, max, ultra, team, enterprise or api
+  -q, --quiet         Print only errors
+      --secret ref    Secret ref of the API key, such as pass:openai/acme-ci
+  -y, --yes           Answer yes to confirmations
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```

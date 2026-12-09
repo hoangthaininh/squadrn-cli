@@ -1,7 +1,5 @@
 package ui
 
-import "os"
-
 // style is an SGR parameter: only the 8 basic ANSI colors, bold and dim, which follow the
 // user's terminal palette and read on dark and light backgrounds alike.
 type style string
@@ -22,13 +20,9 @@ func paint(on bool, s style, text string) string {
 	return "\x1b[" + string(s) + "m" + text + "\x1b[0m"
 }
 
-// ColorEnabled decides color for one stream: --color always|never first, then
+// colorEnabled decides color for one stream: --color always|never first, then
 // CLICOLOR_FORCE (set and not "0") turns it on, then NO_COLOR (set and not empty) turns it
 // off, then TERM=dumb turns it off, then a stream that is not a terminal has none.
-func ColorEnabled(f *os.File, flag string, getenv func(string) string) bool {
-	return colorEnabled(isTerminal(f), flag, getenv)
-}
-
 func colorEnabled(tty bool, flag string, getenv func(string) string) bool {
 	switch flag {
 	case "always":

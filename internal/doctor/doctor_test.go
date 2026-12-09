@@ -325,7 +325,19 @@ func TestRun_FindsEachProblem(t *testing.T) {
 			files, _ := shim.PluginFiles("/opt/gone/squadrn")
 			must(t, shim.WriteCore(f.d.Dirs, "1.0.0", files))
 		}, code: "hook.binary_invalid", level: LevelFail, text: "run /opt/gone/squadrn"},
-		{name: "core", setup: func(t *testing.T, f *fixture) { must(t, os.RemoveAll(agent.CoreDir(f.d.Dirs, "1.0.0"))) }, code: "state.core_missing", level: LevelWarn},
+		{name: "core", setup: func(t *testing.T, f *fixture) { must(t, os.RemoveAll(agent.CoreDir(f.d.Dirs, "1.0.0"))) }, code: "state.core_missing", level: LevelWarn, text: "are not unpacked yet"},
+		{name: "core changed", setup: func(t *testing.T, f *fixture) {
+			mustWrite(t, filepath.Join(agent.CoreDir(f.d.Dirs, "1.0.0"), "extra.md"), "x")
+		}, code: "state.core_missing", level: LevelWarn, text: "are missing or out of date"},
+		{name: "shim missing", setup: func(_ *testing.T, f *fixture) {
+			f.env["PATH"] = strings.Join(slices.DeleteFunc(strings.Split(f.env["PATH"], ":"), func(dir string) bool {
+				_, err := os.Stat(filepath.Join(dir, "claude"))
+				return err == nil
+			}), ":")
+		}, code: "shim.missing", level: LevelFail, text: "no claude on PATH"},
+		{name: "own binary", setup: func(_ *testing.T, f *fixture) {
+			f.d.Machine, f.d.HostErr = nil, errors.New("no executable")
+		}, code: "internal.unexpected", level: LevelFail, text: "account checks were skipped"},
 		{name: "sqd", setup: func(t *testing.T, f *fixture) { mustWrite(t, filepath.Join(f.bin, "sqd"), "#!/bin/sh\n") }, code: "install.name_conflict", level: LevelWarn},
 		{name: "git", setup: func(_ *testing.T, f *fixture) { f.env["PATH"] = strings.TrimSuffix(f.env["PATH"], ":"+shared) }, code: "dependency.missing", level: LevelWarn, text: "git is not installed"},
 		{name: "linux sandbox", setup: func(_ *testing.T, f *fixture) { f.d.GOOS = "linux" }, code: "dependency.missing", level: LevelFail, text: "bwrap is not installed"},
@@ -342,6 +354,9 @@ func TestRun_FindsEachProblem(t *testing.T) {
 		{name: "profile", setup: func(_ *testing.T, f *fixture) {
 			f.d.Machine, f.d.ProfileErr = nil, os.ErrNotExist
 		}, code: "internal.unexpected", level: LevelFail},
+		{name: "profile problems", setup: func(_ *testing.T, f *fixture) {
+			f.d.Machine, f.d.ProfileErr = nil, &profile.ValidationError{Problems: []profile.Problem{{Path: "account.x.plan", Message: "must be pro"}}}
+		}, code: "profile.invalid", level: LevelFail, text: "profile has 1 problem"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

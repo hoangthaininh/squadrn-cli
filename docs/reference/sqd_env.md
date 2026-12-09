@@ -3,13 +3,13 @@
 # sqd env
 
 ```text
-Print the environment the shim sets in this directory.
+Print the environment the shim sets in this folder.
 
 Usage:
   sqd env [flags]
 
 Examples:
-  sqd env              Print export lines for sh, bash and zsh
+  sqd env                Print export lines for sh, bash and zsh
   sqd env --format fish  Print set lines for fish
   sqd env --json         Print the variables as JSON
 

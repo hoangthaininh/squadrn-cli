@@ -75,7 +75,7 @@ func TestConfirm_NoTerminalRequiresYes(t *testing.T) {
 		_, err := h.p.Confirm("Apply these changes?", false)
 
 		var me *msg.Error
-		if !errors.As(err, &me) || me.Code != "usage.confirmation_required" || me.Args["command"] != "sync" {
+		if !errors.As(err, &me) || me.Code != "usage.confirmation_required" || me.Args["command_line"] != "sync --yes" {
 			t.Fatalf("Confirm() error = %v, want usage.confirmation_required for sync", err)
 		}
 		if msg.ExitCode(me.Code) != 2 {

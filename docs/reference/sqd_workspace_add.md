@@ -13,15 +13,15 @@ Examples:
   sqd workspace add acme --dir ~/work/acme --claude acme-claude --dry-run
 
 Flags:
-      --claude string   Claude account of the workspace
-      --codex string    Codex account of the workspace
-      --color when      When to use color: auto, always or never (default auto)
-      --dir string      Folder the workspace owns
-      --dry-run         Show changes without making them
-  -h, --help            Show help for this command
-      --no-color        Same as --color never
-  -q, --quiet           Print only errors
-  -y, --yes             Answer yes to confirmations
+      --claude account   Claude account of the workspace
+      --codex account    Codex account of the workspace
+      --color when       When to use color: auto, always or never (default auto)
+      --dir path         The path of the folder the workspace owns
+      --dry-run          Show changes without making them
+  -h, --help             Show help for this command
+      --no-color         Same as --color never
+  -q, --quiet            Print only errors
+  -y, --yes              Answer yes to confirmations
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```

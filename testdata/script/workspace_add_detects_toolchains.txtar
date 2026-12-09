@@ -19,19 +19,30 @@ grep '^# command = "pnpm typecheck"$' $HOME/.config/squadrn/profile/squadrn.toml
 exec sqd workspace show beta
 stdout '^toolchains +pnpm, go$'
 
-# A name in use, a folder another workspace has, an account the profile lacks.
-! exec sqd workspace add beta --dir $HOME/code --yes
+# A name in use is workspace.exists, exit 1, as for accounts. A flag mistake is a usage
+# error, exit 2, and never a problem of the profile; the nested notice waits for the checks.
+! exec sqd workspace add beta --dir $HOME/code --claude acme-claude --yes
 stderr '^error: workspace "beta" already exists$'
-! exec sqd workspace add gamma --dir $HOME/work/beta --yes
-stderr '^error: profile has 1 problem$'
+stderr '^  Run: sqd workspace list$'
+! exec sqd workspace add gamma --dir $HOME/work/beta --claude acme-claude --yes
+stderr '^error: \S+/work/beta is already the folder of workspace "beta"$'
+! stdout 'inside workspace'
 ! exec sqd workspace add gamma --dir $HOME/code/../work/shared/.. --claude nobody --yes
-stderr '^error: profile has \d+ problems?$'
-! exec sqd workspace add gamma --dir $HOME/nowhere --yes
+stderr '^error: unknown account "nobody"$'
+! stdout .
+! exec sqd workspace add gamma --dir $HOME/work --claude acme-codex --yes
+stderr '^error: account "acme-codex" is a codex account$'
+stderr '^  Name an account of the same agent as the flag\.$'
+! exec sqd workspace add gamma --dir $HOME/work --claude acme-clade --yes
+stderr '^  Did you mean "acme-claude"\?$'
+! exec sqd workspace add gamma --dir $HOME/work --yes
+stderr '^error: missing --claude or --codex$'
+! exec sqd workspace add gamma --dir $HOME/nowhere --claude acme-claude --yes
 stderr '^error: \S+/nowhere is not a folder$'
 
 # A folder inside another workspace now belongs to the new one.
 mkdir $HOME/work/acme/api
-exec sqd workspace add api --dir $HOME/work/acme/api --yes
+exec sqd workspace add api --dir $HOME/work/acme/api --claude acme-claude --yes
 stdout '^~/work/acme/api is inside workspace acme; from now on it belongs to api\.$'
 
 -- go.mod --

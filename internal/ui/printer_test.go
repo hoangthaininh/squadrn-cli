@@ -177,6 +177,7 @@ func TestPlan_GroupsByAccountWithSummary(t *testing.T) {
 	pl := state.Plan{
 		{Action: state.ActionModify, Path: acct + "settings.json", Keys: []state.Key{{Name: `permissions.deny["Read(.env*)"]`}}, Account: "acme-claude"},
 		{Action: state.ActionCreate, Path: acct + "agents/Explore.md", Account: "acme-claude"},
+		{Action: state.ActionCreate, Path: "/home/you/.local/share/squadrn/workspaces/acme/settings.json", Account: "acme-claude", Workspace: "acme"},
 		{Action: state.ActionCreate, Path: "/home/you/.local/share/squadrn/shims/claude"},
 	}
 
@@ -187,8 +188,10 @@ func TestPlan_GroupsByAccountWithSummary(t *testing.T) {
 		"Plan for account acme-claude\n" +
 		"  + ~/.local/share/squadrn/accounts/claude/acme-claude/agents/Explore.md\n" +
 		"  ~ ~/.local/share/squadrn/accounts/claude/acme-claude/settings.json  (permissions.deny)\n" +
+		"Plan for workspace acme\n" +
+		"  + ~/.local/share/squadrn/workspaces/acme/settings.json\n" +
 		"\n" +
-		"2 to create, 1 to modify\n"
+		"3 to create, 1 to modify\n"
 	if got := h.stdout(t); got != want {
 		t.Fatalf("stdout =\n%s\nwant\n%s", got, want)
 	}

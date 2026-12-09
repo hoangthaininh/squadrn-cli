@@ -30,6 +30,6 @@ exec sqd sync --yes
 env FAKE_DAEMON_STOP_EXIT=0
 rm $WORK/daemon.log
 exec sqd self uninstall --purge --yes
-stdout '^To sign an account out first, run sqd account logout <name>\.$'
+stdout '^To sign an account out of its agent first, answer no and run sqd account logout <name>\.$'
 exists $WORK/daemon.log
 ! exists $HOME/.local/share/squadrn

@@ -54,15 +54,16 @@ func TestReference_MatchesHelp(t *testing.T) {
 	}
 }
 
-// referenceCommands is every command a user can run, root first; hidden ones such as
-// internal, and cobra's help, are left out.
+// referenceCommands is every command a user can run, root first, and statusline, hidden from
+// the help because Claude Code runs it, but set up by hand; internal and cobra's help are
+// left out.
 func referenceCommands() []*cobra.Command {
 	var out []*cobra.Command
 	var walk func(*cobra.Command)
 	walk = func(c *cobra.Command) {
 		out = append(out, c)
 		for _, sub := range c.Commands() {
-			if sub.IsAvailableCommand() && sub.Name() != "help" {
+			if (sub.IsAvailableCommand() || sub.Name() == "statusline") && sub.Name() != "help" {
 				walk(sub)
 			}
 		}

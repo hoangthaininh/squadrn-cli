@@ -185,7 +185,7 @@ func block(err error) Result {
 		b.WriteString("  " + why + "\n")
 	}
 	if command != "" {
-		b.WriteString("  " + msg.Text("hint.run", map[string]string{"command": command}) + note + "\n")
+		b.WriteString("  " + msg.Text("hint.run", nil) + " " + command + note + "\n")
 	} else if note != "" {
 		b.WriteString("  " + note + "\n")
 	}

@@ -66,12 +66,13 @@ mistake is close to a real name, the message suggests it.
 ```text
 error: confirmation needed but no terminal is attached
   Changes to your files need an explicit yes.
-  Run: sqd <command> --yes
+  Run: sqd account purge old-claude --yes
 ```
 
 Exit code 2. The command changes files and asks before doing so, but stdin or stderr is not a
 terminal (a script, a pipe, CI), so it cannot ask. `--quiet` without `--yes` also ends here,
-because a quiet command does not ask.
+because a quiet command does not ask. The `Run:` line repeats your command with its
+arguments and flags, plus `--yes`.
 
 **Fix:** look at what the command would do with `--dry-run`, then run it again with `--yes`.
 
@@ -154,7 +155,7 @@ folder on `PATH`.
 ```text
 error: claude on PATH is /home/you/.local/bin/claude, not the squadrn shim
   Sessions started from this shell would use the agent's default account.
-  Put ~/.local/share/squadrn/shims first on PATH in your shell's startup file.
+  Open a new shell after sqd init, or put ~/.local/share/squadrn/shims first on PATH in your shell's startup file.
 ```
 
 Exit code 3 (from `sqd doctor`). Typing `claude` or `codex` runs the agent directly, so it
@@ -168,6 +169,23 @@ change in `~/.zshrc` or `~/.bashrc` (`~/.bash_profile` on macOS):
 ```sh
 export PATH="$HOME/.local/share/squadrn/shims:$PATH"
 ```
+
+**Check:** `sqd doctor` shows `ok    shim`.
+
+### `shim.missing`
+
+```text
+error: no claude on PATH, so sessions cannot start through the squadrn shim
+  The shim folder is not on PATH in this shell, or sqd sync has not made the shims yet.
+  Open a new shell after sqd init and run sqd sync, or put ~/.local/share/squadrn/shims first on PATH.
+```
+
+Exit code 3 (from `sqd doctor`). Neither the shim nor the agent itself is on `PATH`: the
+shell was opened before `sqd init` added the `PATH` line, or `sqd sync` has not created the
+shim links. `sqd doctor` also reports the agent as not installed when it is missing.
+
+**Fix:** open a new shell and run `sqd sync`. If the problem stays, add the `PATH` line from
+[`shim.not_first`](#shimnot_first) yourself.
 
 **Check:** `sqd doctor` shows `ok    shim`.
 
@@ -345,7 +363,8 @@ error: profile has 1 problem
 ```
 
 Exit code 1. The profile breaks one or more rules. Each problem is printed on its own line
-before the error, as the key path and a sentence, sorted by path. A TOML syntax error is
+before the error, as the key path and a sentence, sorted by path; `sqd doctor` lists them
+under its `profile` line, and `--json` puts them in the error's `problems` array. A TOML syntax error is
 reported alone, with its line and column. A profile repository that holds anything but
 `squadrn.toml`, `policies/*.md`, `AGENTS.md` and `README.md`, or holds an executable file or
 a link, is invalid too. The shim stops on an invalid profile, so a typo blocks `claude` until
@@ -431,7 +450,7 @@ commits, reset the folder to the trusted commit instead
 
 ```text
 error: no workspace contains ~/scratch
-  Each workspace owns one directory tree; this directory is outside all of them.
+  Each workspace owns one folder tree; this folder is outside all of them.
   Run: sqd workspace list
 ```
 
@@ -443,6 +462,21 @@ Outside workspaces the shim starts the agent with its default account; `sqd run`
 it, or add one with `sqd workspace add <name> --dir <path>`.
 
 **Check:** `sqd which claude`
+
+### `workspace.exists`
+
+```text
+error: workspace "acme" already exists
+  Workspace names must be unique in the profile.
+  Run: sqd workspace list
+```
+
+Exit code 1 (from `sqd workspace add`), like `account.exists`.
+
+**Fix:** pick another name, or edit the existing `[workspace.<name>]` table in
+`squadrn.toml`.
+
+**Check:** `sqd workspace list`
 
 ### `workspace.agent_not_allowed`
 
@@ -695,7 +729,7 @@ variables in the environment (for Claude: `ANTHROPIC_FEDERATION_RULE_ID`,
 ```text
 error: secret pass:openai/acme-ci could not be resolved
   The pass backend returned an error; no value was printed.
-  Run: sqd secret check
+  Unlock the backend or fix the reference in squadrn.toml; sqd secret check tests it.
 ```
 
 Exit code 3 from `sqd secret check`; 1 from a command that needs the secret. The reference
@@ -748,7 +782,7 @@ anything else.
 ```text
 error: ~/.local/state/squadrn/manifest.json is not valid squadrn state
   squadrn could not read it, so nothing was changed.
-  Run: sqd doctor
+  Move the file aside to start a new one; squadrn then forgets the changes it recorded there.
 ```
 
 Exit code 1. `manifest.json` or `journal.json` in `~/.local/state/squadrn` is damaged or was
@@ -809,13 +843,15 @@ manager.
 ### `state.core_missing`
 
 ```text
-error: plugin files for squadrn 1.2.0 could not be written
-  The shim tried to unpack them for this version and failed.
+error: plugin files for squadrn 1.2.0 are missing or out of date
+  The shim unpacks them when a session starts; sqd sync writes them now and shows any error.
   Run: sqd sync
 ```
 
-Exit code 1. After an upgrade, the shim unpacks the plugin for the new version on first use
-and could not, usually because of permissions or a full disk under `~/.local/share/squadrn`.
+Exit code 1 from the shim; a warning of `sqd doctor`, which says `not unpacked yet` when no
+session or sync has written this version's folder. After an upgrade, the shim unpacks the
+plugin for the new version on first use; when it could not, the cause is usually permissions
+or a full disk under `~/.local/share/squadrn`.
 
 **Fix:** run `sqd sync`, which reports the underlying error.
 

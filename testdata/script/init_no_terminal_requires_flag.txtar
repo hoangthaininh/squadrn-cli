@@ -8,4 +8,4 @@ stderr '^  Give the Git URL of a profile, or start from a template\.$'
 stdout '^exit 2$'
 ! exists $HOME/.config/squadrn/profile
 ! exec sqd init --profile file:///nowhere --template
-stderr 'none of the others can be|if any flags in the group'
+stderr '^error: --profile and --template cannot be used together$'

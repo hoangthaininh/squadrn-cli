@@ -13,10 +13,10 @@ Examples:
   sqd run codex --account acme-codex-ci  Use one account from anywhere
 
 Flags:
-      --account string   Use this account instead of the workspace's
-      --color when       When to use color: auto, always or never (default auto)
-  -h, --help             Show help for this command
-      --no-color         Same as --color never
+      --account name   Run with the account name instead of the workspace's
+      --color when     When to use color: auto, always or never (default auto)
+  -h, --help           Show help for this command
+      --no-color       Same as --color never
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```

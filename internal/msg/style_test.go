@@ -51,6 +51,8 @@ func TestCatalog_StyleRules(t *testing.T) {
 					if strings.Contains(s, " ") {
 						t.Errorf("%s: a value is one token without spaces (%q)", k, s)
 					}
+				case kindCommand:
+					checkRun(t, k, s, "")
 				case kindExamples:
 					for _, line := range strings.Split(s, "\n") {
 						if !strings.HasPrefix(line, "sqd ") && !strings.HasPrefix(line, "squadrn ") {

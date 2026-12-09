@@ -9,6 +9,17 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
 )
 
+// group orders the headings of a plan: this machine, then accounts, then workspaces.
+func group(c state.Change) string {
+	switch {
+	case c.Workspace != "":
+		return "2" + c.Workspace
+	case c.Account != "":
+		return "1" + c.Account
+	}
+	return "0"
+}
+
 var symbols = map[state.Action]struct {
 	mark  string
 	style style
@@ -18,9 +29,9 @@ var symbols = map[state.Action]struct {
 	state.ActionDelete: {"-", red},
 }
 
-// Plan prints the changes a write command is about to make, grouped by account (machine-wide
-// changes first) and sorted by path, then the summary line. An empty plan prints
-// "Nothing to change.". Quiet and JSON modes print nothing.
+// Plan prints the changes a write command is about to make, grouped (machine-wide changes
+// first, then by account, then by workspace) and sorted by path, then the summary line. An
+// empty plan prints "Nothing to change.". Quiet and JSON modes print nothing.
 func (p *Printer) Plan(pl state.Plan) {
 	if p.opts.JSON || p.opts.Quiet {
 		return
@@ -31,7 +42,7 @@ func (p *Printer) Plan(pl state.Plan) {
 	}
 	sorted := slices.Clone(pl)
 	slices.SortStableFunc(sorted, func(a, b state.Change) int {
-		if c := strings.Compare(a.Account, b.Account); c != 0 {
+		if c := strings.Compare(group(a), group(b)); c != 0 {
 			return c
 		}
 		return strings.Compare(a.Path, b.Path)
@@ -39,9 +50,12 @@ func (p *Printer) Plan(pl state.Plan) {
 	var b strings.Builder
 	counts := map[state.Action]int{}
 	for i, c := range sorted {
-		if i == 0 || c.Account != sorted[i-1].Account {
+		if i == 0 || group(c) != group(sorted[i-1]) {
 			header := msg.Text("plan.machine", nil)
-			if c.Account != "" {
+			switch {
+			case c.Workspace != "":
+				header = msg.Text("plan.workspace", map[string]string{"workspace": c.Workspace})
+			case c.Account != "":
 				header = msg.Text("plan.header", map[string]string{"account": c.Account})
 			}
 			b.WriteString(paint(p.outColor, bold, header) + "\n")

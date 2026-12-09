@@ -8,7 +8,7 @@ cp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
 stdout '^Append to ~/.config/squadrn/profile/squadrn.toml:$'
 stdout '^  \[account.beta-claude\]$'
 stderr '^error: confirmation needed but no terminal is attached$'
-stderr '^  Run: sqd account add --yes$'
+stderr '^  Run: sqd account add claude beta-claude --auth subscription --plan max --yes$'
 cmp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
 
 # --dry-run shows the same table and changes nothing.
@@ -20,8 +20,8 @@ cmp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
 
 exec sqd account add claude beta-claude --auth subscription --plan max --yes
 stdout '^Added account beta-claude to the profile\.$'
-stdout '^Next: sqd account login beta-claude$'
-stdout '^Next: git -C ~/.config/squadrn/profile diff$'
+stdout '^Next: sqd workspace add <name> --dir <path> --claude beta-claude$'
+! stdout 'git -C'
 exec sh -c 'head -c "$(wc -c < "$WORK/before.toml")" "$HOME/.config/squadrn/profile/squadrn.toml" > "$WORK/prefix.toml"'
 cmp $WORK/prefix.toml $WORK/before.toml
 grep '^\[account.beta-claude\]$' $HOME/.config/squadrn/profile/squadrn.toml

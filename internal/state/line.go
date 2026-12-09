@@ -5,13 +5,15 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
 )
 
 // AppendLine appends text to the file at path, creating it when missing, and records it in
 // the manifest by its text, not by a backup: the user keeps editing a file such as
 // ~/.zshrc, and uninstall removes only what squadrn added (ADR-0024). A link is written
 // through, as dotfile managers link these files. Text already in the file is not added
-// again, and the call reports whether it wrote.
+// again, and the call reports whether it wrote. Each text has its own entry, so a second
+// line in the same file, as after init with another shim folder, is removed too.
 func AppendLine(m *Manifest, path, text string) (bool, error) {
 	target := path
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
@@ -42,12 +44,17 @@ func AppendLine(m *Manifest, path, text string) (bool, error) {
 	if old != nil {
 		e.Action, e.Before = EntryModified, hashOf(old)
 	}
-	if i := m.index(e.Path); i >= 0 {
+	if i := m.lineIndex(e.Path, text); i >= 0 {
 		m.Entries[i] = e
 	} else {
 		m.Entries = append(m.Entries, e)
 	}
 	return true, nil
+}
+
+// lineIndex is the entry of text appended to the file at path, or -1.
+func (m *Manifest) lineIndex(path, text string) int {
+	return slices.IndexFunc(m.Entries, func(e Entry) bool { return e.Path == path && e.JSONKey == "" && e.Line == text })
 }
 
 // RecordKey records that squadrn set key of the file at path to value, a JSON encoding,
