@@ -660,7 +660,8 @@ func harmlessDevice(dev string) bool {
 	case "null", "stdout", "stderr", "tty":
 		return true
 	}
-	return strings.HasPrefix(dev, "fd/")
+	n, ok := strings.CutPrefix(dev, "fd/")
+	return ok && n != "" && strings.Trim(n, "0123456789") == "" // /dev/fd/N only, never a path
 }
 
 func anySecret(rest []arg) bool { return slices.ContainsFunc(rest, secretFile) }
