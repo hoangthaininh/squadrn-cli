@@ -17,7 +17,7 @@ grep '^profile_dir = "\S+/home/.config/squadrn/profile"$' $HOME/.config/squadrn/
 ! grep 'trusted_commit' $HOME/.config/squadrn/config.toml
 exec sh -c 'ls -ld "$HOME/.local/share/squadrn" | cut -c1-10; readlink "$HOME/.local/share/squadrn/shims/claude" "$HOME/.local/share/squadrn/shims/codex"'
 stdout '^drwx------$'
-stdout 'sqd$'
+stdout '/bin/(sqd|squadrn)$'
 exec sqd workspace list
 
 # A second run keeps the profile.
