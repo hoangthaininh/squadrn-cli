@@ -48,6 +48,11 @@ jobs:
           shellcheck -s sh install.sh
           shellcheck --severity=warning scripts/*.sh
 
+      # uvx runs zizmor at the version the Makefile pins; uv is not on the runner image.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+
       # The workflows themselves: syntax and expressions, then security (zizmor, offline).
       - name: Workflows
         run: make lint-workflows
