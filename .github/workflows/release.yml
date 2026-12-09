@@ -1,0 +1,98 @@
+# Builds, signs and publishes a release from a v* tag. The certificate cosign gets here names
+# this file at the tag, and install.sh checks exactly that identity: renaming release.yml
+# breaks every installer, so it keeps this name.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    # The whole of ci.yml on the tagged commit: lint, tests, snapshot build, on four platforms.
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # the GitHub release and its files
+      id-token: write # the OIDC token of keyless cosign signing
+    steps:
+      - name: The tag is a release version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          case "$TAG" in
+          *[!0-9A-Za-z.+-]*) echo "::error::$TAG is not a release version"; exit 1 ;;
+          v[0-9]*.[0-9]*.[0-9]*) ;;
+          *) echo "::error::$TAG is not a release version"; exit 1 ;;
+          esac
+
+      - name: The Homebrew tap token is set
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          [ -n "$HOMEBREW_TAP_TOKEN" ] || { echo "::error::secret HOMEBREW_TAP_TOKEN is not set"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tag points at a commit on main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD ||
+            { echo "::error::the tag points at a commit that is not on main"; exit 1; }
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
+
+      - id: syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          syft-version: v1.57.2
+
+      - name: Put syft on PATH for GoReleaser
+        env:
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: dirname "$SYFT" >> "$GITHUB_PATH"
+
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.2
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+      # GoReleaser made a draft release; it goes public only once the signature checks out
+      # with the identity install.sh uses.
+      - name: Check the signature the way install.sh does
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          cosign verify-blob \
+            --certificate-identity "https://github.com/hoangthaininh/squadrn-cli/.github/workflows/release.yml@refs/tags/$TAG" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --bundle dist/checksums.txt.sigstore.json dist/checksums.txt
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false

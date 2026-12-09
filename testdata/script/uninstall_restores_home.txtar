@@ -1,0 +1,47 @@
+# self uninstall after init, sync and ide vscode install gives back every path squadrn
+# manages as it was before (INV-5): the shell startup file, editor settings, shared skills,
+# shims, plugin and state. The account folders and the profile stay.
+fresh
+env SHELL=/bin/zsh
+exec sh -c 'printf "alias ll=\"ls -l\"" > "$HOME/.zshrc"'
+exec sh -c 'if [ "$(uname)" = Darwin ]; then b="$HOME/Library/Application Support"; else b="$HOME/.config"; fi; mkdir -p "$b/Code/User"; cp "$WORK/code.json" "$b/Code/User/settings.json"'
+snapshot $WORK/before .config/squadrn .local/share/squadrn/accounts
+
+exec sqd init --yes
+exec sqd sync --yes
+exec sqd ide vscode install --yes
+snapshot $WORK/installed .config/squadrn .local/share/squadrn/accounts
+! cmp $WORK/before $WORK/installed
+
+exec sqd self uninstall --dry-run
+stdout 'Dry run'
+stdout '^Plan for this machine$'
+stdout '\.zshrc$'
+stdout 'shims$'
+stdout '^Account folders stay in ~/.local/share/squadrn/accounts: they hold sign-ins and history; --purge deletes them\.$'
+stdout '^Your profile and config.toml stay in ~/.config/squadrn\.$'
+exists $HOME/.local/share/squadrn/shims/claude
+
+! exec sqd self uninstall
+stderr '^error: confirmation needed but no terminal is attached$'
+exists $HOME/.local/share/squadrn/shims/claude
+
+exec sqd self uninstall --yes
+stdout '^Uninstalled squadrn\.$'
+snapshot $WORK/after .config/squadrn .local/share/squadrn/accounts
+cmp $WORK/after $WORK/before
+! exists $HOME/.local/share/squadrn/shims
+! exists $HOME/.local/share/squadrn/core
+! exists $HOME/.local/state/squadrn
+exists $HOME/.local/share/squadrn/accounts/claude/acme-claude
+exists $HOME/.config/squadrn/profile/squadrn.toml
+
+# A second run finds nothing left to take away.
+exec sqd self uninstall --yes
+stdout '^Nothing to change\.$'
+
+-- code.json --
+{
+  // the user's own comment
+  "editor.fontSize": 13
+}

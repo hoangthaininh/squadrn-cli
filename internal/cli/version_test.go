@@ -107,6 +107,9 @@ func TestInstallMethod(t *testing.T) {
 	}{
 		{"homebrew on Apple silicon", "1.2.0", "/opt/homebrew/Cellar/squadrn/1.2.0/bin/squadrn", "homebrew", true},
 		{"homebrew on Linux", "1.2.0", "/home/linuxbrew/.linuxbrew/Cellar/squadrn/1.2.0/bin/squadrn", "homebrew", true},
+		{"homebrew cask on Apple silicon", "1.2.0", "/opt/homebrew/Caskroom/squadrn/1.2.0/squadrn", "homebrew", true},
+		{"homebrew cask on Linux", "1.2.0", "/home/linuxbrew/.linuxbrew/Caskroom/squadrn/1.2.0/squadrn", "homebrew", true},
+		{"a Caskroom folder of another cask", "1.2.0", "/opt/homebrew/Caskroom/squadrn-tools/1/squadrn", "installer", true},
 		{"install script", "1.2.0", "/home/you/.local/bin/squadrn", "installer", true},
 		{"go install", "", "/home/you/go/bin/squadrn", "source", false},
 		{"a formula built without ldflags", "", "/opt/homebrew/Cellar/squadrn/1.2.0/bin/squadrn", "homebrew", true},
