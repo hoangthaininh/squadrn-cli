@@ -1,0 +1,42 @@
+# Architecture decision records
+
+Why squadrn works the way it does, one decision per file, each with its context, the decision
+and its consequences. A record that changes an earlier decision says so.
+
+| No. | Decision |
+| --- | --- |
+| 0001 | [Write squadrn in Go and release it with GoReleaser](0001-go-and-goreleaser.md) |
+| 0002 | [Load the core plugin through CLAUDE_CODE_PLUGIN_DIRS, not into account folders](0002-core-plugin-via-plugin-dirs.md) |
+| 0003 | [Choose the account with a shim when the agent starts, not with .envrc](0003-shim-selects-account.md) |
+| 0004 | [Store secrets only as references](0004-secrets-as-references.md) |
+| 0005 | [Never read credentials and never broker sign-in](0005-no-credentials-no-sign-in-brokering.md) |
+| 0006 | [Every write command plans, then applies](0006-plan-then-apply.md) |
+| 0007 | [The profile holds data only; shared plugins go through the official marketplace](0007-profile-holds-data-only.md) |
+| 0008 | [The profile is declarative and sync converges the machine to it](0008-declarative-profile-and-sync.md) |
+| 0009 | [Use testscript for end-to-end CLI tests](0009-testscript-for-cli-tests.md) |
+| 0010 | [Fill the gaps in the foundation's error catalog, prompts and directories](0010-foundation-ux-and-state-rules.md) |
+| 0011 | [Harden the foundation's output, usage errors and prompts](0011-foundation-hardening.md) |
+| 0012 | [Report file system failures with their own error codes](0012-io-failure-error-codes.md) |
+| 0013 | [Profile validation rules and appending tables](0013-profile-validation-rules.md) |
+| 0014 | [Align with the Claude Code and Codex docs, and finish the output contract](0014-docs-alignment-and-output-contract.md) |
+| 0015 | [Shim and workspace: environment, failures and output](0015-shim-and-workspace.md) |
+| 0016 | [Workspace isolation in a hook, and the subcommand rule, after real-machine checks](0016-real-machine-checks.md) |
+| 0017 | [The workspace guard hook ships before the hooks milestone](0017-workspace-guard-hook-first.md) |
+| 0018 | [The shim resolves again in another workspace](0018-shim-depth-across-workspaces.md) |
+| 0019 | [Secrets: package layout, redaction, reference forms and the two commands](0019-secrets.md) |
+| 0020 | [Adapters: where they live, what they receive, and samples that are whole files](0020-adapters.md) |
+| 0021 | [Sync: what it keeps, what it regenerates, and what the manifest records](0021-sync.md) |
+| 0022 | [Hooks: what guard-bash checks, how the gate picks and stops its command](0022-hooks.md) |
+| 0023 | [Doctor: its own error codes, an info level, exit 3 on any problem](0023-doctor.md) |
+| 0024 | [Management commands: account list and show, Console sign-in, workspace accounts, ide wrapper, profile status, signed pulls](0024-management-commands.md) |
+| 0025 | [Release: Homebrew cask, unsigned snapshots, the uninstall command's flags and output](0025-release.md) |
+| 0026 | [Docscheck: sections, recorded text and page lists, exit codes, subcommand drift](0026-docscheck.md) |
+| 0027 | [User docs: generated command reference, help links, tier tables on account add](0027-user-docs-and-generated-reference.md) |
+| 0028 | [Release notes from commits, CHANGELOG.md as a pointer, pre-releases for testing](0028-release-notes-and-pre-releases.md) |
+| 0029 | [Security hardening of hooks, secrets, the profile and the environment](0029-security-hardening.md) |
+| 0030 | [Profile flow: init never replaces a profile, the template is committed, pull tells divergence from rewrite](0030-profile-flow.md) |
+| 0031 | [Command-line UX: hints that run, flag mistakes as usage errors, problems in JSON](0031-cli-ux.md) |
+| 0032 | [Accept newer agent releases up to a ceiling](0032-agent-version-ceiling.md) |
+| 0033 | [Installing while only pre-releases exist, a signed install.sh, the cask after publishing](0033-install-and-release.md) |
+| 0034 | [GitHub workflows: one gate check, lint once, release preflight and provenance](0034-github-workflows.md) |
+| 0035 | [The commit-message skill follows the repository's convention](0035-commit-message-follows-the-repository.md) |
