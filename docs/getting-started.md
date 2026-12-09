@@ -1,28 +1,51 @@
 # Getting started
 
 This guide takes a machine with Claude Code (or Codex) installed to a first workspace that
-runs its own account. It takes about ten minutes, most of it signing in.
+runs its own account, then shares the profile with your other machines. It takes about ten
+minutes, most of it signing in.
 
 You need macOS or Linux, `git`, bash or zsh, and the agents you want to use, installed and
 working on their own (`claude --version`, `codex --version`). squadrn does not install agents.
 
 ## 1. Install squadrn
 
+squadrn has only pre-releases so far. Install one by its version, listed on the
+[releases page](https://github.com/hoangthaininh/squadrn-cli/releases):
+
+```sh
+curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/download/v0.1.0-rc.1/install.sh | SQUADRN_VERSION=0.1.0-rc.1 sh
+```
+
+Once 0.1.0 is out, the script installs the latest stable release without a version:
+
 ```sh
 curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh
 ```
 
-This installs `~/.local/bin/squadrn` and a short name, `sqd`, next to it, without `sudo`.
-On macOS you can use Homebrew instead: `brew install hoangthaininh/tap/squadrn`. See the
-[README](../README.md#install) for what the script checks and its options.
+Until then that command stops with "squadrn has no stable release yet" and prints the
+pre-release command above. Homebrew (`brew install hoangthaininh/tap/squadrn`) is available
+from the first stable release. See the [README](../README.md#install) for what the script
+checks and its options.
 
-Check it:
+The script installs `~/.local/bin/squadrn` and a short name, `sqd`, next to it, without
+`sudo`. On a stock macOS, `~/.local/bin` is not on your `PATH`: the script says so and prints
+the line to add to your shell's startup file (`~/.zshrc`, or `~/.bashrc`):
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Add it and open a new shell. Its last line, `Next: … init --template`, is step 2; until the
+new shell, use the full path it shows, `~/.local/bin/sqd`.
+
+Check the install:
 
 ```sh
 sqd version
 ```
 
-The second line lists the agent versions this release was tested with.
+The second line lists the agent versions this release was tested with, and the third the
+ceiling: newer agents are accepted up to, not including, those versions.
 
 ## 2. Set up the machine
 
@@ -32,34 +55,27 @@ On your first machine, start from a template profile:
 sqd init --template
 ```
 
-`init` creates squadrn's folders, a profile at `~/.config/squadrn/profile/squadrn.toml` in a
-new Git repository with one commit, which it records as trusted, and the shims `claude` and
-`codex`. It then offers to add one line to your shell's startup file (`~/.zshrc`, or
-`~/.bashrc`; `~/.bash_profile` on macOS):
+`init` creates squadrn's folders; a profile at `~/.config/squadrn/profile/squadrn.toml` in a
+new Git repository, with the template committed and that commit recorded as trusted; and
+the shims `claude` and `codex`. It then offers to add one line to your shell's startup file
+(`~/.zshrc`, or `~/.bashrc`; `~/.bash_profile` on macOS):
 
 ```sh
 export PATH="$HOME/.local/share/squadrn/shims:$PATH"
 ```
 
-Without a terminal (in a script) and without `--yes`, it prints the line for you to add
-instead. Open a new shell afterwards. From then on, typing `claude` or `codex` runs the shim,
-which picks the account for the current folder and starts the real agent.
+Without a terminal (in a script) and without `--yes`, it prints the line for you to add and
+changes no file. Open a new shell afterwards. From then on, typing `claude` or `codex` runs
+the shim, which picks the account for the current folder and starts the real agent.
 
-If your team already has a profile, clone it instead:
+fish is not set up for you; add the shims folder yourself:
 
-```sh
-sqd init --profile git@github.com:acme/squadrn-profile.git
+```text
+fish_add_path ~/.local/share/squadrn/shims
 ```
 
-and skip to step 5. Given a new, empty repository, `init --profile` commits the template in
-it; push it with the command `init` prints. `init` never replaces a profile that is already
-on the machine: to share one you started from the template, add the repository as its remote
-and push, as the comments at the top of `squadrn.toml` show:
-
-```sh
-git -C "$(sqd profile path)" remote add origin git@github.com:acme/squadrn-profile.git
-git -C "$(sqd profile path)" push -u origin HEAD
-```
+`init` ends with the next command to run. If your team already has a profile, see
+[another machine](#another-machine) instead.
 
 ## 3. Add an account
 
@@ -86,17 +102,21 @@ Keychain, 1Password or an environment variable). See [the profile](profile.md#se
 
 ## 4. Add a workspace
 
-A workspace is a folder tree that uses given accounts:
+A workspace is a folder tree and the accounts its agents use. Name at least one agent's
+account with `--claude` or `--codex`:
 
 ```sh
 sqd workspace add personal --dir ~/code --claude personal-claude
 ```
 
-squadrn looks for lockfiles (`go.mod`, `pnpm-lock.yaml`, …) in the folder and up to two levels
-below, so a folder of several repositories is covered, and writes the matching `toolchains`
-into the workspace: the agent may then run their tests and reach their package registries.
-Workspaces can nest: a client folder inside `~/code` can have its own
-workspace and account.
+An agent without an account in the workspace may not run there. squadrn looks for lockfiles
+(`go.mod`, `pnpm-lock.yaml`, …) in the folder and up to two levels below, so a folder of
+several repositories is covered, and writes the matching `toolchains` into the workspace: the
+agent may then run their tests and reach their package registries. It also writes the
+toolchain's typecheck as a commented `[workspace.<name>.gate]` table; remove the `#` to make
+Claude run it before it stops (see [the gate](profile.md#workspacenamegate)).
+
+Workspaces can nest: a client folder inside `~/code` can have its own workspace and account.
 
 ## 5. Apply the profile
 
@@ -108,11 +128,14 @@ sqd sync
 `sync` writes the account settings, the workspace settings and the plugin squadrn loads into
 every Claude Code session. It shows the plan and asks before it changes anything.
 
-An agent that updated itself to a release newer than the newest tested one is fine up to a
-ceiling, which `sqd version` prints. If `sync` stops with "past the tested range", your agent
-reached that ceiling: read the release notes, then run `sqd sync --force` (see
-[`agent.version_untested`](troubleshooting.md#agentversion_untested)). If it says "older
-than", update the agent ([`agent.version_unsupported`](troubleshooting.md#agentversion_unsupported)).
+Each squadrn release is tested with a range of agent versions and accepts newer ones up to a
+ceiling: the next minor release of Claude Code, five minor releases ahead for Codex.
+`sqd version` prints both. `sync` stops when an agent is outside the accepted range:
+
+- older than the tested range: update the agent (`claude update`), see
+  [`agent.version_unsupported`](troubleshooting.md#agentversion_unsupported);
+- at the ceiling or past it: update squadrn, or read its release notes and run
+  `sqd sync --force`, see [`agent.version_untested`](troubleshooting.md#agentversion_untested).
 
 ## 6. Sign in
 
@@ -144,14 +167,62 @@ sqd which claude
 It prints the workspace, the account and the environment `claude` gets there. Start a
 session with `claude` as usual.
 
+## Share the profile
+
+The profile is a Git repository at `sqd profile path`. To use it on other machines, or with
+the people who share your accounts, publish it to a repository of your own. Create an empty
+private repository on your Git host, then commit what `account add` and `workspace add`
+appended and push:
+
+```sh
+git -C "$(sqd profile path)" add squadrn.toml
+git -C "$(sqd profile path)" commit -m "Add the personal workspace"
+git -C "$(sqd profile path)" remote add origin git@github.com:you/squadrn-profile.git
+git -C "$(sqd profile path)" push -u origin HEAD
+sqd profile pull
+```
+
+`init` recorded only the template commit as trusted, so `sqd sync` warns and `sqd doctor`
+reports [`profile.not_approved`](troubleshooting.md#profilenot_approved) for commits made in
+the folder. With nothing new on the remote, `sqd profile pull` shows those commits with their
+diff, asks, and records the last one as trusted. It reads the remote, so push first; without
+one it stops with [`profile.no_remote`](troubleshooting.md#profileno_remote).
+
+## Another machine
+
+Install squadrn (step 1), then clone the profile:
+
+```sh
+sqd init --profile git@github.com:you/squadrn-profile.git
+```
+
+`init` clones the repository, checks that it holds only profile files, records the cloned
+commit as trusted (with `require_signed`, after checking its signature), and sets up the
+shims and the `PATH` line as in step 2. It then prints the next steps: sign in to each
+account (`sqd account login <name>`) and `sqd sync`; finish with `sqd doctor`.
+
+- **An empty repository** gets the template: `init` commits it locally, records it as
+  trusted, and prints `git -C ~/.config/squadrn/profile push -u origin HEAD` as the first
+  next step. Continue from step 3.
+- **A profile already on the machine** is never replaced. If it has no remote, `init` stops
+  with [`profile.no_remote`](troubleshooting.md#profileno_remote) and prints the commands to
+  push it to the URL; if it comes from another URL, with
+  [`profile.other_remote`](troubleshooting.md#profileother_remote) and the command that moves
+  it aside and clones the URL.
+
 ## Day to day
 
-- Edit `squadrn.toml` and run `sqd sync` after each change. Commit the profile like any
-  other repository; `sqd profile path` prints where it is.
-- On other machines, `sqd init --profile <url>` once, then `sqd profile pull` and `sqd sync`
-  when the profile changes. `pull` shows every new commit and asks before applying it. If you
-  committed on two machines, it says so: run `git -C "$(sqd profile path)" pull --rebase`,
-  then `sqd profile pull` again.
+- Edit `squadrn.toml` (or use `account add` and `workspace add`), run `sqd sync`, then
+  commit and push the profile as above, followed by `sqd profile pull` to approve your commit.
+- When the profile changed elsewhere, run `sqd profile pull`, then `sqd sync`. `pull` shows
+  every new commit with its author and diff, and asks before it records the new trusted
+  commit.
+- If you committed on two machines, `pull` stops with
+  [`profile.diverged`](troubleshooting.md#profilediverged): run
+  `git -C "$(sqd profile path)" pull --rebase`, then `sqd profile pull` again, which reviews
+  both sides, and push.
+- A remote whose history no longer holds your trusted commit (a force push) is refused with
+  [`profile.history_rewritten`](troubleshooting.md#profilehistory_rewritten).
 - `sqd run claude -- -p "…"` runs an agent with the workspace's account from a script.
 - `eval "$(sqd env)"` puts the variables the shim would set into the current shell, for
   tools that start the agent themselves. `sqd env --format fish` prints fish syntax.
