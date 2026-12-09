@@ -1,0 +1,42 @@
+# With require_signed in config.toml, an unsigned new commit is refused.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+exec git init -q $WORK/remote
+cp $WORK/v1.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote add .
+exec git -C $WORK/remote commit -q -m first
+exec sqd init --profile file://$WORK/remote --yes
+exec sh -c 'echo "require_signed = true" >> "$HOME/.config/squadrn/config.toml"'
+cp $WORK/v2.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote commit -q -am 'add globex'
+! exec sqd profile pull --yes
+stderr '^error: profile commit [0-9a-f]{12} has no valid signature$'
+! grep globex $HOME/.config/squadrn/profile/squadrn.toml
+
+-- v1.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+-- v2.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+[account.globex-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"

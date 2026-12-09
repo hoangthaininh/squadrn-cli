@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,6 +25,8 @@ func TestMain(m *testing.M) {
 		"squadrn": func() { isolateCoverage(); os.Exit(run()) },
 		"claude":  func() { isolateCoverage(); os.Exit(run()) },
 		"codex":   func() { isolateCoverage(); os.Exit(run()) },
+		// The link sqd ide vscode makes for editors.
+		"claude-ide": func() { isolateCoverage(); os.Exit(run()) },
 	})
 }
 
@@ -151,16 +154,22 @@ HELP
 	;;
 *)
 	case "$name $1 $2" in
+	"claude auth login"|"claude auth logout"|"codex login "|"codex login --with-api-key"|"codex logout ")
+		# The official sign-in and sign-out: show what squadrn passed, read a key from stdin.
+		[ "$2" = --with-api-key ] && read -r key && echo "key on stdin: ${#key} bytes"
+		echo "fake $name $*"
+		echo "CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR-unset} CODEX_HOME=${CODEX_HOME-unset} ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY-unset}"
+		exit "${FAKE_LOGIN_EXIT:-0}" ;;
 	"claude auth status")
 		# Signed in to the account folder it was started for; FAKE_AUTH_METHOD overrides how.
-		printf '{"loggedIn": true, "authMethod": "%s", "email": "dev@acme.com", "configDirectory": "%s", "apiKeySource": "sk-ant-fake-key-from-status"}\n' \
-			"${FAKE_AUTH_METHOD:-claude.ai}" "$CLAUDE_CONFIG_DIR"
+		printf '{"loggedIn": true, "authMethod": "%s", "email": "%s", "configDirectory": "%s", "apiKeySource": "sk-ant-fake-key-from-status"}\n' \
+			"${FAKE_AUTH_METHOD:-claude.ai}" "${FAKE_EMAIL:-dev@acme.com}" "$CLAUDE_CONFIG_DIR"
 		exit 0 ;;
 	"claude plugin list")
 		echo '[{"id": "squadrn-core@inline", "enabled": true}]'
 		exit 0 ;;
 	"codex login status")
-		echo "Logged in using ChatGPT" >&2
+		echo "${FAKE_CODEX_STATUS:-Logged in using ChatGPT}" >&2
 		exit 0 ;;
 	esac
 	echo "real $name args: $*"; env | sort ;;
@@ -184,14 +193,10 @@ func cmdFresh(ts *testscript.TestScript, neg bool, args []string) {
 	}
 	fake := ts.MkAbs("fake")
 	ts.Check(os.MkdirAll(fake, 0o700))
-	for _, name := range []string{"claude", "codex"} {
-		ts.Check(os.WriteFile(filepath.Join(fake, name), []byte(versionedAgent), 0o755)) //nolint:gosec // a test program
-	}
-	// What doctor looks for besides the agents, so scripts do not depend on the runner: the
-	// sandbox tools of Linux, and a git that answers at once (the macOS /usr/bin/git is an
-	// xcrun stub that can take seconds on a cold runner).
-	for name, body := range map[string]string{"bwrap": "", "socat": "", "git": "echo 'git version 2.47.1'\n"} {
-		ts.Check(os.WriteFile(filepath.Join(fake, name), []byte("#!/bin/sh\n"+body), 0o755)) //nolint:gosec // a test program
+	shared, err := freshPrograms()
+	ts.Check(err)
+	for _, name := range []string{"claude", "codex", "bwrap", "socat", "git"} {
+		ts.Check(os.Symlink(filepath.Join(shared, name), filepath.Join(fake, name)))
 	}
 	sqd, err := exec.LookPath("sqd")
 	ts.Check(err)
@@ -199,6 +204,29 @@ func cmdFresh(ts *testscript.TestScript, neg bool, args []string) {
 	ts.Setenv("HOME", home)
 	ts.Setenv("PATH", strings.Join([]string{shims, fake, filepath.Dir(sqd), "/usr/bin", "/bin"}, string(os.PathListSeparator)))
 }
+
+// freshPrograms writes the programs of cmdFresh once for the whole test run, and each script
+// links to them. macOS checks every new executable the first time it runs, and with dozens of
+// scripts each writing its own copies, the checks queue up for seconds, past doctor's time
+// limit. What doctor looks for besides the agents is there too, so scripts do not depend on
+// the runner: the sandbox tools of Linux, and a git that answers at once (the macOS
+// /usr/bin/git is an xcrun stub that can take seconds on a cold runner).
+var freshPrograms = sync.OnceValues(func() (string, error) {
+	dir, err := os.MkdirTemp("", "squadrn-fresh")
+	if err != nil {
+		return "", err
+	}
+	programs := map[string]string{
+		"claude": versionedAgent, "codex": versionedAgent,
+		"bwrap": "#!/bin/sh\n", "socat": "#!/bin/sh\n", "git": "#!/bin/sh\necho 'git version 2.47.1'\n",
+	}
+	for name, body := range programs {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil { //nolint:gosec // a test program
+			return "", err
+		}
+	}
+	return dir, nil
+})
 
 // cmdHoldLock takes squadrn's process lock in $HOME/.local/state/squadrn until the script
 // ends, as another sync running would.

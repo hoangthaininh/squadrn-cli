@@ -23,10 +23,12 @@ const FileName = "config.toml"
 const MaxGateTimeout = 180 * time.Second
 
 // Config holds the keys of config.toml that this version reads. Keys of later milestones
-// (trusted_commit, ui, log) are accepted and ignored until their milestone.
+// (ui, log) are accepted and ignored until their milestone.
 type Config struct {
-	ProfileDir  string        // absolute, ~ expanded; empty when the file does not set it
-	GateTimeout time.Duration // [gate].default_timeout; 0 when the file does not set it
+	ProfileDir    string        // absolute, ~ expanded; empty when the file does not set it
+	TrustedCommit string        // the profile commit the user last approved; empty when unset
+	RequireSigned bool          // every new profile commit needs a valid signature
+	GateTimeout   time.Duration // [gate].default_timeout; 0 when the file does not set it
 }
 
 // Load reads the file at path; home expands a leading ~. A missing file is the zero Config,
@@ -63,6 +65,20 @@ func Load(path, home string) (Config, error) {
 			return Config{}, invalid(path, "profile_dir "+msg.Text("profile.problem.relative_dir", nil))
 		}
 		c.ProfileDir = filepath.Clean(dir)
+	}
+	if v, ok := raw["trusted_commit"]; ok {
+		s, isString := v.(string)
+		if !isString {
+			return Config{}, invalid(path, "trusted_commit "+msg.Text("profile.problem.not_string", nil))
+		}
+		c.TrustedCommit = s
+	}
+	if v, ok := raw["require_signed"]; ok {
+		b, isBool := v.(bool)
+		if !isBool {
+			return Config{}, invalid(path, "require_signed "+msg.Text("profile.problem.not_bool", nil))
+		}
+		c.RequireSigned = b
 	}
 	if v, ok := raw["gate"]; ok {
 		gate, isTable := v.(map[string]any)

@@ -74,8 +74,12 @@ func (in syncInput) desired() (state.Plan, error) {
 	dirs := in.m.Dirs
 	binary := in.m.Host.Binary
 	var pl state.Plan
-	for _, name := range []string{"claude", "codex"} {
-		if c, ok := linkChange(filepath.Join(agent.ShimDir(dirs), name), binary); ok {
+	for _, name := range []string{"claude", "codex", shim.IDEName} {
+		path := filepath.Join(agent.ShimDir(dirs), name)
+		if _, err := os.Lstat(path); name == shim.IDEName && err != nil {
+			continue // made by sqd ide vscode install, kept current once it exists
+		}
+		if c, ok := linkChange(path, binary); ok {
 			pl = append(pl, c)
 		}
 	}

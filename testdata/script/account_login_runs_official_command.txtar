@@ -1,0 +1,48 @@
+# login runs the agent's own command in the account's folder, without a key from the shell,
+# then checks how the account is signed in.
+fresh
+env ANTHROPIC_API_KEY=sk-ant-from-the-shell
+exec sqd account login acme-claude
+stdout '^fake claude auth login$'
+stdout 'CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude .*ANTHROPIC_API_KEY=unset$'
+stdout '^acme-claude is signed in with a claude.ai subscription\.$'
+
+exec sqd account login acme-codex
+stdout '^fake codex login$'
+stdout 'CODEX_HOME=\S+/accounts/codex/acme-codex '
+stdout '^acme-codex is signed in with ChatGPT\.$'
+
+# The method the agent reports must be the profile's.
+env FAKE_AUTH_METHOD=api_key
+! exec sqd account login acme-claude
+stderr '^error: acme-claude is signed in with an API key, profile says subscription$'
+stderr '^  Run: sqd account login acme-claude$'
+env FAKE_AUTH_METHOD=
+env 'FAKE_CODEX_STATUS=API key configured'
+! exec sqd account login acme-codex
+stderr '^error: acme-codex is signed in with an API key, profile says subscription$'
+env FAKE_CODEX_STATUS=
+
+# A sign-in the user abandons ends with the agent's status; squadrn adds nothing.
+env FAKE_LOGIN_EXIT=7
+! exec sqd account login acme-claude
+! stderr 'error:'
+
+# logout runs the agent's own sign-out in the same folder.
+env FAKE_LOGIN_EXIT=
+exec sqd account logout acme-codex
+stdout '^fake codex logout$'
+stdout 'CODEX_HOME=\S+/accounts/codex/acme-codex '
+
+# An api-key account whose reference does not resolve: the secret's error, for either agent.
+exec sh -c 'printf "\n[account.ci-codex]\nagent = \"codex\"\nauth = \"api-key\"\nsecret = \"env:ACME_MISSING_KEY\"\n" >> $HOME/.config/squadrn/profile/squadrn.toml'
+! exec sqd account login ci-codex
+stderr '^error: secret env:ACME_MISSING_KEY could not be resolved$'
+! stdout 'fake codex'
+
+# No agent on PATH: a missing dependency, exit 4.
+rm $WORK/fake/claude
+! exec sqd account logout acme-claude
+stderr '^error: claude is not installed$'
+[exec:sh] exec sh -c 'sqd account logout acme-claude; echo "exit $?"'
+stdout '^exit 4$'

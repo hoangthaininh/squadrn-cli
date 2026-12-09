@@ -1,0 +1,9 @@
+# Without git, init stops with exit 4 before it creates anything.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+exec sh -c 'PATH=$(echo "$PATH" | sed "s#:/usr/bin:/bin##"); sqd init --template --yes; echo "exit $?"'
+stderr '^error: git is not installed$'
+stderr '^  Run: open https://git-scm.com/downloads$'
+stdout '^exit 4$'
+! exists $HOME/.config/squadrn

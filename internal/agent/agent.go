@@ -79,6 +79,7 @@ type Adapter interface {
 	Plan(a profile.Account, p profile.Profile) []state.Change
 	LaunchArgs(a profile.Account, w profile.Workspace) []string
 	Login(ctx context.Context, a profile.Account, t Terminal) error
+	Logout(ctx context.Context, a profile.Account, t Terminal) error
 	Status(ctx context.Context, a profile.Account) (AuthStatus, error)
 }
 

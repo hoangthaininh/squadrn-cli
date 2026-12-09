@@ -1,0 +1,35 @@
+# workspace add appends a workspace, with toolchains read from the folder's lockfiles.
+fresh
+mkdir $HOME/work/beta
+cp $WORK/go.mod $HOME/work/beta/go.mod
+cp $WORK/go.mod $HOME/work/beta/pnpm-lock.yaml
+exec sqd workspace add beta --dir $HOME/work/beta --claude acme-claude --dry-run
+stdout '^  dir    = "~/work/beta"$'
+stdout '^  claude = "acme-claude"$'
+stdout '^  toolchains = \["pnpm", "go"\]$'
+stdout '^Dry run: nothing was changed\.$'
+! grep 'workspace.beta' $HOME/.config/squadrn/profile/squadrn.toml
+
+exec sqd workspace add beta --dir $HOME/work/beta --claude acme-claude --yes
+stdout '^Added workspace beta to the profile\.$'
+stdout '^Next: sqd sync$'
+exec sqd workspace show beta
+stdout '^toolchains +pnpm, go$'
+
+# A name in use, a folder another workspace has, an account the profile lacks.
+! exec sqd workspace add beta --dir $HOME/code --yes
+stderr '^error: workspace "beta" already exists$'
+! exec sqd workspace add gamma --dir $HOME/work/beta --yes
+stderr '^error: profile has 1 problem$'
+! exec sqd workspace add gamma --dir $HOME/code/../work/shared/.. --claude nobody --yes
+stderr '^error: profile has \d+ problems?$'
+! exec sqd workspace add gamma --dir $HOME/nowhere --yes
+stderr '^error: \S+/nowhere is not a folder$'
+
+# A folder inside another workspace now belongs to the new one.
+mkdir $HOME/work/acme/api
+exec sqd workspace add api --dir $HOME/work/acme/api --yes
+stdout '^~/work/acme/api is inside workspace acme; from now on it belongs to api\.$'
+
+-- go.mod --
+module example

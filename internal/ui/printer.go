@@ -109,6 +109,19 @@ func (p *Printer) Error(err error) {
 	_ = p.write(p.err, p.threeParts(paint(p.errColor, red, msg.Text("error.label", nil)), e))
 }
 
+// Problem prints one problem of a list the error after it counts, such as the rules a
+// profile breaks: "  <path>: <message>" on stderr. JSON mode prints none.
+func (p *Printer) Problem(path, message string) {
+	if p.opts.JSON {
+		return
+	}
+	line := message
+	if path != "" {
+		line = path + ": " + message
+	}
+	_ = p.write(p.err, "  "+msg.Escape(line)+"\n")
+}
+
 // Warn prints a problem that does not stop the command, in the three parts of an error under
 // the warning label, on stderr. Quiet and JSON modes print no warnings.
 func (p *Printer) Warn(e *msg.Error) {

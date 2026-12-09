@@ -257,7 +257,7 @@ func TestRun_FindsEachProblem(t *testing.T) {
 		text  string
 	}{
 		{name: "signed out", knobs: []string{"CLAUDE_METHOD=none"}, code: "auth.signed_out", level: LevelFail, text: "acme-claude is not signed in"},
-		{name: "method", knobs: []string{"CLAUDE_METHOD=api_key"}, code: "auth.mismatch", level: LevelFail, text: "acme-claude is signed in with api-key, profile says subscription"},
+		{name: "method", knobs: []string{"CLAUDE_METHOD=api_key"}, code: "auth.mismatch", level: LevelFail, text: "acme-claude is signed in with an API key, profile says subscription"},
 		{name: "unknown method", knobs: []string{"CLAUDE_METHOD=third_party"}, code: "auth.mismatch", level: LevelFail, text: "with another method"},
 		{name: "identity", knobs: []string{"CLAUDE_EMAIL=me@gmail.com"}, code: "auth.identity_mismatch", level: LevelFail, text: "signed in as me@gmail.com"},
 		{name: "config dir", knobs: []string{"CLAUDE_REPORTED_DIR=/home/other/.claude"}, code: "auth.wrong_config_dir", level: LevelFail, text: "claude reads /home/other/.claude"},

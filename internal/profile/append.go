@@ -50,6 +50,24 @@ func AppendTable(path, table string) error {
 	return state.WriteAtomic(target, content, mode)
 }
 
+// CheckAppend validates the profile at path as AppendTable would leave it, without writing:
+// a dry run and the question before appending show only a table that can be appended.
+func CheckAppend(path, table string) error {
+	home, err := xdg.Home(os.Getenv)
+	if err != nil {
+		return msg.New("state.no_home", nil)
+	}
+	old, err := os.ReadFile(path) //nolint:gosec // the profile path comes from squadrn's own config
+	if errors.Is(err, fs.ErrNotExist) {
+		return msg.New("profile.not_found", map[string]string{"path": path})
+	}
+	if err != nil {
+		return readErr(path, err)
+	}
+	_, err = parse(appended(old, table), home)
+	return err
+}
+
 // readWithMode reads a file and its permission bits from one open file, so both describe
 // the same file even if it is replaced meanwhile.
 func readWithMode(path string) ([]byte, fs.FileMode, error) {

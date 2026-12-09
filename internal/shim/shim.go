@@ -7,6 +7,7 @@ package shim
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"syscall"
@@ -44,6 +45,12 @@ type Request struct {
 	// directory outside every workspace stops with workspace.not_found unless Account is set.
 	Explicit bool
 	Account  string // sqd run --account: this account instead of the workspace's
+	// Binary is the agent to run instead of the one found on PATH: the Claude Code an
+	// editor extension bundles and passes to its process wrapper.
+	Binary string
+	// Editor marks a session an editor extension starts: it has no terminal, yet it is an
+	// interactive session, so the project's settings load as in a terminal.
+	Editor bool
 }
 
 // process is a Request that execs; the launcher uses the same fields.
@@ -60,6 +67,36 @@ func Main(name, version string, args []string) int {
 		return report(err, os.Getenv)
 	}
 	return 0
+}
+
+// IDEName is the link in the shim folder that editors run as their Claude process wrapper.
+const IDEName = "claude-ide"
+
+// IDE runs Claude Code for an editor extension, as claudeCode.claudeProcessWrapper: the
+// extension calls the wrapper with the path of its bundled Claude Code, when it has one,
+// then the arguments (VS Code docs, "Extension settings"). The shim's plan for the current
+// folder applies, so the session gets the workspace's account; the binary is the bundled
+// one, or the claude on PATH when none was passed.
+func IDE(version string, args []string) int {
+	r := NewRequest("claude", version, args)
+	r.Editor = true
+	if len(args) > 0 && isProgram(args[0]) {
+		r.Binary, r.Args = args[0], args[1:]
+	}
+	if err := (process{Request: r, exec: syscall.Exec}).run(); err != nil {
+		return report(err, os.Getenv)
+	}
+	return 0
+}
+
+// isProgram reports whether arg is the absolute path of an executable file, and so the
+// bundled binary rather than an argument for Claude Code.
+func isProgram(arg string) bool {
+	if !filepath.IsAbs(arg) {
+		return false
+	}
+	fi, err := os.Stat(arg)
+	return err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0
 }
 
 // NewRequest reads the running process into a Request.
@@ -147,7 +184,10 @@ func Resolve(r Request) (Plan, error) {
 	if homeErr == nil {
 		shimDir = agent.ShimDir(dirs)
 	}
-	binary, err := RealBinary(r.Agent, r.Getenv("PATH"), shimDir, r.Self)
+	binary, err := r.Binary, error(nil)
+	if binary == "" {
+		binary, err = RealBinary(r.Agent, r.Getenv("PATH"), shimDir, r.Self)
+	}
 	pl := Plan{Binary: binary, Argv: append([]string{binary}, r.Args...)}
 	if err != nil {
 		return pl, err
@@ -232,7 +272,7 @@ func Resolve(r Request) (Plan, error) {
 			pl.SettingsFile = agent.SettingsFile(dirs, ws.Name)
 		}
 		// Step 6: without a terminal, as in scripts, only the user's own settings load.
-		if a == profile.AgentClaude && !r.StdoutTTY {
+		if a == profile.AgentClaude && !r.StdoutTTY && !r.Editor {
 			pl.Inserted = append(pl.Inserted, "--setting-sources", "user")
 		}
 	}

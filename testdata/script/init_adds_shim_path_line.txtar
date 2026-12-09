@@ -1,0 +1,37 @@
+# init adds the shim folder to PATH in the startup file of the user's shell, once, marked
+# and recorded in the manifest so uninstall can take out exactly that line.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/zsh
+exec sh -c 'printf "alias ll=\"ls -l\"" > "$HOME/.zshrc"'
+exec sqd init --template --yes
+stdout '^  export PATH="\$HOME/.local/share/squadrn/shims:\$PATH"$'
+stdout '^Added the line to ~/.zshrc\.$'
+stdout '^Open a new shell to start using the shims\.$'
+cmp $HOME/.zshrc $WORK/zshrc.want
+grep '"line": "# added by squadrn\\nexport PATH=' $HOME/.local/state/squadrn/manifest.json
+
+# Once only.
+exec sqd init --yes
+! stdout 'Added the line'
+cmp $HOME/.zshrc $WORK/zshrc.want
+
+# A login bash reads .bash_profile on macOS, .bashrc on Linux.
+env SHELL=/bin/bash
+exec sqd init --yes
+[darwin] exists $HOME/.bash_profile
+[linux] exists $HOME/.bashrc
+
+# Without a terminal or --yes, init asks and stops: exit 2.
+env SHELL=/usr/bin/zsh
+env ZDOTDIR=$WORK/zdot
+! exec sqd init
+stderr '^error: confirmation needed but no terminal is attached$'
+! exists $WORK/zdot/.zshrc
+
+-- zshrc.want --
+alias ll="ls -l"
+
+# added by squadrn
+export PATH="$HOME/.local/share/squadrn/shims:$PATH"

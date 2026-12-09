@@ -1,0 +1,26 @@
+# Uncommitted changes in the profile stop pull before it fetches.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+exec git init -q $WORK/remote
+cp $WORK/v1.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote add .
+exec git -C $WORK/remote commit -q -m first
+exec sqd init --profile file://$WORK/remote --yes
+exec sh -c 'echo "# mine" >> "$HOME/.config/squadrn/profile/squadrn.toml"'
+! exec sqd profile pull --yes
+stderr '^error: profile has uncommitted changes$'
+stderr '^  Run: git -C ~/.config/squadrn/profile status$'
+
+-- v1.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"

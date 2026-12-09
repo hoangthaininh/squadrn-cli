@@ -1,0 +1,39 @@
+# account add shows the table, asks, appends it to the profile without touching the rest,
+# and makes the account's folder.
+fresh
+cp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
+
+# Without a terminal it needs --yes, and writes nothing before.
+! exec sqd account add claude beta-claude --auth subscription --plan max
+stdout '^Append to ~/.config/squadrn/profile/squadrn.toml:$'
+stdout '^  \[account.beta-claude\]$'
+stderr '^error: confirmation needed but no terminal is attached$'
+stderr '^  Run: sqd account add --yes$'
+cmp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
+
+# --dry-run shows the same table and changes nothing.
+exec sqd account add claude beta-claude --auth subscription --plan max --dry-run
+stdout '^  agent = "claude"$'
+stdout '^Dry run: nothing was changed\.$'
+cmp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
+! exists $HOME/.local/share/squadrn/accounts/claude/beta-claude
+
+exec sqd account add claude beta-claude --auth subscription --plan max --yes
+stdout '^Added account beta-claude to the profile\.$'
+stdout '^Next: sqd account login beta-claude$'
+stdout '^Next: git -C ~/.config/squadrn/profile diff$'
+exec sh -c 'head -c "$(wc -c < "$WORK/before.toml")" "$HOME/.config/squadrn/profile/squadrn.toml" > "$WORK/prefix.toml"'
+cmp $WORK/prefix.toml $WORK/before.toml
+grep '^\[account.beta-claude\]$' $HOME/.config/squadrn/profile/squadrn.toml
+grep '^plan  = "max"$' $HOME/.config/squadrn/profile/squadrn.toml
+exec sh -c 'ls -ld "$HOME/.local/share/squadrn/accounts/claude/beta-claude" | cut -c1-10'
+stdout '^drwx------$'
+exec sqd account show beta-claude
+stdout '^plan +max$'
+
+# A second Claude Console sign-in without an API key cannot be told apart from the first.
+exec sh -c 'printf "\n[tier.claude.api]\nfast = \"haiku\"\nbalanced = \"sonnet\"\ndeep = \"opus\"\n" >> $HOME/.config/squadrn/profile/squadrn.toml'
+exec sqd account add claude console-a --auth subscription --plan api --yes
+! stderr .
+exec sqd account add claude console-b --auth subscription --plan api --yes
+stderr '^warning: console-a and console-b sign in to the Claude Console without an API key; they share one login$'

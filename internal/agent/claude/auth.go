@@ -106,5 +106,25 @@ func (c *Claude) Login(ctx context.Context, a profile.Account, t agent.Terminal)
 		_, err := fmt.Fprintln(out, msg.Text("login.wif", nil))
 		return err
 	}
-	return c.host.Interact(ctx, c.Name(), []string{"auth", "login"}, c.Env(a, profile.Workspace{}), t)
+	return c.host.Interact(ctx, c.Name(), LoginArgs(a), c.Env(a, profile.Workspace{}), t)
+}
+
+// LoginArgs is the claude auth login command line for a: --console for an account that
+// signs in to the Claude Console without an API key (plan api), and --email to fill in the
+// account's identity, so the sign-in starts on the right address (CLI reference).
+func LoginArgs(a profile.Account) []string {
+	args := []string{"auth", "login"}
+	if a.Plan == "api" {
+		args = append(args, "--console")
+	}
+	if a.Identity != "" {
+		args = append(args, "--email", a.Identity)
+	}
+	return args
+}
+
+// Logout runs claude auth logout in the account's folder; an api-key or WIF account has no
+// stored sign-in, and Claude Code says so itself.
+func (c *Claude) Logout(ctx context.Context, a profile.Account, t agent.Terminal) error {
+	return c.host.Interact(ctx, c.Name(), []string{"auth", "logout"}, c.Env(a, profile.Workspace{}), t)
 }
