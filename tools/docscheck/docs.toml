@@ -1,0 +1,510 @@
+# Every behavior of Claude Code, Codex and the Claude API that squadrn depends on, with the
+# docs section that states it. go run ./tools/docscheck compares each section with the current
+# docs; when one changed, check squadrn against the new text, then update hash and verified by
+# hand (the tool never writes this file). Ids keep the spec's names; an id with a further part
+# tracks another section of the same behavior. claude.settings.<key> covers every key in
+# settings_keys of internal/compat/agents.toml except $schema, which is not a setting.
+
+[[index]]
+url = "https://code.claude.com/docs/llms.txt"
+
+[[index]]
+url = "https://platform.claude.com/llms.txt"
+
+[[index]]
+url = "https://learn.chatgpt.com/llms.txt"
+
+[[dep]]
+id       = "claude.multi-account"
+behavior = "One config folder per account through CLAUDE_CONFIG_DIR"
+url      = "https://code.claude.com/docs/en/authentication.md"
+section  = "Log in with multiple accounts"
+verified = "2026-12-09"
+hash     = "sha256:72951d5ee4cc258077b942a373a9fba19b28f945ef63b1965ed89dfb5cdce6c6"
+used_by  = ["shim", "account", "env"]
+
+[[dep]]
+id       = "claude.auth-precedence"
+behavior = "Order of credential sources; an empty variable still takes its place"
+url      = "https://code.claude.com/docs/en/authentication.md"
+section  = "Authentication precedence"
+verified = "2026-12-09"
+hash     = "sha256:262db12919e84def14e7ca3eee4aff5fb45ad3149121934b82222560123608bb"
+used_by  = ["shim", "account", "doctor"]
+
+[[dep]]
+id       = "claude.auth-precedence.setup-token"
+behavior = "What a setup-token token can and cannot do"
+url      = "https://code.claude.com/docs/en/authentication.md"
+section  = "Generate a long-lived token"
+verified = "2026-12-09"
+hash     = "sha256:f94a90352368bb0363a6493182128de26d29ceeb0884df9550e0c50bb90abeab"
+used_by  = ["account"]
+
+[[dep]]
+id       = "claude.plugin-dirs-env"
+behavior = "CLAUDE_CODE_PLUGIN_DIRS loads a folder of plugins for the session; project settings cannot set it"
+url      = "https://code.claude.com/docs/en/plugins/create.md"
+section  = "Load a plugin for one session"
+verified = "2026-12-09"
+hash     = "sha256:be8c65ef1d3add576291dcc875390d5ae0a19200a00dd5f8dd6e4bb0625b8119"
+used_by  = ["sync", "env", "doctor"]
+
+[[dep]]
+id       = "claude.subagent-model"
+behavior = "Order in which a subagent model is chosen"
+url      = "https://code.claude.com/docs/en/sub-agents.md"
+section  = "Choose a model"
+verified = "2026-12-09"
+hash     = "sha256:d0795ac386e8215080be72b214bd8464d7e0e0dd6cbbb60fe3963bb9abc938e8"
+used_by  = ["profile", "sync"]
+
+[[dep]]
+id       = "claude.subagent-model.effort"
+behavior = "The effort field of a subagent"
+url      = "https://code.claude.com/docs/en/sub-agents.md"
+section  = "Choose an effort level"
+verified = "2026-12-09"
+hash     = "sha256:dad45e06ae533ee20229aabce9088b97324c63d162eb648147b5a88b2dd0d091"
+used_by  = ["profile", "sync"]
+
+[[dep]]
+id       = "claude.subagent-model.explore"
+behavior = "The built-in Explore subagent and how to override it"
+url      = "https://code.claude.com/docs/en/sub-agents.md"
+section  = "Built-in subagents"
+verified = "2026-12-09"
+hash     = "sha256:5ceb2d7fe2218621c479364ed31437f9f049c47a7cc9e85e697f49438445178d"
+used_by  = ["sync"]
+
+[[dep]]
+id       = "claude.agents-md"
+behavior = "When Claude Code reads AGENTS.md and the @AGENTS.md import"
+url      = "https://code.claude.com/docs/en/memory.md"
+section  = "AGENTS.md"
+verified = "2026-12-09"
+hash     = "sha256:3db511ef955cb187e4606b92393d89094b398424516c178bcc22368aaef2b58e"
+used_by  = ["sync", "init"]
+
+[[dep]]
+id       = "claude.defaults"
+behavior = "Permission modes, model and effort defaults"
+url      = "https://code.claude.com/docs/en/best-practices.md"
+section  = "Change a default"
+verified = "2026-12-09"
+hash     = "sha256:c461ababe99a6c0cc974fc60e3601cf9dfc8a14ed6cbbe9b3321337dec1417f7"
+used_by  = ["profile", "sync"]
+
+[[dep]]
+id       = "claude.defaults.check"
+behavior = "The Stop gate and adversarial review"
+url      = "https://code.claude.com/docs/en/best-practices.md"
+section  = "Give Claude a check to run"
+verified = "2026-12-09"
+hash     = "sha256:b0e31b0986d656eae713357d2290eee8a872761437247dc878658f04859f612d"
+used_by  = ["hook", "sync"]
+
+[[dep]]
+id       = "claude.defaults.script"
+behavior = "dontAsk in runs from a script"
+url      = "https://code.claude.com/docs/en/best-practices.md"
+section  = "Run Claude from a script"
+verified = "2026-12-09"
+hash     = "sha256:b7e1139f3b4c80bc490ceea6c6d4e930725334a8114e53f66f16de4bf1aef343"
+used_by  = ["profile"]
+
+[[dep]]
+id       = "codex.auth-store"
+behavior = "auth.json under CODEX_HOME"
+url      = "https://learn.chatgpt.com/docs/auth.md"
+section  = "Credential storage"
+verified = "2026-12-09"
+hash     = "sha256:244f85057244f5128b150afce184387f98245f87686cc302bd3e56eca4246cfd"
+used_by  = ["shim", "account", "env"]
+
+[[dep]]
+id       = "codex.auth-store.status"
+behavior = "codex login status"
+url      = "https://learn.chatgpt.com/docs/auth.md"
+section  = "Check authentication or sign out"
+verified = "2026-12-09"
+hash     = "sha256:1bc3c9b04d9572b130fe3078768d4be4cddc3df4a096d38ac03ab17f21a12129"
+used_by  = ["account", "doctor"]
+
+[[dep]]
+id       = "codex.subagents"
+behavior = "The [agents] table and the custom agent file schema"
+url      = "https://learn.chatgpt.com/docs/agent-configuration/subagents.md"
+section  = "Custom agents"
+verified = "2026-12-09"
+hash     = "sha256:4c70a4fd8989b1525e5b185b3fec4af189de075de3eead79c879ab646e2b8bba"
+used_by  = ["sync"]
+
+[[dep]]
+id       = "codex.agents-md"
+behavior = "Instruction file lookup order and the 32 KiB limit"
+url      = "https://learn.chatgpt.com/docs/agent-configuration/agents-md.md"
+section  = "How Codex discovers guidance"
+verified = "2026-12-09"
+hash     = "sha256:47edf1cf43507dff0917bc4c4a1bdd2299e8099608cf8f081509db2719afa2d3"
+used_by  = ["sync", "doctor"]
+
+[[dep]]
+id       = "legal.oauth-use"
+behavior = "Scope of OAuth use; no sign-in on behalf of others"
+url      = "https://code.claude.com/docs/en/legal-and-compliance.md"
+section  = "Authentication and credential use"
+verified = "2026-12-09"
+hash     = "sha256:28b2ca8e626f9c53906b343e45ec3f9ef963b43613c1956c985b631295839810"
+used_by  = ["account"]
+
+[[dep]]
+id       = "claude.cli-commands"
+behavior = "The subcommand list"
+url      = "https://code.claude.com/docs/en/cli-reference.md"
+section  = "CLI commands"
+verified = "2026-12-09"
+hash     = "sha256:b211c3cba509a126435b6e4f6fb71d072f82344dd210eeac4fdf614e4f64385c"
+used_by  = ["shim", "sync"]
+
+[[dep]]
+id       = "claude.settings"
+behavior = "How --settings files merge with the other layers"
+url      = "https://code.claude.com/docs/en/settings.md"
+section  = "Settings precedence"
+verified = "2026-12-09"
+hash     = "sha256:0c638feed823ea62cc852c7e0b8f9e0e0e30c881f2565f30ce1f0b7422200aa5"
+used_by  = ["sync", "shim"]
+
+[[dep]]
+id       = "claude.process-wrapper"
+behavior = "The launcher contract, the processes it wraps, the minimum version"
+url      = "https://code.claude.com/docs/en/corporate-launcher.md"
+section  = "Run Claude Code behind a corporate launcher"
+verified = "2026-12-09"
+hash     = "sha256:1135e649313a23b1c1861af791e144daf1bce080214fab50e2cee5d3cd35250f"
+used_by  = ["sync", "shim"]
+
+[[dep]]
+id       = "claude.agent-view"
+behavior = "One supervisor per config folder"
+url      = "https://code.claude.com/docs/en/agent-view.md"
+section  = "How background sessions are hosted"
+verified = "2026-12-09"
+hash     = "sha256:e3571165568e1545fa8f7cc6e9f643c9ead855a6e6f8fb06a69c70b5dfb1fb0c"
+used_by  = ["self uninstall", "doctor"]
+
+[[dep]]
+id       = "claude.agent-view.shell"
+behavior = "claude daemon stop --any and the shell commands for sessions"
+url      = "https://code.claude.com/docs/en/agent-view.md"
+section  = "Manage sessions from the shell"
+verified = "2026-12-09"
+hash     = "sha256:3fae681b99787e4f4230ec32ec315f1b1466194c64991f310aa952675700e9cd"
+used_by  = ["self uninstall"]
+
+[[dep]]
+id       = "claude.cross-session"
+behavior = "crossSessionInbound and how a session treats a message"
+url      = "https://code.claude.com/docs/en/cross-session-messaging.md"
+section  = "How a session treats an incoming message"
+verified = "2026-12-09"
+hash     = "sha256:85be0300367a815a002bcdeb02e9202f4e05d70e3c9d5bd679a2b259786b3409"
+used_by  = ["profile", "sync"]
+
+[[dep]]
+id       = "claude.cross-session.send"
+behavior = "SendMessage and ListAgents"
+url      = "https://code.claude.com/docs/en/cross-session-messaging.md"
+section  = "Message another session"
+verified = "2026-12-09"
+hash     = "sha256:9c8e6d7f6ebcd1746846f09affd9a8e1451402c42e3527e6995dc86da6658f92"
+used_by  = ["profile"]
+
+[[dep]]
+id       = "claude.cross-session.restrict"
+behavior = "isolatePeerMachines and turning messaging off"
+url      = "https://code.claude.com/docs/en/cross-session-messaging.md"
+section  = "Restrict cross-session messaging"
+verified = "2026-12-09"
+hash     = "sha256:2e76aefe60d17c7f0e4daeb9c1be89bf8c62873684fa8df9eda6a59f92e087f9"
+used_by  = ["profile", "sync"]
+
+[[dep]]
+id       = "claude.model-config"
+behavior = "Model aliases, best"
+url      = "https://code.claude.com/docs/en/model-config.md"
+section  = "Model aliases"
+verified = "2026-12-09"
+hash     = "sha256:c9642735622206e23d5055a0639863a81a3a435bc40349cc36797251155572ab"
+used_by  = ["profile"]
+
+[[dep]]
+id       = "claude.model-config.opusplan"
+behavior = "The opusplan setting"
+url      = "https://code.claude.com/docs/en/model-config.md"
+section  = "`opusplan` model setting"
+verified = "2026-12-09"
+hash     = "sha256:c62c53a8f0e3aa1fdc74f649a663a9cf63df8f1984de1a3259a74b37a207b52f"
+used_by  = ["profile"]
+
+[[dep]]
+id       = "claude.model-config.effort"
+behavior = "effortLevel"
+url      = "https://code.claude.com/docs/en/model-config.md"
+section  = "Set the effort level"
+verified = "2026-12-09"
+hash     = "sha256:724251b630e09324960d53af9396981afa56533cfe2225f4e142004503355384"
+used_by  = ["profile", "sync"]
+
+[[dep]]
+id       = "claude.advisor"
+behavior = "Which models advisorModel takes"
+url      = "https://code.claude.com/docs/en/advisor.md"
+section  = "Choose an advisor model"
+verified = "2026-12-09"
+hash     = "sha256:594dc30c0a34d6aee85357715492699490b5398517c1c8efeb0c4ddad72364ce"
+used_by  = ["profile"]
+
+[[dep]]
+id       = "claude.advisor.requirements"
+behavior = "When the advisor is available"
+url      = "https://code.claude.com/docs/en/advisor.md"
+section  = "Requirements"
+verified = "2026-12-09"
+hash     = "sha256:dc829dc52688083668664545319654645834e5a448f4acce28a58d35565f5b2f"
+used_by  = ["profile", "doctor"]
+
+[[dep]]
+id       = "claude.code-mode"
+behavior = "The variable that turns it on, minimum version and model"
+url      = "https://code.claude.com/docs/en/code-mode.md"
+section  = "Requirements"
+verified = "2026-12-09"
+hash     = "sha256:f251e5cfcd13bc111f68e08dcefff7baae29423eb20fa248a499dc5d2cab2112"
+used_by  = ["profile"]
+
+[[dep]]
+id       = "claude.code-mode.sandbox"
+behavior = "What Code Mode runs outside the sandbox"
+url      = "https://code.claude.com/docs/en/code-mode.md"
+section  = "Limit shell commands with the sandbox"
+verified = "2026-12-09"
+hash     = "sha256:6de86abfd2b41350f54effc2c73fa1bcc9021d26cae9018e35c2bceffd77b04f"
+used_by  = ["profile"]
+
+[[dep]]
+id       = "claude.code-review"
+behavior = "/code-review, --fix, ultra goes to the cloud"
+url      = "https://code.claude.com/docs/en/code-review-local.md"
+section  = "Review locally with /code-review"
+verified = "2026-12-09"
+hash     = "sha256:8ae49d6f85b50084dd61bcf2a249f02ff9bc5f47573a2c3586b04c9d131a499a"
+used_by  = ["hook", "sync"]
+
+[[dep]]
+id       = "claude.sandbox"
+behavior = "The Linux sandbox"
+url      = "https://code.claude.com/docs/en/sandboxing.md"
+section  = "Set up Linux and WSL2"
+verified = "2026-12-09"
+hash     = "sha256:1a5d2d4f81bd46c05d226f84773d0fe7a81f2c20a7df706c7839ea2fc6d5ce76"
+used_by  = ["doctor", "profile"]
+
+[[dep]]
+id       = "claude.sandbox.network"
+behavior = "allowedDomains"
+url      = "https://code.claude.com/docs/en/sandboxing.md"
+section  = "Network isolation"
+verified = "2026-12-09"
+hash     = "sha256:283b09e406999b6b7e781a72a7c444f6af88c1b0e39d40296099a934012fa72e"
+used_by  = ["profile", "sync"]
+
+[[dep]]
+id       = "claude.sandbox.rules"
+behavior = "Glob patterns in Read rules"
+url      = "https://code.claude.com/docs/en/sandboxing.md"
+section  = "Permission rules"
+verified = "2026-12-09"
+hash     = "sha256:33e55699e2e9545080504fd1e9c0b508f73941298724bc952104ebb14b9e8fbe"
+used_by  = ["profile", "sync"]
+
+[[dep]]
+id       = "claude.vscode"
+behavior = "claudeCode.claudeProcessWrapper"
+url      = "https://code.claude.com/docs/en/vs-code.md"
+section  = "Extension settings"
+verified = "2026-12-09"
+hash     = "sha256:b0dd1a64d44812f42951e34f82d50fefcad50a77e625f3c0596c9daf6e715f65"
+used_by  = ["ide"]
+
+[[dep]]
+id       = "claude.plugin-eval"
+behavior = "claude plugin eval and the case format"
+url      = "https://code.claude.com/docs/en/plugin-evals.md"
+section  = "Eval suite reference"
+verified = "2026-12-09"
+hash     = "sha256:dd121c2192104c9171aadf62f33c2fb84fc489652098fcd1cae3b782fa0b8a90"
+used_by  = ["hook"]
+
+[[dep]]
+id       = "claude.plugin-eval.baseline"
+behavior = "The delta against the no-plugin baseline"
+url      = "https://code.claude.com/docs/en/plugin-evals.md"
+section  = "Score against the no-plugin baseline"
+verified = "2026-12-09"
+hash     = "sha256:85c90b6dc659332c06fe0dff2d9ab13724d88e31d9c06a772e1bf54fedc1a31e"
+used_by  = ["hook"]
+
+[[dep]]
+id       = "claude.skill-practices"
+behavior = "Skill descriptions"
+url      = "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices.md"
+section  = "Writing effective descriptions"
+verified = "2026-12-09"
+hash     = "sha256:f49bff8312ae6a27ec1c9a118e88fe8597af981d1bfa2d7d4362a1f7eb7c084d"
+used_by  = ["sync"]
+
+[[dep]]
+id       = "claude.skill-practices.models"
+behavior = "Test skills with Haiku, Sonnet and Opus"
+url      = "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices.md"
+section  = "Test with all models you plan to use"
+verified = "2026-12-09"
+hash     = "sha256:82040f05cc9d78a4b5cce70895d5c3df68e1a2266849ece3ca2b6815b4eb9a94"
+used_by  = ["sync"]
+
+[[dep]]
+id       = "api.wif"
+behavior = "Federation variables and credential precedence"
+url      = "https://platform.claude.com/docs/en/manage-claude/wif-reference.md"
+section  = "Environment variables"
+verified = "2026-12-09"
+hash     = "sha256:0fee8e3df3162aaa5f8d89398941204910e7e54d8fe2a885e7a9307db5a6b7cb"
+used_by  = ["account", "shim"]
+
+[[dep]]
+id       = "api.wif.profile"
+behavior = "ANTHROPIC_CONFIG_DIR and the active profile"
+url      = "https://platform.claude.com/docs/en/manage-claude/wif-reference.md"
+section  = "Profile configuration file"
+verified = "2026-12-09"
+hash     = "sha256:670bd82edbcf232a27ffede4e7ff292063ec196b5ce43e6c9998b72ea8de5ced"
+used_by  = ["account", "shim"]
+
+[[dep]]
+id       = "api.models"
+behavior = "The model ID each alias points to"
+url      = "https://platform.claude.com/docs/en/models/overview.md"
+section  = "Latest models"
+verified = "2026-12-09"
+hash     = "sha256:b3367078a9392d327ac98f41986169d3cbe4e1b16a9c4e6083c502d05e10d9e0"
+used_by  = ["profile"]
+
+[[dep]]
+id       = "claude.settings.apikeyhelper"
+behavior = "The apiKeyHelper setting squadrn writes"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`apiKeyHelper`"
+verified = "2026-12-09"
+hash     = "sha256:b551a08991933aa7adbdebf23cbbabdd01da59a69e6b9e9d02215e234e34a3ab"
+used_by  = ["sync", "profile"]
+
+[[dep]]
+id       = "claude.settings.advisormodel"
+behavior = "The advisorModel setting squadrn writes"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`advisorModel`"
+verified = "2026-12-09"
+hash     = "sha256:b19d5a59db968592e54e2af54df5afd9e1fbea51bbc2790707dca21e69b8755c"
+used_by  = ["sync", "profile"]
+
+[[dep]]
+id       = "claude.settings.claudemdexcludes"
+behavior = "The claudeMdExcludes setting squadrn writes"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`claudeMdExcludes`"
+verified = "2026-12-09"
+hash     = "sha256:0b8669a57d683867579a3fdca352b78452a29133a50e7321676928bb8f6d40a5"
+used_by  = ["sync", "profile"]
+
+[[dep]]
+id       = "claude.settings.crosssessioninbound"
+behavior = "The crossSessionInbound setting squadrn writes"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`crossSessionInbound`"
+verified = "2026-12-09"
+hash     = "sha256:18c6fb1815f84c866ea7d6a7045a8a44e746e5dc2c6ce8fb33fe9abdf317748c"
+used_by  = ["sync", "profile"]
+
+[[dep]]
+id       = "claude.settings.disabledeeplinkregistration"
+behavior = "The disableDeepLinkRegistration setting squadrn writes"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`disableDeepLinkRegistration`"
+verified = "2026-12-09"
+hash     = "sha256:b4cc158e60ac978fafbc9299887f24621aed9f75740f8d77b56cc6e7b7bb4234"
+used_by  = ["sync", "profile"]
+
+[[dep]]
+id       = "claude.settings.effortlevel"
+behavior = "The effortLevel setting squadrn writes"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`effortLevel`"
+verified = "2026-12-09"
+hash     = "sha256:cdc729c2f939b5bf0145e53e17754abc6e3f709d38db7af705b6370b01fb755f"
+used_by  = ["sync", "profile"]
+
+[[dep]]
+id       = "claude.settings.env"
+behavior = "The env setting squadrn writes"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`env`"
+verified = "2026-12-09"
+hash     = "sha256:41baf405d10e623d97a32d35034453212855c168f0f79a41ae45ece0f172d7b2"
+used_by  = ["sync", "profile"]
+
+[[dep]]
+id       = "claude.settings.isolatepeermachines"
+behavior = "The isolatePeerMachines setting squadrn writes"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`isolatePeerMachines`"
+verified = "2026-12-09"
+hash     = "sha256:aa13c0692bef4a0d2645c9cb9b44e2a3609d6733c66db5cd6643cb68262b368c"
+used_by  = ["sync", "profile"]
+
+[[dep]]
+id       = "claude.settings.model"
+behavior = "The model setting squadrn writes"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`model`"
+verified = "2026-12-09"
+hash     = "sha256:1e67776f8ddd57b60d6e4c0e7c2d04d1703db3f09534fd6f34be5b2b6cd93580"
+used_by  = ["sync", "profile"]
+
+[[dep]]
+id       = "claude.settings.permissions"
+behavior = "The permissions setting squadrn writes"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`permissions`"
+verified = "2026-12-09"
+hash     = "sha256:5329014993cbab067c1d8df652d313f484ad8f1fd4e4004d4d45dcb366b3cc04"
+used_by  = ["sync", "profile"]
+
+[[dep]]
+id       = "claude.settings.processwrapper"
+behavior = "The processWrapper setting squadrn writes"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`processWrapper`"
+verified = "2026-12-09"
+hash     = "sha256:b93f9633ff50143a4d522cefe8970f82050930b14fca493d16cba889005d995a"
+used_by  = ["sync", "profile"]
+
+[[dep]]
+id       = "claude.settings.sandbox"
+behavior = "The sandbox setting squadrn writes"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`sandbox`"
+verified = "2026-12-09"
+hash     = "sha256:185c6a5e7c59fc2781b7bc69c9f3ed2578595b2b0f573d3a40b47718cac291f1"
+used_by  = ["sync", "profile"]

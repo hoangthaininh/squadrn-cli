@@ -1,6 +1,6 @@
 GOVULNCHECK_VERSION := v1.10.0
 
-.PHONY: check test cover bench latency eval build snapshot install-local verify schema
+.PHONY: check test cover bench latency eval build snapshot install-local verify schema docscheck
 
 check:
 	@unformatted="$$(gofmt -l .)"; if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
@@ -33,6 +33,10 @@ RUNS ?= 500
 BUDGET ?=
 latency:
 	bash scripts/shim-latency.sh $(RUNS) $(BUDGET)
+
+# The docs sections squadrn depends on, compared with the live docs (tools/docscheck).
+docscheck:
+	go run ./tools/docscheck
 
 # The core plugin's eval suite with each model; every run is billed model usage.
 eval:
