@@ -72,8 +72,14 @@ Not done: `sqd doctor --fix` (after 1.0 in the spec).
   shape on 2.1.340 is read as loaded, other shapes are untested.
 - PR #23 edits this file too; whichever merges second needs a rebase.
 
+## Carried over from hooks: eval scores
+- `make eval` after the gate fix (2026-12-09, macOS, judge `claude-haiku-5-5`, 3 runs per
+  arm, no run errors): haiku 0.8 (Δ +0.27), sonnet 0.8 (Δ +0.4), opus 0.8 (Δ +0.2); each
+  passes 4 of 5 cases, every case but commit-message at 1 with the plugin.
+
 ## Carried over from hooks: to check on a real machine
-- The commit-message eval case on Linux, where git runs in the sandbox.
+- The commit-message eval case on Linux, where git runs in the sandbox (ADR 0022,
+  Consequences). Pending: a run on the owner's Fedora machine.
 - A real session: a guard-bash block shows the reason to Claude; the Stop decision JSON
   sends Claude back; a gate timeout leaves no `tsc` behind.
 - guard-bash in the VS Code integrated terminal (spec verification list).
