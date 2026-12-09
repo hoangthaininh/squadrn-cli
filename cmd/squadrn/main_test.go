@@ -169,7 +169,7 @@ esac
 
 // cmdFresh sets up a machine before its first sync, under HOME=$WORK/home: the profile of
 // cmdMachine and the workspace folders, nothing of squadrn's own. Fake agents that answer
-// --version and --help are in $WORK/fake. PATH is the shim folder (empty until sync makes
+// --version and --help, and stand-ins for bwrap and socat, are in $WORK/fake. PATH is the shim folder (empty until sync makes
 // the links), the fake agents, then the folder of the test commands.
 func cmdFresh(ts *testscript.TestScript, neg bool, args []string) {
 	if neg || len(args) != 0 {
@@ -186,6 +186,10 @@ func cmdFresh(ts *testscript.TestScript, neg bool, args []string) {
 	ts.Check(os.MkdirAll(fake, 0o700))
 	for _, name := range []string{"claude", "codex"} {
 		ts.Check(os.WriteFile(filepath.Join(fake, name), []byte(versionedAgent), 0o755)) //nolint:gosec // a test program
+	}
+	// The sandbox tools doctor looks for on Linux, so scripts do not depend on the runner.
+	for _, name := range []string{"bwrap", "socat"} {
+		ts.Check(os.WriteFile(filepath.Join(fake, name), []byte("#!/bin/sh\n"), 0o755)) //nolint:gosec // a test program
 	}
 	sqd, err := exec.LookPath("sqd")
 	ts.Check(err)
