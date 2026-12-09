@@ -23,7 +23,7 @@ var gitSafe = []string{
 // gitMissing is the error when git is not on PATH; init and profile pull need it.
 func gitMissing() error {
 	return msg.New("dependency.missing", map[string]string{
-		"name": "git", "purpose": msg.Text("init.git_purpose", nil), "install_url": "https://git-scm.com/downloads",
+		"name": "git", "purpose": msg.Text("init.git_purpose", nil), "install_url": msg.Text("url.git", nil),
 	})
 }
 

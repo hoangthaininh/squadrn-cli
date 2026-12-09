@@ -479,7 +479,7 @@ var texts = map[string]text{
 	"help.flag.color":       {kind: kindLabel, parts: ps("When to use color: auto, always or never")},
 	"help.flag.no_color":    {kind: kindLabel, parts: ps("Same as --color never")},
 	"help.root.short":       {kind: kindSentence, parts: ps("Bind project folders to Claude Code and Codex accounts.")},
-	"help.root.examples":    {kind: kindExamples, parts: ps("sqd init --template  Set up this machine from a template profile\nsqd workspace add acme --dir ~/work/acme --claude acme-claude\nsqd sync  Apply the profile to this machine\nsqd doctor  Check shims, sign-ins, versions and secrets")},
+	"help.root.examples":    {kind: kindExamples, parts: ps("sqd init --template  Set up this machine from a template profile\nsqd sync  Apply the profile to this machine\nsqd which claude  Show which account claude uses in this folder\nsqd doctor  Check shims, sign-ins, versions and secrets")},
 	"help.version.short":    {kind: kindSentence, parts: ps("Print the squadrn version.")},
 	"help.version.examples": {kind: kindExamples, parts: ps("sqd version         Print the version, tested agents and how to update\nsqd version --json  The same as JSON\nsquadrn version     Same, with the full command name")},
 	"help.help.short":       {kind: kindSentence, parts: ps("Show help for a command.")},

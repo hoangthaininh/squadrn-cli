@@ -375,7 +375,7 @@ func (a *app) newProfilePathCmd() *cobra.Command {
 			}
 			// The plain folder, not ~/..., so cd "$(sqd profile path)" works.
 			_, err = fmt.Fprintln(a.stdout, r.dir)
-			return err
+			return stdoutErr(err)
 		},
 	}
 	a.jsonFlag(cmd)

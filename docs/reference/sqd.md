@@ -10,8 +10,8 @@ Usage:
 
 Examples:
   sqd init --template  Set up this machine from a template profile
-  sqd workspace add acme --dir ~/work/acme --claude acme-claude
   sqd sync             Apply the profile to this machine
+  sqd which claude     Show which account claude uses in this folder
   sqd doctor           Check shims, sign-ins, versions and secrets
 
 Commands:
