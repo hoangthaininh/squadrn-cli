@@ -35,6 +35,7 @@ const (
 // release is what the fake server serves for one version.
 type release struct {
 	files    map[string][]byte // by file name under releases/download/v<version>/
+	noStable bool              // only pre-releases: releases/latest redirects to the list
 	requests []string
 	mu       sync.Mutex
 }
@@ -96,6 +97,8 @@ func goodRelease(t *testing.T) *release {
 			fmt.Fprintf(&checksums, "%s  %s\n", sum(data), name)
 		}
 	}
+	// checksum.extra_files lists install.sh too; the lookup must still find one archive line.
+	fmt.Fprintf(&checksums, "%s  install.sh\n", strings.Repeat("b", 64))
 	r.files["checksums.txt"] = []byte(checksums.String())
 	r.files["checksums.txt.sigstore.json"] = []byte(`{"mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json"}`)
 	return r
@@ -106,7 +109,15 @@ func (r *release) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	defer r.mu.Unlock()
 	r.requests = append(r.requests, req.URL.Path)
 	if req.URL.Path == releasePath+"/latest" {
-		http.Redirect(w, req, releasePath+"/tag/v"+releaseVersion, http.StatusFound)
+		target := releasePath + "/tag/v" + releaseVersion
+		if r.noStable {
+			target = releasePath
+		}
+		http.Redirect(w, req, target, http.StatusFound)
+		return
+	}
+	if req.URL.Path == releasePath {
+		_, _ = w.Write([]byte("<html>releases</html>"))
 		return
 	}
 	if strings.HasPrefix(req.URL.Path, releasePath+"/tag/") {
@@ -279,7 +290,7 @@ func TestInstall_VerifiesAndInstalls(t *testing.T) {
 				"Checksum of " + archiveName(releaseVersion) + ": verified.",
 				"Installed squadrn " + releaseVersion + " to " + bin + "/squadrn.",
 				bin + " is not on your PATH.",
-				"Next: sqd init",
+				"Next: " + bin + "/sqd init --template\n",
 			} {
 				if !strings.Contains(stdout, want) {
 					t.Errorf("stdout has no %q:\n%s", want, stdout)
@@ -366,9 +377,17 @@ func TestInstall_RefusesWithoutChangingAnything(t *testing.T) {
 			stderr: "could not download https://github.com/hoangthaininh/squadrn-cli/releases/download/v1.2.3/checksums.txt.sigstore.json",
 		},
 		{
-			name:   "unknown version",
-			env:    []string{"SQUADRN_VERSION=9.9.9"},
-			stderr: "could not download https://github.com/hoangthaininh/squadrn-cli/releases/download/v9.9.9/",
+			name: "unknown version",
+			env:  []string{"SQUADRN_VERSION=9.9.9"},
+			stderr: "could not download https://github.com/hoangthaininh/squadrn-cli/releases/download/v9.9.9/" + archiveName("9.9.9") +
+				"; the releases are listed at https://github.com/hoangthaininh/squadrn-cli/releases\n",
+		},
+		{
+			name:   "no stable release",
+			change: func(e *installEnv) { e.release.noStable = true },
+			stderr: "error: squadrn has no stable release yet, only pre-releases for testing.\n" +
+				"To install a pre-release, pick its version at https://github.com/hoangthaininh/squadrn-cli/releases and run:\n" +
+				"  curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/download/v<version>/install.sh | SQUADRN_VERSION=<version> sh\n",
 		},
 		{
 			name:   "version with a path",
@@ -525,7 +544,7 @@ func TestInstall_ReplacesAndKeepsOtherSqd(t *testing.T) {
 	if !strings.Contains(stderr, e.bin+"/sqd is another program named sqd; squadrn is installed as squadrn only") {
 		t.Errorf("stderr:\n%s", stderr)
 	}
-	if !strings.Contains(stdout, "Next: squadrn init") || strings.Contains(stdout, "is not on your PATH") {
+	if !strings.Contains(stdout, "Next: squadrn init --template\n") || strings.Contains(stdout, "is not on your PATH") {
 		t.Errorf("stdout:\n%s", stdout)
 	}
 }
@@ -539,7 +558,8 @@ func TestInstall_InstallDirWithSlash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("install.sh: %v\n%s\n%s", err, stdout, stderr)
 	}
-	if !strings.Contains(stdout, "Installed squadrn "+releaseVersion+" to "+dir+"/squadrn.") || strings.Contains(stdout, "is not on your PATH") {
+	if !strings.Contains(stdout, "Installed squadrn "+releaseVersion+" to "+dir+"/squadrn.") || strings.Contains(stdout, "is not on your PATH") ||
+		!strings.Contains(stdout, "\nNext: sqd init --template\n") {
 		t.Errorf("stdout:\n%s", stdout)
 	}
 }

@@ -50,7 +50,7 @@ latency:
 # The top of the release notes release.yml builds for TAG, such as make release-notes TAG=v0.1.0-rc.1.
 release-notes:
 	@test -n "$(TAG)" || { echo "usage: make release-notes TAG=v0.1.0"; exit 2; }
-	go run ./tools/releasenotes -tag $(TAG)
+	@go run ./tools/releasenotes -tag $(TAG) && echo
 
 # The docs sections squadrn depends on, compared with the live docs (tools/docscheck).
 docscheck:
@@ -78,4 +78,4 @@ install-local:
 	fi
 
 verify:
-	bash scripts/verify-assumptions.sh --out docs/verification.md
+	bash scripts/verify-assumptions.sh

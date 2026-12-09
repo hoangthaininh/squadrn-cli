@@ -92,7 +92,7 @@ func TestRender_Release(t *testing.T) {
 		"`tools/docscheck/docs.toml`. Changed since v0.1.0:\n\n" +
 		"- changed `claude.b`: [B](https://code.claude.com/docs/en/b.md), verified 2026-12-20\n" +
 		"- removed `claude.gone`: [G](https://code.claude.com/docs/en/g.md)\n" +
-		"- added `codex.new`: [N](https://learn.chatgpt.com/docs/n.md), verified 2026-12-20\n\n"
+		"- added `codex.new`: [N](https://learn.chatgpt.com/docs/n.md), verified 2026-12-20"
 	if got != want {
 		t.Fatalf("render:\n%s\nwant:\n%s", got, want)
 	}
@@ -101,7 +101,7 @@ func TestRender_Release(t *testing.T) {
 func TestRender_FirstPreRelease(t *testing.T) {
 	got := notes{tag: "v0.1.0-rc.1", agents: agents, deps: 55}.render()
 	for _, want := range []string{
-		"> **Pre-release for testing.**",
+		"> **Pre-release for testing.** The install script and Homebrew install only stable\n> releases;",
 		"releases/download/v0.1.0-rc.1/install.sh | SQUADRN_VERSION=0.1.0-rc.1 sh",
 		"relies on 55 sections",
 		"This is the first release.",
@@ -109,6 +109,10 @@ func TestRender_FirstPreRelease(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("render lacks %q:\n%s", want, got)
 		}
+	}
+	// GoReleaser adds the blank line before "## Changelog"; one more would show.
+	if !strings.HasSuffix(got, "This is the first release.") {
+		t.Errorf("render ends with a newline or lacks the docs line:\n%q", got)
 	}
 }
 

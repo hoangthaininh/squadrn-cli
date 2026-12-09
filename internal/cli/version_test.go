@@ -95,6 +95,26 @@ func TestBuild_LineUsesCatalogFormat(t *testing.T) {
 	}
 }
 
+// A pre-release from the install script points at the releases page, not at the latest
+// release, which it would downgrade to; other installs keep their command.
+func TestUpdateLine(t *testing.T) {
+	cases := []struct {
+		method, version, want string
+		ok                    bool
+	}{
+		{methodInstaller, "0.1.0-rc.1", "Update with: the install script with SQUADRN_VERSION set to a version listed at https://github.com/hoangthaininh/squadrn-cli/releases", true},
+		{methodInstaller, "1.2.0", "Update with: curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh", true},
+		{methodHomebrew, "1.2.0", "Update with: brew upgrade squadrn", true},
+		{methodSource, "0.1.0-rc.1", "", false},
+	}
+	for _, c := range cases {
+		got, ok := updateLine(c.method, c.version)
+		if got != c.want || ok != c.ok {
+			t.Errorf("updateLine(%s, %s) = %q, %v; want %q, %v", c.method, c.version, got, ok, c.want, c.ok)
+		}
+	}
+}
+
 // The install method decides the update line: Homebrew keeps the binary in its Cellar, a
 // release build carries ldflags, anything else was built from source.
 func TestInstallMethod(t *testing.T) {
