@@ -107,3 +107,11 @@ something other than what the user asked, or failed with git's raw words:
 ## Status
 
 Accepted.
+
+## Addendum: approving commits without a remote
+
+A profile started with `sqd init --template` and never pushed has no remote. A commit made
+in it made `sqd doctor` report `profile.not_approved`, whose hint `sqd profile pull` then
+failed with `profile.no_remote`. `profile pull` now skips the fetch when there is no remote
+and approves the commits made on this machine, with the same diff and question as with a
+remote. `profile.no_remote` remains for a profile with no remote and nothing to approve.

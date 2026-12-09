@@ -1,5 +1,6 @@
 # profile pull on a profile with no remote, or with one its branch does not track yet, says
-# how to set it up instead of passing on git's error.
+# how to set it up instead of passing on git's error. Without a remote it still approves the
+# commits made on this machine, so the hint of profile.not_approved always works.
 fresh
 rm $HOME/.config/squadrn
 rm $WORK/fake/git
@@ -9,6 +10,15 @@ exec sqd init --template --yes
 ! exec sqd profile pull --yes
 stderr '^error: profile at ~/.config/squadrn/profile has no Git remote$'
 stderr '^  Run: git -C ~/.config/squadrn/profile remote add origin <git-url> && git -C ~/.config/squadrn/profile push -u origin HEAD$'
+
+# A commit made here, with no remote: doctor reports it, and pull approves it.
+exec sh -c 'printf "# edited here\n" >> "$HOME/.config/squadrn/profile/squadrn.toml" && git -C "$HOME/.config/squadrn/profile" commit -qam "edit here"'
+! exec sqd doctor
+stdout 'not the commit you approved|not approved'
+exec sqd profile pull --yes
+stdout 'now the trusted commit'
+! exec sqd profile pull --yes
+stderr 'has no Git remote'
 
 exec git init -q --bare $WORK/shared.git
 exec sh -c 'git -C "$HOME/.config/squadrn/profile" remote add origin "file://$WORK/shared.git"'

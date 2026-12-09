@@ -452,7 +452,8 @@ error: profile at ~/.config/squadrn/profile has no Git remote
   Run: git -C ~/.config/squadrn/profile remote add origin <git-url> && git -C ~/.config/squadrn/profile push -u origin HEAD
 ```
 
-Exit code 1. `sqd profile pull` found no remote to pull from, or `sqd init --profile <url>` found
+Exit code 1. `sqd profile pull` found no remote to pull from and no commit of this machine left
+to approve, or `sqd init --profile <url>` found
 a profile already here with no remote: a profile made with `sqd init --template`. `init` does
 not clone over it.
 
@@ -530,9 +531,8 @@ folder's HEAD is neither the `trusted_commit` in `config.toml` nor a commit befo
 committed in the folder, or moved it with git, without `sqd profile pull`.
 
 **Fix:** run `sqd profile pull`. With nothing new upstream it shows the commits since the
-trusted commit with their diff and, once you approve, pins HEAD. `pull` works through the
-profile's remote: a profile started with `sqd init --template` and never pushed has none, so
-push it first ([`profile.no_remote`](#profileno_remote)), then pull. If you did not make those
+trusted commit with their diff and, once you approve, pins HEAD. This works without a remote
+too, for a profile started with `sqd init --template` and never pushed. If you did not make those
 commits, reset the folder to the trusted commit instead
 (`git -C ~/.config/squadrn/profile reset --hard <trusted_commit>`).
 
