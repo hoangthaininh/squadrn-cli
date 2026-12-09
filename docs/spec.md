@@ -323,6 +323,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0026 | Docscheck: cắt mục theo tiêu đề, lưu văn bản mục và danh sách trang, mã thoát theo bit, so lệnh con của agent (M11) |
 | 0027 | Tài liệu người dùng: tham chiếu lệnh sinh bằng golden test thay `cobra/doc`, dòng `Docs:` trỏ thư mục `docs/reference`, `account add` nối bảng bậc còn thiếu, script xác minh bằng tiếng Anh (M12) |
 | 0028 | Release notes: nhóm commit theo Conventional Commits, phần đầu từ `tools/releasenotes`, `CHANGELOG.md` trỏ tới Releases; tag rc là pre-release không lên latest hay tap |
+| 0033 | Cài đặt và phát hành: `install.sh` chỉ cách cài pre-release khi chưa có bản chính thức và in bước `sqd init --template` đúng khi thư mục cài chưa ở `PATH`; `checksums.txt` gồm `install.sh`; cask không do GoReleaser đẩy mà do `release.yml` đẩy sau khi công bố; banner pre-release và khoảng trắng của release notes, bỏ scope `ci`/`docscheck`; `version.update_prerelease`; `make verify` không ghi đè `docs/verification.md` |
 
 ### Hợp đồng mã nguồn
 
