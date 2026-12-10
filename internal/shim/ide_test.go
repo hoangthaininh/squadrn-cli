@@ -12,7 +12,7 @@ func TestIsProgram(t *testing.T) {
 	exe := filepath.Join(dir, "claude")
 	plain := filepath.Join(dir, "notes.txt")
 	for path, mode := range map[string]os.FileMode{exe: 0o755, plain: 0o644} {
-		if err := os.WriteFile(path, []byte("#!/bin/sh\n"), mode); err != nil { //nolint:gosec // a test program
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"), mode); err != nil {
 			t.Fatal(err)
 		}
 	}

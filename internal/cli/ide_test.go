@@ -66,7 +66,7 @@ func TestWriteSettings_WritesThroughALinkKeepingTheMode(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "dotfiles", "settings.json")
 	writeFile(t, target, "{}\n")
-	if err := os.Chmod(target, 0o640); err != nil {
+	if err := os.Chmod(target, 0o640); err != nil { //nolint:gosec // a mode other than the default, to see it kept
 		t.Fatal(err)
 	}
 	link := filepath.Join(dir, "User", "settings.json")
