@@ -10,6 +10,9 @@ order, and nothing else. Replace the whole file; it describes the current state,
 - Keep it under 60 lines. Prefer file paths, commands and short facts to prose.
 - Mark anything not verified in this session as "not verified".
 - Never copy secret values, tokens or credentials into the file.
+- Never stage or commit HANDOFF.md; it is a note for the next session, not part of the
+  repository. If `git check-ignore -q HANDOFF.md` fails, add the line `HANDOFF.md` to the
+  file `git rev-parse --git-path info/exclude` prints, so it stays out of commits.
 
 Template:
 
