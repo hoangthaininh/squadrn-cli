@@ -98,8 +98,10 @@ Consequences and Status. Changing a recorded decision takes a new ADR that super
 - One topic per pull request. The pull request template asks what changed, why, and how you
   checked it; paste the commands and their results, and put the decisions you made along the
   way in the description.
-- `make check` must pass. CI runs lint once and the tests on macOS (Intel and Apple
-  silicon), Ubuntu and Fedora; the single `ci` check gates the merge.
+- `make check` must pass. On a pull request CI runs lint and the tests on Ubuntu; the single
+  `ci` check gates the merge. macOS (Intel and Apple silicon) and Fedora run on a release
+  tag, which must pass them before anything is published. Run the ci workflow by hand
+  (Actions → ci → Run workflow) before merging a change to platform code.
 - Pull requests are squash-merged. Never force-push `main`.
 
 ## License
