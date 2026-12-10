@@ -1,6 +1,8 @@
 # Checks every pull request and every push to main; release.yml calls it on the tagged commit.
-# Work that does not depend on the platform (lint, vulnerability scan, cross-build) runs once
-# on Linux; the tests run on the four platforms squadrn supports. Branch protection requires
+# Pull requests and main get the quick set, all on Linux: lint, tests with coverage, the
+# cross-build, the no-network run and latency. The full set adds the tests on macOS (Intel and
+# Apple silicon) and Fedora and latency on macOS; it runs on a release tag, which must pass it
+# before anything is published, and on demand (workflow_dispatch). Branch protection requires
 # only the final "ci" job, so jobs can be added or renamed without touching the ruleset.
 name: ci
 
@@ -9,6 +11,7 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -57,7 +60,32 @@ jobs:
       - name: Workflows
         run: make lint-workflows
 
+  # Linux, on every run, also measures coverage: the same race-enabled run, with the
+  # thresholds of scripts/check-coverage.sh.
   test:
+    name: test (ubuntu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: make cover
+        run: make cover
+
+      - name: Smoke-test the native binary
+        run: |
+          go build -o "$RUNNER_TEMP/squadrn" ./cmd/squadrn
+          "$RUNNER_TEMP/squadrn" version
+
+  # The other three platforms squadrn supports, on a release tag or on demand.
+  test-platforms:
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     name: test (${{ matrix.name }})
     strategy:
       fail-fast: false
@@ -67,11 +95,6 @@ jobs:
             runner: macos-15-intel
           - name: macos-arm64
             runner: macos-15
-          # Linux also measures coverage: the same race-enabled run, with the thresholds of
-          # scripts/check-coverage.sh.
-          - name: ubuntu
-            runner: ubuntu-24.04
-            cover: true
           - name: fedora
             runner: ubuntu-24.04
             container: fedora:44
@@ -96,12 +119,7 @@ jobs:
           go-version-file: go.mod
 
       - name: make test
-        if: ${{ !matrix.cover }}
         run: make test
-
-      - name: make cover
-        if: ${{ matrix.cover }}
-        run: make cover
 
       - name: Smoke-test the native binary
         shell: bash
@@ -190,15 +208,16 @@ jobs:
         run: make bench BASE="origin/$BASE_REF"
 
   # Whole-process latency of the shim and the hook, reported in the job summary; shared
-  # runners are too noisy for a hard budget, which BenchmarkShimResolve keeps. A tag was
-  # measured on main already, so a release skips it.
+  # runners are too noisy for a hard budget, which BenchmarkShimResolve keeps. Linux always,
+  # macOS on a tag or on demand.
   latency:
-    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     name: latency (${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, ubuntu-24.04]
+        runner: >-
+          ${{ fromJSON((startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch')
+          && '["ubuntu-24.04","macos-15"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -216,10 +235,11 @@ jobs:
           { echo '```text'; cat latency.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
 
   # The one check branch protection requires. A job that failed or was cancelled fails it; a
-  # job skipped on purpose (bench outside pull requests, latency on a tag) does not.
+  # job skipped on purpose (bench outside pull requests, the other platforms outside a tag or
+  # a manual run) does not.
   ci:
     if: always()
-    needs: [lint, test, build, no-network, bench, latency]
+    needs: [lint, test, test-platforms, build, no-network, bench, latency]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
