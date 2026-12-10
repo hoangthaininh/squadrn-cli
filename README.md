@@ -1,5 +1,9 @@
 # squadrn
 
+[![ci](https://github.com/hoangthaininh/squadrn-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hoangthaininh/squadrn-cli/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/hoangthaininh/squadrn-cli?include_prereleases&sort=semver)](https://github.com/hoangthaininh/squadrn-cli/releases)
+[![license](https://img.shields.io/github/license/hoangthaininh/squadrn-cli)](LICENSE)
+
 `squadrn` (short command `sqd`) binds project folders to Claude Code and Codex accounts on
 macOS and Linux. Work for a client runs with the client's account and rules, your own
 projects with your own, and you keep typing `claude` and `codex` as before.
@@ -14,25 +18,28 @@ never reads, copies or brokers their credentials and never calls a model API.
 
 ## Install
 
-squadrn has only pre-releases so far. Install one by its version, listed on the
-[releases page](https://github.com/hoangthaininh/squadrn-cli/releases):
-
-```sh
-curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/download/v0.1.0-rc.1/install.sh | SQUADRN_VERSION=0.1.0-rc.1 sh
-```
-
-Once 0.1.0 is out, the latest stable release installs without a version, and Homebrew works
-on macOS:
+The latest stable release, with the install script or with Homebrew on macOS:
 
 ```sh
 curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh
 brew install hoangthaininh/tap/squadrn
 ```
 
+Both work once 0.1.0 is out. Until then squadrn has only pre-releases: `curl` gets a 404 for
+the first command, `sh` exits without an error, and nothing is installed; the tap has no cask
+yet. Pick a pre-release on the
+[releases page](https://github.com/hoangthaininh/squadrn-cli/releases); its notes show the
+exact command, which has this form:
+
+```sh
+curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/download/v<version>/install.sh | SQUADRN_VERSION=<version> sh
+```
+
 The script installs `~/.local/bin/squadrn` and an `sqd` link, without `sudo`. When
 `~/.local/bin` is not on your `PATH`, as on a stock macOS, it prints the `export PATH=…` line
-to add to your shell's startup file. To read it first, download `install.sh`, read it, then
-run `sh install.sh`.
+to add to your shell's startup file. On an Apple silicon Mac it installs the arm64 build,
+even from a shell running under Rosetta. To read the script first, download `install.sh`, read
+it, then run `sh install.sh`.
 
 When `cosign` is installed, the script checks that `checksums.txt` was signed by this
 repository's release workflow at the release's tag; it always checks the archive against
@@ -59,9 +66,35 @@ sqd doctor                           # check the machine and every workspace
 ```
 
 Open a new shell after `init`. Now `claude` in `~/code` runs with `personal-claude`, and
-`sqd which claude` shows which account a folder uses. [Getting started](docs/getting-started.md)
+`sqd which claude` shows which account a folder uses:
+
+```text
+$ cd ~/code && sqd which claude
+claude runs with account personal-claude of workspace personal.
+workspace  personal
+account    personal-claude
+settings   ~/.local/share/squadrn/workspaces/personal/settings.json
+env        SQUADRN_WORKSPACE=personal
+           CLAUDE_CONFIG_DIR=~/.local/share/squadrn/accounts/claude/personal-claude
+           …
+reason     workspace
+```
+
+ [Getting started](docs/getting-started.md)
 walks through each step, sharing the profile through your own Git repository, and setting up
 another machine with `sqd init --profile <git-url>`.
+
+To show the workspace and account in Claude Code's status line, add this key to the
+`settings.json` of each account folder, such as
+`~/.local/share/squadrn/accounts/claude/personal-claude/settings.json` (`sqd sync` keeps keys
+it does not manage):
+
+```json
+"statusLine": {"type": "command", "command": "sqd statusline"}
+```
+
+`sqd statusline` prints `personal (personal-claude)`, or nothing in a session squadrn did not
+start, and always exits 0.
 
 ## How it works
 
@@ -76,7 +109,9 @@ another machine with `sqd init --profile <git-url>`.
   commands and keep sessions in their workspace. It shows a plan and asks before writing,
   and records every change so `sqd self uninstall` can undo it.
 
-Nothing is written into your project repositories.
+squadrn itself writes nothing into your project repositories. The handoff command of its
+plugin, `/squadrn-core:handoff`, run only when you ask for it, writes `HANDOFF.md` at the
+repository root and keeps it out of commits through `.git/info/exclude`.
 
 ## Known limits
 
@@ -87,6 +122,21 @@ Nothing is written into your project repositories.
   and Windsurf. Other IDEs are not covered.
 - **Deep links.** Sessions opened from `claude-cli://` links go around squadrn. squadrn stops
   new registrations of the handler, but one registered earlier still works.
+- **Sessions started outside squadrn.** Your default `~/.claude` has no launcher and no core
+  plugin. A session started there, for example with `SQUADRN_DISABLE=1` or from a folder
+  outside every workspace, can dispatch a session into a workspace folder from agent view
+  with `@<repo>`; that session runs with your personal account and without the workspace
+  guard.
+- **Background sessions.** Two workspaces that share one Claude account share its background
+  service, and a background session (`claude --bg`) started in the second workspace may
+  carry the first one's `SQUADRN_WORKSPACE`, so the workspace guard checks it against the
+  wrong workspace. This is not verified yet; until it is, give each workspace that uses
+  background sessions its own account.
+- **Scripts.** Without a terminal on stdout, as in `claude -p … | jq`, the shim adds
+  `--setting-sources user`, so the project's `.claude/settings.json` and
+  `.claude/settings.local.json` are not loaded: a repository you did not write cannot run its
+  hooks or helpers in an unattended run. The workspace's settings from `squadrn.toml` still
+  apply, through `--settings`; put what the run needs, such as allowed commands, there.
 - **Agent versions.** Each release is tested with a range of Claude Code and Codex versions
   and accepts newer ones up to a ceiling: the next minor release of Claude Code, five minor
   releases ahead for Codex. `sqd version` prints both. With an agent outside the accepted

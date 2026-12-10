@@ -68,3 +68,23 @@ func TestPrevious(t *testing.T) {
 		t.Error("previous accepted a tag that is not a version")
 	}
 }
+
+// The first release has no previous one, as v0.1.0 skips its pre-releases: the commit list
+// starts at the root commit, not at the pre-release GoReleaser would find on its own.
+func TestSince(t *testing.T) {
+	prev, err := previous("v0.1.0", []string{"v0.1.0-rc.1", "v0.1.0-rc.2"})
+	if err != nil || prev != "" {
+		t.Fatalf("previous(v0.1.0) = %q, %v; want none", prev, err)
+	}
+	if got, err := since(prev, []string{"c6bf0d1"}); err != nil || got != "c6bf0d1" {
+		t.Errorf("since(none) = %q, %v; want the root commit", got, err)
+	}
+	if got, err := since("v0.1.0", []string{"c6bf0d1"}); err != nil || got != "v0.1.0" {
+		t.Errorf("since(v0.1.0) = %q, %v; want the tag", got, err)
+	}
+	for _, roots := range [][]string{nil, {"a", "b"}} {
+		if _, err := since("", roots); err == nil {
+			t.Errorf("since accepted %d root commits", len(roots))
+		}
+	}
+}

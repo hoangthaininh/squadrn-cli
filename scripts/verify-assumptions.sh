@@ -31,7 +31,7 @@ done
 
 OS="$(uname -s)"; ARCH="$(uname -m)"; TODAY="$(date +%Y-%m-%d)"
 [ -n "$OUT" ] || OUT="verification-$(echo "$OS" | tr 'A-Z' 'a-z')-$ARCH-$TODAY.md"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/srn-verify.XXXXXX")" || exit 1
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/squadrn-verify.XXXXXX")" || exit 1
 trap 'rm -rf "$WORK"' EXIT
 
 # Helpers
@@ -98,7 +98,8 @@ section "env" "Machine info (no hostname)."
   echo "codex:   $( [ $HAVE_CODEX = 1 ] && { command -v codex; run 15 codex --version 2>&1 | head -1; } | tr '\n' ' ' || echo 'none')"
   echo "go:      $(command -v go >/dev/null 2>&1 && go version || echo 'none')"
   echo "brew:    $(command -v brew >/dev/null 2>&1 && brew --prefix || echo 'none')"
-  echo "srn:     $(command -v srn 2>/dev/null || echo 'not installed')"
+  echo "squadrn: $(command -v squadrn 2>/dev/null || echo 'not installed')"
+  echo "sqd:     $(command -v sqd 2>/dev/null || echo 'not installed')"
 } | codeblock
 result env INFO "tool versions recorded"
 
@@ -198,7 +199,7 @@ $d"; done
   } | codeblock
   FAKE="$WORK/anthropic"; mkdir -p "$FAKE/configs"
   cat > "$FAKE/configs/default.json" <<'JSON'
-{"version":"1.0","authentication":{"type":"oidc_federation","federation_rule_id":"fdrl_srnverify","identity_token":{"source":"file","path":"/nonexistent/srn-verify-token"}},"organization_id":"00000000-0000-0000-0000-000000000000","workspace_id":"wrkspc_srnverify"}
+{"version":"1.0","authentication":{"type":"oidc_federation","federation_rule_id":"fdrl_squadrnverify","identity_token":{"source":"file","path":"/nonexistent/squadrn-verify-token"}},"organization_id":"00000000-0000-0000-0000-000000000000","workspace_id":"wrkspc_squadrnverify"}
 JSON
   TMPCFG2="$WORK/cfg-b"; mkdir -p "$TMPCFG2"
   a="$(cenv CLAUDE_CONFIG_DIR="$TMPCFG2" ANTHROPIC_CONFIG_DIR="$WORK/empty-anthropic" run 30 claude auth status 2>&1 | grep -E '"(loggedIn|authMethod)"' | tr -d ' \n')"
@@ -224,13 +225,13 @@ JSON
   section "doctor-sandbox-glob" "\`claude doctor\` with settings that have a Read(.env*) rule, sandbox on and a nonexistent key."
   TMPCFG3="$WORK/cfg-c"; mkdir -p "$TMPCFG3"
   cat > "$TMPCFG3/settings.json" <<'JSON'
-{"permissions":{"deny":["Read(.env*)"]},"sandbox":{"enabled":true},"srnVerifyUnknownKey":1}
+{"permissions":{"deny":["Read(.env*)"]},"sandbox":{"enabled":true},"squadrnVerifyUnknownKey":1}
 JSON
-  cenv CLAUDE_CONFIG_DIR="$TMPCFG3" run 60 claude doctor 2>&1 | grep -iE 'glob|srnVerifyUnknownKey|unknown|invalid|sandbox' > "$WORK/doctor.txt"
+  cenv CLAUDE_CONFIG_DIR="$TMPCFG3" run 60 claude doctor 2>&1 | grep -iE 'glob|squadrnVerifyUnknownKey|unknown|invalid|sandbox' > "$WORK/doctor.txt"
   codeblock < "$WORK/doctor.txt"
   if grep -qi 'glob' "$WORK/doctor.txt"; then result doctor-sandbox-glob INFO "doctor warns about the glob: guard-bash must block commands that read .env*"
   else result doctor-sandbox-glob INFO "no glob warning on $OS"; fi
-  if grep -q 'srnVerifyUnknownKey' "$WORK/doctor.txt"; then result doctor-unknown-key INFO "doctor reports the unknown key"
+  if grep -q 'squadrnVerifyUnknownKey' "$WORK/doctor.txt"; then result doctor-unknown-key INFO "doctor reports the unknown key"
   else result doctor-unknown-key INFO "doctor ignores the unknown key; squadrn checks key names itself"; fi
 
   # 7. VS Code
@@ -255,7 +256,7 @@ fi
 # 8. Codex
 if [ $HAVE_CODEX = 1 ]; then
   section "codex-config-flag" "\`codex -c key=value\` before and after the subcommand (--help and read-only commands only), and \`codex login status\` with an empty CODEX_HOME."
-  CH="$HOME/.srn-verify-codex-$$"; mkdir -p "$CH"
+  CH="$HOME/.squadrn-verify-codex-$$"; mkdir -p "$CH"
   {
     for s in login logout mcp plugin features completion update doctor exec review resume; do
       p="$(cenv CODEX_HOME="$CH" run 20 codex -c 'model="x"' "$s" --help 2>&1 | grep -v 'PATH aliases' | head -1)"
@@ -278,7 +279,7 @@ fi
 # 9. Stable binary path
 section "binary-path" "Compare Go's os.Executable and exec.LookPath through a Homebrew-style symlink (Cellar/<version>), then simulate an upgrade. Needs Go; without it, only records the symlink layout of an installed Homebrew formula."
 if command -v go >/dev/null 2>&1; then
-  G="$WORK/gobin"; mkdir -p "$G/src" "$G/p/Cellar/srnv/1/bin" "$G/p/bin"
+  G="$WORK/gobin"; mkdir -p "$G/src" "$G/p/Cellar/squadrnv/1/bin" "$G/p/bin"
   cat > "$G/src/main.go" <<'GO'
 package main
 
@@ -290,16 +291,16 @@ import (
 
 func main() {
 	e, _ := os.Executable()
-	l, _ := exec.LookPath("srnv")
+	l, _ := exec.LookPath("squadrnv")
 	fmt.Println("os.Executable=" + e)
 	fmt.Println("exec.LookPath=" + l)
 }
 GO
-  ( cd "$G/src" && go mod init srnv >/dev/null 2>&1 && go build -o "$G/p/Cellar/srnv/1/bin/srnv" . ) 2>&1 | head -5
-  ln -s ../Cellar/srnv/1/bin/srnv "$G/p/bin/srnv"
-  out="$(PATH="$G/p/bin:$PATH" srnv 2>&1)"
-  mkdir -p "$G/p/Cellar/srnv/2/bin"; mv "$G/p/Cellar/srnv/1/bin/srnv" "$G/p/Cellar/srnv/2/bin/srnv"; rm -rf "$G/p/Cellar/srnv/1"
-  ln -sfn ../Cellar/srnv/2/bin/srnv "$G/p/bin/srnv"
+  ( cd "$G/src" && go mod init squadrnv >/dev/null 2>&1 && go build -o "$G/p/Cellar/squadrnv/1/bin/squadrnv" . ) 2>&1 | head -5
+  ln -s ../Cellar/squadrnv/1/bin/squadrnv "$G/p/bin/squadrnv"
+  out="$(PATH="$G/p/bin:$PATH" squadrnv 2>&1)"
+  mkdir -p "$G/p/Cellar/squadrnv/2/bin"; mv "$G/p/Cellar/squadrnv/1/bin/squadrnv" "$G/p/Cellar/squadrnv/2/bin/squadrnv"; rm -rf "$G/p/Cellar/squadrnv/1"
+  ln -sfn ../Cellar/squadrnv/2/bin/squadrnv "$G/p/bin/squadrnv"
   exe="$(echo "$out" | sed -n 's/^os.Executable=//p')"; lp="$(echo "$out" | sed -n 's/^exec.LookPath=//p')"
   { echo "$out" | sed "s#$G#<tmp>#g"; echo "after upgrade: os.Executable exists: $([ -x "$exe" ] && echo yes || echo GONE); LookPath exists: $([ -x "$lp" ] && echo yes || echo GONE)"; } | codeblock
   if [ -x "$lp" ] && [ ! -x "$exe" ]; then result binary-path PASS "must use LookPath; os.Executable points into Cellar"
@@ -340,7 +341,7 @@ section "manual" "Assumptions that need a real sign-in or an interactive session
 cat <<'EOF' | codeblock
 1. Pro plan: sign in with a Pro account, open /model, record the model list (the deep tier on Pro).
 2. Hooks in the VS Code integrated terminal: run claude through the shim, try a command guard-bash must block.
-3. claudeMdExcludes: put a marker line in ~/.claude/CLAUDE.md, open a workspace, check /context before and after srn sync.
+3. claudeMdExcludes: put a marker line in ~/.claude/CLAUDE.md, open a workspace, check /context before and after sqd sync.
 4. Sandbox with pnpm install and Docker on Fedora 44 and macOS Intel.
 5. Codex keyring split by CODEX_HOME: sign in to two CODEX_HOMEs, sign out of one, check codex login status in both.
 6. processWrapper wraps agent view sessions dispatched with @<repo>; when the launcher exits 1, Claude Code shows the reason.

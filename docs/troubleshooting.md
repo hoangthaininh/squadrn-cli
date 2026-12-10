@@ -954,6 +954,25 @@ or a full disk under `~/.local/share/squadrn`.
 
 **Check:** `sqd doctor`
 
+## Known limits
+
+Some behavior has no error code, because squadrn does not see it or does it on purpose. The
+[README](../README.md#known-limits) lists every known limit; these three look like bugs:
+
+- **`claude -p` in a script ignores the project's `.claude/settings.json`.** Without a
+  terminal on stdout the shim adds `--setting-sources user`, so a repository you did not
+  write cannot run its hooks or helpers in an unattended run. `sqd which claude` shows the
+  flag in its `args` line when its own output is piped. The workspace's settings still
+  apply: put what the run needs in the workspace's section of `squadrn.toml`.
+- **A session dispatched from agent view with `@<repo>` runs with the wrong account.** When
+  the dispatching session was started with your default `~/.claude`, outside squadrn, the
+  new session has no launcher and no workspace guard. Start the session from the workspace
+  folder with `claude` instead.
+- **A background session in one workspace is refused or checked as another.** Two
+  workspaces that share one Claude account share its background service, and a session it
+  starts may carry the first workspace's `SQUADRN_WORKSPACE`. This is not verified yet; give
+  each workspace that uses `claude --bg` its own account.
+
 ## Report a bug
 
 When an entry does not help, or for `internal.unexpected`:

@@ -34,7 +34,7 @@ func excludeFilters(t *testing.T) []*regexp.Regexp {
 	return out
 }
 
-// TestChangelogFilters: maintenance types, and the ci and docscheck scopes of any type, stay
+// TestChangelogFilters: maintenance types, and the ci, docscheck and scripts scopes of any type, stay
 // out of the notes; GoReleaser drops a commit whose subject matches any exclude pattern.
 func TestChangelogFilters(t *testing.T) {
 	filters := excludeFilters(t)
@@ -49,7 +49,7 @@ func TestChangelogFilters(t *testing.T) {
 	for _, s := range []string{
 		"chore: bump", "ci: cache", "test(shim): more", "build(deps): bump x", "style: fmt", "refactor(cli): split",
 		"ci(release): group notes", "fix(ci): keep the check", "feat(docscheck): compare", "docs(docscheck): note",
-		"fix(ci)!: rename a job",
+		"fix(ci)!: rename a job", "fix(scripts): widen a column",
 	} {
 		if !excluded(s) {
 			t.Errorf("%q is in the notes", s)
@@ -57,7 +57,7 @@ func TestChangelogFilters(t *testing.T) {
 	}
 	for _, s := range []string{
 		"feat(cli): add init", "fix(install): explain", "feat(release)!: rename", "docs: guide", "perf(shim): faster",
-		"fix(cicd): kept", "feat: scaffold", "fix(release): mention ci(x) later",
+		"fix(cicd): kept", "feat: scaffold", "fix(release): mention ci(x) later", "fix(scriptsx): kept",
 	} {
 		if excluded(s) {
 			t.Errorf("%q is left out of the notes", s)
