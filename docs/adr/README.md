@@ -40,3 +40,4 @@ and its consequences. A record that changes an earlier decision says so.
 | 0033 | [Installing while only pre-releases exist, a signed install.sh, the cask after publishing](0033-install-and-release.md) |
 | 0034 | [GitHub workflows: one gate check, lint once, release preflight and provenance](0034-github-workflows.md) |
 | 0035 | [The commit-message skill follows the repository's convention](0035-commit-message-follows-the-repository.md) |
+| 0036 | [Guard and session hardening](0036-guard-and-session-hardening.md) |

@@ -78,7 +78,8 @@ func PluginFiles(binary string) (map[string][]byte, error) {
 
 // WriteCore puts files in core/<version>/plugins as one rename, replacing a folder already
 // there, so a shim starting meanwhile sees the old plugin or the new one, never part of it.
-// Between the two renames the folder is missing: a shim starting then unpacks it itself.
+// Where the file system cannot swap two folders in one step, the folder is missing between
+// two renames: a shim starting then unpacks it itself.
 func WriteCore(dirs xdg.Dirs, version string, files map[string][]byte) error {
 	target := agent.CoreDir(dirs, version)
 	for range 2 {
@@ -129,6 +130,13 @@ func placeCore(target string, files map[string][]byte, replace bool) error {
 	}
 	if !replace {
 		return os.Rename(tmp, versionDir)
+	}
+	// Swapping the two folders in one step leaves no moment without a plugin, so a session
+	// that loads meanwhile still gets its hooks; the old folder ends up in tmp, which the
+	// deferred removal deletes. Where the file system cannot swap, the old folder moves
+	// aside first (ADR 0036).
+	if fi, err := os.Lstat(versionDir); err == nil && fi.IsDir() && exchange(tmp, versionDir) == nil {
+		return state.SyncDir(core)
 	}
 	var aside string
 	if _, err := os.Lstat(versionDir); err == nil {

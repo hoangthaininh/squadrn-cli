@@ -11,6 +11,15 @@ cd $HOME/work/shared
 ! exec sqd internal launch $WORK/fake/claude
 stderr 'belongs to workspace "shared", this session runs for "acme"'
 
+# Setting SQUADRN_WORKSPACE to the folder's workspace does not make another account's
+# process its own.
+env SQUADRN_WORKSPACE=globex
+cd $HOME/work/acme/globex
+! exec sqd internal launch $WORK/fake/claude
+stderr 'belongs to workspace "globex", this session runs for "acme-claude"'
+! stdout .
+env SQUADRN_WORKSPACE=acme
+
 # In the session's own workspace, or outside every workspace, it runs.
 cd $HOME/work/acme/api
 exec sqd internal launch $WORK/fake/claude

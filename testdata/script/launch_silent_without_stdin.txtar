@@ -1,7 +1,7 @@
 # The launcher never reads stdin and prints nothing of its own: the program it runs gets
 # every byte of its input and is the only one to write.
 machine
-env SQUADRN_WORKSPACE=acme
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
 cd $HOME/work/acme
 stdin $WORK/input
 exec sqd internal launch /bin/cat

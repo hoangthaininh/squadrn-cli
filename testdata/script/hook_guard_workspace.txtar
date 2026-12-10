@@ -24,6 +24,14 @@ stdin elsewhere.json
 exec squadrn internal hook guard-workspace
 ! stderr .
 
+# SQUADRN_WORKSPACE is only a claim: naming the folder's workspace does not let another
+# account's session in.
+env SQUADRN_WORKSPACE=globex
+stdin globex.json
+! exec squadrn internal hook guard-workspace
+stderr 'belongs to workspace "globex", this session runs for "acme-claude"'
+env SQUADRN_WORKSPACE=acme
+
 # Without SQUADRN_WORKSPACE the account decides, as for the launcher.
 env SQUADRN_WORKSPACE=
 stdin globex.json
