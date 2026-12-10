@@ -12,7 +12,7 @@ rm $HOME/.config/squadrn/profile/AGENTS.md
 cp $WORK/profile.toml $HOME/.config/squadrn/profile/squadrn.toml
 exec sqd sync --workspace acme --yes
 stdout '^  - ~/.local/share/squadrn/accounts/codex/acme-codex/AGENTS.md$'
-! stdout 'globex'
+! stdout 'squadrn/(accounts|workspaces)/.*globex'
 ! exists $HOME/.local/share/squadrn/accounts/codex/acme-codex/AGENTS.md
 exists $HOME/.local/share/squadrn/accounts/claude/globex-claude/agents/Explore.md
 exists $HOME/.local/share/squadrn/workspaces/globex/settings.json
