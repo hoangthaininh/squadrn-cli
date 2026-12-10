@@ -106,7 +106,9 @@ func findGate(dir string, getenv func(string) string) (gate, string) {
 				g.argv, g.label, g.dir = []string{"/bin/sh", "-c", ws.Gate.Command}, ws.Gate.Command, dir
 			}
 		}
-	case errors.As(err, &missing) && missing.Code == "profile.not_found":
+	case errors.As(err, &missing) && (missing.Code == "profile.not_found" || missing.Code == "profile.no_snapshot"):
+		// Nothing approved, nothing to run: the gate reads only the snapshot sync approved
+		// (ADR 0037), never the profile folder as it is.
 	default:
 		return g, msg.Text("hook.log.gate_profile", nil)
 	}

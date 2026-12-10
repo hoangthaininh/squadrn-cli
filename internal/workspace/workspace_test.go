@@ -13,6 +13,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -350,5 +351,46 @@ func TestMachine_AdaptersInFixedOrder(t *testing.T) {
 	}
 	if !slices.Equal(names, []string{"claude", "codex"}) {
 		t.Errorf("Adapters = %v, want claude then codex", names)
+	}
+}
+
+// ADR 0037: Load reads the snapshot sync approved, never the profile folder as it is; one
+// snapshot per folder, so another profile folder needs its own sync.
+func TestLoad_ReadsOnlyTheApprovedSnapshot(t *testing.T) {
+	home := t.TempDir()
+	dirs := xdg.Dirs{Config: filepath.Join(home, "cfg"), State: filepath.Join(home, "state")}
+	env := map[string]string{}
+	getenv := func(k string) string { return env[k] }
+	folder := filepath.Join(dirs.Config, "profile")
+	code := func(err error) string {
+		var e *msg.Error
+		if errors.As(err, &e) {
+			return e.Code
+		}
+		return fmt.Sprint(err)
+	}
+
+	if _, err := Load(dirs, home, getenv, ""); code(err) != "profile.not_found" {
+		t.Errorf("no profile at all: %v", err)
+	}
+	writeFile(t, filepath.Join(folder, ProfileFile), "schema = 1\n")
+	if _, err := Load(dirs, home, getenv, ""); code(err) != "profile.no_snapshot" {
+		t.Errorf("profile without a snapshot: %v", err)
+	}
+	if err := state.WriteSnapshot(dirs.State, folder, []byte(accounts), "abc"); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Load(dirs, home, getenv, "")
+	if err != nil || len(m.Profile.Accounts) == 0 {
+		t.Fatalf("snapshot: %v", err)
+	}
+	if f, err := LoadFolder(dirs, home, getenv, ""); err != nil || len(f.Profile.Accounts) != 0 {
+		t.Errorf("LoadFolder reads the folder: %v", err)
+	}
+	other := filepath.Join(home, "other")
+	writeFile(t, filepath.Join(other, ProfileFile), accounts)
+	env["SQUADRN_PROFILE_DIR"] = other
+	if _, err := Load(dirs, home, getenv, ""); code(err) != "profile.no_snapshot" {
+		t.Errorf("another profile folder uses the snapshot of the first: %v", err)
 	}
 }

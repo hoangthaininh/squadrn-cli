@@ -521,22 +521,97 @@ init` without `--profile`.
 ### `profile.not_approved`
 
 ```text
-warning: profile HEAD 9b1d2e4f7a3c is not the commit you approved (3f2a9c1e8d0b)
-  Sync and the shim read the profile folder as it is, so changes nobody reviewed take effect.
+error: profile HEAD 9b1d2e4f7a3c is not the commit you approved (3f2a9c1e8d0b)
+  Agents keep the profile you approved last, and sync stops until you review these commits.
   Run: sqd profile pull to review them and approve them
 ```
 
-Exit code 3 (from `sqd doctor`; `sqd sync` prints it as a warning and goes on). The profile
-folder's HEAD is neither the `trusted_commit` in `config.toml` nor a commit before it: someone
-committed in the folder, or moved it with git, without `sqd profile pull`.
+Exit code 3 (from `sqd sync`, `account add --commit` and `workspace add --commit`; `sqd doctor`
+reports it as a warning). The profile folder's HEAD is neither the `trusted_commit` in
+`config.toml` nor a commit before it: someone committed in the folder, or a plain `git pull`
+moved it, without `sqd profile pull`. Agents and hooks are not affected: they keep running on
+the snapshot the last sync approved.
 
 **Fix:** run `sqd profile pull`. With nothing new upstream it shows the commits since the
 trusted commit with their diff and, once you approve, pins HEAD. This works without a remote
-too, for a profile started with `sqd init --template` and never pushed. If you did not make those
-commits, reset the folder to the trusted commit instead
+too, for a profile started with `sqd init --template` and never pushed. Then run `sqd sync`.
+If you did not make those commits, reset the folder to the trusted commit instead
 (`git -C ~/.config/squadrn/profile reset --hard <trusted_commit>`).
 
-**Check:** `sqd profile status` shows no untrusted commits; `sqd doctor` has no profile warning.
+**Check:** `sqd profile status` shows no untrusted commits; `sqd sync` runs.
+
+### `profile.uncommitted`
+
+```text
+error: profile has changes that are not committed
+  Only committed changes you approve reach agents; after this commit, sqd profile pull approves it.
+  Run: git -C ~/.config/squadrn/profile commit -a -m 'Update the profile'
+```
+
+Exit code 1 (from `sqd sync` and the `--commit` flag; `sqd doctor` reports it as a warning).
+`squadrn.toml`, `AGENTS.md` or a file in `policies/` has changes that are not committed, for
+example after `account add` without `--commit` or an edit by hand. sync applies only committed
+content you approved, and `--commit` would approve those changes without showing them.
+
+**Fix:** review the change with `git -C ~/.config/squadrn/profile diff`, commit it, run
+`sqd profile pull` to approve the commit, then `sqd sync`. To drop the change instead:
+`git -C ~/.config/squadrn/profile checkout -- squadrn.toml`. Next time, `sqd account add` and
+`sqd workspace add` with `--commit` commit and approve in one step.
+
+**Check:** `sqd profile status` shows `clean`.
+
+### `profile.no_snapshot`
+
+```text
+error: no approved profile on this machine yet
+  Agents and hooks run only on a profile you approved, and sync records it.
+  Run: sqd sync
+```
+
+Exit code 1. The shim, the launcher, the hooks and the commands that read the profile in use
+found no approved snapshot for this profile folder. It happens once after upgrading from
+v0.1.0-rc.1, which had no snapshot, and after pointing `profile_dir` or `SQUADRN_PROFILE_DIR`
+at another folder: each folder has its own snapshot.
+
+**Fix:** run `sqd sync`. With a trusted commit it writes the snapshot from that commit
+without asking again; a profile that is not a Git repository is shown in full and approved
+once.
+
+**Check:** `sqd which claude` in a workspace folder names the account.
+
+### `profile.not_synced`
+
+```text
+warning: the profile in use is not the one you approved
+  Agents and hooks read the copy the last sync approved; profile changes since then wait for sync.
+  Run: sqd sync
+```
+
+Exit code 3 (from `sqd doctor`). The snapshot agents run on comes from another commit than
+the profile's approved HEAD, as right after `sqd profile pull`; or, for a profile that is not
+a Git repository, `squadrn.toml` changed since the last sync.
+
+**Fix:** run `sqd sync` (`--dry-run` first to see the plan). For a profile without Git, sync
+shows the changed lines and asks before it uses them.
+
+**Check:** `sqd doctor` has no profile warning.
+
+### `profile.not_a_repo`
+
+```text
+error: profile at ~/.config/squadrn/profile is not a Git repository
+  The --commit flag records the change as a commit of the profile and approves it.
+  Run: git -C ~/.config/squadrn/profile init, then run the command again
+```
+
+Exit code 1, from `sqd account add --commit` and `sqd workspace add --commit`. Nothing was
+appended.
+
+**Fix:** run the command without `--commit`; `sqd sync` then shows the change and asks. Or
+make the folder a Git repository as the hint says, commit `squadrn.toml`, and run the command
+again with `--commit`.
+
+**Check:** `git -C ~/.config/squadrn/profile status` works.
 
 ## Workspaces
 

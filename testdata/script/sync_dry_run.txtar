@@ -66,6 +66,46 @@ auth  = "subscription"
 plan  = "max"
 agent = "claude"
 -- want --
+Changes to approve in ~/.config/squadrn/profile/squadrn.toml:
+  + schema = 1
+  + [account.acme-claude]
+  + agent = "claude"
+  + plan  = "max"
+  + auth  = "subscription"
+  + [account.globex-claude]
+  + agent = "claude"
+  + plan  = "max"
+  + auth  = "subscription"
+  + [account.home-claude]
+  + agent = "claude"
+  + plan  = "max"
+  + auth  = "subscription"
+  + [account.acme-codex]
+  + agent = "codex"
+  + auth  = "subscription"
+  + [workspace.acme]
+  + dir    = "~/work/acme"
+  + claude = "acme-claude"
+  + codex  = "acme-codex"
+  + [workspace.acme.agent]
+  + tier = "fast"
+  + [workspace.globex]
+  + dir    = "~/work/acme/globex"
+  + claude = "globex-claude"
+  + [workspace.shared]
+  + dir    = "~/work/shared"
+  + claude = "acme-claude"
+  + [workspace.home]
+  + dir    = "~/code"
+  + claude = "home-claude"
+  + [tier.claude.max]
+  + fast = "haiku"
+  + balanced = "sonnet"
+  + deep = "opus"
+  + [tier.codex]
+  + fast = "gpt-6-luna"
+  + balanced = "gpt-6.2-sol"
+  + deep = "gpt-6.2-sol"
 Plan for this machine
   + ~/.agents/skills/squadrn-commit-message/SKILL.md
   + ~/.agents/skills/squadrn-handoff/SKILL.md

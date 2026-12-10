@@ -60,7 +60,7 @@ func TestPlan_DisableRunsTheAgentUnchanged(t *testing.T) {
 // Step 2: a nested shim counts the hop and does not resolve again, even without a profile.
 func TestPlan_DepthIncrementsAndSkipsResolve(t *testing.T) {
 	f := newFixture(t)
-	if err := os.Remove(filepath.Join(f.dirs.Config, "profile", "squadrn.toml")); err != nil {
+	if err := os.Remove(f.snapshot()); err != nil {
 		t.Fatal(err)
 	}
 	for in, want := range map[string]string{"1": "2", "2": "3", "junk": "2", "-4": "2"} {
@@ -172,13 +172,20 @@ func TestPlan_OutsideAnyWorkspaceKeepsTheAccountEnv(t *testing.T) {
 
 func TestPlan_ProfileProblemsStopTheShim(t *testing.T) {
 	f := newFixture(t)
-	path := filepath.Join(f.dirs.Config, "profile", "squadrn.toml")
-	f.write(path, "schema = 1\n[account.Bad]\n", 0o600)
+	f.write(f.snapshot(), "schema = 1\n[account.Bad]\n", 0o600)
 	pr, _ := f.process("claude", "elsewhere")
 	if err := pr.run(); codeOf(err) != "profile.invalid" {
 		t.Errorf("broken profile: %v", err)
 	}
-	if err := os.Remove(path); err != nil {
+	// ADR 0037: without the snapshot sync writes, the shim stops even outside workspaces,
+	// whatever the profile folder holds; without a profile at all, it says so.
+	if err := os.Remove(f.snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	if err := pr.run(); codeOf(err) != "profile.no_snapshot" {
+		t.Errorf("no snapshot: %v", err)
+	}
+	if err := os.Remove(filepath.Join(f.dirs.Config, "profile", "squadrn.toml")); err != nil {
 		t.Fatal(err)
 	}
 	if err := pr.run(); codeOf(err) != "profile.not_found" {

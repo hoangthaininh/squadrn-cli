@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
 const profileBody = `schema = 1
@@ -53,7 +56,22 @@ func newMachine(t *testing.T, profile string) machine {
 	if err := os.WriteFile(path, []byte(profile), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return machine{home: home, env: map[string]string{"HOME": home, "SQUADRN_HOME": root}}
+	m := machine{home: home, env: map[string]string{"HOME": home, "SQUADRN_HOME": root}}
+	m.approve(t, profile)
+	return m
+}
+
+// approve writes body as the approved snapshot hooks read, as sync does (ADR 0037).
+func (m machine) approve(t *testing.T, body string) {
+	t.Helper()
+	dirs := xdg.DirsFor(m.home, m.getenv)
+	path := state.SnapshotPath(dirs.State, filepath.Join(dirs.Config, "profile"))
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (m machine) getenv(k string) string { return m.env[k] }

@@ -1,5 +1,6 @@
 # account list and show describe the profile's accounts; show never prints a secret value.
 fresh
+approve
 exec sqd account list
 stdout '^NAME +AGENT +PLAN +AUTH +DIR$'
 stdout '^acme-claude +claude +max +subscription +~/.local/share/squadrn/accounts/claude/acme-claude$'

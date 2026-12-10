@@ -28,6 +28,7 @@ grep '^\[account.beta-claude\]$' $HOME/.config/squadrn/profile/squadrn.toml
 grep '^plan  = "max"$' $HOME/.config/squadrn/profile/squadrn.toml
 exec sh -c 'ls -ld "$HOME/.local/share/squadrn/accounts/claude/beta-claude" | cut -c1-10'
 stdout '^drwx------$'
+approve
 exec sqd account show beta-claude
 stdout '^plan +max$'
 
