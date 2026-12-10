@@ -15,6 +15,15 @@ stderr '^  A profile repository has squadrn.toml at its root; the clone was remo
 stderr '^  Check the URL, or add squadrn.toml to that repository\.$'
 ! exists $HOME/.config/squadrn/profile
 
+# Into an empty folder that was there before, the clone's files go and the folder stays.
+mkdir $HOME/.config/squadrn/profile
+! exec sqd init --profile file://$WORK/docs --yes
+stderr '^error: file://\S+/docs holds no squadrn.toml$'
+exists $HOME/.config/squadrn/profile
+exec ls -A $HOME/.config/squadrn/profile
+! stdout .
+rm $HOME/.config/squadrn/profile
+
 cp $WORK/profile.toml $WORK/docs/squadrn.toml
 exec git -C $WORK/docs add .
 exec git -C $WORK/docs commit -q -m profile
