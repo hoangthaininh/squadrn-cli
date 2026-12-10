@@ -16,6 +16,7 @@ Flags:
       --claude account   Claude account of the workspace
       --codex account    Codex account of the workspace
       --color when       When to use color: auto, always or never (default auto)
+      --commit           Commit the change to the profile and approve it
       --dir path         The path of the folder the workspace owns
       --dry-run          Show changes without making them
   -h, --help             Show help for this command

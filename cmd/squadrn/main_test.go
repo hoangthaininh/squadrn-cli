@@ -42,6 +42,7 @@ func TestScript(t *testing.T) {
 		Dir: filepath.Join("..", "..", "testdata", "script"),
 		Cmds: map[string]func(*testscript.TestScript, bool, []string){
 			"machine": cmdMachine, "fresh": cmdFresh, "holdlock": cmdHoldLock, "snapshot": cmdSnapshot,
+			"approve": cmdApprove,
 		},
 	})
 }
@@ -91,8 +92,8 @@ deep = "gpt-6.2-sol"
 // fakeAgent stands in for a real agent: it prints its arguments and its environment.
 const fakeAgent = "#!/bin/sh\necho \"real $(basename \"$0\") args: $*\"\nenv | sort\n"
 
-// cmdMachine sets squadrn up as sync would, under HOME=$WORK/home: the profile, the account
-// folders, the workspace settings files, the shim folder linking claude and codex to this
+// cmdMachine sets squadrn up as sync would, under HOME=$WORK/home: the profile and its
+// approved snapshot, the account folders, the workspace settings files, the shim folder linking claude and codex to this
 // test binary, and fake real agents in $WORK/fake. PATH is the shim folder, the fake agents,
 // then the folder of the test commands; the workspace folders exist and the core plugin is
 // left for the shim to unpack.
@@ -107,6 +108,7 @@ func cmdMachine(ts *testscript.TestScript, neg bool, args []string) {
 		ts.Check(os.WriteFile(path, []byte(content), mode))
 	}
 	write(filepath.Join(home, ".config", "squadrn", "profile", "squadrn.toml"), machineProfile, 0o600)
+	ts.Check(state.WriteSnapshot(filepath.Join(home, ".local", "state", "squadrn"), filepath.Join(home, ".config", "squadrn", "profile"), []byte(machineProfile), ""))
 	for _, acct := range []string{"claude/acme-claude", "claude/globex-claude", "claude/home-claude", "codex/acme-codex"} {
 		ts.Check(os.MkdirAll(filepath.Join(data, "accounts", acct), 0o700))
 	}
@@ -221,6 +223,16 @@ func cmdFresh(ts *testscript.TestScript, neg bool, args []string) {
 // limit. What doctor looks for besides the agents is there too, so scripts do not depend on
 // the runner: the sandbox tools of Linux, and a git that answers at once (the macOS
 // /usr/bin/git is an xcrun stub that can take seconds on a cold runner).
+// fakeGit answers --version and fails everything else as git does outside a repository, so
+// the profile of cmdFresh is a folder that is not a Git repository.
+const fakeGit = `#!/bin/sh
+for arg; do
+	[ "$arg" = --version ] && { echo 'git version 2.47.1'; exit 0; }
+done
+echo 'fatal: not a git repository (or any of the parent directories): .git' >&2
+exit 128
+`
+
 var freshPrograms = sync.OnceValues(func() (string, error) {
 	dir, err := os.MkdirTemp("", "squadrn-fresh")
 	if err != nil {
@@ -228,7 +240,7 @@ var freshPrograms = sync.OnceValues(func() (string, error) {
 	}
 	programs := map[string]string{
 		"claude": versionedAgent, "codex": versionedAgent,
-		"bwrap": "#!/bin/sh\n", "socat": "#!/bin/sh\n", "git": "#!/bin/sh\necho 'git version 2.47.1'\n",
+		"bwrap": "#!/bin/sh\n", "socat": "#!/bin/sh\n", "git": fakeGit,
 	}
 	for name, body := range programs {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil { //nolint:gosec // a test program
@@ -237,6 +249,19 @@ var freshPrograms = sync.OnceValues(func() (string, error) {
 	}
 	return dir, nil
 })
+
+// cmdApprove copies the profile folder's squadrn.toml into the approved snapshot agents and
+// hooks read, as sync does once the content is approved (ADR 0037).
+func cmdApprove(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 0 {
+		ts.Fatalf("usage: approve")
+	}
+	home := ts.Getenv("HOME")
+	dir := filepath.Join(home, ".config", "squadrn", "profile")
+	data, err := os.ReadFile(filepath.Join(dir, "squadrn.toml")) //nolint:gosec // the script's own profile
+	ts.Check(err)
+	ts.Check(state.WriteSnapshot(filepath.Join(home, ".local", "state", "squadrn"), dir, data, ""))
+}
 
 // cmdHoldLock takes squadrn's process lock in $HOME/.local/state/squadrn until the script
 // ends, as another sync running would.

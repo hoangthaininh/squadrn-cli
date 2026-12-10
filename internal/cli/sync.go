@@ -87,13 +87,29 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		}
 		state.Sweep(time.Hour, filepath.Join(dirs.Data, "core"), agent.ShimDir(dirs))
 	}
-	m, err := workspace.Load(dirs, home, a.getenv, Version())
+	// Sync applies only content a person approved, and records it as the snapshot agents and
+	// hooks read (ADR 0037).
+	r, err := a.profileRepo()
 	if err != nil {
 		return err
 	}
-	// Sync reads the profile folder as it is; trusted_commit only says what was reviewed.
-	if e := a.notApproved(ctx); e != nil {
-		p.Warn(e)
+	src, err := a.approvedContent(ctx, r)
+	if err != nil {
+		return err
+	}
+	m := workspace.Machine{Profile: src.prof, Dirs: dirs, Version: Version()}
+	var ask bool // a local profile changed since the last snapshot: the confirmation approves it
+	if src.local {
+		var diff []string
+		if diff, ask, err = snapshotChanges(dirs.State, r.dir, src.data); err != nil {
+			return err
+		}
+		if ask {
+			p.Line(msg.Text("profile.changes", map[string]string{"path": p.Path(r.path)}))
+			for _, line := range diff {
+				p.Line(line)
+			}
+		}
 	}
 	if o.workspace != "" {
 		if _, ok := m.Profile.Workspaces[o.workspace]; !ok {
@@ -102,6 +118,9 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 	}
 	if m.Host, err = a.host(home, dirs); err != nil {
 		return err
+	}
+	if !src.local {
+		m.Host.Instructions = src.instructions // AGENTS.md of the approved commit, not of the folder
 	}
 	installs, err := checkAgents(ctx, m, o.force)
 	if err != nil {
@@ -146,14 +165,23 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		}
 		return p.JSON(a.command, syncJSON(pl, applied, kept), nil)
 	}
-	if len(pl) == 0 {
+	if len(pl) == 0 && !ask {
+		if !o.dryRun {
+			if err := writeSnapshot(dirs.State, r.dir, src); err != nil {
+				return err
+			}
+		}
 		return result(0)
 	}
 	if o.dryRun {
 		p.Line(msg.Text("apply.dry_run", nil))
 		return result(0)
 	}
-	ok, err := p.Confirm(msg.Text("plan.confirm", nil), false)
+	question := msg.Text("plan.confirm", nil)
+	if len(pl) == 0 {
+		question = msg.Text("profile.approve_confirm", nil)
+	}
+	ok, err := p.Confirm(question, false)
 	if err != nil {
 		return err
 	}
@@ -161,15 +189,21 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		p.Cancelled()
 		return nil
 	}
-	sig, stop := signal.NotifyContext(ctx, os.Interrupt)
-	defer stop()
-	if err := pl.Apply(manifest, state.ApplyOptions{Stamp: time.Now(), Done: sig.Done()}); err != nil {
-		if errors.Is(err, state.ErrInterrupted) {
-			return ui.ErrCancelled
+	if len(pl) > 0 {
+		sig, stop := signal.NotifyContext(ctx, os.Interrupt)
+		defer stop()
+		if err := pl.Apply(manifest, state.ApplyOptions{Stamp: time.Now(), Done: sig.Done()}); err != nil {
+			if errors.Is(err, state.ErrInterrupted) {
+				return ui.ErrCancelled
+			}
+			return err
 		}
+		p.Line(msg.Text("apply.done", map[string]string{"count": strconv.Itoa(len(pl))}))
+	}
+	// Last, so agents never run on a profile whose files are not written yet.
+	if err := writeSnapshot(dirs.State, r.dir, src); err != nil {
 		return err
 	}
-	p.Line(msg.Text("apply.done", map[string]string{"count": strconv.Itoa(len(pl))}))
 	return result(len(pl))
 }
 

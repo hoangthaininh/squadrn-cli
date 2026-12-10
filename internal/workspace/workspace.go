@@ -14,6 +14,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/config"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -144,8 +145,33 @@ func (m Machine) CheckSynced(ws profile.Workspace, a profile.Agent) error {
 	return nil
 }
 
-// Load reads the profile this machine uses.
+// Load reads the profile this machine runs on: the approved snapshot sync wrote, never the
+// profile folder as it is, so a change nobody approved (a plain git pull, an edit) takes no
+// effect (ADR 0037). Without a snapshot it stops with profile.no_snapshot, or with
+// profile.not_found when there is no profile at all; the shim, the launcher and the hooks
+// then fail closed as for a broken profile (ADR 0015).
 func Load(dirs xdg.Dirs, home string, getenv func(string) string, version string) (Machine, error) {
+	path, err := ProfilePath(dirs, home, getenv)
+	if err != nil {
+		return Machine{}, err
+	}
+	p, err := profile.Load(state.SnapshotPath(dirs.State, filepath.Dir(path)), home)
+	var missing *msg.Error
+	if errors.As(err, &missing) && missing.Code == "profile.not_found" {
+		if _, statErr := os.Stat(path); errors.Is(statErr, fs.ErrNotExist) {
+			return Machine{}, msg.New("profile.not_found", map[string]string{"path": path})
+		}
+		return Machine{}, msg.New("profile.no_snapshot", nil)
+	}
+	if err != nil {
+		return Machine{}, err
+	}
+	return Machine{Profile: p, Dirs: dirs, Version: version}, nil
+}
+
+// LoadFolder reads squadrn.toml in the profile folder as it is, approved or not: for the
+// commands that change it or show it, never for what runs an agent or a hook.
+func LoadFolder(dirs xdg.Dirs, home string, getenv func(string) string, version string) (Machine, error) {
 	path, err := ProfilePath(dirs, home, getenv)
 	if err != nil {
 		return Machine{}, err

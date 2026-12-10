@@ -14,6 +14,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -146,6 +147,7 @@ func newFixture(t *testing.T) *fixture {
 	f.env["PATH"] = shims + ":" + f.bin + ":" + shared
 	claudePath, codexPath := filepath.Join(shared, "claude"), filepath.Join(shared, "codex")
 	write(filepath.Join(home, ".config", "squadrn", "profile", "squadrn.toml"), fixtureProfile, 0o600)
+	write(state.SnapshotPath(dirs.State, filepath.Join(home, ".config", "squadrn", "profile")), fixtureProfile, 0o600)
 	m, err := workspace.Load(dirs, home, getenv, "1.0.0")
 	if ve := (*profile.ValidationError)(nil); errors.As(err, &ve) {
 		t.Fatalf("%+v", ve.Problems)

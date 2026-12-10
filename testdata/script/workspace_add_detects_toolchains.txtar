@@ -16,6 +16,7 @@ exec sqd workspace add beta --dir $HOME/work/beta --claude acme-claude --yes
 stdout '^Added workspace beta to the profile\.$'
 stdout '^Next: sqd sync$'
 grep '^# command = "pnpm typecheck"$' $HOME/.config/squadrn/profile/squadrn.toml
+approve
 exec sqd workspace show beta
 stdout '^toolchains +pnpm, go$'
 

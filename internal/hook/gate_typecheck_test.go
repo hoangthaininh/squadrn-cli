@@ -207,6 +207,7 @@ func TestGate_KilledBySignalBlocks(t *testing.T) {
 	path := filepath.Join(m.home, "sq", "config", "profile", "squadrn.toml")
 	body := strings.Replace(gateProfile, `command = "echo broken >&2; exit 3"`, `command = "echo dying; kill -KILL $$"`, 1)
 	writeFiles(t, filepath.Dir(path), map[string]string{"squadrn.toml": body})
+	m.approve(t, body)
 	code, stdout, stderr := m.main(t, GateTypecheck, stop(filepath.Join(m.home, "acme")))
 	reason := gateReason(t, code, stdout, stderr)
 	if !strings.Contains(reason, "was stopped by signal killed in") || !strings.Contains(reason, "dying\n") {

@@ -2,6 +2,7 @@
 # the error in text, under the profile line of doctor, and as problems in every JSON.
 fresh
 exec sh -c 'printf "[account.bad-one]\nagent = \"claude\"\nplan = \"maxx\"\nauth = \"subscription\"\n[account.bad-two]\nagent = \"codex\"\nauth = \"nope\"\n" >> "$HOME/.config/squadrn/profile/squadrn.toml"'
+approve
 
 ! exec sqd workspace list
 stderr '^  account.bad-one.plan: must be pro, max, ultra, team, enterprise or api$'

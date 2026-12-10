@@ -20,8 +20,16 @@ exec squadrn internal hook gate-typecheck
 ! exists $HOME/work/acme/web/typecheck-ran
 ! exists $HOME/work/acme/web/vet-ran
 
-# With gate.command, the gate runs it in the session's folder and blocks while it fails.
+# A gate.command in the profile folder that nobody approved does not run either: the hook
+# reads the approved snapshot sync writes (ADR 0037).
 exec sh -c 'printf "[workspace.acme.gate]\ncommand = \"go vet ./...\"\n" >> "$HOME/.config/squadrn/profile/squadrn.toml"'
+stdin stop.json
+exec squadrn internal hook gate-typecheck
+! stdout .
+! exists $HOME/work/acme/web/vet-ran
+
+# Once approved, the gate runs it in the session's folder and blocks while it fails.
+approve
 stdin stop.json
 exec squadrn internal hook gate-typecheck
 stdout '^\{"decision":"block","reason":"The gate go vet \./\.\.\. exited with status 1 in \S+/work/acme/web\. Fix what it reports first\.\\n\\nmain\.go:3: bad format\\n"\}$'

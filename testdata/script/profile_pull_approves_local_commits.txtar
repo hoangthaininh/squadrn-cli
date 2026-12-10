@@ -1,5 +1,5 @@
-# Sync and the shim read the profile folder as it is, so a commit nobody approved is
-# reported by sync and doctor; profile pull shows it and pins it once approved (ADR 0029).
+# A commit nobody approved stops sync and is reported by doctor, and agents keep the profile
+# approved last; profile pull shows it and pins it once approved (ADR 0029, ADR 0037).
 fresh
 rm $HOME/.config/squadrn
 rm $WORK/fake/git
@@ -18,11 +18,15 @@ exec sqd init --profile file://$WORK/remote --yes
 # A commit made in the profile folder is not approved yet.
 cp $WORK/v2.toml $HOME/.config/squadrn/profile/squadrn.toml
 exec git -C $HOME/.config/squadrn/profile commit -q -am 'add globex'
-exec sh -c 'sqd sync --dry-run || true'
-stderr '^warning: profile HEAD [0-9a-f]{12} is not the commit you approved \([0-9a-f]{12}\)$'
+! exec sqd sync --dry-run
+stderr '^error: profile HEAD [0-9a-f]{12} is not the commit you approved \([0-9a-f]{12}\)$'
 stderr '^  Run: sqd profile pull to review them and approve them$'
+! exec sqd sync --yes
+stderr 'is not the commit you approved'
 ! exec sqd doctor
 stdout 'profile HEAD [0-9a-f]{12} is not the commit you approved'
+exec sqd account list
+! stdout globex-claude
 
 exec sqd profile pull --yes
 stdout '^  [0-9a-f]+ add globex$'
@@ -30,7 +34,7 @@ stdout '^\+\[account\.globex-claude\]$'
 stdout '^Profile is at [0-9a-f]{12}, now the trusted commit\.$'
 exec sh -c 'grep -qx "trusted_commit = \"$(git -C "$HOME/.config/squadrn/profile" rev-parse HEAD)\"" "$HOME/.config/squadrn/config.toml" && echo pinned'
 stdout '^pinned$'
-exec sh -c 'sqd sync --dry-run || true'
+exec sqd sync --dry-run
 ! stderr 'not the commit you approved'
 exec sqd profile pull --yes
 stdout '^Profile is up to date\.$'

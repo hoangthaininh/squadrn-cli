@@ -8,6 +8,7 @@ import (
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -67,6 +68,7 @@ func newFixture(t testing.TB) *fixture {
 	}
 	f.self = self
 	f.write(filepath.Join(f.dirs.Config, "profile", "squadrn.toml"), sampleProfile, 0o600)
+	f.write(f.snapshot(), sampleProfile, 0o600)
 	for _, name := range []string{"claude", "codex"} {
 		f.write(filepath.Join(f.bin, name), "#!/bin/sh\n", 0o755)
 		f.link(f.self, filepath.Join(agent.ShimDir(f.dirs), name))
@@ -143,4 +145,9 @@ func (f *fixture) process(name, dir string, args ...string) (process, *execCall)
 			return nil
 		},
 	}, call
+}
+
+// snapshot is the approved squadrn.toml the shim reads, as sync writes it (ADR 0037).
+func (f *fixture) snapshot() string {
+	return state.SnapshotPath(f.dirs.State, filepath.Join(f.dirs.Config, "profile"))
 }

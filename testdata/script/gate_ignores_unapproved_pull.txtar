@@ -1,0 +1,75 @@
+# A gate.command that arrives by a plain git pull in the profile folder does not run: hooks
+# read the snapshot sync wrote from the approved commit, and sync refuses the new HEAD until
+# profile pull approves it (ADR 0037).
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+exec git init -q $WORK/remote
+cp $WORK/v1.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote add .
+exec git -C $WORK/remote commit -q -m first
+exec sqd init --profile file://$WORK/remote --yes
+exec sqd sync --yes
+exec printf '{"hook_event_name":"Stop","cwd":"%s/work/acme","stop_hook_active":false}' $HOME
+cp stdout stop.json
+env SQUADRN_WORKSPACE=acme
+
+# A teammate adds a gate; here it comes in by git pull, which nobody reviewed.
+cp $WORK/v2.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote commit -q -am 'add a gate'
+exec git -C $HOME/.config/squadrn/profile pull -q --ff-only
+grep 'gate-ran' $HOME/.config/squadrn/profile/squadrn.toml
+stdin stop.json
+exec squadrn internal hook gate-typecheck
+! stdout .
+! exists $HOME/work/acme/gate-ran
+
+# Sync refuses it rather than apply it, and points at the review.
+! exec sqd sync --yes
+stderr '^error: profile HEAD [0-9a-f]{12} is not the commit you approved \([0-9a-f]{12}\)$'
+stderr '^  Run: sqd profile pull to review them and approve them$'
+stdin stop.json
+exec squadrn internal hook gate-typecheck
+! exists $HOME/work/acme/gate-ran
+
+# Reviewed and approved, then synced, the gate runs.
+exec sqd profile pull --yes
+stdout '^\+command = "touch gate-ran; exit 1"$'
+! exec sqd doctor
+stdout 'profile in use is not the one you approved'
+exec sqd sync --yes
+stdin stop.json
+exec squadrn internal hook gate-typecheck
+stdout '"decision":"block"'
+exists $HOME/work/acme/gate-ran
+
+-- v1.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "acme-claude"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+-- v2.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "acme-claude"
+[workspace.acme.gate]
+command = "touch gate-ran; exit 1"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"

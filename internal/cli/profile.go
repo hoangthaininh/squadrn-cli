@@ -187,21 +187,6 @@ func approved(ctx context.Context, dir, trusted, commit string) bool {
 	return trusted != "" && commit != "" && isAncestor(ctx, dir, commit, trusted)
 }
 
-// notApproved is profile.not_approved when the profile's HEAD is not a commit the user
-// approved, else nil. Without a repository, a commit or a trusted_commit there is nothing to
-// compare, and nil too.
-func (a *app) notApproved(ctx context.Context) *msg.Error {
-	r, err := a.profileRepo()
-	if err != nil || r.cfg.TrustedCommit == "" {
-		return nil
-	}
-	head := gitHead(ctx, r.dir)
-	if head == "" || approved(ctx, r.dir, r.cfg.TrustedCommit, head) {
-		return nil
-	}
-	return msg.New("profile.not_approved", map[string]string{"head": short(head), "trusted": short(r.cfg.TrustedCommit)})
-}
-
 // checkCommit validates the profile at commit in memory, with the files of that commit,
 // and when config.toml asks for it, the signature of every new commit.
 func checkCommit(ctx context.Context, r profileRepo, commit string, commits []string) error {
