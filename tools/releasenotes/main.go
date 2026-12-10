@@ -2,8 +2,9 @@
 // adds: a pre-release warning with its install command, the agent versions this release was
 // tested with, and the tracked docs sections that changed since the previous release (spec
 // "Bảo mật và chuỗi cung ứng"). With -previous it prints that previous tag instead, for
-// GORELEASER_PREVIOUS_TAG, so the commit list starts from the same tag. The maintainer's
-// tool, run by release.yml from the repository root; it is not part of the squadrn binary.
+// GORELEASER_PREVIOUS_TAG, so the commit list starts from the same tag; with no previous
+// release, the root commit. The maintainer's tool, run by release.yml from the repository
+// root; it is not part of the squadrn binary.
 package main
 
 import (
@@ -39,7 +40,15 @@ func run(tagName string, onlyPrevious bool) error {
 		return err
 	}
 	if onlyPrevious {
-		fmt.Println(prev)
+		roots, err := git("rev-list", "--max-parents=0", "HEAD")
+		if err != nil {
+			return err
+		}
+		start, err := since(prev, strings.Fields(roots))
+		if err != nil {
+			return err
+		}
+		fmt.Println(start)
 		return nil
 	}
 	data, err := os.ReadFile(docsTOML)
@@ -62,6 +71,19 @@ func run(tagName string, onlyPrevious bool) error {
 	}
 	fmt.Print(n.render())
 	return nil
+}
+
+// since is where the commit list starts: the previous tag, or the root commit when there is
+// none. Without it GoReleaser falls back to git describe, which for the first release finds
+// its last pre-release and drops every commit before that from the notes.
+func since(prev string, roots []string) (string, error) {
+	switch {
+	case prev != "":
+		return prev, nil
+	case len(roots) == 1:
+		return roots[0], nil
+	}
+	return "", fmt.Errorf("no previous tag, and the history has %d root commits instead of one", len(roots))
 }
 
 // testedAgents is the tested range and ceiling of each agent, from the data the binary
