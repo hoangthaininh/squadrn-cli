@@ -3,10 +3,13 @@ fresh
 exec sqd sync --yes
 stdout '^Applied \d+ changes\.$'
 exec sqd sync --yes
-cmp stdout nothing
+cmp stdout synced
 ! stderr .
 exec sqd sync --dry-run
 cmp stdout nothing
 
+-- synced --
+Nothing to change.
+Next: sqd doctor
 -- nothing --
 Nothing to change.

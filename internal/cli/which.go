@@ -123,8 +123,12 @@ func (a *app) runWhich(name string) error {
 	if len(lines) == 0 {
 		rows = append(rows, []string{msg.Text("field.env", nil), none})
 	}
-	rows = append(rows, []string{msg.Text("field.reason", nil), pl.Reason})
+	// The reason is for scripts, in the JSON; the sentence above says it in words.
 	p.Table(rows[0], rows[1:])
+	if pl.Reason == shim.ReasonNotAllowed {
+		p.Line(msg.Text("which.allow", map[string]string{"agent": name, "workspace": pl.Workspace.Name}))
+		p.Line(msg.Text("which.disable_once", map[string]string{"agent": name}))
+	}
 	return err
 }
 

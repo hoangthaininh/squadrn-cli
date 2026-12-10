@@ -129,8 +129,8 @@ func checkStartUpper(t *testing.T, where, s string) {
 	}
 }
 
-// checkRun: a command (lowercase first word, no trailing period) with an optional note that
-// continues it, or, when no command fixes the problem, an explanation sentence.
+// checkRun: a bare command (lowercase first word, no trailing period) that runs as it is, or,
+// when no command fixes the problem, an explanation sentence.
 func checkRun(t *testing.T, where, run, note string) {
 	t.Helper()
 	if run == "" {
@@ -140,7 +140,7 @@ func checkRun(t *testing.T, where, run, note string) {
 	if unicode.IsUpper(rune(run[0])) || strings.HasSuffix(run, ".") || strings.HasSuffix(run, ",") {
 		t.Errorf("%s: a command starts lowercase and has no trailing punctuation (%q)", where, run)
 	}
-	if note != "" && (note[0] != ' ' && note[0] != ',' || strings.HasSuffix(note, ".")) {
-		t.Errorf("%s: a note continues the command and has no trailing period (%q)", where, note)
+	if note != "" {
+		t.Errorf("%s: a Run: line is a bare command; put the prose in the reason (%q)", where, note)
 	}
 }

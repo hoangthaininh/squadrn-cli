@@ -43,6 +43,51 @@ func TestNext_PrintsTheCommandOnStdout(t *testing.T) {
 	}
 }
 
+func TestNextSteps_OneIsNextSeveralAreNumbered(t *testing.T) {
+	one := newHarness(t, Options{}, false)
+	one.p.NextSteps([]string{"sqd sync"})
+	many := newHarness(t, Options{}, false)
+	many.p.NextSteps([]string{"sqd account login acme", "sqd sync"})
+	quiet := newHarness(t, Options{Quiet: true}, false)
+	quiet.p.NextSteps([]string{"sqd sync"})
+
+	if got := one.stdout(t); got != "Next: sqd sync\n" {
+		t.Errorf("one = %q", got)
+	}
+	if got, want := many.stdout(t), "Next steps:\n  1. sqd account login acme\n  2. sqd sync\n"; got != want {
+		t.Errorf("many = %q, want %q", got, want)
+	}
+	if got := quiet.stdout(t); got != "" {
+		t.Errorf("quiet = %q", got)
+	}
+}
+
+func TestFix_PrintsTheCodeAndTheCommandUnderTheStatusLine(t *testing.T) {
+	h := newHarness(t, Options{}, false)
+
+	h.p.Status("fail", "codex", "acme-codex is not signed in")
+	h.p.Fix("fail", msg.New("auth.signed_out", map[string]string{"account": "acme-codex"}))
+	h.p.Fix("warn", msg.New("state.locked", nil))
+
+	want := "  fail  codex   acme-codex is not signed in\n" +
+		"                auth.signed_out  Run: sqd account login acme-codex\n" +
+		"                state.locked  Wait for it to finish, then run the command again.\n"
+	if got := h.stdout(t); got != want {
+		t.Fatalf("stdout = %q, want %q", got, want)
+	}
+}
+
+func TestFix_QuietKeepsFailuresOnly(t *testing.T) {
+	h := newHarness(t, Options{Quiet: true}, false)
+
+	h.p.Fix("warn", msg.New("state.locked", nil))
+	h.p.Fix("fail", msg.New("state.locked", nil))
+
+	if got := h.stdout(t); strings.Count(got, "\n") != 1 {
+		t.Fatalf("stdout = %q, want the failure only", got)
+	}
+}
+
 func TestTable_AlignsColumnsAndEscapesCells(t *testing.T) {
 	h := newHarness(t, Options{}, false)
 
@@ -195,8 +240,8 @@ func TestJSON_SplitsHintAndNote(t *testing.T) {
 	}{
 		{"command only", msg.New("state.core_missing", map[string]string{"version": "1.0.0"}), "sqd sync", ""},
 		{"note only", msg.New("state.locked", nil), "", "Wait for it to finish, then run the command again."},
-		{"command and note", msg.New("internal.unexpected", map[string]string{"summary": "x"}), "sqd doctor --json", ", then attach the output to a GitHub issue"},
-		{"unknown code", msg.New("made.up", nil), "sqd doctor --json", ", then attach the output to a GitHub issue"},
+		{"internal error", msg.New("internal.unexpected", map[string]string{"summary": "x"}), "sqd doctor --json", ""},
+		{"unknown code", msg.New("made.up", nil), "sqd doctor --json", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

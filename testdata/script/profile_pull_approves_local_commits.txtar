@@ -19,10 +19,10 @@ exec sqd init --profile file://$WORK/remote --yes
 cp $WORK/v2.toml $HOME/.config/squadrn/profile/squadrn.toml
 exec git -C $HOME/.config/squadrn/profile commit -q -am 'add globex'
 exec sh -c 'sqd sync --dry-run || true'
-stderr '^warning: profile HEAD [0-9a-f]{12} is not the commit you approved \([0-9a-f]{12}\)$'
-stderr '^  Run: sqd profile pull to review them and approve them$'
+stderr '^warning: checked-out commit [0-9a-f]{7} is not the one you approved \([0-9a-f]{7}\)$'
+stderr '^  Run: sqd profile pull$'
 ! exec sqd doctor
-stdout 'profile HEAD [0-9a-f]{12} is not the commit you approved'
+stdout '^  warn  profile checked-out commit [0-9a-f]{7} is not the one you approved'
 
 exec sqd profile pull --yes
 stdout '^  [0-9a-f]+ add globex$'

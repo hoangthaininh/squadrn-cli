@@ -37,3 +37,11 @@ cd $HOME/work/acme
 ! exec sqd env --format csh
 stderr 'invalid value "csh" for --format'
 stderr 'Use sh, fish or json.'
+
+# --json with --format sh or fish asks for two outputs: a usage error, not a silent choice.
+! exec sqd env --json --format fish
+stdout '"message": "--json and --format fish cannot be used together"'
+exec sh -c 'sqd env --json --format sh > /dev/null; echo "exit $?"'
+stdout '^exit 2$'
+exec sqd env --json --format json
+stdout '"SQUADRN_WORKSPACE": "acme"'

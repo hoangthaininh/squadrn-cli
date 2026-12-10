@@ -58,10 +58,15 @@ func Render(e *Error) (what, why, run string) {
 	return c.what.format(args), why, command + note
 }
 
-// RunParts splits the Run: entry of e into the command and the prose after it. command is
-// empty when no command fixes the problem; note is then the explanation to print instead.
+// RunParts splits the Run: entry of e into the command and the note. command is empty when
+// no command fixes the problem; note is then the explanation to print instead. A usage error
+// whose Args hold "fix" runs that command, such as the command line with a typo corrected,
+// instead of the help.
 func RunParts(e *Error) (command, note string) {
 	c, args := lookup(e)
+	if e.Code == "usage.invalid" && args["fix"] != "" {
+		return Escape(args["fix"]), ""
+	}
 	return fill(c.run, args), fill(c.note, args)
 }
 

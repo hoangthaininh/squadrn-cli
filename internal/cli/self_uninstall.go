@@ -123,20 +123,20 @@ func (a *app) runSelfUninstall(ctx context.Context, o uninstallOptions) error {
 		return nil
 	}
 	ok, err := p.Confirm(msg.Text("uninstall.confirm", nil), false)
-	if err != nil || !ok {
-		if err == nil {
-			p.Cancelled()
-		}
+	if err != nil {
 		return err
+	}
+	if !ok {
+		return ui.ErrDeclined
 	}
 	if o.purge && len(u.accountFolders()) > 0 {
 		p.Line(msg.Text("uninstall.purge_hint", nil))
 		ok, err := p.Confirm(msg.Text("uninstall.purge_confirm", map[string]string{"count": strconv.Itoa(len(u.accountFolders()))}), false)
-		if err != nil || !ok {
-			if err == nil {
-				p.Cancelled()
-			}
+		if err != nil {
 			return err
+		}
+		if !ok {
+			return ui.ErrDeclined
 		}
 	}
 	a.stopSupervisors(ctx, p, u.claude, dirs)

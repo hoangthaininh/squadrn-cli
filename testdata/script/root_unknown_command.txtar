@@ -1,13 +1,16 @@
-# An unknown command fails in three parts on stderr, suggests the nearest name, prints nothing
-# on stdout and exits 2.
+# An unknown command fails in three parts on stderr, suggests the nearest name with the
+# command line corrected, prints nothing on stdout and exits 2.
 ! exec sqd vrsion
 ! stdout .
 cmp stderr unknown.txt
 
-# An unknown flag fails the same way.
+# An unknown flag fails the same way, with the nearest flag when one is close.
 ! exec sqd --nope
 ! stdout .
 cmp stderr flag.txt
+! exec sqd sync --dry-rn
+! stdout .
+cmp stderr near_flag.txt
 
 # A command that takes no arguments rejects one and points at its own help.
 ! exec sqd version extra
@@ -22,26 +25,26 @@ cmp stderr nomatch.txt
 ! exec sqd hlep
 cmp stderr help.txt
 
-# Cobra's hidden completion commands are unknown until shell completion lands.
-! exec sqd __complete version ''
-! stdout .
-stderr '^error: unknown command "__complete"$'
-! exec sqd __completeNoDesc version ''
-! stdout .
-stderr '^error: unknown command "__completeNoDesc"$'
+# Cobra's hidden completion command answers the scripts of sqd completion.
+exec sqd __complete vers
+stdout '^version\t'
 
 -- help.txt --
 error: unknown command "hlep"
   Did you mean "help"?
-  Run: sqd --help
+  Run: sqd help
 -- unknown.txt --
 error: unknown command "vrsion"
   Did you mean "version"?
-  Run: sqd --help
+  Run: sqd version
 -- flag.txt --
 error: unknown flag --nope
   Check the flags for this command.
   Run: sqd --help
+-- near_flag.txt --
+error: unknown flag --dry-rn
+  Did you mean "--dry-run"?
+  Run: sqd sync --dry-run
 -- argument.txt --
 error: unexpected argument "extra"
   Check the arguments this command takes.

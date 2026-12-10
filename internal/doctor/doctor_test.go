@@ -139,6 +139,9 @@ func newFixture(t *testing.T) *fixture {
 	}
 	self := filepath.Join(shared, "squadrn")
 	must(t, os.MkdirAll(f.bin, 0o700))
+	for _, ws := range []string{"acme", "ci"} {
+		must(t, os.MkdirAll(filepath.Join(home, "work", ws), 0o700))
+	}
 	shims := agent.ShimDir(dirs)
 	for _, name := range []string{"claude", "codex"} {
 		write(filepath.Join(shims, name), "#!/bin/sh\n", 0o700)
@@ -318,6 +321,19 @@ func TestRun_FindsEachProblem(t *testing.T) {
 		{name: "not synced", setup: func(t *testing.T, f *fixture) {
 			must(t, os.RemoveAll(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-codex"])))
 		}, code: "workspace.not_synced", level: LevelFail},
+		{name: "not synced once", setup: func(t *testing.T, f *fixture) {
+			must(t, os.Remove(filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-claude"]), "ide")))
+			must(t, os.Remove(filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-codex"]), "config.toml")))
+			must(t, os.Remove(filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-claude"]), "settings.json")))
+		}, code: "workspace.not_synced", level: LevelFail, text: `workspace "acme" is not set up`},
+		{name: "dir missing", setup: func(t *testing.T, f *fixture) {
+			must(t, os.RemoveAll(filepath.Join(f.home, "work", "ci")))
+		}, code: "workspace.dir_missing", level: LevelWarn, text: `folder ~/work/ci of workspace "ci" does not exist`},
+		{name: "gate missing", setup: func(_ *testing.T, f *fixture) {
+			ws := f.d.Machine.Profile.Workspaces["acme"]
+			ws.Gate.Command = "no-such-checker --strict"
+			f.d.Machine.Profile.Workspaces["acme"] = ws
+		}, code: "workspace.gate_missing", level: LevelWarn, text: `gate command no-such-checker of workspace "acme" is not on PATH`},
 		{name: "codex config", setup: func(t *testing.T, f *fixture) {
 			mustWrite(t, filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-codex"]), "config.toml"), "model = \n")
 		}, code: "config.invalid", level: LevelFail, text: "it is not valid TOML"},
@@ -368,6 +384,9 @@ func TestRun_FindsEachProblem(t *testing.T) {
 			c, ok := find(checks, tc.code)
 			if !ok || c.Level != tc.level || !strings.Contains(c.Message, tc.text) || c.Problem == nil {
 				t.Errorf("want %s %s %q in\n%s", tc.level, tc.code, tc.text, dump(checks))
+			}
+			if n := strings.Count(dump(checks), "| workspace.not_synced"); n > 1 {
+				t.Errorf("workspace.not_synced %d times for one workspace in\n%s", n, dump(checks))
 			}
 			if strings.Contains(dump(checks), "sk-") {
 				t.Errorf("a secret value reached the output:\n%s", dump(checks))

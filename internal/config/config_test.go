@@ -24,7 +24,7 @@ func TestLoad_ReadsProfileDir(t *testing.T) {
 	tests := []struct{ content, want string }{
 		{`profile_dir = "~/profile"`, "/home/me/profile"},
 		{`profile_dir = "/srv/profile/"`, "/srv/profile"},
-		{"[ui]\ncolor = \"never\"\n[gate]\ndefault_timeout = \"90s\"", ""},
+		{"[gate]\ndefault_timeout = \"90s\"", ""},
 		{"", ""},
 	}
 	for _, tt := range tests {
@@ -62,7 +62,10 @@ func TestLoad_RejectsBadFiles(t *testing.T) {
 		// a typo must not leave a check silently off
 		{"profile_dir = \"~/p\"\nrequire_sign = true", "require_sign unknown key on line 2"},
 		{"[gate]\ndefault_timout = \"90s\"", "gate.default_timout unknown key on line 2"},
-		{"[ui]\ncolour = \"never\"", "ui.colour unknown key on line 2"},
+		{"[gate]\ncolour = \"never\"", "gate.colour unknown key on line 2"},
+		// keys earlier versions reserved and never read say that they are gone
+		{"[ui]\ncolor = \"never\"", "ui on line 1 is no longer read; delete it and use --color or NO_COLOR"},
+		{"profile_dir = \"~/p\"\n[log]\nlevel = \"debug\"", "log on line 2 is no longer read; delete it"},
 		{"[signing]\nrequired = true", "signing unknown key on line 1"},
 	}
 	for _, tt := range tests {

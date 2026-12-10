@@ -13,7 +13,7 @@ exec sqd init --profile file://$WORK/remote --yes
 exec sqd profile status
 stdout '^profile +~/.config/squadrn/profile$'
 stdout '^remote +file://\S+/remote$'
-stdout '^trusted +[0-9a-f]{12}$'
+stdout '^trusted +[0-9a-f]{7}$'
 stdout '^state +clean$'
 exec sqd profile status --json
 stdout '"clean": true'

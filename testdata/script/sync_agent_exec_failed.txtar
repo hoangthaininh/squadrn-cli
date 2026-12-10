@@ -1,0 +1,14 @@
+# An agent that cannot start, here a file that is no program, is reported as such when sync
+# only reads its version: nothing changed, and the fix shows what the agent itself says.
+fresh
+rm $WORK/fake/claude
+cp $WORK/garbage $WORK/fake/claude
+chmod 755 $WORK/fake/claude
+! exec sqd sync --dry-run
+stderr '^error: could not run claude: exec format error$'
+stderr '^  squadrn ran it only to read its version or sign-in, so nothing was changed\.$'
+stderr '^  Run: claude --version$'
+! stderr 'recorded any changes'
+
+-- garbage --
+not a program

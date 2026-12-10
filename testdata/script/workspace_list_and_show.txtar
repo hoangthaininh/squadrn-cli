@@ -20,5 +20,8 @@ stdout '"settings_file": "\S+/workspaces/acme/settings.json"'
 ! exec sqd workspace show acm
 stderr '^error: unknown workspace "acm"$'
 stderr 'Did you mean "acme"\?'
+stderr '^  Run: sqd workspace show acme$'
+! exec sqd workspace show zzzzzz
+stderr '^  Run: sqd workspace list$'
 ! exec sqd workspace show
 stderr '^error: missing workspace name$'

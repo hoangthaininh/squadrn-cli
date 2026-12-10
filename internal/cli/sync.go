@@ -144,9 +144,12 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		if !a.json {
 			return nil
 		}
-		return p.JSON(a.command, syncJSON(pl, applied, kept), nil)
+		return p.JSON(a.command, syncJSON(pl, applied, kept, o.dryRun), nil)
 	}
 	if len(pl) == 0 {
+		if !o.dryRun {
+			a.syncNext(ctx, m, o.workspace, installs)
+		}
 		return result(0)
 	}
 	if o.dryRun {
@@ -158,8 +161,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		return err
 	}
 	if !ok {
-		p.Cancelled()
-		return nil
+		return ui.ErrDeclined
 	}
 	sig, stop := signal.NotifyContext(ctx, os.Interrupt)
 	defer stop()
@@ -170,6 +172,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		return err
 	}
 	p.Line(msg.Text("apply.done", map[string]string{"count": strconv.Itoa(len(pl))}))
+	a.syncNext(ctx, m, o.workspace, installs)
 	return result(len(pl))
 }
 
@@ -180,7 +183,7 @@ func (n *nameFlag) String() string     { return string(*n) }
 func (n *nameFlag) Type() string       { return "name" }
 func (n *nameFlag) Set(v string) error { *n = nameFlag(v); return nil }
 
-func syncJSON(pl state.Plan, applied int, kept []map[string]any) map[string]any {
+func syncJSON(pl state.Plan, applied int, kept []map[string]any, dryRun bool) map[string]any {
 	changes := make([]map[string]any, 0, len(pl))
 	for _, c := range pl {
 		changes = append(changes, map[string]any{"action": string(c.Action), "path": c.Path, "account": nullable(c.Account)})
@@ -188,15 +191,12 @@ func syncJSON(pl state.Plan, applied int, kept []map[string]any) map[string]any 
 	if kept == nil {
 		kept = []map[string]any{}
 	}
-	return map[string]any{"changes": changes, "applied": applied, "kept": kept}
+	return map[string]any{"changes": changes, "applied": applied, "kept": kept, "dry_run": dryRun}
 }
 
 func unknownWorkspace(cmd *cobra.Command, p *profile.Profile, name string) error {
 	detail := msg.Text("usage.unknown_workspace", map[string]string{"name": name})
-	if s := nearest(name, slices.Collect(maps.Keys(p.Workspaces))); s != "" {
-		return usage(cmd, detail, s)
-	}
-	return usageWhy(cmd, detail, msg.Text("usage.why_workspace", nil))
+	return unknownName(cmd, detail, name, slices.Collect(maps.Keys(p.Workspaces)), msg.Text("usage.why_workspace", nil), "sqd workspace list")
 }
 
 // checkAgents finds each agent the profile uses and stops when squadrn does not accept its
@@ -220,7 +220,7 @@ func checkAgents(ctx context.Context, m workspace.Machine, force bool) (map[stri
 		case errors.Is(err, agent.ErrUnknownVersion):
 			inst.Version = msg.Text("version.unknown", nil)
 		case err != nil:
-			return nil, msg.IOError(msg.Text("io.run", nil), ad.Name(), err)
+			return nil, execFailed(ad.Name(), err)
 		}
 		installs[ad.Name()] = inst
 		if force {

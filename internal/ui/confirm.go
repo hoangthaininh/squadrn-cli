@@ -8,9 +8,13 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
-// ErrCancelled means the user pressed Ctrl+C or closed the input while being asked; the
-// command stops with exit code 130.
+// ErrCancelled means the user pressed Ctrl+C while being asked; the command stops with exit
+// code 130.
 var ErrCancelled = errors.New("cancelled by the user")
+
+// ErrDeclined means the user answered no, or closed the input, at a question; the command
+// stops with exit code 1, as any command that did not do what it was asked.
+var ErrDeclined = errors.New("declined by the user")
 
 // Confirm asks a yes/no question on stderr. Enter takes safeDefault, shown in capitals.
 // --yes answers yes without asking. In JSON or quiet mode (which hides the plan being
@@ -129,7 +133,7 @@ func (p *Printer) readLine() (string, error) {
 		if r.err != nil {
 			_ = p.write(p.err, "\n")
 			if errors.Is(r.err, io.EOF) {
-				return "", ErrCancelled
+				return "", ErrDeclined
 			}
 			// A terminal that went away (EIO) is a system failure, not a bug in squadrn.
 			return "", msg.IOError(msg.Text("io.read", nil), msg.Text("io.stdin", nil), r.err)

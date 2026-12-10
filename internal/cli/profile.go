@@ -15,6 +15,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
+	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -159,8 +160,7 @@ func (a *app) runProfilePull(ctx context.Context) error {
 		return err
 	}
 	if !ok {
-		p.Cancelled()
-		return nil
+		return ui.ErrDeclined
 	}
 	if target != head {
 		// A fast-forward to the commit just checked: a ref that moved since cannot slip in.
@@ -358,9 +358,10 @@ func (a *app) runProfileStatus(ctx context.Context) error {
 	return nil
 }
 
+// short is the 7-character form of a commit Git shows by default.
 func short(commit string) string {
-	if len(commit) > 12 {
-		return commit[:12]
+	if len(commit) > 7 {
+		return commit[:7]
 	}
 	return commit
 }

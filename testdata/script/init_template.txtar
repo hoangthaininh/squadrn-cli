@@ -24,7 +24,7 @@ stdout '^pinned$'
 exec git -C $HOME/.config/squadrn/profile log --format='%an <%ae> %s'
 stdout '^squadrn <squadrn@localhost> Start the profile from the squadrn template$'
 exec sqd profile status
-stdout '^trusted +[0-9a-f]{12}$'
+stdout '^trusted +[0-9a-f]{7}$'
 stdout '^state +clean$'
 exec sh -c 'ls -ld "$HOME/.local/share/squadrn" | cut -c1-10; readlink "$HOME/.local/share/squadrn/shims/claude" "$HOME/.local/share/squadrn/shims/codex"'
 stdout '^drwx------$'

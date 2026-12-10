@@ -8,8 +8,9 @@ env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Own
 exec git init -q --bare $WORK/empty.git
 exec sqd init --profile file://$WORK/empty.git --yes
 stdout '^file://\S+/empty.git is empty, so the template profile was committed in ~/.config/squadrn/profile; push it to share it\.$'
-stdout '^Next: git -C ~/.config/squadrn/profile push -u origin HEAD$'
-stdout '^Next: sqd account add claude <name> --auth subscription --plan <plan>$'
+stdout '^Next steps:$'
+stdout '^  1. git -C ~/.config/squadrn/profile push -u origin HEAD$'
+stdout '^  2. sqd account add claude <name> --auth subscription --plan <plan>$'
 grep '^schema = 1$' $HOME/.config/squadrn/profile/squadrn.toml
 exec sh -c 'grep -qx "trusted_commit = \"$(git -C "$HOME/.config/squadrn/profile" rev-parse HEAD)\"" "$HOME/.config/squadrn/config.toml" && echo pinned'
 stdout '^pinned$'

@@ -19,7 +19,9 @@ cp $WORK/profile.toml $WORK/docs/squadrn.toml
 exec git -C $WORK/docs add .
 exec git -C $WORK/docs commit -q -m profile
 exec sqd init --profile file://$WORK/docs --yes
-stdout '^Next: sqd sync$'
+stdout '^Next steps:$'
+stdout '^  1. sqd account login acme-claude$'
+stdout '^  2. sqd sync$'
 
 -- readme.md --
 Not a profile.

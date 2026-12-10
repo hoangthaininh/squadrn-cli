@@ -152,10 +152,7 @@ func (a *app) runSecretResolve(cmd *cobra.Command, name string) error {
 	acct, ok := m.Profile.Accounts[name]
 	if !ok {
 		detail := msg.Text("usage.unknown_account", map[string]string{"name": name})
-		if s := nearest(name, slices.Collect(maps.Keys(m.Profile.Accounts))); s != "" {
-			return usage(cmd, detail, s)
-		}
-		return usageWhy(cmd, detail, msg.Text("usage.why_account", nil))
+		return unknownName(cmd, detail, name, slices.Collect(maps.Keys(m.Profile.Accounts)), msg.Text("usage.why_account", nil), "sqd account list")
 	}
 	if acct.Auth != profile.AuthAPIKey || acct.Secret == "" {
 		return usageWhy(cmd, msg.Text("usage.no_secret", map[string]string{"name": name}), msg.Text("usage.why_no_secret", nil))

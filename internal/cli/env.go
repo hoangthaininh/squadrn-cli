@@ -33,7 +33,12 @@ func (a *app) newEnvCmd() *cobra.Command {
 		Short:   msg.Text("help.env.short", nil),
 		Example: msg.Text("help.env.examples", nil),
 		Args:    unknownCommand,
-		RunE: func(*cobra.Command, []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if a.json && format != "json" && cmd.Flags().Changed("format") {
+				// Either output is what a script reads; printing one of them silently is a guess.
+				return usageWhy(cmd, msg.Text("usage.flags_exclusive", map[string]string{"flags": joinAnd([]string{"--json", "--format " + string(format)})}),
+					msg.Text("usage.why_flags_exclusive", nil))
+			}
 			if format == "json" {
 				a.json = true
 			}

@@ -6,7 +6,7 @@
 Run an agent with the account of this workspace.
 
 Usage:
-  sqd run <agent> [-- args...] [flags]
+  sqd run <agent> [flags] [-- args...]
 
 Examples:
   sqd run claude -- -p "run the tests"   Ask Claude Code without a terminal

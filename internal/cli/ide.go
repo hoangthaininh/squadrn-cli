@@ -15,6 +15,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
+	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -226,8 +227,7 @@ func (a *app) runIDEInstall(dryRun bool) error {
 		return err
 	}
 	if !ok {
-		p.Cancelled()
-		return nil
+		return ui.ErrDeclined
 	}
 	if err := ideLink(s, a.getenv("PATH")); err != nil {
 		return err
@@ -314,8 +314,7 @@ func (a *app) runIDEUninstall(dryRun bool) error {
 			return err
 		}
 		if !ok {
-			p.Cancelled()
-			return nil
+			return ui.ErrDeclined
 		}
 	}
 	for _, path := range forget {

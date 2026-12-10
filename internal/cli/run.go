@@ -1,17 +1,20 @@
 package cli
 
 import (
+	"errors"
+
 	"github.com/spf13/cobra"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
 func (a *app) newRunCmd() *cobra.Command {
 	var account string
 	cmd := &cobra.Command{
-		Use:     "run <agent> [-- args...]",
+		Use:     "run <agent> [flags] [-- args...]",
 		Short:   msg.Text("help.run.short", nil),
 		Example: msg.Text("help.run.examples", nil),
 		Args:    agentArgs,
@@ -24,7 +27,12 @@ func (a *app) newRunCmd() *cobra.Command {
 			}
 			r := a.request(name, rest)
 			r.Explicit, r.Account = true, account
-			return shim.Exec(r)
+			err := shim.Exec(r)
+			var e *msg.Error
+			if errors.As(err, &e) && e.Code == "workspace.not_found" {
+				e.Args["dir"] = xdg.Abbreviate(e.Args["dir"], a.getenv("HOME"))
+			}
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&account, "account", "", msg.Text("help.flag.account", nil))
@@ -78,10 +86,7 @@ func (a *app) checkAccount(cmd *cobra.Command, agentName, name string) error {
 	acct, ok := m.Profile.Accounts[name]
 	if !ok {
 		detail := msg.Text("usage.unknown_account", map[string]string{"name": name})
-		if s := nearest(name, accountNames(m.Profile, profile.Agent(agentName))); s != "" {
-			return usage(cmd, detail, s)
-		}
-		return usageWhy(cmd, detail, msg.Text("usage.why_account", nil))
+		return unknownName(cmd, detail, name, accountNames(m.Profile, profile.Agent(agentName)), msg.Text("usage.why_account", nil), "sqd account list")
 	}
 	if string(acct.Agent) != agentName {
 		return usageWhy(cmd, msg.Text("usage.wrong_agent_account", map[string]string{"name": name, "agent": string(acct.Agent)}), msg.Text("usage.why_account", nil))

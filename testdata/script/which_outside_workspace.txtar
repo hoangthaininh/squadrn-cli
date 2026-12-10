@@ -4,7 +4,6 @@ cd $HOME/elsewhere
 exec sqd which claude
 stdout '^~/elsewhere is in no workspace, so claude runs unchanged\.$'
 stdout '^workspace +-$'
-stdout '^reason +outside_workspace$'
 exec sqd which claude --json
 stdout '"workspace": null'
 stdout '"reason": "outside_workspace"'
@@ -13,4 +12,3 @@ env SQUADRN_DISABLE=1
 cd $HOME/work/acme
 exec sqd which claude
 stdout '^SQUADRN_DISABLE=1 is set, so claude runs unchanged\.$'
-stdout '^reason +disabled$'

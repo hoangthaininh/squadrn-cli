@@ -6,7 +6,7 @@ env NO_COLOR= CLICOLOR_FORCE= TERM=xterm
 # --color always colors labels even for a file; the text stays readable without color.
 ! exec sqd --color always vrsion
 stderr '^\x1b\[31merror:\x1b\[0m unknown command "vrsion"$'
-stderr '^  \x1b\[2mRun:\x1b\[0m \x1b\[36msqd --help\x1b\[0m$'
+stderr '^  \x1b\[2mRun:\x1b\[0m \x1b\[36msqd --color always version\x1b\[0m$'
 
 # In --help only the product name at the start of the usage line is colored.
 exec sqd --color always help version

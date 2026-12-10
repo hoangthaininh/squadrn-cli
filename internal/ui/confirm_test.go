@@ -87,11 +87,12 @@ func TestConfirm_NoTerminalRequiresYes(t *testing.T) {
 	}
 }
 
-func TestConfirm_EndOfInputCancels(t *testing.T) {
+// Closing the input (Ctrl+D) declines; only Ctrl+C cancels with 130.
+func TestConfirm_EndOfInputDeclines(t *testing.T) {
 	h := newHarness(t, Options{Stdin: stdinWith(t, "")}, true)
 
-	if _, err := h.p.Confirm("Apply these changes?", false); !errors.Is(err, ErrCancelled) {
-		t.Fatalf("Confirm() error = %v, want ErrCancelled", err)
+	if _, err := h.p.Confirm("Apply these changes?", false); !errors.Is(err, ErrDeclined) {
+		t.Fatalf("Confirm() error = %v, want ErrDeclined", err)
 	}
 }
 

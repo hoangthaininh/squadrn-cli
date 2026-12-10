@@ -24,8 +24,7 @@ const FileName = "config.toml"
 // MaxGateTimeout bounds [gate].default_timeout, as the profile bounds gate.timeout.
 const MaxGateTimeout = 180 * time.Second
 
-// Config holds the keys of config.toml that this version reads. The reserved keys ui.color
-// and log.level are accepted and ignored; any other key is an error.
+// Config holds the keys of config.toml that this version reads; any other key is an error.
 type Config struct {
 	ProfileDir    string        // absolute, ~ expanded; empty when the file does not set it
 	TrustedCommit string        // the profile commit the user last approved; empty when unset
@@ -109,25 +108,19 @@ func Load(path, home string) (Config, error) {
 	return c, nil
 }
 
-// known is every key config.toml may hold, the reserved ones included; values are not
-// checked here.
+// known is every key config.toml may hold; values are not checked here.
 type known struct {
 	ProfileDir    any `toml:"profile_dir"`
 	TrustedCommit any `toml:"trusted_commit"`
 	RequireSigned any `toml:"require_signed"`
-	UI            struct {
-		Color any `toml:"color"`
-	} `toml:"ui"`
-	Log struct {
-		Level any `toml:"level"`
-	} `toml:"log"`
-	Gate struct {
+	Gate          struct {
 		DefaultTimeout any `toml:"default_timeout"`
 	} `toml:"gate"`
 }
 
 // unknownKey names the first key config.toml does not know, with its line, or "" when there
-// is none: a typo such as require_sign = true must not leave a check silently off.
+// is none: a typo such as require_sign = true must not leave a check silently off. ui.color
+// and log.level, reserved by earlier versions and never read, say so (ADR 0038).
 func unknownKey(data []byte) string {
 	d := toml.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
@@ -138,8 +131,15 @@ func unknownKey(data []byte) string {
 	}
 	first := strict.Errors[0]
 	line, _ := first.Position()
-	return msg.Escape(strings.Join(first.Key(), ".")) + " " +
-		msg.Text("profile.problem.unknown_key", map[string]string{"line": strconv.Itoa(line)})
+	key := strings.Join(first.Key(), ".")
+	args := map[string]string{"key": msg.Escape(key), "line": strconv.Itoa(line)}
+	switch key {
+	case "ui", "ui.color":
+		return msg.Text("config.removed_color", map[string]string{"key": args["key"], "line": args["line"]})
+	case "log", "log.level":
+		return msg.Text("config.removed_key", map[string]string{"key": args["key"], "line": args["line"]})
+	}
+	return args["key"] + " " + msg.Text("profile.problem.unknown_key", map[string]string{"line": args["line"]})
 }
 
 func invalid(path, reason string) error {

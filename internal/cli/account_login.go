@@ -102,7 +102,7 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 	}
 	st, err := ad.Status(cmd.Context(), acct)
 	if err != nil {
-		return agentErr(err, ad.Name())
+		return probeErr(err, ad.Name())
 	}
 	if e := agent.SignInProblem(acct, st); e != nil {
 		return e
@@ -118,7 +118,11 @@ func (a *app) runAccountLogout(cmd *cobra.Command, name string) error {
 		return err
 	}
 	t := agent.Terminal{In: a.stdin, Out: a.stdout, Err: a.stderr}
-	return agentErr(ad.Logout(cmd.Context(), acct, t), ad.Name())
+	if err := agentErr(ad.Logout(cmd.Context(), acct, t), ad.Name()); err != nil {
+		return err
+	}
+	a.printer().Line(msg.Text("logout.done", map[string]string{"account": name}))
+	return nil
 }
 
 // agentErr turns what running an agent returned into what the user sees: a missing binary
@@ -136,6 +140,30 @@ func agentErr(err error, name string) error {
 		return exitCode(exit.Code)
 	}
 	return msg.IOError(msg.Text("io.run", nil), name, err)
+}
+
+// probeErr is agentErr for a command that only reads from the agent, such as its version or
+// how it is signed in: one that could not start is agent.exec_failed, since nothing changed.
+func probeErr(err error, name string) error {
+	var exit *agent.ExitError
+	if err == nil || errors.Is(err, agent.ErrNotInstalled) || errors.As(err, &exit) {
+		return agentErr(err, name)
+	}
+	return execFailed(name, err)
+}
+
+// execFailed is agent.exec_failed for an agent that a read-only probe could not run, with
+// the system's own reason, such as "exec format error".
+func execFailed(name string, err error) error {
+	var e *msg.Error
+	if errors.As(err, &e) {
+		return err
+	}
+	reason := err.Error()
+	if errors.As(msg.IOError(msg.Text("io.run", nil), name, err), &e) && e.Args["reason"] != "" {
+		reason = e.Args["reason"]
+	}
+	return msg.New("agent.exec_failed", map[string]string{"agent": name, "reason": reason})
 }
 
 func (a *app) newAccountPurgeCmd() *cobra.Command {
@@ -214,8 +242,7 @@ func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) err
 		return err
 	}
 	if !ok {
-		p.Cancelled()
-		return nil
+		return ui.ErrDeclined
 	}
 	for _, acct := range found {
 		dir := agent.AccountDir(m.Dirs, acct)
