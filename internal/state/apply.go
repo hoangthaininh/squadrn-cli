@@ -60,7 +60,9 @@ func (pl Plan) apply(m *Manifest, opts ApplyOptions, crashPoint func(string) err
 	}
 	journalPath := filepath.Join(m.dir, journalFile)
 	if _, err := os.Lstat(journalPath); err == nil {
-		return fmt.Errorf("%s is left from an interrupted run; recover it first", journalPath)
+		// Recover runs first and removes it; one still here was left by a run Recover could not
+		// finish, or appeared since.
+		return msg.New("state.journal_pending", map[string]string{"path": journalPath})
 	}
 	if err := mkdirAll(m.dir, dirMode); err != nil {
 		return err

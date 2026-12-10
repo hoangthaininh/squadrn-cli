@@ -1,0 +1,75 @@
+# An approved local commit amended in place leaves trusted_commit off the branch; profile
+# pull still shows only what changed since that approval, and pins the amended commit.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+exec git init -q $WORK/remote
+cp $WORK/v1.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote add .
+exec git -C $WORK/remote commit -q -m first
+exec sqd init --profile file://$WORK/remote --yes
+
+cp $WORK/v2.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec git -C $HOME/.config/squadrn/profile commit -q -am 'add globex'
+exec sqd profile pull --yes
+stdout '^Profile is at [0-9a-f]{12}, now the trusted commit\.$'
+
+cp $WORK/v3.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec git -C $HOME/.config/squadrn/profile commit -q -a --amend -m 'add globex and home'
+exec sh -c 'sqd sync --dry-run || true'
+stderr 'is not the commit you approved'
+
+exec sqd profile pull --yes
+stdout '^  [0-9a-f]+ add globex and home$'
+stdout '^\+\[account\.home-claude\]$'
+! stdout '^\+\[account\.globex-claude\]$'
+stdout '^Profile is at [0-9a-f]{12}, now the trusted commit\.$'
+exec sh -c 'grep -qx "trusted_commit = \"$(git -C "$HOME/.config/squadrn/profile" rev-parse HEAD)\"" "$HOME/.config/squadrn/config.toml" && echo pinned'
+stdout '^pinned$'
+exec sqd profile pull --yes
+stdout '^Profile is up to date\.$'
+
+-- v1.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+-- v2.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+[account.globex-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+-- v3.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+[account.globex-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.home-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"

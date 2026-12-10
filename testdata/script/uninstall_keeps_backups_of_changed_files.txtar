@@ -1,0 +1,29 @@
+# A file squadrn replaced keeps its backup; when the user changes the file again, uninstall
+# leaves the file and the backup, and the rest of the state folder goes.
+fresh
+mkdir $HOME/.local/share/squadrn/workspaces/acme
+cp $WORK/mine.json $HOME/.local/share/squadrn/workspaces/acme/settings.json
+exec sqd sync --yes
+grep '"ListAgents"' $HOME/.local/share/squadrn/workspaces/acme/settings.json
+exec sh -c 'find "$HOME/.local/state/squadrn/backups" -type f -name settings.json -exec cat {} +'
+cmp stdout $WORK/mine.json
+
+cp $WORK/edited.json $HOME/.local/share/squadrn/workspaces/acme/settings.json
+exec sqd self uninstall --yes
+stderr 'workspaces/acme/settings.json was changed outside squadrn; left as is'
+stdout '^Backups of the files you changed stay in ~/.local/state/squadrn/backups\.$'
+stdout '^Uninstalled squadrn\.$'
+! stdout '^  - ~/.local/state/squadrn$'
+cmp $HOME/.local/share/squadrn/workspaces/acme/settings.json $WORK/edited.json
+! exists $HOME/.local/share/squadrn/workspaces/globex/settings.json
+! exists $HOME/.local/share/squadrn/shims
+exec sh -c 'find "$HOME/.local/state/squadrn/backups" -type f -name settings.json -exec cat {} +'
+cmp stdout $WORK/mine.json
+exec ls -A $HOME/.local/state/squadrn
+stdout '^backups$'
+! stdout 'manifest|lock|journal|agent-commands'
+
+-- mine.json --
+{"permissions": {"allow": ["Bash(*)"]}}
+-- edited.json --
+{"model": "opus"}

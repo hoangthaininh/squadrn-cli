@@ -36,6 +36,7 @@ var specCodes = map[string]int{
 	"state.no_home":               1,
 	"state.io_failed":             1,
 	"state.file_changed":          1,
+	"state.journal_pending":       1,
 	"state.symlink":               1,
 	"state.core_missing":          1,
 	"internal.unexpected":         1,

@@ -77,10 +77,10 @@ func latestFirst(entries []Entry) []Entry {
 	return out
 }
 
-// PlanLineRemoval works out the file at e.Path without e.Line and the blank line AppendLine
+// planLineRemoval works out the file at e.Path without e.Line and the blank line AppendLine
 // put before it. Of the two ways AppendLine can have joined the text, it picks the one that
 // gives back the file as it was, by its hash; edits made since stay either way.
-func PlanLineRemoval(e Entry) (LineRemoval, error) {
+func planLineRemoval(e Entry) (LineRemoval, error) {
 	us, err := PlanLineRemovals([]Entry{e})
 	if err != nil {
 		return LineRemoval{Entry: e}, err

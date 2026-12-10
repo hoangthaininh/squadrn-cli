@@ -1454,6 +1454,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `state.no_home` | 1 | `HOME` rỗng hoặc không phải đường dẫn tuyệt đối (ADR-0011) |
 | `state.io_failed` | 1 | Đọc, ghi, xóa, tạo thư mục hay lấy khóa thất bại do hệ thống (không có quyền, hết chỗ, stdout đã đóng) (ADR-0012) |
 | `state.file_changed` | 1 | File bị lưu sau khi lập kế hoạch, trong lúc `Apply` đang chạy (ADR-0012) |
+| `state.journal_pending` | 1 | Journal của một lần chạy bị ngắt vẫn còn khi `Apply` bắt đầu; chạy `sqd sync` để hoàn tất nó trước |
 | `state.symlink` | 1 | File cần sửa là một liên kết tượng trưng, loại squadrn chưa hỗ trợ (ADR-0014) |
 | `state.core_missing` | 1 | Shim không giải nén được plugin cho phiên bản đang chạy |
 | `internal.unexpected` | 1 | Lỗi không lường trước; thông báo kèm cách gửi báo lỗi với `sqd doctor --json` |
@@ -1515,6 +1516,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `state.no_home` | `the HOME variable is not an absolute path` | squadrn keeps its files under your home directory and will not guess another place. | *Set HOME to your home directory, then run the command again.* |
 | `state.io_failed` | `could not {action} {path}: {reason}` | squadrn stopped there and recorded any changes it had already made. | *Fix the cause above, then run the command again.* |
 | `state.file_changed` | `{path} changed while squadrn was applying the plan` | It was saved after the plan was made, so squadrn left it as it is. | *Run the command again to plan from the current content.* |
+| `state.journal_pending` | `{path} is left from an interrupted run` | squadrn finishes an interrupted run before it plans a new one, and this one is not finished yet. | `sqd sync` |
 | `state.symlink` | `{path} is a symbolic link` | squadrn does not change linked files yet, so it changed nothing. | *Replace the link with a regular file to let squadrn manage it.* |
 | `state.core_missing` | `plugin files for squadrn {version} are missing or out of date` | The shim unpacks them when a session starts; sqd sync writes them now and shows any error. | `sqd sync` |
 | `internal.unexpected` | `unexpected error: {summary}` | This is a bug in squadrn. | `sqd doctor --json`, then attach the output to a GitHub issue |

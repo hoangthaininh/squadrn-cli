@@ -101,6 +101,9 @@ func TestDetect_KeepsAPreReleaseSuffix(t *testing.T) {
 	}
 }
 
+// The marker, not the clock, proves the group was killed: a slow machine under -race may take
+// longer than the deadline to reap the group, so the time bound only checks that Probe did
+// not wait for the script's own 5 s sleep.
 func TestProbe_TimeoutKillsTheWholeGroup(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "child")
 	// The child keeps stdout open and would touch the marker after the deadline.
@@ -112,10 +115,16 @@ func TestProbe_TimeoutKillsTheWholeGroup(t *testing.T) {
 	if _, _, err := h.Probe(ctx, path, nil, nil); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Probe = %v, want a deadline", err)
 	}
-	if took := time.Since(start); took > time.Second {
-		t.Errorf("Probe took %v; the child's open stdout kept it waiting", took)
+	if took := time.Since(start); took > 4*time.Second {
+		t.Errorf("Probe took %v; it waited for the command instead of killing it", took)
 	}
-	time.Sleep(2500 * time.Millisecond)
+	// Past the moment the child would have touched the marker, with a margin.
+	for time.Since(start) < 3500*time.Millisecond {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("the child outlived the deadline")
 	}

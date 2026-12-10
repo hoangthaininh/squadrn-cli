@@ -949,6 +949,24 @@ anything else.
 
 **Check:** `sqd doctor`
 
+### `state.journal_pending`
+
+```text
+error: ~/.local/state/squadrn/journal.json is left from an interrupted run
+  squadrn finishes an interrupted run before it plans a new one, and this one is not finished yet.
+  Run: sqd sync
+```
+
+Exit code 1. A write command found the journal of an earlier run that stopped in the middle
+still there when it was about to write its own plan, so it changed nothing. Every write
+command finishes the journal and removes it first; one still there means the state folder
+could not be written.
+
+**Fix:** run `sqd sync`, which finishes the interrupted run and reports what stops it. Fix
+that cause, then run the command again.
+
+**Check:** `sqd doctor` no longer reports `state.pending`.
+
 ### `state.invalid`
 
 ```text
