@@ -62,3 +62,29 @@ Other rough edges found while testing the release candidate:
 - The cask reaches the tap only after the signature check passed and the release is public.
 - A downgrade from a pre-release to the last release now needs an explicit
   `SQUADRN_VERSION`.
+
+## Addendum: the latest URL before 0.1.0, install.sh output, first stable notes
+
+- Correction. The `releases/latest/download/install.sh` URL in the docs does not reach the
+  "no stable release yet" message while only pre-releases exist: GitHub answers 404, `curl -f`
+  prints its error and passes `sh` an empty script, and `sh` exits 0 with nothing installed.
+  The message shows only when an `install.sh` downloaded from a pre-release runs without
+  `SQUADRN_VERSION`. The README and the getting-started guide now lead with the stable
+  commands, say they work once 0.1.0 is out, and give the pre-release command as a pattern
+  with `<version>`, pointing to the releases page whose notes carry the exact command.
+- `install.sh` output:
+  - the `export PATH=…` hint writes a folder under `$HOME` as `$HOME/…`, the form the docs
+    show, so the line can be copied into a startup file as is;
+  - on Darwin, an x86_64 shell with `sysctl.proc_translated` = 1 runs under Rosetta: the
+    script says so and installs the arm64 build;
+  - an existing `sqd` that is a link to a binary named `squadrn`, as Homebrew's cask and
+    `make install-local` make, is reported as another squadrn install rather than "another
+    program". The script still installs as `squadrn` only; it never runs a program it did not
+    install to find out what it is.
+- The first stable release has no previous release, since a release skips pre-releases.
+  `tools/releasenotes -previous` then prints the repository's root commit, so GoReleaser's
+  changelog lists every commit after the root commit (the spec's first commit) instead of
+  starting at the last release candidate. The tracked-docs part of the header still says
+  "This is the first release."
+- The release replaces an existing draft and its files on a re-run, and the changelog also
+  leaves out the `(scripts)` scope.
