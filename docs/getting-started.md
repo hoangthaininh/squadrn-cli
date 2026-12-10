@@ -9,23 +9,24 @@ working on their own (`claude --version`, `codex --version`). squadrn does not i
 
 ## 1. Install squadrn
 
-squadrn has only pre-releases so far. Install one by its version, listed on the
-[releases page](https://github.com/hoangthaininh/squadrn-cli/releases):
-
-```sh
-curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/download/v0.1.0-rc.1/install.sh | SQUADRN_VERSION=0.1.0-rc.1 sh
-```
-
-Once 0.1.0 is out, the script installs the latest stable release without a version:
+Install the latest stable release with the script, or with Homebrew on macOS:
 
 ```sh
 curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh
+brew install hoangthaininh/tap/squadrn
 ```
 
-Until then that command stops with "squadrn has no stable release yet" and prints the
-pre-release command above. Homebrew (`brew install hoangthaininh/tap/squadrn`) is available
-from the first stable release. See the [README](../README.md#install) for what the script
-checks and its options.
+Both work once 0.1.0 is out. Until then squadrn has only pre-releases, and there is no latest
+release to download: `curl` fails with a 404, `sh` gets an empty script and exits without an
+error, and nothing is installed. The tap has no cask yet either. Pick a pre-release on the
+[releases page](https://github.com/hoangthaininh/squadrn-cli/releases); its notes show the
+exact command, which has this form:
+
+```sh
+curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/download/v<version>/install.sh | SQUADRN_VERSION=<version> sh
+```
+
+See the [README](../README.md#install) for what the script checks and its options.
 
 The script installs `~/.local/bin/squadrn` and a short name, `sqd`, next to it, without
 `sudo`. On a stock macOS, `~/.local/bin` is not on your `PATH`: the script says so and prints
