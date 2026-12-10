@@ -65,3 +65,17 @@ A review of `.github/` after the first release candidate found:
 - The deliberate exceptions zizmor reports are ignored inline, each with its reason:
   - docs-check installs the newest agents from npm unpinned, on purpose;
   - release.yml calls ci.yml by its `./` path.
+
+## Addendum: the full platform set runs on tags
+
+Waiting on macOS runners made every pull request slow, and once a macOS arm64 job was never
+given a runner at all. The owner chose to move the platform matrix to release time:
+
+- Pull requests and pushes to `main` run the quick set, all on Linux: `lint`, `test (ubuntu)`
+  with coverage, `build`, `no-network`, `bench` (pull requests) and `latency (ubuntu-24.04)`.
+- `test-platforms` (macOS Intel, macOS Apple silicon, Fedora) and `latency (macos-15)` run on
+  a release tag, through release.yml's `check` job, and on demand with `workflow_dispatch`.
+  A tag must pass them before anything is published.
+- The trade-off: a platform-specific break reaches `main` and shows up at the next tag or
+  manual run, not on its pull request. Run the workflow by hand before a change that touches
+  platform code (paths, signals, file systems, the shim's exec).

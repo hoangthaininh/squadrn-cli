@@ -2320,7 +2320,7 @@ Test không bao giờ chạm tài khoản thật: binary `claude` và `codex` đ
 
 Chất lượng văn bản được kiểm như mã: mọi chuỗi hiển thị nằm trong gói `msg`; một test kiểm luật văn phong (dòng lỗi đầu, dòng `Run:`, không emoji, tối đa 100 ký tự một dòng); thay đổi file mẫu output phải được duyệt như thay đổi giao diện.
 
-Ma trận CI: macOS x64, macOS arm64, Ubuntu, và Fedora chạy trong container. Tên runner cụ thể chọn theo danh sách hiện hành của nhà cung cấp CI khi dựng pipeline.
+Ma trận CI: macOS x64, macOS arm64, Ubuntu, và Fedora chạy trong container. Pull request và `main` chỉ chạy Ubuntu; đủ bốn nền tảng chạy khi tạo tag phát hành và khi chạy tay (ADR-0034, phụ lục). Tên runner cụ thể chọn theo danh sách hiện hành của nhà cung cấp CI khi dựng pipeline.
 
 ### Kịch bản test đầu cuối
 
@@ -2348,7 +2348,7 @@ Quy tắc của `guard-bash` được kiểm bằng test dạng bảng trong `in
 
 | File | Kích hoạt | Việc |
 | --- | --- | --- |
-| `ci.yml` | Push lên `main`, pull request, gọi từ `release.yml` | Job `lint` một lần trên Ubuntu: `make lint` (gofmt, `go mod tidy`, `go vet`, `golangci-lint`, `govulncheck`), shellcheck, `make lint-workflows` (actionlint, zizmor). Job `test` trên bốn nền tảng: `make test`, riêng Ubuntu chạy `make cover` với ngưỡng độ phủ; chạy thử binary build tại chỗ. Job `build`: build bốn đích bằng GoReleaser. `no-network` (INV-9, `unshare -n`), `bench` so với nhánh gốc (chỉ pull request), `latency` (bỏ qua khi chạy cho tag). Job cuối `ci` gom kết quả và là check duy nhất mà branch protection yêu cầu (ADR-0034) |
+| `ci.yml` | Push lên `main`, pull request, gọi từ `release.yml` | Job `lint` một lần trên Ubuntu: `make lint` (gofmt, `go mod tidy`, `go vet`, `golangci-lint`, `govulncheck`), shellcheck, `make lint-workflows` (actionlint, zizmor). Job `test (ubuntu)` chạy `make cover` với ngưỡng độ phủ ở mọi lần chạy; job `test-platforms` (macOS Intel, macOS Apple Silicon, Fedora) chạy `make test` chỉ khi chạy cho tag hoặc chạy tay (`workflow_dispatch`); mỗi job chạy thử binary build tại chỗ. Job `build`: build bốn đích bằng GoReleaser. `no-network` (INV-9, `unshare -n`), `bench` so với nhánh gốc (chỉ pull request), `latency` (Ubuntu mỗi lần chạy, thêm macOS khi chạy cho tag hoặc chạy tay). Job cuối `ci` gom kết quả và là check duy nhất mà branch protection yêu cầu (ADR-0034) |
 | `fuzz.yml` | Hằng đêm, chạy tay | Mỗi fuzz target chạy 60 giây; đầu vào gây lỗi được lưu làm artifact để thêm vào `testdata/fuzz/<Target>/` của package; lần chạy hằng đêm thất bại mở hoặc bình luận vào một issue (từ M2, ADR-0034) |
 | `release.yml` | Tag `v*` | `preflight` kiểm tag là phiên bản, trỏ vào commit trên `main`, và có token tap cho bản chính thức, trong vài giây; rồi chạy toàn bộ `ci.yml` (qua `workflow_call`); `release`: GoReleaser build, ký checksum bằng cosign keyless, sinh SBOM, tạo release nháp, kiểm lại chữ ký với đúng danh tính `install.sh` dùng, gắn build provenance (SLSA) cho từng archive, rồi công bố; `homebrew`: chỉ với bản chính thức, đẩy cask lên tap sau khi release đã công khai (ADR-0025, ADR-0033, ADR-0034) |
 | `docs-check.yml` | Hằng tuần, chạy tay | `go run ./tools/docscheck`; rồi go run ./tools/docscheck -commands: cài bản mới nhất của Claude Code và Codex từ npm, không đăng nhập, so mục Commands của --help với danh sách lệnh con trong internal/compat/agents.toml; mở issue khi có mục đổi hoặc lệnh con mới |
