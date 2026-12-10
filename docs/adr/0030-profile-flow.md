@@ -115,3 +115,10 @@ in it made `sqd doctor` report `profile.not_approved`, whose hint `sqd profile p
 failed with `profile.no_remote`. `profile pull` now skips the fetch when there is no remote
 and approves the commits made on this machine, with the same diff and question as with a
 remote. `profile.no_remote` remains for a profile with no remote and nothing to approve.
+
+## Addendum: approval gates what runs
+
+ADR 0037 makes the approval this record and ADR 0029 describe binding: sync refuses a HEAD
+that is not approved and uncommitted profile changes, agents and hooks read a snapshot of the
+approved content, and `account add` and `workspace add --commit` commit and pin the change
+they append, so the author does not approve it again with `profile pull`.

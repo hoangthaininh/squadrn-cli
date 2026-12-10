@@ -258,7 +258,7 @@ func cmdApprove(ts *testscript.TestScript, neg bool, args []string) {
 	}
 	home := ts.Getenv("HOME")
 	dir := filepath.Join(home, ".config", "squadrn", "profile")
-	data, err := os.ReadFile(filepath.Join(dir, "squadrn.toml")) //nolint:gosec // the script's own profile
+	data, err := os.ReadFile(filepath.Join(dir, "squadrn.toml"))
 	ts.Check(err)
 	ts.Check(state.WriteSnapshot(filepath.Join(home, ".local", "state", "squadrn"), dir, data, ""))
 }
