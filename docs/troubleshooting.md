@@ -616,9 +616,12 @@ error: ~/code/globex belongs to workspace "globex", this session runs for "acme"
 Exit code 1. A Claude Code session that belongs to one workspace tried to work in a folder of
 another, for example a session dispatched to another repository from the agent view. The
 launcher refuses to start the process, or the `guard-workspace` hook blocks the session's
-prompts.
+prompts. The session's account must be the workspace's own Claude account even when
+`SQUADRN_WORKSPACE` names the right workspace, so `sqd run claude --account <other>` in a
+workspace folder whose Claude account is not `<other>` ends here too (ADR 0036).
 
-**Fix:** start a new session from the other workspace's folder, as on the `Run:` line.
+**Fix:** start a new session from the other workspace's folder, as on the `Run:` line, or
+run `--account` sessions outside the workspace's folders.
 
 **Check:** `sqd which claude` in that folder.
 
