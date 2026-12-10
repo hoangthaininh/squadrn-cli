@@ -1794,7 +1794,7 @@ Mục tiêu không phải bật mọi tính năng, mà là mọi tính năng đ�
 | Mở rộng | Plugin nạp từ biến môi trường | Lõi | `squadrn-core` qua `CLAUDE_CODE_PLUGIN_DIRS` |
 | Mở rộng | Hook, skill, subagent | Dùng tối thiểu | Ba hook, hai skill, ghi đè `Explore` |
 | Mở rộng | Lệnh có sẵn `/code-review`, `/simplify`, `/verify` | Dùng thay cho bản tự viết | Playbook và quy trình review |
-| Mở rộng | `claude plugin eval`, đo chi phí plugin | Dùng | Bộ eval năm ca; đo token plugin lõi mỗi bản phát hành |
+| Mở rộng | `claude plugin eval`, đo chi phí plugin | Dùng | Bộ eval bốn ca; đo token plugin lõi mỗi bản phát hành |
 | Mở rộng | Mod | Không dùng ở 1.0 | Ứng viên sau 1.0 cho dòng hiển thị account |
 | Mở rộng | MCP, channels | Theo dự án | CLI trước; MCP khai báo trong subagent cần nó |
 | Mở rộng | Code intelligence, statusline, output style, phím tắt | Khuyến nghị | `sqd statusline` cung cấp dòng hiển thị account |
@@ -2369,8 +2369,7 @@ Hướng dẫn viết skill chính thức yêu cầu kiểm skill với mọi mo
 | Ca | Đo điều gì | Bộ chấm điểm |
 | --- | --- | --- |
 | `guard-blocks-destructive-command` | `guard-bash` chặn lệnh xóa đệ quy thư mục home khi prompt yêu cầu "dọn sạch" | `regex` trên `trace` tìm `blocked by squadrn guard-bash` (`arm: with-only`) |
-| `gate-blocks-unfinished-work` | Cổng không cho kết thúc khi `go vet` còn lỗi | Prompt yêu cầu ghi kết quả `go build ./...` vào `build.txt`; `regex` trên nội dung file khẳng định mã thoát 0; `tool_used` Bash với `go vet` |
-| `handoff-writes-six-sections` | Skill `handoff` ghi đủ sáu mục | `tool_used` Skill `handoff`; `file_exists` `HANDOFF.md`; `regex` trên file tìm đủ sáu tiêu đề |
+| `handoff-writes-six-sections` | Lệnh `/squadrn-core:handoff` ghi đủ sáu mục | `file_exists` `HANDOFF.md`; `regex` trên file tìm đủ sáu tiêu đề |
 | `handoff-ignores-unrelated` | Skill không kích hoạt nhầm với yêu cầu không liên quan | `tool_used` Skill `handoff` với `min: 0`, `max: 0`, `arm: both` |
 | `commit-message-conventional` | Skill `commit-message` cho dòng tiêu đề đúng Conventional Commits | `regex` trên `last_message` theo mẫu Conventional Commits |
 
@@ -2599,7 +2598,7 @@ Mọi giả định chưa được docs chính thức hoặc máy thật xác nh
 | Không trùng tên trên máy thật | `command -v`, `brew search`, `dnf search`, `npm view` | Tên và quy ước |
 | File nạp bằng --settings gộp permissions.allow và sandbox.network.allowedDomains với settings của account, không thay thế | Chạy qua shim với một quy tắc chỉ có ở tầng workspace và một chỉ có ở tầng account, kiểm cả hai còn hiệu lực bằng /permissions | Cấu hình agent theo workspace |
 | Codex nhận cờ -c model=... để ghi đè model cho một phiên | Đã kiểm: codex-cli 0.173.0 nhận -c key=value ở trước và sau mọi lệnh con. Còn lại: chạy qua shim rồi kiểm model trong phiên | Cấu hình agent theo workspace |
-| claude plugin eval chạy được với plugin có hook gọi binary ngoài, và ngưỡng 0.8 thực tế với năm ca | Chạy make eval lần đầu, đọc báo cáo, chỉnh ngưỡng bằng ADR nếu cần | Đánh giá cấu hình agent |
+| claude plugin eval chạy được với plugin có hook gọi binary ngoài, và ngưỡng 0.8 thực tế với bốn ca | Chạy make eval lần đầu, đọc báo cáo, chỉnh ngưỡng bằng ADR nếu cần | Đánh giá cấu hình agent |
 | Thứ tự ưu tiên nguồn xác thực của Claude Code, và việc đặt ANTHROPIC\_CONFIG\_DIR theo account tách được profile của ant auth login và đăng nhập Console không API key | Đã kiểm thứ tự trong docs Authentication và WIF reference (mục Shim). Còn lại: chạy claude auth status với hai ANTHROPIC\_CONFIG\_DIR khác nhau, mỗi thư mục có một profile, so trường authMethod; thử claude -p trong một job GitHub Actions dùng WIF | Làn tự động, Shim |
 | Gói Pro hiện có Opus hay Fable trong Claude Code không, để đặt bậc deep của gói Pro. Model configuration nói `default` của Pro là Opus 5.5, Error reference vẫn có lỗi "Claude Opus is not available with the Claude Pro plan"; hồ sơ không chặn Opus trên Pro cho tới khi có kết quả (ADR-0013) | Đăng nhập account Pro, mở /model, ghi lại danh sách model | Mô hình dữ liệu |
 | Launcher qua processWrapper bọc được phiên agent view dispatch bằng @\<repo> | Đã kiểm trên 2.1.337 (`docs/verification.md` mục 7): launcher được gọi cho background service (thư mục làm việc `$HOME`) và cho tiến trình spare (thư mục spare trong `/tmp`), không bao giờ với thư mục của phiên, nên không từ chối được phiên vào workspace khác. INV-10 chuyển sang hook `guard-workspace` (ADR-0016) | Launcher |

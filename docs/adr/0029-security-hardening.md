@@ -81,10 +81,11 @@ A security review found places where squadrn ran or printed more than a user wou
 ## Consequences
 
 - A workspace that relied on the implicit gate has none until its profile names a command.
-  The eval `gate-blocks-unfinished-work` relies on the implicit `go vet` and fails until its
-  fixture can set a gate command; guard-workspace refuses a fixture workspace whose account
-  is not the eval session's, so this needs its own change. The eval
-  `handoff-writes-six-sections` must ask with `/handoff`.
+  The eval `gate-blocks-unfinished-work` relied on the implicit `go vet` and is removed: a
+  fixture workspace with a gate command makes guard-workspace refuse the eval session, which
+  does not run through the shim, and an eval can set only `EVAL_*` variables. The Go tests of
+  gate-typecheck cover the gate. The eval `handoff-writes-six-sections` asks with
+  `/squadrn-core:handoff`.
 - New user-visible strings: `profile.not_approved`, `profile.confirm_local`,
   `hook.bad_input`, `hook.bash.push_delete`, `hook.bash.api_key`. The deny list of every
   Claude account gains one rule at the next sync.
