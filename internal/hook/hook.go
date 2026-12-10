@@ -75,12 +75,20 @@ func Run(ctx context.Context, name string, in Input, getenv func(string) string)
 }
 
 // Main reads the event from stdin, runs the hook and writes its output; it returns the exit
-// code. Input that is too large or not JSON is handled as a panic is: the guards of risky
-// actions let the event pass, guard-workspace, which fails closed, blocks it.
+// code. Input that is not JSON, or too large for any hook but guard-bash, is handled as a
+// panic is: the guards of risky actions let the event pass, guard-workspace, which fails
+// closed, blocks it. guard-bash blocks input too large to read, as it blocks a long command.
 func Main(ctx context.Context, name string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) (code int) {
 	var in Input
 	if _, known := onPanic[name]; known { // an unknown name blocks whatever the input
 		data, err := io.ReadAll(io.LimitReader(stdin, MaxInput+1))
+		if err == nil && len(data) > MaxInput && name == GuardBash {
+			// Too large to check is not unreadable: guard-bash blocks a command too long to
+			// check, so a padded one must not pass by growing past the read limit (ADR 0036).
+			r := blockBash(msg.Text("hook.bash.too_large", nil))
+			_, _ = io.WriteString(stderr, r.Stderr)
+			return r.Exit
+		}
 		ok := false
 		if err == nil && len(data) <= MaxInput {
 			in, ok = decode(data)
