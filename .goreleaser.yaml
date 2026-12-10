@@ -43,8 +43,10 @@ signs:
 
 # The release notes: commits since the previous tag, grouped by their Conventional Commits
 # type. A breaking change (type!) is listed first, whatever its type. Maintenance types, and
-# the ci and docscheck scopes of any type, are left out: they change nothing a user runs. release.yml puts the tested agent versions and
-# the tracked docs changes above it, and picks the previous tag (tools/releasenotes).
+# the ci, docscheck and scripts scopes of any type, are left out: they change nothing a user
+# runs. release.yml puts the tested agent versions and the tracked docs changes above it, and
+# picks where the list starts: the previous tag, or the root commit for the first release
+# (tools/releasenotes).
 changelog:
   use: git
   sort: asc
@@ -53,7 +55,7 @@ changelog:
   filters:
     exclude:
       - '^(chore|ci|test|build|style|refactor)(\(.+\))?:'
-      - '^\w+\((ci|docscheck)\)!?:'
+      - '^\w+\((ci|docscheck|scripts)\)!?:'
   groups:
     - title: Breaking changes
       regexp: '^\w+(\(.+\))?!:'
@@ -79,6 +81,9 @@ release:
     name: squadrn-cli
   # Published by release.yml only after it checked the signature as install.sh does.
   draft: true
+  # A re-run after a failure replaces the draft and its files instead of adding a second draft.
+  replace_existing_draft: true
+  replace_existing_artifacts: true
   # A tag with a pre-release part (v0.1.0-rc.1) is a pre-release for testing: GitHub does not
   # make it the latest release, so install.sh and the README's command install releases only.
   prerelease: auto
@@ -95,7 +100,7 @@ homebrew_casks:
     # dist/homebrew/Casks/squadrn.rb to the tap once the release is public, releases only.
     skip_upload: true
     homepage: https://github.com/hoangthaininh/squadrn-cli
-    description: Bind project directories to Claude Code and Codex accounts.
+    description: Bind project directories to Claude Code and Codex accounts
     repository:
       owner: hoangthaininh
       name: homebrew-tap

@@ -52,6 +52,17 @@ latest() {
 	esac
 }
 
+# is_squadrn says whether an sqd found before this install is a link to a squadrn binary, as
+# Homebrew's cask and make install-local make. It reads the link only: the installer never
+# runs a program it did not install.
+is_squadrn() {
+	[ -L "$1" ] || return 1
+	case "$(readlink "$1")" in
+	squadrn | */squadrn) return 0 ;;
+	esac
+	return 1
+}
+
 sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then
 		sha256sum "$1" | awk '{print $1}'
@@ -85,6 +96,13 @@ main() {
 	arm64 | aarch64) arch=arm64 ;;
 	*) die "squadrn runs on amd64 and arm64, not on $arch" ;;
 	esac
+	# A shell under Rosetta reports x86_64 on an Apple silicon Mac; install the native build.
+	# sysctl lives in /usr/sbin, which a minimal PATH may leave out.
+	if [ "$os" = darwin ] && [ "$arch" = amd64 ] &&
+		[ "$({ sysctl -n sysctl.proc_translated || /usr/sbin/sysctl -n sysctl.proc_translated; } 2>/dev/null)" = 1 ]; then
+		say "This shell runs under Rosetta; installing the arm64 build."
+		arch=arm64
+	fi
 
 	version=${SQUADRN_VERSION:-}
 	if [ -z "$version" ]; then
@@ -166,10 +184,20 @@ main() {
 	if [ -L "$link" ] && [ "$(readlink "$link")" = squadrn ]; then
 		: # this installer's link from before
 	elif [ -e "$link" ] || [ -L "$link" ]; then
-		warn "$link is another program; squadrn is installed as squadrn only"
+		if is_squadrn "$link"; then
+			warn "$link links to another squadrn, $(readlink "$link"), which sqd keeps running;" \
+				"this one is installed as squadrn only"
+		else
+			warn "$link is another program; squadrn is installed as squadrn only"
+		fi
 		name=squadrn
 	elif other=$(command -v sqd 2>/dev/null) && [ -n "$other" ]; then
-		warn "$other is another program named sqd; squadrn is installed as squadrn only"
+		if is_squadrn "$other"; then
+			warn "$other is another squadrn install, such as Homebrew's, which sqd keeps running;" \
+				"this one is installed as squadrn only"
+		else
+			warn "$other is another program named sqd; squadrn is installed as squadrn only"
+		fi
 		name=squadrn
 	else
 		ln -s squadrn "$link"
@@ -179,8 +207,13 @@ main() {
 	case ":${PATH:-}:" in
 	*":$dir:"*) say "Next: $name init --template" ;;
 	*)
+		# The line goes into a startup file: written with $HOME, like the docs show it.
+		shown=$dir
+		case "$dir" in
+		"$HOME"/*) shown="\$HOME/${dir#"$HOME"/}" ;;
+		esac
 		say "$dir is not on your PATH. Add this line to your shell's startup file:"
-		say "  export PATH=\"$dir:\$PATH\""
+		say "  export PATH=\"$shown:\$PATH\""
 		say "Next: $dir/$name init --template"
 		;;
 	esac

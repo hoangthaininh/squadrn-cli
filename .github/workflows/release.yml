@@ -94,15 +94,17 @@ jobs:
           SYFT: ${{ steps.syft.outputs.cmd }}
         run: dirname "$SYFT" >>"$GITHUB_PATH"
 
-      # The top of the notes, and the tag the commit list starts from: the previous release
-      # for a release, so its notes cover every pre-release before it (tools/releasenotes).
+      # The top of the notes, and where the commit list starts: the previous release for a
+      # release, so its notes cover every pre-release before it, and the root commit for the
+      # first release, which GoReleaser would otherwise start at its last pre-release
+      # (tools/releasenotes).
       - name: Release notes
         env:
           TAG: ${{ github.ref_name }}
         run: |
           go run ./tools/releasenotes -tag "$TAG" >"$RUNNER_TEMP/release-header.md"
           previous=$(go run ./tools/releasenotes -tag "$TAG" -previous)
-          if [ -n "$previous" ]; then echo "GORELEASER_PREVIOUS_TAG=$previous" >>"$GITHUB_ENV"; fi
+          echo "GORELEASER_PREVIOUS_TAG=$previous" >>"$GITHUB_ENV"
 
       # A draft release with the archives, checksums.txt and its signature, and the SBOMs.
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
