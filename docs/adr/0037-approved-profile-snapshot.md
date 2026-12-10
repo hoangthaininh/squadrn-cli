@@ -38,8 +38,8 @@ change.
 - **What sync approves.** With a `trusted_commit`, HEAD must be that commit or one before it,
   else `profile.not_approved`, now an error of sync rather than a warning (exit 3 unchanged).
   `squadrn.toml`, `AGENTS.md` and `policies/` must have no uncommitted change, else the new
-  `profile.uncommitted` (exit 1; `Run: git -C <dir> commit -a -m 'Update the profile', then sqd
-  profile pull to approve it`); untracked files do not count, as nothing reads them until they
+  `profile.uncommitted` (exit 1; `Run: git -C <dir> commit -a -m 'Update the profile'`, its reason line
+  naming `sqd profile pull` as the step after); untracked files do not count, as nothing reads them until they
   are committed. The content is then read from the commit with `git cat-file`, never from the
   folder, and validated with the files of that commit as `profile pull` does; `AGENTS.md`
   comes from the same commit. `--dry-run` applies the same checks.

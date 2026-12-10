@@ -1,6 +1,8 @@
 package hook
 
 import (
+	"os"
+
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
@@ -14,9 +16,19 @@ const GuardWorkspace = "guard-workspace"
 // checkWorkspace runs the check; tests replace it.
 var checkWorkspace = guardWorkspace
 
+// getwd is the hook's own folder, which Claude Code starts in the session's folder; tests
+// replace it.
+var getwd = os.Getwd
+
 func guardWorkspace(in Input, getenv func(string) string) Result {
 	if in.Cwd == "" {
-		return Result{Exit: ExitAllow}
+		// An event without cwd still has a session to check: fall back to the folder the
+		// hook runs in, and block when even that is unknown (ADR 0036).
+		dir, err := getwd()
+		if err != nil || dir == "" {
+			return block(msg.New("internal.unexpected", map[string]string{"summary": msg.Text("hook.no_cwd", map[string]string{"name": GuardWorkspace})}))
+		}
+		in.Cwd = dir
 	}
 	home, err := xdg.Home(getenv)
 	if err != nil {

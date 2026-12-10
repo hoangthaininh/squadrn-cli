@@ -2,7 +2,7 @@
 # included, and looks a bare name up on PATH.
 machine
 env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=/given/dir
-cd $HOME/work/acme
+cd $HOME/elsewhere
 exec sqd internal launch $WORK/fake/claude --print 'two words' --help -- x
 stdout '^real claude args: --print two words --help -- x$'
 stdout '^CLAUDE_CONFIG_DIR=/given/dir$'

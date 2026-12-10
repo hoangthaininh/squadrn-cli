@@ -100,20 +100,25 @@ func prompt(cwd string) Input {
 func TestGuardWorkspace(t *testing.T) {
 	m := newMachine(t, profileBody)
 	api := filepath.Join(m.home, "acme", "api")
+	acme := accountDir(m, "acme-claude")
 	tests := []struct {
-		name, cwd, workspace string
-		want                 int
-		reason               string
+		name, cwd, workspace, config string
+		want                         int
+		reason                       string
 	}{
-		{"same workspace", api, "acme", ExitAllow, ""},
-		{"outside every workspace", filepath.Join(m.home, "other"), "home", ExitAllow, ""},
-		{"no cwd", "", "home", ExitAllow, ""},
-		{"other workspace", api, "home", ExitBlock, `belongs to workspace "acme", this session runs for "home"`},
-		{"default account", filepath.Join(m.home, "home"), "", ExitBlock, `this session runs for "~/.claude"`},
+		{"same workspace", api, "acme", acme, ExitAllow, ""},
+		{"outside every workspace", filepath.Join(m.home, "other"), "home", "", ExitAllow, ""},
+		{"no cwd, hook outside every workspace", "", "home", "", ExitAllow, ""},
+		{"other workspace", api, "home", acme, ExitBlock, `belongs to workspace "acme", this session runs for "home"`},
+		{"default account", filepath.Join(m.home, "home"), "", "", ExitBlock, `this session runs for "~/.claude"`},
+		// SQUADRN_WORKSPACE is only a claim: the account must own the folder too.
+		{"workspace named with another account", filepath.Join(m.home, "home"), "home", acme, ExitBlock, `this session runs for "acme-claude"`},
+		{"workspace named on the default account", api, "acme", "", ExitBlock, `this session runs for "~/.claude"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m.env["SQUADRN_WORKSPACE"] = tt.workspace
+			m.env["CLAUDE_CONFIG_DIR"] = tt.config
 			code, stdout, stderr := m.main(t, GuardWorkspace, prompt(tt.cwd))
 			if code != tt.want {
 				t.Fatalf("exit = %d, want %d; stderr %q", code, tt.want, stderr)
@@ -133,6 +138,32 @@ func TestGuardWorkspace(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func accountDir(m machine, name string) string {
+	return filepath.Join(m.env["SQUADRN_HOME"], "data", "accounts", "claude", name)
+}
+
+// An event without cwd is checked against the folder the hook runs in; one that cannot be
+// told blocks.
+func TestGuardWorkspace_NoCwdFallsBackToTheHookFolder(t *testing.T) {
+	m := newMachine(t, profileBody)
+	m.env["SQUADRN_WORKSPACE"] = "home"
+	m.env["CLAUDE_CONFIG_DIR"] = accountDir(m, "home-claude")
+	api := filepath.Join(m.home, "acme", "api")
+	t.Cleanup(func() { getwd = os.Getwd })
+	getwd = func() (string, error) { return api, nil }
+	if code, _, stderr := m.main(t, GuardWorkspace, prompt("")); code != ExitBlock || !strings.Contains(stderr, `belongs to workspace "acme"`) {
+		t.Fatalf("hook folder in another workspace: exit %d, stderr %q", code, stderr)
+	}
+	getwd = func() (string, error) { return "", os.ErrNotExist }
+	if code, _, stderr := m.main(t, GuardWorkspace, prompt("")); code != ExitBlock || !strings.Contains(stderr, "could not tell which folder") {
+		t.Fatalf("unknown folder: exit %d, stderr %q", code, stderr)
+	}
+	getwd = func() (string, error) { return filepath.Join(m.home, "home"), nil }
+	if code, _, stderr := m.main(t, GuardWorkspace, prompt("")); code != ExitAllow {
+		t.Fatalf("hook folder in the session's workspace: exit %d, stderr %q", code, stderr)
 	}
 }
 
@@ -161,7 +192,8 @@ func TestGuardWorkspace_FailsClosed(t *testing.T) {
 }
 
 // Input a hook cannot read follows the hook's panic policy: guard-workspace fails closed,
-// guard-bash and the gate let the event pass.
+// guard-bash and the gate let the event pass. Input too large to read is the exception for
+// guard-bash, which blocks it as it blocks a command too long to check.
 func TestMain_UnreadableInputFollowsPanicPolicy(t *testing.T) {
 	m := newMachine(t, profileBody)
 	m.env["SQUADRN_WORKSPACE"] = "home"
@@ -178,6 +210,13 @@ func TestMain_UnreadableInputFollowsPanicPolicy(t *testing.T) {
 			t.Errorf("guard-workspace, %s: exit %d, stderr %q", name, code, stderr)
 		}
 		for _, hook := range []string{GuardBash, GateTypecheck} {
+			if hook == GuardBash && name == "too large" {
+				code, stdout, stderr := m.main(t, hook, in)
+				if code != ExitBlock || stdout != "" || !strings.Contains(stderr, "larger than 1 MiB") {
+					t.Errorf("%s, %s: exit %d, stdout %q, stderr %q", hook, name, code, stdout, stderr)
+				}
+				continue
+			}
 			if code, stdout, stderr := m.main(t, hook, in); code != ExitAllow || stdout != "" || stderr != "" {
 				t.Errorf("%s, %s: exit %d, stdout %q, stderr %q", hook, name, code, stdout, stderr)
 			}

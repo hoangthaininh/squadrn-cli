@@ -38,7 +38,7 @@ stdout '^Next: git -C ~/.config/squadrn/profile commit -m ''Add account beta-cla
 stdout '^Next: sqd profile pull$'
 ! exec sqd sync --yes
 stderr '^error: profile has changes that are not committed$'
-stderr '^  Run: git -C ~/.config/squadrn/profile commit -a -m ''Update the profile'', then sqd profile pull to approve it$'
+stderr '^  Run: git -C ~/.config/squadrn/profile commit -a -m ''Update the profile''$'
 ! exec sqd doctor
 stdout 'profile has changes that are not committed'
 

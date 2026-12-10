@@ -40,6 +40,12 @@ func TestLaunch_INV10_ComparesWorkspaces(t *testing.T) {
 			t.Errorf("%s: exec %q %q, want the arguments unchanged", tt.dir, call.path, call.argv)
 		}
 	}
+	// SQUADRN_WORKSPACE set to the folder's workspace does not vouch for another account.
+	f.env["SQUADRN_WORKSPACE"] = "home"
+	pr, _ := f.launcher("code/app")
+	if got := codeOrEmpty(pr.launch([]string{"/bin/true"})); got != "launch.wrong_workspace" {
+		t.Errorf("spoofed workspace: %q, want launch.wrong_workspace", got)
+	}
 }
 
 func TestLaunch_INV10_MatchesByAccountWithoutWorkspaceEnv(t *testing.T) {
@@ -63,6 +69,7 @@ func TestLaunch_INV10_MatchesByAccountWithoutWorkspaceEnv(t *testing.T) {
 func TestLaunch_INV8_PeelsNestedLaunchers(t *testing.T) {
 	f := newFixture(t)
 	f.env["SQUADRN_WORKSPACE"] = "acme"
+	f.env["CLAUDE_CONFIG_DIR"] = agent.AccountDir(f.dirs, accountNamed("acme-claude"))
 	pr, call := f.launcher("work/acme")
 	cmd := []string{f.self, "internal", "launch", f.self, "internal", "launch", "/opt/claude", "-x"}
 
@@ -80,6 +87,7 @@ func TestLaunch_INV8_PeelsNestedLaunchers(t *testing.T) {
 func TestLaunch_BareNameAndErrors(t *testing.T) {
 	f := newFixture(t)
 	f.env["SQUADRN_WORKSPACE"] = "acme"
+	f.env["CLAUDE_CONFIG_DIR"] = agent.AccountDir(f.dirs, accountNamed("acme-claude"))
 	pr, call := f.launcher("work/acme")
 	if err := pr.launch([]string{"sh", "-c", "true"}); err != nil || !filepath.IsAbs(call.path) {
 		t.Fatalf("bare name: %v, exec %q", err, call.path)

@@ -262,3 +262,52 @@ func TestUnpack_RepairsHooksOfThePresentVersion(t *testing.T) {
 		t.Fatalf("core holds %v (%v), want only 5.0.0", entries, err)
 	}
 }
+
+// Repairing a present version swaps the folders in one step where the file system can, so
+// a session that loads the plugin meanwhile always finds its hooks.
+func TestUnpack_RepairNeverLeavesTheFolderMissing(t *testing.T) {
+	probe := t.TempDir()
+	a, b := filepath.Join(probe, "a"), filepath.Join(probe, "b")
+	for _, d := range []string{a, b} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := exchange(a, b); err != nil {
+		t.Skipf("this file system cannot swap folders: %v", err)
+	}
+	dirs := xdg.Dirs{Data: t.TempDir()}
+	hooks := filepath.Join(agent.CoreDir(dirs, "6.0.0"), filepath.FromSlash(hooksFile))
+	if err := Unpack(dirs, "6.0.0", "/bin/squadrn-0"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	missing := make(chan error, 1)
+	go func() {
+		defer close(missing)
+		for {
+			select {
+			case <-done:
+				return
+			default:
+			}
+			if _, err := os.Stat(hooks); err != nil {
+				missing <- err
+				return
+			}
+		}
+	}()
+	for i := 1; i <= 10; i++ {
+		if err := Unpack(dirs, "6.0.0", "/bin/squadrn-"+strings.Repeat("x", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(done)
+	if err := <-missing; err != nil {
+		t.Fatalf("hooks.json went missing during a repair: %v", err)
+	}
+	entries, err := os.ReadDir(filepath.Join(dirs.Data, "core"))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("core holds %v (%v), want only 6.0.0", entries, err)
+	}
+}

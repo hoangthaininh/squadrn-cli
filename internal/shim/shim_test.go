@@ -254,6 +254,42 @@ func TestPlan_SetsAndUnsetsTheCredentialEnv(t *testing.T) {
 	}
 }
 
+// A session started from another session's command keeps that session's variables only
+// when it stays in the same workspace and account.
+func TestPlan_UnsetsTheParentSessionOnAnotherAccount(t *testing.T) {
+	parent := map[string]string{
+		"CLAUDECODE": "1", "CLAUDE_CODE_CHILD_SESSION": "1", "CLAUDE_CODE_SESSION_ID": "s1",
+		"CLAUDE_CODE_BRIDGE_SESSION_ID": "session_1", "CLAUDE_CODE_MESSAGING_SOCKET": "/tmp/inbox.sock",
+		"CLAUDE_CODE_MESSAGING_TOKEN": "t", "CLAUDE_EFFORT": "high",
+	}
+	for _, tt := range []struct {
+		name, workspace, account, dir string
+		kept                          bool
+	}{
+		{"another account", "acme", "acme-claude", "code/app", false},
+		{"another workspace on the same account", "acme", "acme-claude", "work/acme-old", false},
+		{"no squadrn parent", "", "", "work/acme", false},
+		{"same workspace and account", "acme", "acme-claude", "work/acme/api", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			maps.Copy(f.env, parent)
+			f.env["SQUADRN_WORKSPACE"] = tt.workspace
+			if tt.account != "" {
+				f.env["CLAUDE_CONFIG_DIR"] = agent.AccountDir(f.dirs, accountNamed(tt.account))
+			}
+			pr, call := f.process("claude", tt.dir)
+			mustRun(t, pr)
+			for k, v := range parent {
+				got, ok := call.env[k]
+				if tt.kept && got != v || !tt.kept && ok {
+					t.Errorf("%s = %q (set %v), kept %v", k, got, ok, tt.kept)
+				}
+			}
+		})
+	}
+}
+
 func TestPlan_InsertsArgsRightAfterTheName(t *testing.T) {
 	f := newFixture(t)
 	settings := agent.SettingsFile(f.dirs, "acme")

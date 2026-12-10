@@ -15,6 +15,16 @@ exec sh -c 'squadrn internal hook guard-bash < ls.json; echo "exit=$?"'
 stdout '^exit=0$'
 ! stderr .
 
+# zsh syntax bash cannot parse does not hide the command after it.
+exec sh -c 'squadrn internal hook guard-bash < zsh.json; echo "exit=$?" >&2'
+stderr 'recursive delete of a root, home or wildcard target'
+stderr '^exit=2$'
+
+# Input too large to read blocks, as a command too long to check does.
+exec sh -c '{ printf "{\"tool_input\":{\"command\":\"rm -rf ~ #"; head -c 1100000 /dev/zero | tr "\0" a; printf "\"}}"; } | squadrn internal hook guard-bash; echo "exit=$?" >&2'
+stderr '^blocked by squadrn guard-bash: the hook input is larger than 1 MiB, so the command cannot be checked$'
+stderr '^exit=2$'
+
 # Input it cannot read passes, whatever the environment around it.
 env SQUADRN_LOG_LEVEL=loud HOME=
 exec sh -c 'squadrn internal hook guard-bash < garbage.txt; echo "exit=$?"'
@@ -36,6 +46,8 @@ stderr '^info: guard-bash could not parse part of the command$'
 {"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"bash -c 'git push -fu origin main'"}}
 -- ls.json --
 {"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls -la && go test ./..."}}
+-- zsh.json --
+{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"x=a; echo ${(U)x}; rm -rf ~"}}
 -- broken.json --
 {"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"if [[ $(( 1 + "}}
 -- garbage.txt --

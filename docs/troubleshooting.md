@@ -544,8 +544,8 @@ If you did not make those commits, reset the folder to the trusted commit instea
 
 ```text
 error: profile has changes that are not committed
-  Only committed changes you approved reach agents, so sync stops rather than ignore them.
-  Run: git -C ~/.config/squadrn/profile commit -a -m 'Update the profile', then sqd profile pull to approve it
+  Only committed changes you approve reach agents; after this commit, sqd profile pull approves it.
+  Run: git -C ~/.config/squadrn/profile commit -a -m 'Update the profile'
 ```
 
 Exit code 1 (from `sqd sync` and the `--commit` flag; `sqd doctor` reports it as a warning).
@@ -691,9 +691,12 @@ error: ~/code/globex belongs to workspace "globex", this session runs for "acme"
 Exit code 1. A Claude Code session that belongs to one workspace tried to work in a folder of
 another, for example a session dispatched to another repository from the agent view. The
 launcher refuses to start the process, or the `guard-workspace` hook blocks the session's
-prompts.
+prompts. The session's account must be the workspace's own Claude account even when
+`SQUADRN_WORKSPACE` names the right workspace, so `sqd run claude --account <other>` in a
+workspace folder whose Claude account is not `<other>` ends here too (ADR 0036).
 
-**Fix:** start a new session from the other workspace's folder, as on the `Run:` line.
+**Fix:** start a new session from the other workspace's folder, as on the `Run:` line, or
+run `--account` sessions outside the workspace's folders.
 
 **Check:** `sqd which claude` in that folder.
 

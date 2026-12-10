@@ -277,8 +277,43 @@ func Resolve(r Request) (Plan, error) {
 		}
 	}
 	pl.Argv = slices.Concat([]string{binary}, pl.Inserted, r.Args)
-	pl.Env = guard(1, pl.Vars)
+	env := slices.Clone(pl.Vars)
+	if r.leavesSession(pl.Vars) {
+		for _, name := range parentSessionVars {
+			env = append(env, agent.Unset(name))
+		}
+	}
+	pl.Env = guard(1, env)
 	return pl, m.CheckSynced(ws, a)
+}
+
+// parentSessionVars are what a Claude Code session exports to the commands it runs, tied to
+// that session: its id, its inbox socket and the token that proves a sender is its own
+// child, its Remote Control id and its effort (Claude Code docs, Environment variables). A
+// session on another account or workspace must not carry them, or it could pass as the
+// parent's child or post to the parent's inbox. The shim unsets them in the environment, not
+// in Plan.Vars, so sqd which still reports only the workspace's own variables (ADR 0036).
+var parentSessionVars = []string{
+	"CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_BRIDGE_SESSION_ID",
+	"CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_EFFORT",
+}
+
+// leavesSession reports whether vars move the agent to another workspace or Claude account
+// than the environment it inherited.
+func (r Request) leavesSession(vars []agent.EnvVar) bool {
+	for _, v := range vars {
+		if v.Name != "SQUADRN_WORKSPACE" && v.Name != "CLAUDE_CONFIG_DIR" {
+			continue
+		}
+		value := ""
+		if v.Value != nil {
+			value = *v.Value
+		}
+		if value != r.Getenv(v.Name) {
+			return true
+		}
+	}
+	return false
 }
 
 // enteredWorkspace reports whether the current folder belongs to a workspace other than the
