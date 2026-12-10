@@ -46,9 +46,9 @@ func TestRemoveLine(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			u, err := PlanLineRemoval(m.Entries[0])
+			u, err := planLineRemoval(m.Entries[0])
 			if err != nil || !u.Found {
-				t.Fatalf("PlanLineRemoval = %+v, %v", u, err)
+				t.Fatalf("planLineRemoval = %+v, %v", u, err)
 			}
 			if err := u.Do(m); err != nil {
 				t.Fatal(err)
@@ -88,7 +88,7 @@ func TestRemoveLine_ThroughLinkKeepsMode(t *testing.T) {
 	if _, err := AppendLine(m, rc, unlineText); err != nil {
 		t.Fatal(err)
 	}
-	u, err := PlanLineRemoval(m.Entries[0])
+	u, err := planLineRemoval(m.Entries[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,9 +119,9 @@ func TestRemoveLine_TextGone(t *testing.T) {
 	if err := os.WriteFile(rc, []byte("rewritten\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	u, err := PlanLineRemoval(m.Entries[0])
+	u, err := planLineRemoval(m.Entries[0])
 	if err != nil || u.Found {
-		t.Fatalf("PlanLineRemoval = %+v, %v", u, err)
+		t.Fatalf("planLineRemoval = %+v, %v", u, err)
 	}
 	if err := u.Do(m); err != nil {
 		t.Fatal(err)
@@ -133,8 +133,8 @@ func TestRemoveLine_TextGone(t *testing.T) {
 	if err := os.Remove(rc); err != nil {
 		t.Fatal(err)
 	}
-	if u, err := PlanLineRemoval(Entry{Path: rc, Line: unlineText}); err != nil || u.Found {
-		t.Errorf("PlanLineRemoval of a missing file = %+v, %v", u, err)
+	if u, err := planLineRemoval(Entry{Path: rc, Line: unlineText}); err != nil || u.Found {
+		t.Errorf("planLineRemoval of a missing file = %+v, %v", u, err)
 	}
 }
 
@@ -178,7 +178,7 @@ func TestPlanLineRemovals_TakesOutEveryLine(t *testing.T) {
 
 	us, err := PlanLineRemovals(loaded.Entries)
 	if err != nil || len(us) != 2 || us[0].Entry.Line != second {
-		t.Fatalf("PlanLineRemovals() = %+v, %v; want the newest line first", us, err)
+		t.Fatalf("planLineRemovals() = %+v, %v; want the newest line first", us, err)
 	}
 	for _, u := range us {
 		if err := u.Do(loaded); err != nil {
