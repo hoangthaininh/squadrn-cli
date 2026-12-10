@@ -77,7 +77,6 @@ settings   ~/.local/share/squadrn/workspaces/personal/settings.json
 env        SQUADRN_WORKSPACE=personal
            CLAUDE_CONFIG_DIR=~/.local/share/squadrn/accounts/claude/personal-claude
            …
-reason     workspace
 ```
 
  [Getting started](docs/getting-started.md)
