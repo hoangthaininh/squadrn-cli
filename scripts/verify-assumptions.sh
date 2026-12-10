@@ -117,7 +117,7 @@ if [ $HAVE_CLAUDE = 1 ]; then
 
   # 2. Subcommands and flag position
   section "claude-subcommand-parsing" "For each subcommand, compare two forms: \`claude <sub> --help\` and prefixed flags (\`claude --settings f --setting-sources user <sub> --help\`). A subcommand 'survives' when the prefixed form still prints its own Usage. Uses only --help, so no session is opened."
-  SUBS="auth plugin plugins mcp doctor update upgrade install setup-token agents auto-mode import purge gateway ultrareview daemon attach logs stop kill rm respawn"
+  SUBS="accept-program auth plugin plugins mcp doctor update upgrade install setup-token agents auto-mode import purge gateway ultrareview daemon attach logs stop kill rm respawn"
   lost=""
   {
     printf '%-12s %-10s %-10s\n' "sub" "plain" "prefixed"
