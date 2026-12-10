@@ -260,18 +260,14 @@ profile_dir    = "~/.config/squadrn/profile"
 trusted_commit = "<the last profile commit you accepted>"
 require_signed = false
 
-[ui]
-color = "auto"              # auto | always | never
-
-[log]
-level = "warn"              # debug | info | warn | error
-
 [gate]
 default_timeout = "120s"    # at most 180s
 ```
 
 Any other key is an error that names the key and its line, so a typo such as
-`require_sign = true` stops squadrn instead of leaving signature checks off. With
+`require_sign = true` stops squadrn instead of leaving signature checks off. `[ui].color` and
+`[log].level`, which earlier versions accepted without reading, are such keys now: delete
+them, and use `--color` or `NO_COLOR` for color. With
 `require_signed = true`, `sqd init --profile <url>` also checks the signature of the commit it
 pins. `sqd sync` and `sqd doctor` warn when the profile folder's HEAD is not `trusted_commit`
 or a commit before it; `sqd profile pull` reviews those commits and pins HEAD.

@@ -101,7 +101,7 @@ Nothing is written into your project repositories.
 - [Getting started](docs/getting-started.md): from a clean machine to a first workspace.
 - [The profile](docs/profile.md): every key of `squadrn.toml` and `config.toml`.
 - [Troubleshooting](docs/troubleshooting.md): one entry per error code.
-- [Command reference](docs/reference/sqd.md): the help of every command.
+- [Command reference](docs/reference/sqd.md): the help of every command; [JSON output](docs/troubleshooting.md#json-output) describes what `--json` prints.
 - [Decisions](docs/adr/README.md): why squadrn works the way it does.
 - [Security](SECURITY.md) and [contributing](CONTRIBUTING.md).
 
