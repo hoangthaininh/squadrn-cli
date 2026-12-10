@@ -12,9 +12,9 @@
 [claude]
 install_url = "https://code.claude.com/docs/en/setup"
 # 2.1.293 is the first release that supports the three models the haiku, sonnet and opus
-# aliases point to; 2.1.337 is the newest release checked on a real machine.
+# aliases point to; 2.1.341 is the newest release checked on a real machine.
 min_version = "2.1.293"
-max_version = "2.1.337"
+max_version = "2.1.341"
 ceiling = "2.2.0"
 # Every settings.json key squadrn writes, in the account file or the workspace layer.
 # claude doctor does not report unknown keys, so this list is what docscheck follows.
@@ -23,9 +23,9 @@ settings_keys = [
   "disableDeepLinkRegistration", "effortLevel", "env", "isolatePeerMachines", "model",
   "permissions", "processWrapper", "sandbox",
 ]
-# Arguments that never open a session (checked on Claude Code 2.1.337). Six background-session
-# commands are subcommands only right after "claude"; with a flag before them they become a
-# prompt.
+# Arguments that never open a session (checked on Claude Code 2.1.337 and 2.1.341). Six
+# background-session commands are subcommands only right after "claude"; with a flag before
+# them they become a prompt.
 non_session = [
   "--version", "-v", "--help", "-h",
   "accept-program", "auth", "plugin", "plugins", "mcp", "doctor", "update", "upgrade",

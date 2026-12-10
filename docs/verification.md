@@ -244,6 +244,17 @@ machine does not have.
 - Fail: the launcher cannot refuse a session in another workspace, because it never sees the
   session's folder. INV-10 cannot be enforced by comparing the working folder in the launcher.
 
+## Re-check on Claude Code 2.1.341
+
+On 2026-12-10, on the same macOS 15.8.3 x86_64 machine, `scripts/verify-assumptions.sh` ran
+again with Claude Code 2.1.341 and codex-cli 0.171.0, spending no tokens. Every verdict
+matched the report in the appendix: the same seven background-session commands lose their
+meaning after a leading flag, flags after a read-only subcommand are still refused, and the
+`auth status` fields, `ANTHROPIC_CONFIG_DIR`, one daemon per config folder and `codex -c` in
+both positions are unchanged. The one FAIL, `accept-program`, came from the script's own list
+of subcommands, which now includes it; `agents.toml` already had it. Sections 1 to 7 were not
+repeated; `max_version` moves to 2.1.341 on this evidence.
+
 ## Appendix: the report of `scripts/verify-assumptions.sh`
 
 Run with `bash scripts/verify-assumptions.sh`, spending no tokens. Machine-specific paths are
