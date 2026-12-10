@@ -120,13 +120,13 @@ if [ $HAVE_CLAUDE = 1 ]; then
   SUBS="accept-program auth plugin plugins mcp doctor update upgrade install setup-token agents auto-mode import purge gateway ultrareview daemon attach logs stop kill rm respawn"
   lost=""
   {
-    printf '%-12s %-10s %-10s\n' "sub" "plain" "prefixed"
+    printf '%-15s %-10s %-10s\n' "sub" "plain" "prefixed"
     for s in $SUBS; do
       p="$(cenv CLAUDE_CONFIG_DIR="$TMPCFG" run 20 claude "$s" --help 2>&1 | head -1)"
       q="$(cenv CLAUDE_CONFIG_DIR="$TMPCFG" run 20 claude --settings "$WORK/ws.json" --setting-sources user "$s" --help 2>&1 | head -1)"
       pp="$(usage_kind "$p")"; qq="$(usage_kind "$q")"
       [ "$pp" = own ] && [ "$qq" = TOPLEVEL ] && lost="$lost $s"
-      printf '%-12s %-10s %-10s\n' "$s" "$pp" "$qq"
+      printf '%-15s %-10s %-10s\n' "$s" "$pp" "$qq"
     done
   } > "$WORK/subs.txt"
   codeblock < "$WORK/subs.txt"
