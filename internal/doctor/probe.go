@@ -14,6 +14,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 )
 
 // probes holds what the parallel probes found; each goroutine fills only its own fields.
@@ -121,9 +122,10 @@ func (r *runner) accountsInScope() []string {
 	seen := map[string]bool{}
 	for _, ws := range r.workspacesInScope() {
 		for _, a := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
-			acct, ok := m.Account(ws, a)
-			if ok && m.CheckSynced(ws, a) == nil {
-				seen[acct.Name] = true
+			for _, acct := range poolAccounts(m, ws, a) {
+				if m.CheckAccountSynced(ws, acct) == nil {
+					seen[acct.Name] = true
+				}
 			}
 		}
 	}
@@ -133,6 +135,21 @@ func (r *runner) accountsInScope() []string {
 	}
 	slices.Sort(names)
 	return names
+}
+
+// poolAccounts is every account ws may use for a, the one in use first.
+func poolAccounts(m *workspace.Machine, ws profile.Workspace, a profile.Agent) []profile.Account {
+	acct, ok := m.Account(ws, a)
+	if !ok {
+		return nil
+	}
+	out := []profile.Account{acct}
+	for _, name := range ws.Pool(a) {
+		if other, ok := m.Profile.Accounts[name]; ok && name != acct.Name {
+			out = append(out, other)
+		}
+	}
+	return out
 }
 
 // workspacesInScope lists the workspaces to check, by name.

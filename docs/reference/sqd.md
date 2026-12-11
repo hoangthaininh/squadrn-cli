@@ -26,6 +26,7 @@ Commands:
   secret      Check the secret references of the profile
   self        Manage the squadrn installation
   sync        Apply the profile to this machine: shims, plugin, account files
+  use         Pick this workspace's account from its pool, on this machine
   version     Print the squadrn version
   which       Explain what the shim does for an agent in this folder
   workspace   Show and add the workspaces of the profile
@@ -51,6 +52,7 @@ Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 - [sqd secret](sqd_secret.md)
 - [sqd self](sqd_self.md)
 - [sqd sync](sqd_sync.md)
+- [sqd use](sqd_use.md)
 - [sqd version](sqd_version.md)
 - [sqd which](sqd_which.md)
 - [sqd workspace](sqd_workspace.md)

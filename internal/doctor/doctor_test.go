@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
@@ -28,6 +29,7 @@ const fakeClaude = `case "$1 $2" in
   dir=${CLAUDE_REPORTED_DIR:-$CLAUDE_CONFIG_DIR}
   method=${CLAUDE_METHOD:-claude.ai}
   case "$CLAUDE_CONFIG_DIR" in */ci-claude) method=api_key_helper ;; esac
+  [ -n "$CLAUDE_SIGNED_OUT" ] && case "$CLAUDE_CONFIG_DIR" in */"$CLAUDE_SIGNED_OUT") method=none ;; esac
   [ "$method" = none ] && { printf '{"loggedIn": false, "authMethod": "none", "configDirectory": "%s"}\n' "$dir"; exit 1; }
   printf '{"loggedIn": true, "authMethod": "%s", "email": "%s", "orgName": "Acme Inc.", "configDirectory": "%s", "loginExpiresAt": "%s", "apiKeySource": "sk-ant-leak-me"}\n' \
     "$method" "${CLAUDE_EMAIL:-dev@acme.com}" "$dir" "${CLAUDE_EXPIRES:-2099-01-01T00:00:00Z}" ;;
@@ -394,6 +396,44 @@ func TestRun_FindsEachProblem(t *testing.T) {
 				t.Errorf("a secret value reached the output:\n%s", dump(checks))
 			}
 		})
+	}
+}
+
+// In a pool, the account in use fails as before; another account of the pool that is
+// signed out only warns, as sqd use would switch to it; a pick no longer in the pool warns
+// (ADR 0039).
+func TestRun_PoolAccounts(t *testing.T) {
+	at := func(checks []Check, scope, code string) (Check, bool) {
+		for _, c := range checks {
+			if c.Scope == scope && c.Code == code {
+				return c, true
+			}
+		}
+		return Check{}, false
+	}
+	scope := msg.Text("doctor.scope.workspace", map[string]string{"name": "acme"})
+	f := newFixture(t)
+	m := f.d.Machine
+	acme := m.Profile.Workspaces["acme"]
+	acme.ClaudePool = []string{"acme-claude", "ci-claude"}
+	m.Profile.Workspaces["acme"] = acme
+
+	checks := f.run(t, "CLAUDE_SIGNED_OUT=ci-claude")
+	if c, ok := at(checks, scope, "auth.signed_out"); !ok || c.Level != LevelWarn || !strings.Contains(c.Message, "ci-claude") {
+		t.Errorf("spare account signed out: %+v\n%s", c, dump(checks))
+	}
+
+	m.Selection = state.Selection{"acme": {"claude": "ci-claude"}}
+	checks = f.run(t, "CLAUDE_SIGNED_OUT=ci-claude")
+	if c, ok := at(checks, scope, "auth.signed_out"); !ok || c.Level != LevelFail {
+		t.Errorf("account in use signed out: %+v\n%s", c, dump(checks))
+	}
+
+	m.Selection = state.Selection{"acme": {"claude": "gone-claude"}}
+	checks = f.run(t)
+	c, ok := at(checks, scope, "workspace.selection_stale")
+	if !ok || c.Level != LevelWarn || c.Problem.Args["default"] != "acme-claude" {
+		t.Errorf("stale pick: %+v\n%s", c, dump(checks))
 	}
 }
 

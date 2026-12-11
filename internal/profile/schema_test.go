@@ -92,14 +92,25 @@ var fieldRules = map[string]map[string]any{
 	"Account.Secret":         {"description": "Reference to the API key, such as pass:openai/acme-ci; never the key."},
 	"Account.Identity":       {"format": "email"},
 	"Workspace.Dir":          {"description": "Absolute path or one that starts with ~/."},
-	"Workspace.Claude":       {"pattern": namePattern.String()},
-	"Workspace.Codex":        {"pattern": namePattern.String()},
+	"Workspace.Claude":       accountsRule(),
+	"Workspace.Codex":        accountsRule(),
 	"Workspace.Policy":       {"pattern": policyPattern.String()},
 	// Go's duration syntax ("1m30s", ".5m") is wider than a pattern can say well.
 	"Gate.Timeout":           {"description": `A Go duration such as "90s", above 0 and at most 180s.`},
 	"AgentConfig.Toolchains": {"items": map[string]any{"enum": compat.ToolchainNames()}},
 	"AgentConfig.Tier":       {"enum": tiers},
 	"AgentConfig.Effort":     {"enum": efforts},
+}
+
+// accountsRule is the schema of a workspace's claude or codex key: one account name, or a
+// non-empty list of them whose first is the default (ADR 0039).
+func accountsRule() map[string]any {
+	name := map[string]any{"type": "string", "pattern": namePattern.String()}
+	return map[string]any{
+		"type":        []string{"string", "array"},
+		"oneOf":       []any{name, map[string]any{"type": "array", "items": name, "minItems": 1, "uniqueItems": true}},
+		"description": "An account name, or a list of account names whose first is the default; sqd use picks another one on this machine.",
+	}
 }
 
 // tableDocs put each table type in a profile, so requiredKeys can ask the decoder which keys
@@ -207,7 +218,7 @@ func profileSchema() map[string]any {
 func object(t reflect.Type) map[string]any {
 	props := map[string]any{}
 	for f := range t.Fields() {
-		if !f.IsExported() || f.Name == "Name" {
+		if !f.IsExported() || f.Name == "Name" || strings.HasSuffix(f.Name, "Pool") {
 			continue
 		}
 		props[snake(f.Name)] = field(t.Name()+"."+f.Name, f.Type)

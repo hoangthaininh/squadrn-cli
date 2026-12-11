@@ -1,0 +1,44 @@
+# sqd use <account> --continue switches, then runs claude on the new account with --resume and
+# the newest transcript of this folder from the account used before: Claude Code resumes a
+# session from the absolute path of its .jsonl (Claude Code docs, Sessions).
+machine
+cp pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+mkdir $HOME/.local/share/squadrn/accounts/claude/spare-claude
+cd $HOME/work/acme/api
+exec sh -c 'p=$HOME/.local/share/squadrn/accounts/claude/acme-claude/projects/$(pwd -P | sed "s/[^A-Za-z0-9]/-/g"); mkdir -p "$p" && touch -t 202001010000 "$p/old.jsonl" && touch "$p/new.jsonl" "$p/notes.txt"'
+
+exec sqd use spare-claude --continue
+stdout '^Workspace acme now uses spare-claude for claude on this machine\.$'
+stdout '^Resuming ~/.local/share/squadrn/accounts/claude/acme-claude/projects/\S+/new\.jsonl\.$'
+stdout '^real claude args: --settings \S+/workspaces/acme/settings.json --setting-sources user --resume \S+/accounts/claude/acme-claude/projects/\S+/new\.jsonl$'
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/spare-claude$'
+stdout '^SQUADRN_WORKSPACE=acme$'
+
+# --continue needs an account to switch to, and runs the agent, so it has no JSON output.
+! exec sqd use --continue
+stderr '^error: --continue needs the account to switch to$'
+! exec sqd use spare-claude --continue --json
+stdout 'cannot be used together'
+
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.acme-codex]
+agent = "codex"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "spare-claude"]
+codex  = "acme-codex"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"

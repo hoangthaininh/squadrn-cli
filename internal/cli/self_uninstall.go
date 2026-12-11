@@ -425,8 +425,9 @@ func (a *app) stopSupervisors(ctx context.Context, p *ui.Printer, accounts []str
 	}
 }
 
-// removeState deletes squadrn's state folder: manifest, journal, lock, help cache, and the
-// backups unless a file the user changed still has one there.
+// removeState deletes squadrn's state folder: manifest, journal, lock, help cache, approved
+// snapshots, the accounts sqd use picked (selected.json), and the backups unless a file the
+// user changed still has one there.
 func removeState(dir string, keepBackups bool) error {
 	if !keepBackups {
 		if err := os.RemoveAll(dir); err != nil {

@@ -212,6 +212,16 @@ var codes = map[string]code{
 	"profile.not_a_repo": {1, p("profile at {dir} is not a Git repository"),
 		"The --commit flag records the change as a commit of the profile and approves it; make it a repository, then run the command again.",
 		"git -C {dir} init", ""},
+	// Account pools and sqd use (ADR 0039).
+	"workspace.selection_stale": {3, p(`account {account} picked for {agent} in workspace "{workspace}" is no longer in its pool`),
+		"Sessions there use the default account {default} until you pick another one.",
+		"cd {dir_arg} && sqd use --reset --agent {agent}", ""},
+	"session.no_transcript": {1, p("no earlier claude session of {dir} found for account {account}"),
+		"The account is switched; claude --resume lists the sessions you can resume on it.",
+		"claude --resume", ""},
+	"session.resume_unsupported": {1, p("--continue is not supported for {agent} yet"),
+		"Codex resumes a session by its id or name from its own folder, not from the folder of another account.",
+		"", "Switch without --continue and start a new session; the old one stays with its account."},
 }
 
 type text struct {
@@ -453,6 +463,10 @@ var texts = map[string]text{
 	"profile.problem.policy_missing": {kind: kindDetail, parts: ps("is not a file of the profile commit")},
 	"profile.problem.no_codex_tier":  {kind: kindDetail, parts: ps("picks the Codex model by tier, so the profile needs a [tier.codex] table")},
 
+	// Account pools (ADR 0039).
+	"profile.problem.account_list":      {kind: kindDetail, parts: ps("must be an account name or a non-empty list of account names")},
+	"profile.problem.duplicate_account": {kind: kindDetail, parts: ps(`account "{name}" is already in the list`)},
+
 	"usage.suggestion":              {kind: kindPrompt, parts: ps(`Did you mean "{suggestion}"?`)},
 	"usage.unknown_command":         {kind: kindDetail, parts: ps(`unknown command "{name}"`)},
 	"usage.unexpected_argument":     {kind: kindDetail, parts: ps(`unexpected argument "{name}"`)},
@@ -509,6 +523,11 @@ var texts = map[string]text{
 	"usage.missing_shell":          {kind: kindDetail, parts: ps("missing shell name")},
 	"usage.unknown_shell":          {kind: kindDetail, parts: ps(`unknown shell "{name}"`)},
 	"usage.why_shell":              {kind: kindSentence, parts: ps("Use bash, zsh or fish.")},
+	"usage.not_in_pool":            {kind: kindDetail, parts: ps(`account "{name}" is not in the {agent} pool of workspace "{workspace}"`)},
+	"usage.why_not_in_pool":        {kind: kindSentence, parts: ps("Add it to the {agent} list of [workspace.{workspace}] in squadrn.toml, then run sqd sync.")},
+	"usage.continue_needs_account": {kind: kindDetail, parts: ps("--continue needs the account to switch to")},
+	"usage.why_continue":           {kind: kindSentence, parts: ps("Name an account of the pool, such as sqd use acme-2 --continue.")},
+	"usage.why_reset":              {kind: kindSentence, parts: ps("The --reset flag goes back to the default account and takes no account name.")},
 
 	"help.usage":            {kind: kindLabel, parts: ps("Usage:")},
 	"help.usage_line":       {kind: kindLabel, parts: ps("{command} <command> [flags]")},
@@ -545,6 +564,9 @@ var texts = map[string]text{
 	"help.flag.dir":         {kind: kindLabel, parts: ps("The `path` of the folder the workspace owns")},
 	"help.flag.claude":      {kind: kindLabel, parts: ps("Claude `account` of the workspace")},
 	"help.flag.codex":       {kind: kindLabel, parts: ps("Codex `account` of the workspace")},
+	"help.flag.reset":       {kind: kindLabel, parts: ps("Go back to the default account of the pool")},
+	"help.flag.use_agent":   {kind: kindLabel, parts: ps("Limit to one `agent`: claude or codex")},
+	"help.flag.continue":    {kind: kindLabel, parts: ps("Resume this folder's last Claude session after switching")},
 	"help.flag.profile_url": {kind: kindLabel, parts: ps("Git `url` of the profile to clone")},
 	"help.flag.template":    {kind: kindLabel, parts: ps("Start from a template profile")},
 	"help.completion.short": {kind: kindSentence, parts: ps("Print the shell completion script for bash, zsh or fish.")},
@@ -554,6 +576,8 @@ var texts = map[string]text{
 
 	"help.env.short":                     {kind: kindSentence, parts: ps("Print the environment the shim sets in this folder.")},
 	"help.env.examples":                  {kind: kindExamples, parts: ps("sqd env              Print export lines for sh, bash and zsh\nsqd env --format fish  Print set lines for fish\nsqd env --json         Print the variables as JSON")},
+	"help.use.short":                     {kind: kindSentence, parts: ps("Pick this workspace's account from its pool, on this machine.")},
+	"help.use.examples":                  {kind: kindExamples, parts: ps("sqd use                       List the pools and the account in use\nsqd use acme-2                Use another account of the pool here\nsqd use acme-2 --continue     Switch, then resume this folder's last session\nsqd use --reset               Go back to the default accounts")},
 	"help.run.short":                     {kind: kindSentence, parts: ps("Run an agent with the account of this workspace.")},
 	"help.run.examples":                  {kind: kindExamples, parts: ps("sqd run claude -- -p \"run the tests\"   Ask Claude Code without a terminal\nsqd run codex --account acme-codex-ci  Use one account from anywhere")},
 	"help.which.short":                   {kind: kindSentence, parts: ps("Explain what the shim does for an agent in this folder.")},
@@ -662,6 +686,17 @@ var texts = map[string]text{
 	"field.file":               {kind: kindValue, parts: ps("FILE")},
 	"field.setting":            {kind: kindValue, parts: ps("SETTING")},
 	"field.unset":              {kind: kindValue, parts: ps("unset")},
+	"field.account_upper":      {kind: kindValue, parts: ps("ACCOUNT")},
+	"field.use_state":          {kind: kindValue, parts: ps("STATE")},
+	"field.pool":               {kind: kindValue, parts: ps("pool")},
+	"use.heading":              {kind: kindLabel, parts: ps("Accounts of workspace {workspace}")},
+	"use.state.in_use":         {kind: kindDetail, parts: ps("in use")},
+	"use.state.default":        {kind: kindDetail, parts: ps("default")},
+	"use.state.both":           {kind: kindDetail, parts: ps("in use, default")},
+	"use.mark":                 {kind: kindValue, parts: ps("*")},
+	"use.switched":             {kind: kindSentence, parts: ps("Workspace {workspace} now uses {account} for {agent} on this machine.")},
+	"use.reset":                {kind: kindSentence, parts: ps("Workspace {workspace} uses its default {account} for {agent} again.")},
+	"use.resuming":             {kind: kindSentence, parts: ps("Resuming {path}.")},
 	"field.default_config_dir": {kind: kindValue, parts: ps("~/.claude")},
 	"field.row.agent":          {kind: kindValue, parts: ps("agent")},
 	"field.row.plan":           {kind: kindValue, parts: ps("plan")},

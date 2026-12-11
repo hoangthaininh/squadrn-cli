@@ -56,14 +56,36 @@ type Gate struct {
 type Workspace struct {
 	Name   string
 	Dir    string // absolute, with ~ expanded
-	Claude string // account name; empty means the agent is not allowed here
+	Claude string // the default account of the pool; empty means the agent is not allowed here
 	Codex  string
-	Policy string
-	Client string // who owns the code; empty: not compared with the account's organization
-	Gate   Gate
-	Agent  AgentConfig
+	// ClaudePool and CodexPool are every account the workspace may use for the agent, the
+	// default first: the key holds one name or a list of them (ADR 0039).
+	ClaudePool []string
+	CodexPool  []string
+	Policy     string
+	Client     string // who owns the code; empty: not compared with the account's organization
+	Gate       Gate
+	Agent      AgentConfig
 
 	canonicalDir string // Dir with symlinks resolved, computed by Load
+}
+
+// Pool returns the accounts ws may use for agent a, the default first; nil when ws does not
+// allow a.
+func (ws Workspace) Pool(a Agent) []string {
+	if a == AgentCodex {
+		return ws.CodexPool
+	}
+	return ws.ClaudePool
+}
+
+// SetAccount makes name the only account of agent a in ws, as sqd run --account does.
+func (ws *Workspace) SetAccount(a Agent, name string) {
+	if a == AgentCodex {
+		ws.Codex, ws.CodexPool = name, []string{name}
+		return
+	}
+	ws.Claude, ws.ClaudePool = name, []string{name}
 }
 
 // AgentConfig is the optional [workspace.<name>.agent] table.

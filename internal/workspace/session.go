@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"path/filepath"
+	"slices"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
@@ -9,7 +10,9 @@ import (
 )
 
 // CheckSession reports whether a Claude Code session may work in dir (INV-10). The account
-// that owns CLAUDE_CONFIG_DIR must be the Claude account of dir's workspace. When the session
+// that owns CLAUDE_CONFIG_DIR must be one of the Claude pool of dir's workspace: not only the
+// one picked now, so a session started before sqd use switched account keeps working
+// (ADR 0039). When the session
 // carries SQUADRN_WORKSPACE, set by the shim and inherited by every process the session
 // starts, it must also name dir's workspace, since workspaces may share an account. The
 // variable alone is not enough: any process can set it, so it never vouches for an account
@@ -27,9 +30,20 @@ func (m Machine) CheckSession(dir string, getenv func(string) string) error {
 		return refuse(current)
 	}
 	owner := m.accountOf(getenv("CLAUDE_CONFIG_DIR"))
-	acct, ok := m.Account(ws, profile.AgentClaude)
-	if !ok || owner != acct.Name {
+	if !slices.Contains(m.claudePool(ws), owner) {
 		return refuse(owner)
+	}
+	return nil
+}
+
+// claudePool is every Claude account ws may use; a workspace built in code with only a
+// default has that one.
+func (m Machine) claudePool(ws profile.Workspace) []string {
+	if pool := ws.Pool(profile.AgentClaude); len(pool) > 0 {
+		return pool
+	}
+	if acct, ok := m.Account(ws, profile.AgentClaude); ok {
+		return []string{acct.Name}
 	}
 	return nil
 }

@@ -76,6 +76,10 @@ var specCodes = map[string]int{
 	"agent.exec_failed":      1,
 	"workspace.dir_missing":  3,
 	"workspace.gate_missing": 3,
+	// ADR 0039
+	"workspace.selection_stale":  3,
+	"session.no_transcript":      1,
+	"session.resume_unsupported": 1,
 }
 
 func TestCatalog_CodesMatchSpec(t *testing.T) {
