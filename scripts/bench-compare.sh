@@ -7,6 +7,9 @@ set -euo pipefail
 base=${1:?usage: bench-compare.sh <base-ref>}
 benchstat="golang.org/x/perf/cmd/benchstat@v0.0.0-20261117185222-4febdb082b2c"
 pattern='^(BenchmarkShimResolve|BenchmarkGuardBash)$'
+# The packages that hold them; only their tests are built, twice (base and this checkout). A
+# benchmark moved elsewhere shows up as gone below, so this list cannot go stale unnoticed.
+packages=(./internal/shim ./internal/hook)
 work=$(mktemp -d)
 cleanup() {
   git worktree remove --force "${work:?}/base" >/dev/null 2>&1 || true
@@ -17,7 +20,7 @@ trap cleanup EXIT
 # run writes the benchmark results of the checkout in $1 to $2; a build or test failure
 # stops the script.
 run() {
-  (cd "$1" && go test -run '^$' -bench "$pattern" -count 10 ./...) >"$2.raw"
+  (cd "$1" && go test -run '^$' -bench "$pattern" -count 10 "${packages[@]}") >"$2.raw"
   grep -E '^(Benchmark|goos|goarch|pkg|cpu)' "$2.raw" >"$2" || true
 }
 names() { grep -oE '^Benchmark[^ -]+' "$1" | sort -u; }

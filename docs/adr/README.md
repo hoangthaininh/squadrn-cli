@@ -44,3 +44,4 @@ and its consequences. A record that changes an earlier decision says so.
 | 0037 | [Agents and hooks run on an approved snapshot of the profile](0037-approved-profile-snapshot.md) |
 | 0038 | [Command-line UX, round two: runnable hints, completion, sharper doctor](0038-cli-ux-round-two.md) |
 | 0039 | [Flexible account use: usage readings, account pools, user-triggered switching](0039-flexible-account-use.md) |
+| 0040 | [CI runs what a change needs, with a cache only main writes](0040-ci-runs-what-a-change-needs.md) |
