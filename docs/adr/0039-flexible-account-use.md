@@ -74,9 +74,16 @@ input and dropped it. Codex has no such feed.
   limit.
 - Codex has no status line feed, so Codex accounts have no readings.
 - Claude Code sends `rate_limits` only to claude.ai Pro, Max and Ultra subscribers, or behind a
-  Claude apps gateway with a spend limit (statusline, "Rate limit usage"). Team and Enterprise
-  seats are not listed, so they may never have readings: the pool and `sqd use` still work for
-  them, without figures or a suggestion. Check on a Team session once.
+  Claude apps gateway with a spend limit (statusline, "Rate limit usage"). Team is not listed,
+  but a Team session on Claude Code 2.1.345 did send `five_hour` and `seven_day`, checked on a
+  real machine; Enterprise is unchecked. An account that gets none keeps the pool and
+  `sqd use`, without figures or a suggestion.
+- On `--continue`, Claude Code itself sees that the transcript belongs to another account and
+  asks: exit, change login, or copy the session to the signed-in account and continue. Copying
+  warns that the new account's organization admins may be able to read the history; the
+  original stays with the first account. sqd does not answer that prompt for the user.
+- The first session of each account shows Claude Code's own first-run screens (theme,
+  security notes, folder trust) once; sqd does not pre-seed them.
 - A user who keeps their own statusLine gets no readings for that account unless their script
   pipes its input to `sqd statusline`.
 - New strings: `statusline.separator`, `statusline.five_hour`, `statusline.seven_day`,
