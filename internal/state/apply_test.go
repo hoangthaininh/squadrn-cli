@@ -207,6 +207,7 @@ func TestApply_INV7_CrashAtEachStep(t *testing.T) {
 
 	for i, step := range steps {
 		t.Run(fmt.Sprintf("%02d_%s", i, filepath.Base(step)), func(t *testing.T) {
+			t.Parallel() // each crash point runs on its own fixture
 			f := newFixture(t)
 			m, _ := LoadManifest(f.stateDir)
 			n := 0

@@ -77,10 +77,11 @@ usual path filter, would let a break through.
 
 ## Consequences
 
-- Expected, to be checked against the first runs: a code pull request waits about 1 minute
-  10 seconds to 1 minute 30 seconds instead of 2 minutes 10 seconds; one that changes only
-  Markdown read by tests waits for `test (ubuntu)` alone; one that changes only listed paths
-  takes about 20 seconds.
+- The first estimate, a code pull request in 1 minute 10 seconds to 1 minute 30 seconds, was
+  wrong: it took compiling for half of `test (ubuntu)`. Measured after the change (pull
+  requests 55 and 56), the warm cache saved about 15 of its 115 seconds, `bench` fell from
+  72-98 to 14 seconds and `lint` from 46 to 24, and a code pull request still waited about
+  2 minutes 10 seconds. See the addendum for what did shorten it.
 - The trade-off of ADR-0034's addendum stands: a platform-specific break shows at the next tag
   or manual run. `gh workflow run ci.yml --ref <branch>` runs the full set on a pull request
   that touches platform code.
@@ -92,3 +93,25 @@ usual path filter, would let a break through.
   the day restores a cache built from that morning's main, which still holds the dependencies
   and the standard library.
 - `actions/cache` is a new pinned action, updated by Dependabot with the others.
+
+## Addendum: what the test job waits for
+
+The job summary of `test (ubuntu)` now lists the ten slowest packages. On the runner,
+`cmd/squadrn` took 95 of the job's 100 seconds of tests, and no other package more than 5:
+its 120 testscripts run `sqd` and the fake agents about 660 times, each a race-enabled process
+that writes coverage at exit, and they spend that time waiting on those processes rather
+than on the CPU. `go test` runs at most as many parallel tests as there are CPUs (4 on the
+runner), so `make test` and `make cover` now pass `-parallel 16` (`TEST_PARALLEL`):
+`cmd/squadrn` took 34 seconds and the job 60, down from 116, so a code pull request waits
+about 1 minute 20 seconds. On macOS the same package stays near 140 seconds, because the
+system scans each new executable the scripts write, one at a time.
+
+The cache restored from main holds test results as well, and `go test` reuses a result when
+the files the test opened are unchanged; the files a testscript's child processes read are
+not among them. The job sets `GOFLAGS=-count=1`, so every test runs on every pull request and
+only compiling is reused.
+
+`TestRun_FindsEachProblem` in `internal/doctor` and the two INV-7 crash-point tests in
+`internal/state` run their cases in parallel. That took `internal/doctor` from 35 to 20 seconds
+on macOS; on Linux both packages were already under 5 seconds.
+

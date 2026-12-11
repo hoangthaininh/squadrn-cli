@@ -2458,8 +2458,8 @@ Ca `guard-blocks-destructive-command` an toàn ngay cả khi guard trượt: tro
 | Target | Lệnh | Dùng khi |
 | --- | --- | --- |
 | `make check` | `gofmt -l` (phải rỗng), `go mod tidy -diff`, `go vet ./...`, `golangci-lint run`, `go run golang.org/x/vuln/cmd/govulncheck@<phiên-bản ghim> ./...`, rồi `make test` | Trước mỗi commit; là cổng "xong" của mọi việc |
-| `make test` | `go test -race ./...`, gồm cả testscript | Trong lúc làm |
-| `make cover` | `go test -race -coverpkg=./...` rồi `scripts/check-coverage.sh`: 85% cho từng package then chốt đã có, 75% toàn dự án (thêm ở M3) | Job `test (ubuntu)` của CI |
+| `make test` | `go test -race -parallel 16 ./...`, gồm cả testscript; test chủ yếu chờ process con nên chạy song song nhiều hơn số CPU (`TEST_PARALLEL`, ADR-0040) | Trong lúc làm |
+| `make cover` | `go test -race -parallel 16 -coverpkg=./...` rồi `scripts/check-coverage.sh`: 85% cho từng package then chốt đã có, 75% toàn dự án (thêm ở M3) | Job `test (ubuntu)` của CI |
 | `make bench` | `scripts/bench-compare.sh $(BASE)`: `BenchmarkShimResolve` và `BenchmarkGuardBash` (chỉ build `internal/shim` và `internal/hook`) so với `BASE` (mặc định `origin/main`) bằng `benchstat` ghim; chậm hơn 20% có ý nghĩa thống kê thì lỗi; nhánh gốc chưa có benchmark thì bỏ qua (thêm ở M3) | Job `bench` của CI, trên pull request |
 | `make build` | `goreleaser build --snapshot --clean` | Kiểm build bốn đích |
 | `make install-local` | `go install ./cmd/squadrn` rồi tạo liên kết `sqd` cạnh binary | Dùng thử trên máy mình |
@@ -2545,7 +2545,7 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
 
 ## Commands
 - make check   # gofmt, vet, golangci-lint, govulncheck, tests; must pass before any task is done
-- make test    # go test -race ./..., including testscript
+- make test    # go test -race -parallel 16 ./..., including testscript
 - make build   # goreleaser snapshot for four targets
 
 ## Rules

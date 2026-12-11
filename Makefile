@@ -19,8 +19,12 @@ lint-workflows:
 	go run github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
 	uvx zizmor@$(ZIZMOR_VERSION) --offline .github/workflows
 
+# Tests mostly wait on the processes they start (testscript runs sqd and fake agents), so
+# more of them run at once than there are CPUs; on CI this took cmd/squadrn from 95 s to 34 s.
+TEST_PARALLEL ?= 16
+
 test:
-	go test -race ./...
+	go test -race -parallel $(TEST_PARALLEL) ./...
 
 # docs/reference from the command tree, one page per command; make test fails when it drifts.
 docs:
@@ -32,7 +36,7 @@ schema:
 
 # Coverage of every package from every test, testscript children included.
 cover:
-	@go test -race -coverpkg=./... -coverprofile=coverage.out ./... >coverage.log; status=$$?; \
+	@go test -race -parallel $(TEST_PARALLEL) -coverpkg=./... -coverprofile=coverage.out ./... >coverage.log; status=$$?; \
 		grep -v '^ok' coverage.log; exit $$status
 	bash scripts/check-coverage.sh coverage.out
 
