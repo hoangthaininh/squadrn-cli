@@ -288,6 +288,13 @@ func (p *Printer) Brand(name string) string {
 	return paint(p.outColor, cyan, name)
 }
 
+// Alert paints text yellow for a line another program shows in its own terminal, such as
+// Claude Code's status line: stdout is a pipe there, so color follows --color,
+// CLICOLOR_FORCE, NO_COLOR and TERM=dumb as it would for a terminal.
+func (p *Printer) Alert(text string) string {
+	return paint(colorEnabled(true, p.opts.Color, p.opts.Getenv), yellow, text)
+}
+
 // Path shows path the way output does, with ~ for the home directory; it does not escape.
 func (p *Printer) Path(path string) string {
 	return xdg.Abbreviate(path, p.opts.Home)

@@ -154,7 +154,46 @@ func (r *runner) claudeMachine(scope string) []Check {
 	if dir := r.anthropicDir(); activeProfile(dir) {
 		out = append(out, problem(scope, LevelWarn, "anthropic", msg.New("auth.shared_profile", map[string]string{"dir": xdg.Abbreviate(dir, r.d.Home)})))
 	}
-	return append(out, r.instructions(scope)...)
+	out = append(out, r.instructions(scope)...)
+	return append(out, r.statusLines(scope)...)
+}
+
+// statusLines notes each Claude account whose statusLine is the user's own rather than the
+// one sync offers: its usage readings are then not recorded (ADR 0039). An account without
+// statusLine is not synced yet, which its workspace reports.
+func (r *runner) statusLines(scope string) []Check {
+	var out []Check
+	for _, name := range sortedKeys(r.d.Machine.Profile.Accounts) {
+		acct := r.d.Machine.Profile.Accounts[name]
+		if acct.Agent != profile.AgentClaude {
+			continue
+		}
+		settings, err := readAccountSettings(agent.AccountDir(r.d.Dirs, acct))
+		if err != nil {
+			continue
+		}
+		v, set := settings["statusLine"]
+		if !set {
+			continue
+		}
+		sl, _ := v.(map[string]any)
+		command, _ := sl["command"].(string)
+		if runsStatusline(command, r.d.Self) {
+			continue
+		}
+		out = append(out, line(scope, LevelInfo, "usage", msg.Text("doctor.statusline.other", map[string]string{"account": name})))
+	}
+	return out
+}
+
+// runsStatusline reports whether a statusLine command is squadrn's statusline: this binary
+// as sync writes it, or sqd or squadrn by name, as earlier docs told users to add it.
+func runsStatusline(command, self string) bool {
+	if !strings.HasSuffix(command, " statusline") {
+		return false
+	}
+	bin := shellWord(command)
+	return command == bin+" statusline" && (bin == "sqd" || bin == "squadrn") || sameFile(bin, self)
 }
 
 // anthropicDir is the shared Anthropic configuration folder a session outside squadrn uses.

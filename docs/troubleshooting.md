@@ -172,12 +172,14 @@ error: ~/.config/squadrn/config.toml is not a valid config file: <reason>
 ```
 
 Exit code 1. `config.toml` holds the settings of this machine: `profile_dir`,
-`trusted_commit`, `require_signed` and `[gate].default_timeout` (at most `180s`). The reason
+`trusted_commit`, `require_signed`, `usage_warn` (a whole number from 1 to 100) and
+`[gate].default_timeout` (at most `180s`). The reason
 names the key and the problem; any other key, such as a typo like `require_sign`, is
 reported with its line, so a misspelled setting never leaves a check silently off. Earlier
 versions accepted `[ui].color` and `[log].level` without reading them; the reason now says
 they are no longer read: delete them, and use `--color` or `NO_COLOR` for color. Because
-the shim reads this file too, `claude` and `codex` stop in every workspace until it is fixed.
+the shim reads this file too, `claude` and `codex` stop in every workspace until it is fixed;
+the status line falls back to the default `usage_warn`.
 The same code reports an account's `settings.json` that is not valid JSON during `sqd sync`.
 
 **Fix:** edit the file named in the message; the reason says which key is wrong. To start an

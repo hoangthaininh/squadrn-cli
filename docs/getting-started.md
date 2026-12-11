@@ -258,6 +258,10 @@ first sync.
 - `eval "$(sqd env)"` puts the variables the shim would set into the current shell, for
   tools that start the agent themselves. `sqd env --format fish` prints fish syntax.
 - To run an agent without squadrn once: `SQUADRN_DISABLE=1 claude`.
+- See usage: the status line of a Claude session shows how much of the account's 5-hour and
+  7-day limits is used, and `sqd usage` lists the last reading of every account. Readings
+  come from each account's own sessions, so one not used for a while shows an old figure or
+  none; Codex accounts have none.
 
 ## Editors
 

@@ -83,17 +83,14 @@ env        SQUADRN_WORKSPACE=personal
 walks through each step, sharing the profile through your own Git repository, and setting up
 another machine with `sqd init --profile <git-url>`.
 
-To show the workspace and account in Claude Code's status line, add this key to the
-`settings.json` of each account folder, such as
-`~/.local/share/squadrn/accounts/claude/personal-claude/settings.json` (`sqd sync` keeps keys
-it does not manage):
-
-```json
-"statusLine": {"type": "command", "command": "sqd statusline"}
-```
-
-`sqd statusline` prints `personal (personal-claude)`, or nothing in a session squadrn did not
-start, and always exits 0.
+`sqd sync` gives each Claude account a status line that shows the workspace, the account and,
+on claude.ai plans, how much of the 5-hour and 7-day limits it has used, such as
+`personal (personal-claude) · 5h 87% ↻14:30 · 7d 41%`. A window at or above `usage_warn` in
+`config.toml` (85 unless set) is marked `⚠`. If an account already has a `statusLine` of your
+own, sync leaves it alone, and that account has no usage readings. `sqd usage` lists the last
+reading of every account, so you can pick one with room left; squadrn never switches accounts
+for you, and nothing is asked of Anthropic: a reading is as recent as the account's last
+session.
 
 ## How it works
 

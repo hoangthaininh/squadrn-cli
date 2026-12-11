@@ -287,10 +287,14 @@ nothing in it takes effect until a person approves it:
 profile_dir    = "~/.config/squadrn/profile"
 trusted_commit = "<the last profile commit you accepted>"
 require_signed = false
+usage_warn     = 85         # the status line marks a rate-limit window from this percent
 
 [gate]
 default_timeout = "120s"    # at most 180s
 ```
+
+`usage_warn` is a whole number from 1 to 100; `sqd statusline` marks a 5-hour or 7-day window
+with `⚠` once that much of it is used.
 
 Any other key is an error that names the key and its line, so a typo such as
 `require_sign = true` stops squadrn instead of leaving signature checks off. `[ui].color` and

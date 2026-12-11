@@ -116,7 +116,7 @@ Plan for this machine
 Plan for account acme-claude
   + ~/.local/share/squadrn/accounts/claude/acme-claude/agents/Explore.md
   + ~/.local/share/squadrn/accounts/claude/acme-claude/ide
-  + ~/.local/share/squadrn/accounts/claude/acme-claude/settings.json  (permissions.deny, permissions.disableBypassPermissionsMode, sandbox.enabled, claudeMdExcludes, processWrapper, crossSessionInbound, isolatePeerMachines, disableDeepLinkRegistration)
+  + ~/.local/share/squadrn/accounts/claude/acme-claude/settings.json  (permissions.deny, permissions.disableBypassPermissionsMode, sandbox.enabled, claudeMdExcludes, processWrapper, crossSessionInbound, isolatePeerMachines, disableDeepLinkRegistration, statusLine)
 Plan for account acme-codex
   + ~/.local/share/squadrn/accounts/codex/acme-codex/agents/explorer.toml
   + ~/.local/share/squadrn/accounts/codex/acme-codex/config.toml
@@ -124,11 +124,11 @@ Plan for account acme-codex
 Plan for account globex-claude
   + ~/.local/share/squadrn/accounts/claude/globex-claude/agents/Explore.md
   + ~/.local/share/squadrn/accounts/claude/globex-claude/ide
-  + ~/.local/share/squadrn/accounts/claude/globex-claude/settings.json  (permissions.deny, permissions.disableBypassPermissionsMode, sandbox.enabled, claudeMdExcludes, processWrapper, crossSessionInbound, isolatePeerMachines, disableDeepLinkRegistration)
+  + ~/.local/share/squadrn/accounts/claude/globex-claude/settings.json  (permissions.deny, permissions.disableBypassPermissionsMode, sandbox.enabled, claudeMdExcludes, processWrapper, crossSessionInbound, isolatePeerMachines, disableDeepLinkRegistration, statusLine)
 Plan for account home-claude
   + ~/.local/share/squadrn/accounts/claude/home-claude/agents/Explore.md
   + ~/.local/share/squadrn/accounts/claude/home-claude/ide
-  + ~/.local/share/squadrn/accounts/claude/home-claude/settings.json  (permissions.deny, permissions.disableBypassPermissionsMode, sandbox.enabled, claudeMdExcludes, processWrapper, crossSessionInbound, isolatePeerMachines, disableDeepLinkRegistration)
+  + ~/.local/share/squadrn/accounts/claude/home-claude/settings.json  (permissions.deny, permissions.disableBypassPermissionsMode, sandbox.enabled, claudeMdExcludes, processWrapper, crossSessionInbound, isolatePeerMachines, disableDeepLinkRegistration, statusLine)
 Plan for workspace acme
   + ~/.local/share/squadrn/workspaces/acme/settings.json
 Plan for workspace globex
