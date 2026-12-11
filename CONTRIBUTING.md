@@ -15,7 +15,7 @@ changes favor small, tested and boring over clever.
 
 | Tool | Version | Used by |
 | --- | --- | --- |
-| Go | the `toolchain` line of `go.mod` (go1.27.4); `go` downloads it when needed | everything |
+| Go | the `toolchain` line of `go.mod` (go1.27.5); `go` downloads it when needed | everything |
 | `git`, `make` | any recent | everything |
 | golangci-lint | v2.15.0 | `make lint` |
 | GoReleaser | v2.20.2 | `make build`, `make snapshot` |
