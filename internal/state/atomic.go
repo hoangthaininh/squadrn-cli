@@ -60,6 +60,10 @@ func writeAtomic(path string, data []byte, mode fs.FileMode) (err error) {
 	return syncDir(dir)
 }
 
+// MkdirAll creates dir and its missing parents with mode, durably, for a folder squadrn
+// owns outside a plan, such as the usage readings the status line records.
+func MkdirAll(dir string, mode fs.FileMode) error { return mkdirAll(dir, mode) }
+
 // mkdirAll creates dir and any missing parents with mode, fsyncing the parent of each
 // directory it creates: a file synced inside a new directory is lost in a power cut unless
 // the directory's own entry is durable too.

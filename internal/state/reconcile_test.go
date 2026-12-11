@@ -829,3 +829,45 @@ func TestReconcile_CleanupKeepsALinkOrBrokenFile(t *testing.T) {
 		})
 	}
 }
+
+// A key squadrn only offers (Preserve) is written when missing, follows squadrn's value while
+// it holds it, and is left alone without a notice once the user has their own.
+func TestReconcile_OfferedKeyYieldsToTheUser(t *testing.T) {
+	path := func(e reconcileEnv) string { return e.path("settings.json") }
+	offer := func(e reconcileEnv, value string) Plan {
+		return Plan{{Action: ActionCreate, Path: path(e), JSONKey: "statusLine", Content: mustJSON(map[string]string{"command": value}),
+			Mode: 0o600, Preserve: true}}
+	}
+
+	t.Run("user's own", func(t *testing.T) {
+		e := newReconcileEnv(t)
+		e.write("settings.json", `{"statusLine":{"command":"mine"}}`)
+		pl, notices := e.sync(offer(e, "/bin/squadrn statusline"))
+		if len(pl) != 0 || len(notices) != 0 {
+			t.Fatalf("plan = %+v, notices = %v; want nothing", pl, notices)
+		}
+		if _, ok := e.manifest().keyEntry(path(e), "statusLine"); ok {
+			t.Error("the user's statusLine became squadrn's")
+		}
+	})
+
+	t.Run("added, moved, then taken over", func(t *testing.T) {
+		e := newReconcileEnv(t)
+		e.sync(offer(e, "/bin/squadrn statusline"))
+		if got := e.doc("settings.json")["statusLine"].(map[string]any)["command"]; got != "/bin/squadrn statusline" {
+			t.Fatalf("statusLine.command = %v", got)
+		}
+		e.sync(offer(e, "/opt/squadrn statusline"))
+		if got := e.doc("settings.json")["statusLine"].(map[string]any)["command"]; got != "/opt/squadrn statusline" {
+			t.Fatalf("statusLine.command = %v, want it to follow the binary", got)
+		}
+		e.write("settings.json", `{"statusLine":{"command":"mine"}}`)
+		if pl, notices := e.replan(offer(e, "/opt/squadrn statusline")); len(pl) != 0 || len(notices) != 0 {
+			t.Fatalf("plan = %+v, notices = %v; want the user's value left quietly", pl, notices)
+		}
+		e.write("settings.json", `{}`)
+		if pl, notices := e.replan(offer(e, "/opt/squadrn statusline")); len(pl) != 0 || len(notices) != 0 {
+			t.Fatalf("plan = %+v, notices = %v; want a removed key to stay removed", pl, notices)
+		}
+	})
+}

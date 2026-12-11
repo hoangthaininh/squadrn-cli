@@ -1,0 +1,17 @@
+# A statusLine the user set in an account's settings.json stays as it is, without a warning,
+# and does not become squadrn's; the next sync has nothing to do.
+fresh
+mkdir $HOME/.local/share/squadrn/accounts/claude/home-claude
+cp settings.json $HOME/.local/share/squadrn/accounts/claude/home-claude/settings.json
+exec sqd sync --yes
+! stderr 'statusLine'
+grep '"command": "~/bin/my-status"' $HOME/.local/share/squadrn/accounts/claude/home-claude/settings.json
+! grep 'statusline"' $HOME/.local/share/squadrn/accounts/claude/home-claude/settings.json
+grep '"command": "/[^"]*/(sqd|squadrn) statusline"' $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+
+exec sqd sync --yes
+stdout '^Nothing to change\.$'
+! stderr .
+
+-- settings.json --
+{"statusLine": {"type": "command", "command": "~/bin/my-status"}}

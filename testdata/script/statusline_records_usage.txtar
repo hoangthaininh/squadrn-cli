@@ -1,0 +1,30 @@
+# With rate limits in the session JSON, the status line shows each window, marks one at or
+# above usage_warn, and records the reading for sqd usage. The reset time is local time.
+machine
+env TZ=UTC NO_COLOR=1
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+stdin $WORK/session.json
+exec sqd statusline
+stdout '^acme \(acme-claude\) · ⚠ 5h 87% ↻00:00 · 7d 41%\n$'
+! stderr .
+grep '"account": "acme-claude"' $HOME/.local/state/squadrn/usage/acme-claude.json
+grep '"used_percent": 87.5' $HOME/.local/state/squadrn/usage/acme-claude.json
+grep '"resets_at": "2100-01-01T00:00:00Z"' $HOME/.local/state/squadrn/usage/acme-claude.json
+
+# usage_warn in config.toml moves the mark.
+cp $WORK/config.toml $HOME/.config/squadrn/config.toml
+stdin $WORK/session.json
+exec sqd statusline
+stdout '^acme \(acme-claude\) · 5h 87% ↻00:00 · 7d 41%\n$'
+
+# A session of a folder that is not a squadrn account shows and records nothing.
+env CLAUDE_CONFIG_DIR=$HOME/.claude
+stdin $WORK/session.json
+exec sqd statusline
+! stdout .
+! exists $HOME/.local/state/squadrn/usage/claude.json
+
+-- config.toml --
+usage_warn = 90
+-- session.json --
+{"model":{"display_name":"Opus"},"rate_limits":{"five_hour":{"used_percentage":87.5,"resets_at":4102444800},"seven_day":{"used_percentage":41.2,"resets_at":4102444800}}}

@@ -44,8 +44,19 @@ func TestLoad_ReadsGateTimeout(t *testing.T) {
 
 func TestLoad_MissingFileIsTheDefault(t *testing.T) {
 	c, err := Load(filepath.Join(t.TempDir(), FileName), "/home/me")
-	if err != nil || c != (Config{}) {
+	if err != nil || c != (Config{UsageWarn: DefaultUsageWarn}) {
 		t.Fatalf("Load(missing) = %+v, %v", c, err)
+	}
+}
+
+func TestLoad_ReadsUsageWarn(t *testing.T) {
+	c, err := Load(write(t, "usage_warn = 70"), "/home/me")
+	if err != nil || c.UsageWarn != 70 {
+		t.Fatalf("Load = %+v, %v", c, err)
+	}
+	c, err = Load(write(t, "require_signed = true"), "/home/me")
+	if err != nil || c.UsageWarn != DefaultUsageWarn {
+		t.Fatalf("Load without usage_warn = %+v, %v; want the default", c, err)
 	}
 }
 
@@ -67,6 +78,10 @@ func TestLoad_RejectsBadFiles(t *testing.T) {
 		{"[ui]\ncolor = \"never\"", "ui on line 1 is no longer read; delete it and use --color or NO_COLOR"},
 		{"profile_dir = \"~/p\"\n[log]\nlevel = \"debug\"", "log on line 2 is no longer read; delete it"},
 		{"[signing]\nrequired = true", "signing unknown key on line 1"},
+		{"usage_warn = 0", "usage_warn must be a whole number from 1 to 100"},
+		{"usage_warn = 101", "usage_warn must be a whole number from 1 to 100"},
+		{"usage_warn = 85.5", "usage_warn must be a whole number from 1 to 100"},
+		{`usage_warn = "85"`, "usage_warn must be a whole number from 1 to 100"},
 	}
 	for _, tt := range tests {
 		_, err := Load(write(t, tt.content), "/home/me")

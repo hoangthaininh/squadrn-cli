@@ -15,6 +15,7 @@ const (
 	kindValue                // one token without spaces: a label, a default value, a URL
 	kindExamples             // help examples, one "<command>  <description>" per line
 	kindCommand              // a command line to run as it is: lowercase, no trailing period
+	kindStatus               // a part of the Claude Code status line: like a detail, and may hold · ⚠ ↻
 )
 
 type code struct {
@@ -286,6 +287,7 @@ var texts = map[string]text{
 	"doctor.secret.missing":            {kind: kindDetail, parts: ps("{ref} not found")},
 	"doctor.secret.unchecked":          {kind: kindDetail, parts: ps("{ref} is not opened here; sqd secret check resolves it")},
 	"doctor.secret.failed":             {kind: kindDetail, parts: ps("{ref} could not be checked")},
+	"doctor.statusline.other":          {kind: kindDetail, parts: ps("account {account} runs its own statusLine, so sqd usage has no readings for it")},
 	"doctor.launch.unset":              {kind: kindDetail, parts: ps("processWrapper is not set")},
 	"doctor.launch.other":              {kind: kindDetail, parts: ps("processWrapper runs {command}")},
 	"doctor.launch.exit":               {kind: kindDetail, parts: ps("it exited with status {status}")},
@@ -386,8 +388,9 @@ var texts = map[string]text{
 
 	"config.relative_home": {kind: kindDetail, parts: ps("squadrn ignores SQUADRN_HOME={value}, which is not an absolute path")},
 	// Keys config.toml once reserved and no longer accepts (ADR 0038).
-	"config.removed_color": {kind: kindDetail, parts: ps("{key} on line {line} is no longer read; delete it and use --color or NO_COLOR")},
-	"config.removed_key":   {kind: kindDetail, parts: ps("{key} on line {line} is no longer read; delete it")},
+	"config.removed_color":   {kind: kindDetail, parts: ps("{key} on line {line} is no longer read; delete it and use --color or NO_COLOR")},
+	"config.removed_key":     {kind: kindDetail, parts: ps("{key} on line {line} is no longer read; delete it")},
+	"config.problem.percent": {kind: kindDetail, parts: ps("must be a whole number from 1 to 100")},
 
 	"error.label":         {kind: kindValue, parts: ps("error:")},
 	"warning.label":       {kind: kindValue, parts: ps("warning:")},
@@ -580,6 +583,8 @@ var texts = map[string]text{
 	"help.use.examples":                  {kind: kindExamples, parts: ps("sqd use                       List the pools and the account in use\nsqd use acme-2                Use another account of the pool here\nsqd use acme-2 --continue     Switch, then resume this folder's last session\nsqd use --reset               Go back to the default accounts")},
 	"help.run.short":                     {kind: kindSentence, parts: ps("Run an agent with the account of this workspace.")},
 	"help.run.examples":                  {kind: kindExamples, parts: ps("sqd run claude -- -p \"run the tests\"   Ask Claude Code without a terminal\nsqd run codex --account acme-codex-ci  Use one account from anywhere")},
+	"help.usage.short":                   {kind: kindSentence, parts: ps("Show the latest rate-limit usage of each account.")},
+	"help.usage.examples":                {kind: kindExamples, parts: ps("sqd usage         Show 5-hour and 7-day usage of every account\nsqd usage --json  The same as JSON")},
 	"help.which.short":                   {kind: kindSentence, parts: ps("Explain what the shim does for an agent in this folder.")},
 	"help.which.examples":                {kind: kindExamples, parts: ps("sqd which claude         Show workspace, account, binary and variables\nsqd which codex --json  The same as JSON")},
 	"help.statusline.short":              {kind: kindSentence, parts: ps("Print the workspace and account of this Claude Code session.")},
@@ -671,6 +676,11 @@ var texts = map[string]text{
 	"field.allow":              {kind: kindValue, parts: ps("allow")},
 	"field.domains":            {kind: kindValue, parts: ps("domains")},
 	"field.agent":              {kind: kindValue, parts: ps("AGENT")},
+	"field.account_column":     {kind: kindValue, parts: ps("ACCOUNT")},
+	"field.five_hour":          {kind: kindValue, parts: ps("5H")},
+	"field.seven_day":          {kind: kindValue, parts: ps("7D")},
+	"field.resets":             {kind: kindValue, parts: ps("RESETS")},
+	"field.observed":           {kind: kindValue, parts: ps("OBSERVED")},
 	"field.plan":               {kind: kindValue, parts: ps("PLAN")},
 	"field.auth":               {kind: kindValue, parts: ps("AUTH")},
 	"field.secret":             {kind: kindValue, parts: ps("secret")},
@@ -746,6 +756,20 @@ var texts = map[string]text{
 	"hook.bash.push_delete":   {kind: kindDetail, parts: ps("deleting or mirroring remote branches with git push")},
 	"hook.bash.api_key":       {kind: kindDetail, parts: ps("printing an account's API key with secret-resolve")},
 	"statusline.line":         {kind: kindLabel, parts: ps("{workspace} ({account})")},
+	"statusline.separator":    {kind: kindStatus, parts: ps("\u00b7")},
+	"statusline.five_hour":    {kind: kindValue, parts: ps("5h")},
+	"statusline.seven_day":    {kind: kindValue, parts: ps("7d")},
+	"statusline.window":       {kind: kindDetail, parts: ps("{window} {percent}%")},
+	"statusline.window_reset": {kind: kindStatus, parts: ps("{window} {percent}% \u21bb{time}")},
+	"statusline.warn":         {kind: kindStatus, parts: ps("\u26a0 {window}")},
+	"usage.observed.now":      {kind: kindDetail, parts: ps("just now")},
+	"usage.observed.minutes":  {kind: kindDetail, parts: []phrase{plural("count", "{count} minute ago", "{count} minutes ago")}},
+	"usage.observed.hours":    {kind: kindDetail, parts: []phrase{plural("count", "{count} hour ago", "{count} hours ago")}},
+	"usage.observed.days":     {kind: kindDetail, parts: []phrase{plural("count", "{count} day ago", "{count} days ago")}},
+	"usage.observed.stale":    {kind: kindDetail, parts: ps("{when}, stale")},
+	"usage.no_reading":        {kind: kindDetail, parts: ps("no reading")},
+	"usage.percent":           {kind: kindDetail, parts: ps("{percent}%")},
+	"usage.reset":             {kind: kindDetail, parts: ps("{percent}% (reset)")},
 }
 
 func p(s string) phrase { return phrase{other: s} }

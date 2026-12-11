@@ -1,0 +1,28 @@
+# self uninstall takes out the statusLine sync added and the usage readings, and leaves a
+# statusLine the user set and the keys the user added.
+fresh
+mkdir $HOME/.local/share/squadrn/accounts/claude/acme-claude
+mkdir $HOME/.local/share/squadrn/accounts/claude/home-claude
+cp acme.json $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+cp home.json $HOME/.local/share/squadrn/accounts/claude/home-claude/settings.json
+exec sqd sync --yes
+grep 'statusline"' $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+stdin session.json
+exec sqd statusline
+exists $HOME/.local/state/squadrn/usage/acme-claude.json
+
+exec sqd self uninstall --yes
+stdout '^Uninstalled squadrn\.$'
+! grep 'statusLine' $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+grep '"model": "opus"' $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+grep '"command": "~/bin/my-status"' $HOME/.local/share/squadrn/accounts/claude/home-claude/settings.json
+! exists $HOME/.local/state/squadrn/usage
+
+-- acme.json --
+{"model": "opus"}
+-- home.json --
+{"statusLine": {"type": "command", "command": "~/bin/my-status"}}
+-- session.json --
+{"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":4102444800}}}

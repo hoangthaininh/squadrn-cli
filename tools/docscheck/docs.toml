@@ -508,3 +508,21 @@ section  = "`sandbox`"
 verified = "2026-12-09"
 hash     = "sha256:185c6a5e7c59fc2781b7bc69c9f3ed2578595b2b0f573d3a40b47718cac291f1"
 used_by  = ["sync", "profile"]
+
+[[dep]]
+id       = "claude.settings.statusline"
+behavior = "The statusLine setting sync offers: a command run through a shell"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`statusLine`"
+verified = "2026-12-11"
+hash     = "sha256:c5b638f4661832e33663a59e86ac142f5e7ff32d9ca101d5153e43c8a5ef11dc"
+used_by  = ["sync", "doctor"]
+
+[[dep]]
+id       = "claude.statusline.rate-limits"
+behavior = "rate_limits.five_hour and seven_day on the status line's stdin: used_percentage 0 to 100, resets_at in epoch seconds, absent before the first response"
+url      = "https://code.claude.com/docs/en/statusline.md"
+section  = "Rate limit usage"
+verified = "2026-12-11"
+hash     = "sha256:38045f8bc6a7070ada58e582d4d476a0a4707239f19ceba1a2f19191a0b3fdca"
+used_by  = ["statusline", "usage"]

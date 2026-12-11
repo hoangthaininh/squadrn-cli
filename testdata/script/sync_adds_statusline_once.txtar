@@ -1,0 +1,12 @@
+# sync gives each Claude account a statusLine that runs this squadrn by its absolute path,
+# once: the next sync has nothing to do.
+fresh
+exec sqd sync --yes
+stdout 'statusLine'
+grep '"command": "/[^"]*/(sqd|squadrn) statusline"' $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+grep '"type": "command"' $HOME/.local/share/squadrn/accounts/claude/home-claude/settings.json
+! exists $HOME/.local/share/squadrn/accounts/codex/acme-codex/settings.json
+
+exec sqd sync --yes
+stdout '^Nothing to change\.$'
+! stderr .

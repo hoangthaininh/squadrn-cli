@@ -205,6 +205,8 @@ func (r *reconciler) keys(path string, desired []Change) error {
 		st := doc.state(name)
 		e, managed := r.m.keyEntry(path, name)
 		switch {
+		case c.Preserve && !offered(managed, st, e):
+			// a key squadrn only offers, which the user set, changed or removed: theirs, quietly
 		case !managed && st.owned && !st.present:
 			doc.put(name, value)
 			keys = append(keys, Key{Name: name, After: after})
@@ -252,6 +254,15 @@ func (r *reconciler) keys(path string, desired []Change) error {
 	}
 	r.plan = append(r.plan, c)
 	return nil
+}
+
+// offered reports whether squadrn may write a key it only offers (Change.Preserve): one
+// the file lacks and squadrn never wrote, or one still holding what squadrn wrote.
+func offered(managed bool, st keyState, e Entry) bool {
+	if managed {
+		return st.present && st.hash == e.After
+	}
+	return !st.present && st.owned
 }
 
 // cleanup undoes a file or link entry nothing desires any more, if it still holds what

@@ -175,6 +175,7 @@ func newFixture(t *testing.T) *fixture {
 		settings := map[string]any{
 			"processWrapper":   self + " internal launch",
 			"claudeMdExcludes": []string{filepath.Join(home, ".claude", "CLAUDE.md"), filepath.Join(home, ".claude", "rules") + "/**"},
+			"statusLine":       map[string]string{"type": "command", "command": self + " statusline"},
 		}
 		b, _ := json.Marshal(settings)
 		write(filepath.Join(dir, "settings.json"), string(b), 0o600)
@@ -458,6 +459,46 @@ func TestRun_InfoLines(t *testing.T) {
 	}
 	if Failed(checks) {
 		t.Errorf("info lines are not problems:\n%s", got)
+	}
+}
+
+func TestRunsStatusline_KnowsSquadrnsOwnForms(t *testing.T) {
+	self := filepath.Join(t.TempDir(), "squadrn")
+	mustWrite(t, self, "#!/bin/sh\n")
+	for command, want := range map[string]bool{
+		self + " statusline":        true,
+		"sqd statusline":            true,
+		"squadrn statusline":        true,
+		"/opt/other/sqd statusline": false,
+		"~/bin/status.sh":           false,
+		"sqd statusline | tee x":    false,
+		"echo sqd statusline":       false,
+		"":                          false,
+	} {
+		if got := runsStatusline(command, self); got != want {
+			t.Errorf("runsStatusline(%q) = %v, want %v", command, got, want)
+		}
+	}
+}
+
+// An account whose statusLine is the user's own gets an info line: sqd usage has no
+// readings for it. sync's own statusLine says nothing.
+func TestRun_NotesAStatusLineOfTheUsersOwn(t *testing.T) {
+	f := newFixture(t)
+	if got := dump(f.run(t)); strings.Contains(got, "statusLine") {
+		t.Fatalf("sync's statusLine is reported:\n%s", got)
+	}
+	settings := filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json")
+	b, err := os.ReadFile(settings)
+	must(t, err)
+	mustWrite(t, settings, strings.Replace(string(b), " statusline\"", " status.sh\"", 1))
+	checks := f.run(t)
+	want := "machine | info | usage | account ci-claude runs its own statusLine, so sqd usage has no readings for it"
+	if got := dump(checks); !strings.Contains(got, want) || strings.Contains(got, "account acme-claude runs") {
+		t.Errorf("want only %q in\n%s", want, got)
+	}
+	if Failed(checks) {
+		t.Errorf("the info line is a problem:\n%s", dump(checks))
 	}
 }
 
