@@ -216,7 +216,7 @@ jobs:
             echo '```text'
             awk '$1 == "ok" { sub(/s$/, "", $3); printf "%6.1fs  %s\n", $3, $2 }' coverage.log | sort -rn | head -10
             echo '```'
-          } >>"$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Smoke-test the native binary
         run: |
