@@ -8,10 +8,10 @@ cd $HOME/work/acme/api
 
 exec sqd use
 stdout '^Accounts of workspace acme$'
-stdout '^AGENT +ACCOUNT +STATE$'
-stdout '^claude +acme-claude +in use, default$'
-stdout '^claude +spare-claude +-$'
-stdout '^codex +acme-codex +in use, default$'
+stdout '^AGENT +ACCOUNT +5H +7D +STATE$'
+stdout '^claude +acme-claude +- +- +in use, default$'
+stdout '^claude +spare-claude +- +- +-$'
+stdout '^codex +acme-codex +- +- +in use, default$'
 
 exec sqd use spare-claude
 stdout '^Workspace acme now uses spare-claude for claude on this machine\.$'
@@ -19,10 +19,10 @@ exists $HOME/.local/state/squadrn/selected.json
 cmp $HOME/.config/squadrn/profile/squadrn.toml $WORK/pool.toml
 
 exec sqd use
-stdout '^claude +acme-claude +default$'
-stdout '^claude +spare-claude +in use$'
+stdout '^claude +acme-claude +- +- +default$'
+stdout '^claude +spare-claude +- +- +in use$'
 exec sqd use --json
-stdout '"account": "spare-claude",\s+"agent": "claude",\s+"default": false,\s+"in_use": true'
+stdout '"account": "spare-claude",\s+"agent": "claude",\s+"default": false,\s+"five_hour": null,\s+"in_use": true'
 
 exec claude -p hi
 stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/spare-claude$'

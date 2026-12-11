@@ -12,7 +12,7 @@ exec sqd use --reset --agent codex
 stdout '^Workspace acme uses its default acme-codex for codex again\.$'
 ! stdout 'for claude'
 exec sqd use --agent claude
-stdout '^claude +spare-claude +in use$'
+stdout '^claude +spare-claude +- +- +in use$'
 ! stdout '^codex'
 exec codex
 stdout '^CODEX_HOME=\S+/accounts/codex/acme-codex$'

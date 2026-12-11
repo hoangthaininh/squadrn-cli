@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
+	ratelimit "github.com/hoangthaininh/squadrn-cli/internal/usage" // the name usage is taken by usage()
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -97,22 +99,58 @@ func (a *app) runUse(o useOptions) error {
 		return a.resetUse(m, ws, o)
 	}
 	p := a.printer()
+	readings, err := ratelimit.NewStore(m.Dirs.State).All()
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	none := msg.Text("field.none", nil)
 	list := []map[string]any{}
 	var table [][]string
 	for _, ag := range useAgents(o) {
 		inUse, _ := m.Account(ws, ag)
 		for i, name := range ws.Pool(ag) {
-			// Usage columns join here once a package reports each account's usage (ADR 0039).
-			list = append(list, map[string]any{"agent": ag, "account": name, "in_use": name == inUse.Name, "default": i == 0})
-			table = append(table, []string{string(ag), name, useState(name == inUse.Name, i == 0)})
+			entry := map[string]any{"agent": ag, "account": name, "in_use": name == inUse.Name, "default": i == 0,
+				"five_hour": nil, "seven_day": nil}
+			five, seven := none, none
+			if r, ok := readings[name]; ok && ag == profile.AgentClaude {
+				entry["five_hour"], entry["seven_day"] = windowJSON(r.FiveHour, now), windowJSON(r.SevenDay, now)
+				five, seven = windowCell(r.FiveHour, now, none), windowCell(r.SevenDay, now, none)
+			}
+			list = append(list, entry)
+			table = append(table, []string{string(ag), name, five, seven, useState(name == inUse.Name, i == 0)})
 		}
 	}
 	if a.json {
 		return p.JSON(a.command, map[string]any{"workspace": ws.Name, "accounts": list}, nil)
 	}
 	p.Line(msg.Text("use.heading", map[string]string{"workspace": ws.Name}))
-	p.Table([]string{msg.Text("field.agent", nil), msg.Text("field.account_upper", nil), msg.Text("field.use_state", nil)}, table)
+	p.Table([]string{
+		msg.Text("field.agent", nil), msg.Text("field.account_upper", nil), msg.Text("field.five_hour", nil),
+		msg.Text("field.seven_day", nil), msg.Text("field.use_state", nil),
+	}, table)
 	return nil
+}
+
+// spareAccount is the account of pool other than current with the lowest 5-hour use at now,
+// among those whose reading still counts: fresh, or with its 5-hour window started over.
+// Ties go to the earlier name; false when no other account has such a reading.
+func spareAccount(pool []string, current string, reading func(string) (ratelimit.Reading, bool), now time.Time) (string, float64, bool) {
+	best, bestUsed, found := "", 0.0, false
+	for _, name := range pool {
+		if name == current {
+			continue
+		}
+		r, ok := reading(name)
+		if !ok || r.FiveHour == nil || (!r.Fresh(now) && !r.FiveHour.Reset(now)) {
+			continue
+		}
+		used := r.FiveHour.UsedAt(now)
+		if !found || used < bestUsed || (used == bestUsed && name < best) {
+			best, bestUsed, found = name, used, true
+		}
+	}
+	return best, bestUsed, found
 }
 
 // useState says whether an account of a pool is the one in use, the default, or both.

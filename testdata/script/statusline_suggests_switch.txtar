@@ -1,0 +1,71 @@
+# Once a window of the session's account is at or above usage_warn, the status line suggests
+# the account of the workspace's pool with the lowest 5-hour use among stored readings that
+# still count; without such a reading, or below the threshold, it suggests nothing. sqd use
+# shows the same readings (ADR 0039).
+machine
+cp $WORK/pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+env TZ=UTC NO_COLOR=1
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+
+# No reading of another account of the pool yet: no suggestion.
+stdin $WORK/high.json
+exec sqd statusline
+stdout '^acme \(acme-claude\) · ⚠ 5h 90% ↻00:00 · 7d 41%\n$'
+
+# A reading of spare-claude, recorded by its own session.
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/spare-claude
+stdin $WORK/low.json
+exec sqd statusline
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+
+stdin $WORK/high.json
+exec sqd statusline
+stdout '^acme \(acme-claude\) · ⚠ 5h 90% ↻00:00 · 7d 41% · → sqd use spare-claude --continue \(12%\)\n$'
+! stderr .
+
+# Below the threshold the line stays as it was.
+stdin $WORK/low.json
+exec sqd statusline
+stdout '^acme \(acme-claude\) · 5h 12% ↻00:00 · 7d 5%\n$'
+
+# sqd use shows the readings next to each account.
+cd $HOME/work/acme/api
+exec sqd use
+stdout '^claude +acme-claude +12% +5% +in use, default$'
+stdout '^claude +spare-claude +12% +5% +-$'
+exec sqd use --json
+stdout '"used_percent": 12'
+
+# A broken profile only drops the suggestion.
+cp $WORK/broken.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+stdin $WORK/high.json
+exec sqd statusline
+stdout '^acme \(acme-claude\) · ⚠ 5h 90% ↻00:00 · 7d 41%\n$'
+
+-- high.json --
+{"rate_limits":{"five_hour":{"used_percentage":90,"resets_at":4102444800},"seven_day":{"used_percentage":41,"resets_at":4102444800}}}
+-- low.json --
+{"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":4102444800},"seven_day":{"used_percentage":5,"resets_at":4102444800}}}
+-- broken.toml --
+schema = 1
+[workspace.acme]
+dir = 1
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "spare-claude"]
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"

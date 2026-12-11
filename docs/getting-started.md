@@ -284,6 +284,9 @@ sqd use acme-claude-2      # use acme-claude-2 here from now on, on this machine
 sqd use --reset            # back to the default
 ```
 
+`sqd use` shows each account's last 5-hour and 7-day use, as `sqd usage` does. Once the
+account in use reaches `usage_warn`, the Claude Code status line suggests the account of the
+pool with the lowest 5-hour use, such as `→ sqd use acme-claude-2 --continue (12%)`.
 `sqd use` changes no file of the profile; other machines keep their own pick. Sessions
 already open keep the account they started with, and may keep working in the workspace.
 

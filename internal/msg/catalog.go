@@ -15,7 +15,7 @@ const (
 	kindValue                // one token without spaces: a label, a default value, a URL
 	kindExamples             // help examples, one "<command>  <description>" per line
 	kindCommand              // a command line to run as it is: lowercase, no trailing period
-	kindStatus               // a part of the Claude Code status line: like a detail, and may hold · ⚠ ↻
+	kindStatus               // a part of the Claude Code status line: like a detail, and may hold · ⚠ ↻ →
 )
 
 type code struct {
@@ -762,6 +762,7 @@ var texts = map[string]text{
 	"statusline.window":       {kind: kindDetail, parts: ps("{window} {percent}%")},
 	"statusline.window_reset": {kind: kindStatus, parts: ps("{window} {percent}% \u21bb{time}")},
 	"statusline.warn":         {kind: kindStatus, parts: ps("\u26a0 {window}")},
+	"statusline.suggest":      {kind: kindStatus, parts: ps("\u2192 sqd use {account} --continue ({percent}%)")},
 	"usage.observed.now":      {kind: kindDetail, parts: ps("just now")},
 	"usage.observed.minutes":  {kind: kindDetail, parts: []phrase{plural("count", "{count} minute ago", "{count} minutes ago")}},
 	"usage.observed.hours":    {kind: kindDetail, parts: []phrase{plural("count", "{count} hour ago", "{count} hours ago")}},

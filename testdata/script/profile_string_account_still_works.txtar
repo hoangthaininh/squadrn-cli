@@ -5,8 +5,8 @@ cd $HOME/work/acme/api
 exec claude -p hi
 stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
 exec sqd use
-stdout '^claude +acme-claude +in use, default$'
-stdout '^codex +acme-codex +in use, default$'
+stdout '^claude +acme-claude +- +- +in use, default$'
+stdout '^codex +acme-codex +- +- +in use, default$'
 exec sqd use acme-claude
 stdout '^Workspace acme now uses acme-claude for claude on this machine\.$'
 ! exec sqd use home-claude

@@ -14,7 +14,7 @@ stdout '^Workspace acme now uses spare-claude for claude on this machine\.$'
 stderr '^error: no earlier claude session of ~/work/acme/api found for account acme-claude$'
 stderr '^  Run: claude --resume$'
 exec sqd use
-stdout '^claude +spare-claude +in use$'
+stdout '^claude +spare-claude +- +- +in use$'
 
 # A transcript of another folder does not count.
 exec sh -c 'mkdir -p $HOME/.local/share/squadrn/accounts/claude/spare-claude/projects/-elsewhere && touch $HOME/.local/share/squadrn/accounts/claude/spare-claude/projects/-elsewhere/s.jsonl'
@@ -24,7 +24,7 @@ stderr 'no earlier claude session of ~/work/acme/api found for account spare-cla
 ! exec sqd use spare-codex --continue
 stderr '^error: --continue is not supported for codex yet$'
 exec sqd use
-stdout '^codex +acme-codex +in use, default$'
+stdout '^codex +acme-codex +- +- +in use, default$'
 
 -- pool.toml --
 schema = 1

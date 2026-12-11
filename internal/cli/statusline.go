@@ -14,7 +14,9 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/config"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	ratelimit "github.com/hoangthaininh/squadrn-cli/internal/usage" // the name usage is taken by usage()
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -67,6 +69,11 @@ func (a *app) runStatusline(now time.Time) {
 	parts := []string{msg.Text("statusline.line", map[string]string{"workspace": ws, "account": account})}
 	if seen {
 		parts = append(parts, windowParts(reading, warn, now, p.Alert)...)
+		if atWarn(reading, warn, now) {
+			if part, ok := a.switchSuggestion(dirs, home, ws, account, now); ok {
+				parts = append(parts, part)
+			}
+		}
 	}
 	p.Help(strings.Join(parts, " "+msg.Text("statusline.separator", nil)+" ") + "\n")
 }
@@ -112,6 +119,39 @@ func windowParts(r ratelimit.Reading, warn int, now time.Time, alert func(string
 		parts = append(parts, mark(text, used))
 	}
 	return parts
+}
+
+// atWarn reports whether a window of r is at or above warn percent at now.
+func atWarn(r ratelimit.Reading, warn int, now time.Time) bool {
+	for _, w := range []*ratelimit.Window{r.FiveHour, r.SevenDay} {
+		if w != nil && w.UsedAt(now) >= float64(warn) {
+			return true
+		}
+	}
+	return false
+}
+
+// switchSuggestion is the status line part that suggests another account of the session's
+// workspace pool: the one with the lowest 5-hour use (ADR 0039). The workspace is read from
+// the approved snapshot; any problem means no suggestion, never a failing status line.
+func (a *app) switchSuggestion(dirs xdg.Dirs, home, wsName, current string, now time.Time) (string, bool) {
+	m, err := workspace.Load(dirs, home, a.getenv, Version())
+	if err != nil {
+		return "", false
+	}
+	ws, ok := m.Profile.Workspaces[wsName]
+	if !ok {
+		return "", false
+	}
+	store := ratelimit.NewStore(dirs.State)
+	name, used, ok := spareAccount(ws.Pool(profile.AgentClaude), current, func(name string) (ratelimit.Reading, bool) {
+		r, ok, err := store.Load(name)
+		return r, ok && err == nil
+	}, now)
+	if !ok {
+		return "", false
+	}
+	return msg.Text("statusline.suggest", map[string]string{"account": name, "percent": percent(used)}), true
 }
 
 // percent shows a used percentage as a whole number, rounded down so a window shows 100%
