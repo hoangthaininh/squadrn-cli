@@ -224,6 +224,9 @@ https://code.claude.com/docs/en/troubleshoot-install.md
 https://code.claude.com/docs/en/troubleshooting.md
 https://code.claude.com/docs/en/ultrareview.md
 https://code.claude.com/docs/en/voice-dictation.md
+https://code.claude.com/docs/en/vs-code-guide.md
+https://code.claude.com/docs/en/vs-code-settings.md
+https://code.claude.com/docs/en/vs-code-troubleshooting.md
 https://code.claude.com/docs/en/vs-code.md
 https://code.claude.com/docs/en/web-quickstart.md
 https://code.claude.com/docs/en/workflows.md

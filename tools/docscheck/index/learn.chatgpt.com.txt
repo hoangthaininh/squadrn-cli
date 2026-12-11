@@ -99,6 +99,7 @@ https://learn.chatgpt.com/docs/enterprise/workspace-analytics.md
 https://learn.chatgpt.com/docs/enterprise/workspace-model-availability.md
 https://learn.chatgpt.com/docs/environments/cloud-environment.md
 https://learn.chatgpt.com/docs/environments/cloud-environments.md
+https://learn.chatgpt.com/docs/environments/dev-box.md
 https://learn.chatgpt.com/docs/environments/git-worktrees.md
 https://learn.chatgpt.com/docs/environments/local-environment.md
 https://learn.chatgpt.com/docs/environments/modes.md

@@ -3,7 +3,7 @@ Isolate the Bash commands Claude runs from your filesystem and network with [san
 * **Scope**: [`Any file`](#scopes)
 * **Type**: object with `enabled`, `failIfUnavailable`, `autoAllowBashIfSandboxed`, `excludedCommands`, `allowUnsandboxedCommands`, `enableWeakerNestedSandbox`, `enableWeakerNetworkIsolation`, `allowAppleEvents`, `allowNestedUserNamespaces`, `bwrapPath`, `socatPath`, `ignoreViolations`, and `ripgrep`, plus the `filesystem`, `network`, and `credentials` objects
 * **Default**: unset, so Claude Code runs commands without a sandbox
-This turns the sandbox on, skips permission prompts for sandboxed commands, runs `docker` outside the sandbox, opens two extra write paths, hides your AWS credentials file, and pre-allows GitHub and npm:
+This turns the sandbox on, skips permission prompts for sandboxed commands, runs `docker` outside the sandbox, opens two extra write paths, hides your PostgreSQL password file, and pre-allows GitHub and npm:
 ```json settings.json theme={null}
 {
 "sandbox": {
@@ -12,7 +12,7 @@ This turns the sandbox on, skips permission prompts for sandboxed commands, runs
 "excludedCommands": ["docker *"],
 "filesystem": {
 "allowWrite": ["/tmp/build", "~/.kube"],
-"denyRead": ["~/.aws/credentials"]
+"denyRead": ["~/.pgpass"]
 },
 "network": {
 "allowedDomains": ["github.com", "*.npmjs.org"]
