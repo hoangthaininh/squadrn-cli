@@ -40,11 +40,14 @@ func (r *runner) workspaces(p *probes) []Check {
 		scope := msg.Text("doctor.scope.workspace", map[string]string{"name": ws.Name})
 		checks := r.folder(scope, ws)
 		for _, a := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
-			acct, ok := r.d.Machine.Account(ws, a)
-			if !ok {
-				continue
+			checks = append(checks, r.selection(scope, ws, a)...)
+			for i, acct := range poolAccounts(r.d.Machine, ws, a) {
+				if i == 0 {
+					checks = append(checks, r.account(scope, ws, acct, p)...)
+				} else {
+					checks = append(checks, warnOnly(r.spare(scope, ws, acct, p))...)
+				}
 			}
-			checks = append(checks, r.account(scope, ws, acct, p)...)
 		}
 		checks = onceNotSynced(checks)
 		for i := range checks {
@@ -53,6 +56,59 @@ func (r *runner) workspaces(p *probes) []Check {
 		out = append(out, checks...)
 	}
 	return out
+}
+
+// selection warns when the account picked with sqd use for a in ws is no longer in its pool:
+// the default runs instead (ADR 0039).
+func (r *runner) selection(scope string, ws profile.Workspace, a profile.Agent) []Check {
+	picked, valid := r.d.Machine.Selected(ws, a)
+	if picked == "" || valid {
+		return nil
+	}
+	dflt := ws.Claude
+	if a == profile.AgentCodex {
+		dflt = ws.Codex
+	}
+	dir := xdg.Abbreviate(ws.Dir, r.d.Home)
+	return []Check{problem(scope, LevelWarn, string(a), msg.New("workspace.selection_stale", map[string]string{
+		"account": picked, "agent": string(a), "workspace": ws.Name,
+		"default": orNone(dflt), "dir_arg": shellPath(dir),
+	}))}
+}
+
+// spare is the checks of an account of ws's pool that is not the one in use: that it is set
+// up and signed in, so sqd use can switch to it. Its problems are warnings (warnOnly).
+func (r *runner) spare(scope string, ws profile.Workspace, acct profile.Account, p *probes) []Check {
+	area := string(acct.Agent)
+	if err := r.d.Machine.CheckAccountSynced(ws, acct); err != nil {
+		return []Check{problem(scope, LevelFail, area, asMsg(err))}
+	}
+	install := p.installs[acct.Agent]
+	if install == nil || errors.Is(install.err, agent.ErrNotInstalled) {
+		return nil
+	}
+	if acct.Auth == profile.AuthWIF {
+		return r.wif(scope, area, acct)
+	}
+	return r.signIn(scope, ws, acct, p.accounts[acct.Name].status)
+}
+
+// warnOnly turns the failures of checks into warnings.
+func warnOnly(checks []Check) []Check {
+	for i := range checks {
+		if checks[i].Level == LevelFail {
+			checks[i].Level = LevelWarn
+		}
+	}
+	return checks
+}
+
+// orNone is s, or the word for no value.
+func orNone(s string) string {
+	if s == "" {
+		return msg.Text("field.none", nil)
+	}
+	return s
 }
 
 // onceNotSynced keeps one workspace.not_synced of a workspace, the first, at the worst level

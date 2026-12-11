@@ -284,15 +284,51 @@
             "type": "object"
           },
           "claude": {
-            "pattern": "^[a-z][a-z0-9-]{1,31}$",
-            "type": "string"
+            "description": "An account name, or a list of account names whose first is the default; sqd use picks another one on this machine.",
+            "oneOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{1,31}$",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "pattern": "^[a-z][a-z0-9-]{1,31}$",
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              }
+            ],
+            "type": [
+              "string",
+              "array"
+            ]
           },
           "client": {
             "type": "string"
           },
           "codex": {
-            "pattern": "^[a-z][a-z0-9-]{1,31}$",
-            "type": "string"
+            "description": "An account name, or a list of account names whose first is the default; sqd use picks another one on this machine.",
+            "oneOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{1,31}$",
+                "type": "string"
+              },
+              {
+                "items": {
+                  "pattern": "^[a-z][a-z0-9-]{1,31}$",
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              }
+            ],
+            "type": [
+              "string",
+              "array"
+            ]
           },
           "dir": {
             "description": "Absolute path or one that starts with ~/.",

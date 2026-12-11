@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/agent/claude"
@@ -43,6 +44,8 @@ type Machine struct {
 	Dirs    xdg.Dirs
 	Version string     // names the core plugin folder
 	Host    agent.Host // what Detect, Plan, Login and Status need; the shim leaves it empty
+	// Selection is the account sqd use picked per workspace and agent on this machine.
+	Selection state.Selection
 }
 
 // Adapters returns every agent's adapter, claude then codex. It stands in for the spec's
@@ -71,17 +74,35 @@ func (m Machine) Resolve(dir string) (profile.Workspace, bool) {
 	return profile.Workspace{}, false
 }
 
-// Account returns the account of agent a in ws; false when ws does not allow a.
+// Account returns the account of agent a in ws; false when ws does not allow a. It is the
+// one place that decides: the account picked with sqd use while it is still in the
+// workspace's pool, else the pool's default (ADR 0039).
 func (m Machine) Account(ws profile.Workspace, a profile.Agent) (profile.Account, bool) {
 	name := ws.Claude
 	if a == profile.AgentCodex {
 		name = ws.Codex
+	}
+	if picked, ok := m.Selected(ws, a); ok {
+		name = picked
 	}
 	if name == "" {
 		return profile.Account{}, false
 	}
 	acct, ok := m.Profile.Accounts[name]
 	return acct, ok
+}
+
+// Selected returns the account picked with sqd use for a in ws, and whether it is still in
+// the pool; a picked account no longer in it is returned with false and takes no effect.
+func (m Machine) Selected(ws profile.Workspace, a profile.Agent) (string, bool) {
+	if ws.Name == "" {
+		return "", false
+	}
+	picked := m.Selection[ws.Name][string(a)]
+	if picked == "" {
+		return "", false
+	}
+	return picked, slices.Contains(ws.Pool(a), picked)
 }
 
 // Env is every variable the shim sets for ws, for each agent the workspace allows: a
@@ -129,8 +150,13 @@ func (m Machine) CheckSynced(ws profile.Workspace, a profile.Agent) error {
 	if !ok {
 		return nil
 	}
+	return m.CheckAccountSynced(ws, acct)
+}
+
+// CheckAccountSynced is CheckSynced for one account of ws's pools, picked or not.
+func (m Machine) CheckAccountSynced(ws profile.Workspace, acct profile.Account) error {
 	paths := []string{agent.AccountDir(m.Dirs, acct)}
-	if a == profile.AgentClaude && ws.Name != "" {
+	if acct.Agent == profile.AgentClaude && ws.Name != "" {
 		paths = append(paths, agent.SettingsFile(m.Dirs, ws.Name))
 	}
 	for _, path := range paths {
@@ -166,7 +192,17 @@ func Load(dirs xdg.Dirs, home string, getenv func(string) string, version string
 	if err != nil {
 		return Machine{}, err
 	}
-	return Machine{Profile: p, Dirs: dirs, Version: version}, nil
+	return withSelection(Machine{Profile: p, Dirs: dirs, Version: version})
+}
+
+// withSelection reads the accounts picked with sqd use on this machine into m.
+func withSelection(m Machine) (Machine, error) {
+	sel, err := state.ReadSelection(m.Dirs.State)
+	if err != nil {
+		return Machine{}, err
+	}
+	m.Selection = sel
+	return m, nil
 }
 
 // LoadFolder reads squadrn.toml in the profile folder as it is, approved or not: for the
@@ -180,5 +216,5 @@ func LoadFolder(dirs xdg.Dirs, home string, getenv func(string) string, version 
 	if err != nil {
 		return Machine{}, err
 	}
-	return Machine{Profile: p, Dirs: dirs, Version: version}, nil
+	return withSelection(Machine{Profile: p, Dirs: dirs, Version: version})
 }

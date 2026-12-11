@@ -790,6 +790,61 @@ has.
 
 **Check:** `sqd doctor`
 
+### `workspace.selection_stale`
+
+```text
+warning: account acme-claude-2 picked for claude in workspace "acme" is no longer in its pool
+  Sessions there use the default account acme-claude until you pick another one.
+  Run: cd ~/work/acme && sqd use --reset --agent claude
+```
+
+Exit code 3 (from `sqd doctor`). `sqd use` recorded an account for this workspace on this
+machine, and the approved profile no longer lists it in the workspace's `claude` or `codex`
+pool. The pick takes no effect: the shim, `sqd run` and the launcher use the pool's default
+instead (ADR 0039).
+
+**Fix:** forget the pick with `sqd use --reset` in the workspace's folder, as on the `Run:`
+line, or pick another account of the pool with `sqd use <account>`.
+
+**Check:** `sqd use` in the workspace's folder.
+
+### `session.no_transcript`
+
+```text
+error: no earlier claude session of ~/work/acme found for account acme-claude
+  The account is switched; claude --resume lists the sessions you can resume on it.
+  Run: claude --resume
+```
+
+Exit code 1. `sqd use <account> --continue` switched the account, then found no transcript of
+the current folder in the folder of the account used before:
+`projects/<project>/<session-id>.jsonl`, where `<project>` is the folder's path with every
+character other than a letter or digit replaced by `-`. A path whose name would pass 200
+characters is cut and hashed by Claude Code in a way its docs do not specify, so squadrn cannot
+find it and ends here too. The new account stays in use.
+
+**Fix:** start a new session, or pick one with `claude --resume`. To carry work over from
+the old account, run `/squadrn-core:handoff` in the old session first; it writes
+`HANDOFF.md` for the next one.
+
+**Check:** `sqd use` shows the account in use.
+
+### `session.resume_unsupported`
+
+```text
+error: --continue is not supported for codex yet
+  Codex resumes a session by its id or name from its own folder, not from the folder of another account.
+  Switch without --continue and start a new session; the old one stays with its account.
+```
+
+Exit code 1. The Codex docs describe `codex resume` with a session id, a name or `--last`,
+read from the account's own folder; they give no way to resume a session of another
+`CODEX_HOME` by path. Nothing was changed.
+
+**Fix:** run `sqd use <account>` without `--continue`, then start a new Codex session.
+
+**Check:** `sqd use`
+
 ### `launch.wrong_workspace`
 
 ```text
@@ -803,7 +858,9 @@ another, for example a session dispatched to another repository from the agent v
 launcher refuses to start the process, or the `guard-workspace` hook blocks the session's
 prompts. The session's account must be the workspace's own Claude account even when
 `SQUADRN_WORKSPACE` names the right workspace, so `sqd run claude --account <other>` in a
-workspace folder whose Claude account is not `<other>` ends here too (ADR 0036).
+workspace folder whose Claude account is not `<other>` ends here too (ADR 0036). Any
+account of the workspace's Claude pool may work there, not only the one `sqd use` picked, so
+a session started before a switch keeps working (ADR 0039).
 
 **Fix:** start a new session from the other workspace's folder, as on the `Run:` line, or
 run `--account` sessions outside the workspace's folders.

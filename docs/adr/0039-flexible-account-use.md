@@ -87,4 +87,19 @@ input and dropped it. Codex has no such feed.
 
 ## Status
 
-Accepted. Decision 2 is implemented with this ADR; decision 3 follows in its own change.
+Accepted. Decision 2 is implemented with this ADR; decision 3 is implemented in the change
+that adds `sqd use`, with these facts:
+
+- The pick lives in `<state>/selected.json` and counts only while the approved pool still
+  lists the account; otherwise the default runs and `doctor` warns `workspace.selection_stale`.
+  `Machine.Account` is the one place that applies it.
+- `--continue` is Claude only. The Codex CLI reference ("codex resume") resumes a session by
+  id, name, `--last` or the picker, from the account's own folder, and gives no way to resume
+  a session of another `CODEX_HOME` by path, so Codex returns `session.resume_unsupported`.
+  A Claude transcript whose project folder name would pass 200 characters is cut and hashed
+  in a way the docs do not specify, so it is reported as `session.no_transcript`.
+- The workspace layer of Claude settings is still generated from the pool's default account,
+  so the tier model follows the default account's plan after a switch.
+- The status line suggestion names the account of the session workspace's Claude pool with
+  the lowest 5-hour use among readings that are fresh or whose 5-hour window has reset; no
+  such reading, no suggestion. `sqd use` shows the stored 5-hour and 7-day readings.

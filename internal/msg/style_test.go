@@ -17,7 +17,7 @@ const maxLine = 100
 // statusSymbols are the only non-ASCII runes of the catalog, in kindStatus texts for the
 // status line Claude Code draws in its own interface, never pasted into a log (ADR 0039):
 // the separator, the mark of a window at or above usage_warn, and the reset time.
-var statusSymbols = strings.NewReplacer("\u00b7", ".", "\u26a0", "!", "\u21bb", "@")
+var statusSymbols = strings.NewReplacer("\u00b7", ".", "\u26a0", "!", "\u21bb", "@", "\u2192", ">")
 
 var placeholder = regexp.MustCompile(`\{([^{}]*)\}`)
 

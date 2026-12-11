@@ -1,0 +1,20 @@
+# A workspace key with one account name, as before pools, is a pool of one: the shim uses it,
+# sqd use lists it as in use and default, and an account outside it is refused (ADR 0039).
+machine
+cd $HOME/work/acme/api
+exec claude -p hi
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+exec sqd use
+stdout '^claude +acme-claude +- +- +in use, default$'
+stdout '^codex +acme-codex +- +- +in use, default$'
+exec sqd use acme-claude
+stdout '^Workspace acme now uses acme-claude for claude on this machine\.$'
+! exec sqd use home-claude
+stderr '^error: account "home-claude" is not in the claude pool of workspace "acme"$'
+exec sqd workspace list
+stdout '^acme +~/work/acme +acme-claude +acme-codex$'
+exec sqd workspace list --json
+stdout '"claude": "acme-claude"'
+stdout '"claude": \[\s+"acme-claude"\s+\]'
+exec sqd which claude
+! stdout '^pool'

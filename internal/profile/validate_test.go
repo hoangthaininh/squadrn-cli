@@ -40,6 +40,12 @@ balanced = "gpt-6.2-sol"
 deep     = "gpt-6.2-sol"
 `
 
+const spareClaude = `[account.spare-claude]
+agent = "claude"
+plan  = "team"
+auth  = "subscription"
+`
+
 const codexAccount = `[account.x-codex]
 agent = "codex"
 auth  = "subscription"
@@ -159,6 +165,15 @@ func ruleCases() []ruleCase {
 		{"workspace.accounts", "missing account", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = \"globex-claude\""), []Problem{problem("workspace.globex.claude", "profile.problem.no_account", map[string]string{"name": "globex-claude"})}},
 		{"workspace.accounts", "claude key names a codex account", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = \"acme-codex\""), []Problem{problem("workspace.globex.claude", "profile.problem.wrong_agent", map[string]string{"name": "acme-codex", "agent": "codex"})}},
 		{"workspace.accounts", "codex key names a claude account", with("[workspace.globex]\ndir = \"~/globex\"\ncodex = \"acme-claude\""), []Problem{problem("workspace.globex.codex", "profile.problem.wrong_agent", map[string]string{"name": "acme-claude", "agent": "claude"})}},
+
+		{"workspace.pool", "list of accounts", with(spareClaude, "[workspace.globex]\ndir = \"~/globex\"\nclaude = [\"acme-claude\", \"spare-claude\"]"), nil},
+		{"workspace.pool", "list of one", with("[workspace.globex]\ndir = \"~/globex\"\ncodex = [\"acme-codex\"]"), nil},
+		{"workspace.pool", "empty list", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = []"), []Problem{problem("workspace.globex.claude", "profile.problem.account_list", nil)}},
+		{"workspace.pool", "neither name nor list", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = 1"), []Problem{problem("workspace.globex.claude", "profile.problem.account_list", nil)}},
+		{"workspace.pool", "element not a string", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = [\"acme-claude\", 1]"), []Problem{problem("workspace.globex.claude[1]", "profile.problem.not_string", nil)}},
+		{"workspace.pool", "duplicate", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = [\"acme-claude\", \"acme-claude\"]"), []Problem{problem("workspace.globex.claude[1]", "profile.problem.duplicate_account", map[string]string{"name": "acme-claude"})}},
+		{"workspace.pool", "missing account in the list", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = [\"acme-claude\", \"nobody\"]"), []Problem{problem("workspace.globex.claude[1]", "profile.problem.no_account", map[string]string{"name": "nobody"})}},
+		{"workspace.pool", "wrong agent in the list", with("[workspace.globex]\ndir = \"~/globex\"\ncodex = [\"acme-codex\", \"acme-claude\"]"), []Problem{problem("workspace.globex.codex[1]", "profile.problem.wrong_agent", map[string]string{"name": "acme-claude", "agent": "claude"})}},
 
 		{"workspace.text", "policy and client", with("[workspace.globex]\ndir = \"~/globex\"\npolicy = \"policies/globex.md\"\nclient = \"Globex Corp.\""), nil},
 		{"workspace.policy", "a Markdown file in policies/", with("[workspace.globex]\ndir = \"~/globex\"\npolicy = \"policies/globex terms.md\""), nil},

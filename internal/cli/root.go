@@ -317,7 +317,7 @@ func (a *app) newRootCmd() *cobra.Command {
 		}
 		return flagError(cmd, err)
 	})
-	root.AddCommand(a.newVersionCmd(), a.newDoctorCmd(), a.newSyncCmd(), a.newEnvCmd(), a.newRunCmd(), a.newWhichCmd(), a.newStatuslineCmd(),
+	root.AddCommand(a.newVersionCmd(), a.newDoctorCmd(), a.newSyncCmd(), a.newEnvCmd(), a.newRunCmd(), a.newUseCmd(), a.newWhichCmd(), a.newStatuslineCmd(),
 		a.newInitCmd(), a.newProfileCmd(), a.newWorkspaceCmd(), a.newAccountCmd(), a.newIDECmd(), a.newSecretCmd(), a.newSelfCmd(), a.newInternalCmd(),
 		a.newCompletionCmd())
 	root.AddCommand(a.newUsageCmd())

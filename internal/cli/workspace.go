@@ -10,6 +10,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 )
 
 func (a *app) newWorkspaceCmd() *cobra.Command {
@@ -51,7 +52,9 @@ func (a *app) runWorkspaceList() error {
 		list := make([]map[string]any, 0, len(names))
 		for _, name := range names {
 			ws := m.Profile.Workspaces[name]
-			list = append(list, map[string]any{"name": ws.Name, "dir": ws.Dir, "claude": nullable(ws.Claude), "codex": nullable(ws.Codex)})
+			entry := map[string]any{"name": ws.Name, "dir": ws.Dir, "claude": nullable(ws.Claude), "codex": nullable(ws.Codex)}
+			addPools(entry, m, ws)
+			list = append(list, entry)
 		}
 		return p.JSON(a.command, map[string]any{"workspaces": list}, nil)
 	}
@@ -59,7 +62,7 @@ func (a *app) runWorkspaceList() error {
 	rows := make([][]string, 0, len(names))
 	for _, name := range names {
 		ws := m.Profile.Workspaces[name]
-		rows = append(rows, []string{ws.Name, p.Path(ws.Dir), orNone(ws.Claude, none), orNone(ws.Codex, none)})
+		rows = append(rows, []string{ws.Name, p.Path(ws.Dir), orNone(poolText(m, ws, profile.AgentClaude), none), orNone(poolText(m, ws, profile.AgentCodex), none)})
 	}
 	p.Table([]string{msg.Text("field.name", nil), msg.Text("field.dir", nil), msg.Text("field.claude", nil), msg.Text("field.codex", nil)}, rows)
 	return nil
@@ -116,9 +119,11 @@ func (a *app) runWorkspaceShow(cmd *cobra.Command, name string) error {
 	}
 	p := a.printer()
 	if a.json {
-		return p.JSON(a.command, map[string]any{"workspace": workspaceJSON(ws, settings)}, nil)
+		data := workspaceJSON(ws, settings)
+		addPools(data, m, ws)
+		return p.JSON(a.command, map[string]any{"workspace": data}, nil)
 	}
-	p.Table(showRows(ws, settings, p.Path, msg.Text("field.none", nil)))
+	p.Table(showRows(m, ws, settings, p.Path, msg.Text("field.none", nil)))
 	return nil
 }
 
@@ -136,13 +141,13 @@ func workspaceJSON(ws profile.Workspace, settings string) map[string]any {
 	}
 }
 
-func showRows(ws profile.Workspace, settings string, path func(string) string, none string) ([]string, [][]string) {
+func showRows(m workspace.Machine, ws profile.Workspace, settings string, path func(string) string, none string) ([]string, [][]string) {
 	c := ws.Agent
 	row := func(label, value string) []string { return []string{label, orNone(value, none)} }
 	return row(msg.Text("field.workspace", nil), ws.Name), [][]string{
 		row(msg.Text("field.row.dir", nil), path(ws.Dir)),
-		row(msg.Text("field.row.claude", nil), ws.Claude),
-		row(msg.Text("field.row.codex", nil), ws.Codex),
+		row(msg.Text("field.row.claude", nil), poolText(m, ws, profile.AgentClaude)),
+		row(msg.Text("field.row.codex", nil), poolText(m, ws, profile.AgentCodex)),
 		row(msg.Text("field.policy", nil), ws.Policy),
 		row(msg.Text("field.client", nil), ws.Client),
 		row(msg.Text("field.toolchains", nil), strings.Join(c.Toolchains, ", ")),
@@ -154,6 +159,38 @@ func showRows(ws profile.Workspace, settings string, path func(string) string, n
 		row(msg.Text("field.domains", nil), strings.Join(c.Domains, ", ")),
 		row(msg.Text("field.settings", nil), path(settings)),
 	}
+}
+
+// addPools adds to the JSON of ws each agent's pool and the account in use on this machine,
+// which sqd use may have picked from the pool (ADR 0039). claude and codex stay the defaults.
+func addPools(entry map[string]any, m workspace.Machine, ws profile.Workspace) {
+	pools, inUse := map[string]any{}, map[string]any{}
+	for _, ag := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+		pools[string(ag)] = nonNil(ws.Pool(ag))
+		inUse[string(ag)] = nil
+		if acct, ok := m.Account(ws, ag); ok {
+			inUse[string(ag)] = acct.Name
+		}
+	}
+	entry["pools"], entry["in_use"] = pools, inUse
+}
+
+// poolText is the pool of ag in ws, the default first; with more than one account, the one
+// in use on this machine is marked.
+func poolText(m workspace.Machine, ws profile.Workspace, ag profile.Agent) string {
+	pool := ws.Pool(ag)
+	if len(pool) < 2 {
+		return strings.Join(pool, ", ")
+	}
+	acct, _ := m.Account(ws, ag)
+	names := make([]string, len(pool))
+	for i, name := range pool {
+		names[i] = name
+		if name == acct.Name {
+			names[i] += msg.Text("use.mark", nil)
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // nullable is nil for an empty value, so JSON shows null for what is not set.

@@ -244,11 +244,7 @@ func Resolve(r Request) (Plan, error) {
 		if !inside {
 			ws = profile.Workspace{}
 		}
-		if a == profile.AgentClaude {
-			ws.Claude = acct.Name
-		} else {
-			ws.Codex = acct.Name
-		}
+		ws.SetAccount(a, acct.Name)
 	} else if !inside {
 		if r.Explicit {
 			return pl, msg.New("workspace.not_found", map[string]string{"dir": r.Cwd})

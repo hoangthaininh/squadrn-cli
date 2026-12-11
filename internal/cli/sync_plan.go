@@ -109,7 +109,7 @@ func (in syncInput) desired() (state.Plan, error) {
 }
 
 // accounts are the accounts sync writes, sorted by name: all of them, or with --workspace
-// those the workspace uses.
+// every account of the workspace's pools.
 func (in syncInput) accounts() []profile.Account {
 	p := in.m.Profile
 	var names []string
@@ -119,11 +119,7 @@ func (in syncInput) accounts() []profile.Account {
 		}
 	} else {
 		ws := p.Workspaces[in.only]
-		for _, name := range []string{ws.Claude, ws.Codex} {
-			if name != "" {
-				names = append(names, name)
-			}
-		}
+		names = slices.Concat(ws.ClaudePool, ws.CodexPool)
 	}
 	slices.Sort(names)
 	accts := make([]profile.Account, 0, len(names))

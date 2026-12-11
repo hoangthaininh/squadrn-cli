@@ -1,0 +1,75 @@
+# sync --workspace sets up every account of the workspace's pools; doctor checks each one,
+# and warns when the account sqd use picked is no longer in its pool (ADR 0039).
+fresh
+cp pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes --workspace acme
+exists $HOME/.local/share/squadrn/accounts/claude/spare-claude/settings.json
+exists $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+exec sqd sync --yes
+
+cd $HOME/work/acme
+exec sqd use spare-claude
+exec sqd doctor --workspace acme
+stdout '^  ok    claude  account spare-claude, signed in with a claude\.ai subscription$'
+stdout '^  ok    claude  account acme-claude, signed in with a claude\.ai subscription$'
+stdout '^All checks passed\.$'
+
+# The profile drops spare-claude: the pick no longer counts, the default runs, doctor warns.
+cp $WORK/pool-without-spare.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes
+! exec sqd doctor --workspace acme
+stdout '^  warn  claude  account spare-claude picked for claude in workspace "acme" is no longer in its pool$'
+stdout 'workspace.selection_stale  Run: cd ~/work/acme && sqd use --reset --agent claude$'
+stdout '^  ok    claude  account acme-claude, signed in with a claude\.ai subscription$'
+stdout '^0 failures, 1 warning$'
+exec sqd which claude
+stdout '^account +acme-claude$'
+
+exec sqd use --reset --agent claude
+exec sqd doctor --workspace acme
+stdout '^All checks passed\.$'
+
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.home-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "spare-claude"]
+[workspace.home]
+dir    = "~/code"
+claude = "home-claude"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+-- pool-without-spare.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.home-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "acme-claude"
+[workspace.home]
+dir    = "~/code"
+claude = "home-claude"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"

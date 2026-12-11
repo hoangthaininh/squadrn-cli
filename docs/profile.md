@@ -151,10 +151,31 @@ accounts and settings.
 | Key | Value |
 | --- | --- |
 | `dir` | Required. An absolute path or one that starts with `~/`. |
-| `claude` | The Claude account to use. Without it, `claude` may not run in this workspace (exit code 5). |
-| `codex` | The Codex account to use. Without it, `codex` may not run here. |
+| `claude` | The Claude account to use, or a list of them: the pool. Without it, `claude` may not run in this workspace (exit code 5). |
+| `codex` | The Codex account to use, or a pool. Without it, `codex` may not run here. |
 | `client` | Optional free text: who owns the code. |
 | `policy` | Optional. A Markdown file directly in the profile repository's `policies/` folder, written `policies/<name>.md`, such as `policies/acme.md`, with the AI agreement for this workspace. Any other form makes the profile invalid. `sqd init` and `sqd profile pull` also check that the commit holds the file; the shim and `sync` check only the form, so a missing file never stops an agent. |
+
+### Account pools
+
+`claude` and `codex` take one account name, or a non-empty list of account names of that
+agent, each named once:
+
+```toml
+[workspace.personal]
+dir    = "~/code"
+claude = ["personal-claude", "personal-claude-2"]
+```
+
+The first account is the default. `sqd use personal-claude-2` in the workspace's folder picks
+another account of the pool on this machine only; it records the pick in `selected.json` in
+squadrn's state folder and leaves the profile alone, so nothing needs a commit. A pick counts
+while the approved profile still lists the account in the pool; otherwise the default runs
+and `sqd doctor` warns with `workspace.selection_stale`. Sessions on any account of the pool
+may work in the workspace, so one opened before a switch keeps going.
+`sqd sync --workspace <name>` sets up every account of the pool; the workspace's Claude
+settings layer takes its tier models from the default account's plan. A single name is a
+pool of one, so profiles written before pools keep their meaning.
 
 Workspaces may nest. A folder belongs to the workspace whose `dir` is its longest prefix,
 compared by whole path components, so `~/work/acme` and `~/work/acme-old` are different.

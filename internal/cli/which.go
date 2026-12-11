@@ -8,6 +8,7 @@ import (
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -64,6 +65,7 @@ func (a *app) runWhich(name string) error {
 		err = missing
 	}
 	p := a.printer()
+	pool := pl.Workspace.Pool(profile.Agent(name))
 	final := envMap(pl.Env)
 	env := map[string]*string{}
 	var lines []string
@@ -86,6 +88,7 @@ func (a *app) runWhich(name string) error {
 			"agent": name, "workspace": nil, "account": nil, "real_binary": nullable(pl.Binary),
 			"binary_found": pl.Binary != "",
 			"env":          env, "args": nonNil(pl.Inserted), "settings_file": nil, "reason": pl.Reason,
+			"pool": nonNil(pool),
 		}
 		if pl.Workspace.Name != "" {
 			data["workspace"] = pl.Workspace.Name
@@ -109,10 +112,15 @@ func (a *app) runWhich(name string) error {
 	rows := [][]string{
 		{msg.Text("field.workspace", nil), orNone(pl.Workspace.Name, none)},
 		{msg.Text("field.account", nil), orNone(pl.Account, none)},
+	}
+	if len(pool) > 1 {
+		rows = append(rows, []string{msg.Text("field.pool", nil), strings.Join(pool, ", ")})
+	}
+	rows = append(rows, [][]string{
 		{msg.Text("field.binary", nil), orNone(p.Path(pl.Binary), msg.Text("field.missing", nil))},
 		{msg.Text("field.settings", nil), orNone(p.Path(pl.SettingsFile), none)},
 		{msg.Text("field.args", nil), orNone(strings.Join(pl.Inserted, " "), none)},
-	}
+	}...)
 	for i, line := range lines {
 		label := ""
 		if i == 0 {

@@ -280,8 +280,14 @@ func (d *decoder) workspace(name string, v any, accounts map[string]Account) (Wo
 			d.add(join(path, "dir"), msg.Text("profile.problem.relative_dir", nil))
 		}
 	}
-	ws.Claude = d.accountRef(path, m, AgentClaude, accounts)
-	ws.Codex = d.accountRef(path, m, AgentCodex, accounts)
+	ws.ClaudePool = d.accountRefs(path, m, AgentClaude, accounts)
+	ws.CodexPool = d.accountRefs(path, m, AgentCodex, accounts)
+	if len(ws.ClaudePool) > 0 {
+		ws.Claude = ws.ClaudePool[0]
+	}
+	if len(ws.CodexPool) > 0 {
+		ws.Codex = ws.CodexPool[0]
+	}
 	if s, ok := d.str(path, m, "policy"); ok {
 		switch {
 		case !policyPattern.MatchString(s):
@@ -301,22 +307,51 @@ func (d *decoder) workspace(name string, v any, accounts map[string]Account) (Wo
 	return ws, true
 }
 
-// accountRef checks that the workspace key named after agent points at an account of
-// that agent.
-func (d *decoder) accountRef(path []string, m map[string]any, agent Agent, accounts map[string]Account) string {
+// accountRefs decodes the workspace key named after agent: one account name, or a non-empty
+// list of them whose first is the default (ADR 0039). Each must be an account of that agent,
+// named once.
+func (d *decoder) accountRefs(path []string, m map[string]any, agent Agent, accounts map[string]Account) []string {
 	key := string(agent)
-	name, ok := d.str(path, m, key)
+	v, ok := m[key]
 	if !ok {
-		return ""
+		return nil
 	}
+	if name, ok := v.(string); ok {
+		d.accountRef(join(path, key), name, agent, accounts)
+		return []string{name}
+	}
+	items, ok := v.([]any)
+	if !ok || len(items) == 0 {
+		d.add(join(path, key), msg.Text("profile.problem.account_list", nil))
+		return nil
+	}
+	names := make([]string, 0, len(items))
+	for i, v := range items {
+		at := item(path, key, i)
+		name, ok := v.(string)
+		switch {
+		case !ok:
+			d.add(at, msg.Text("profile.problem.not_string", nil))
+			continue
+		case slices.Contains(names, name):
+			d.add(at, msg.Text("profile.problem.duplicate_account", map[string]string{"name": name}))
+			continue
+		}
+		d.accountRef(at, name, agent, accounts)
+		names = append(names, name)
+	}
+	return names
+}
+
+// accountRef checks that name, at path, is an account of agent.
+func (d *decoder) accountRef(path []string, name string, agent Agent, accounts map[string]Account) {
 	a, exists := accounts[name]
 	switch {
 	case !exists:
-		d.add(join(path, key), msg.Text("profile.problem.no_account", map[string]string{"name": name}))
+		d.add(path, msg.Text("profile.problem.no_account", map[string]string{"name": name}))
 	case a.Agent != "" && a.Agent != agent:
-		d.add(join(path, key), msg.Text("profile.problem.wrong_agent", map[string]string{"name": name, "agent": string(a.Agent)}))
+		d.add(path, msg.Text("profile.problem.wrong_agent", map[string]string{"name": name, "agent": string(a.Agent)}))
 	}
-	return name
 }
 
 func (d *decoder) gate(path []string, v any) Gate {

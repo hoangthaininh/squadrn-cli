@@ -1,0 +1,56 @@
+# Without a transcript of this folder in the account used before, sqd use --continue keeps
+# the switch, runs nothing and says how to pick a session. Codex cannot resume a session of
+# another account, so --continue stops there before changing anything.
+machine
+cp pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+mkdir $HOME/.local/share/squadrn/accounts/claude/spare-claude
+mkdir $HOME/.local/share/squadrn/accounts/codex/spare-codex
+cd $HOME/work/acme/api
+
+! exec sqd use spare-claude --continue
+stdout '^Workspace acme now uses spare-claude for claude on this machine\.$'
+! stdout 'real claude'
+stderr '^error: no earlier claude session of ~/work/acme/api found for account acme-claude$'
+stderr '^  Run: claude --resume$'
+exec sqd use
+stdout '^claude +spare-claude +- +- +in use$'
+
+# A transcript of another folder does not count.
+exec sh -c 'mkdir -p $HOME/.local/share/squadrn/accounts/claude/spare-claude/projects/-elsewhere && touch $HOME/.local/share/squadrn/accounts/claude/spare-claude/projects/-elsewhere/s.jsonl'
+! exec sqd use acme-claude --continue
+stderr 'no earlier claude session of ~/work/acme/api found for account spare-claude'
+
+! exec sqd use spare-codex --continue
+stderr '^error: --continue is not supported for codex yet$'
+exec sqd use
+stdout '^codex +acme-codex +- +- +in use, default$'
+
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.acme-codex]
+agent = "codex"
+auth  = "subscription"
+[account.spare-codex]
+agent = "codex"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "spare-claude"]
+codex  = ["acme-codex", "spare-codex"]
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+[tier.codex]
+fast = "gpt-6-luna"
+balanced = "gpt-6.2-sol"
+deep = "gpt-6.2-sol"

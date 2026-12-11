@@ -263,6 +263,46 @@ first sync.
   come from each account's own sessions, so one not used for a while shows an old figure or
   none; Codex accounts have none.
 
+## Switch accounts
+
+A workspace may list several accounts of an agent, a pool, when one subscription runs out of
+usage before the day does:
+
+```toml
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "acme-claude-2"]   # the first is the default
+```
+
+Commit it, approve it with `sqd profile pull` and run `sqd sync`, which sets up and signs in
+every account of the pool (`sqd account login acme-claude-2`). Then, in the workspace's
+folder:
+
+```sh
+sqd use                    # list the pools, the account in use and the default
+sqd use acme-claude-2      # use acme-claude-2 here from now on, on this machine only
+sqd use --reset            # back to the default
+```
+
+`sqd use` shows each account's last 5-hour and 7-day use, as `sqd usage` does. Once the
+account in use reaches `usage_warn`, the Claude Code status line suggests the account of the
+pool with the lowest 5-hour use, such as `→ sqd use acme-claude-2 --continue (12%)`.
+`sqd use` changes no file of the profile; other machines keep their own pick. Sessions
+already open keep the account they started with, and may keep working in the workspace.
+
+To carry on the conversation you were having, add `--continue`:
+
+```sh
+sqd use acme-claude-2 --continue
+```
+
+It switches, then starts `claude --resume` on the new account with the newest transcript of
+this folder from the account used before. When it finds none, it says so and the switch
+stays; `claude --resume` then lists the new account's sessions. Codex cannot resume a
+session of another account yet, so `--continue` is Claude only. As a fallback in any case,
+run `/squadrn-core:handoff` in the old session before you switch: it writes `HANDOFF.md`
+for the next session to read.
+
 ## Editors
 
 The Claude Code extension for VS Code (and Cursor, Windsurf, VSCodium) starts its own copy of

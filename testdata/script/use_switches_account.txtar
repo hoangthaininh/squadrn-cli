@@ -1,0 +1,90 @@
+# sqd use picks another account of the workspace's pool on this machine: the shim, sqd run,
+# sqd which and sqd env follow it, and the profile does not change (ADR 0039).
+machine
+cp pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+mkdir $HOME/.local/share/squadrn/accounts/claude/spare-claude
+cd $HOME/work/acme/api
+
+exec sqd use
+stdout '^Accounts of workspace acme$'
+stdout '^AGENT +ACCOUNT +5H +7D +STATE$'
+stdout '^claude +acme-claude +- +- +in use, default$'
+stdout '^claude +spare-claude +- +- +-$'
+stdout '^codex +acme-codex +- +- +in use, default$'
+
+exec sqd use spare-claude
+stdout '^Workspace acme now uses spare-claude for claude on this machine\.$'
+exists $HOME/.local/state/squadrn/selected.json
+cmp $HOME/.config/squadrn/profile/squadrn.toml $WORK/pool.toml
+
+exec sqd use
+stdout '^claude +acme-claude +- +- +default$'
+stdout '^claude +spare-claude +- +- +in use$'
+exec sqd use --json
+stdout '"account": "spare-claude",\s+"agent": "claude",\s+"default": false,\s+"five_hour": null,\s+"in_use": true'
+
+exec claude -p hi
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/spare-claude$'
+exec sqd run claude -- -p hi
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/spare-claude$'
+exec sqd which claude
+stdout '^account +spare-claude$'
+stdout '^pool +acme-claude, spare-claude$'
+exec sqd env
+stdout 'CLAUDE_CONFIG_DIR=''\S+/accounts/claude/spare-claude'''
+exec sqd workspace list
+stdout '^acme +~/work/acme +acme-claude, spare-claude\* +acme-codex$'
+exec sqd workspace show acme --json
+stdout '"in_use": \{\s+"claude": "spare-claude",'
+stdout '"claude": "acme-claude"'
+
+# The pick belongs to the workspace: another one keeps its own account.
+cd $HOME/code
+exec claude -p hi
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/home-claude$'
+
+# sqd run --account still names one account for one run.
+cd $HOME/work/acme/api
+exec sqd run claude --account acme-claude -- -p hi
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+
+exec sqd use spare-claude --json
+stdout '"account": "spare-claude"'
+stdout '"previous": "spare-claude"'
+
+# Outside every workspace there is no pool to pick from.
+cd $HOME/elsewhere
+! exec sqd use spare-claude
+stderr '^error: no workspace contains ~/elsewhere$'
+! exec sqd use
+stderr '^error: no workspace contains ~/elsewhere$'
+
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.home-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.acme-codex]
+agent = "codex"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "spare-claude"]
+codex  = "acme-codex"
+[workspace.home]
+dir    = "~/code"
+claude = "home-claude"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"

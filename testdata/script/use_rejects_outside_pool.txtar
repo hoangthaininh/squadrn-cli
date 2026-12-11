@@ -1,0 +1,49 @@
+# sqd use picks only among the accounts the profile lists for the workspace: a near name is
+# suggested, an account of the profile outside the pool says how to add it.
+machine
+cp pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+cd $HOME/work/acme/api
+
+! exec sqd use spare-claud
+stderr '^error: account "spare-claud" is not in the claude pool of workspace "acme"$'
+stderr 'Did you mean "spare-claude"\?'
+stderr '^  Run: sqd use spare-claude$'
+
+! exec sqd use home-claude
+stderr '^error: account "home-claude" is not in the claude pool of workspace "acme"$'
+stderr '^  Add it to the claude list of \[workspace.acme\] in squadrn.toml, then run sqd sync\.$'
+stderr '^  Run: sqd profile path$'
+! exists $HOME/.local/state/squadrn/selected.json
+
+! exec sqd use spare-claude --agent codex
+stderr '^error: account "spare-claude" is a claude account$'
+! exec sqd use --agent gemini
+stderr '^error: unknown agent "gemini"$'
+! exec sqd use spare-claude extra
+stderr '^error: unexpected argument "extra"$'
+
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.home-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "spare-claude"]
+[workspace.home]
+dir    = "~/code"
+claude = "home-claude"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
