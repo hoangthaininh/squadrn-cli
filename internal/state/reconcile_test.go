@@ -543,6 +543,7 @@ func TestApply_INV7_SyncPlanCrashAtEachStep(t *testing.T) {
 	crash := errors.New("crash")
 	for i := range points {
 		t.Run(fmt.Sprintf("%02d_%s", i, filepath.Base(points[i])), func(t *testing.T) {
+			t.Parallel() // each crash point runs on its own environment
 			e, pl, replan := setup(t)
 			n := 0
 			err := pl.apply(e.manifest(), ApplyOptions{Stamp: stamp}, func(string) error {

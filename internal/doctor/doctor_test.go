@@ -381,6 +381,7 @@ func TestRun_FindsEachProblem(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel() // each case has its own home, environment and Deps
 			f := newFixture(t)
 			if tc.setup != nil {
 				tc.setup(t, f)
