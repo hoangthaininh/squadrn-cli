@@ -297,8 +297,12 @@ sqd use acme-claude-2 --continue
 ```
 
 It switches, then starts `claude --resume` on the new account with the newest transcript of
-this folder from the account used before. When it finds none, it says so and the switch
-stays; `claude --resume` then lists the new account's sessions. Codex cannot resume a
+this folder from the account used before. Claude Code then says the session belongs to
+another account and offers to copy it to the new one: choose that option to keep the
+conversation. The copy shares its history, including files Claude read, with the new
+account's organization, and the original stays with the old account. When `--continue`
+finds no transcript, it says so and the switch stays; `claude --resume` then lists the new
+account's sessions. Codex cannot resume a
 session of another account yet, so `--continue` is Claude only. As a fallback in any case,
 run `/squadrn-core:handoff` in the old session before you switch: it writes `HANDOFF.md`
 for the next session to read.
