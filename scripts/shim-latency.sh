@@ -31,23 +31,39 @@ deep = "opus"
 dir = "$work/ws"
 claude = "bench-claude"
 EOF
+# The shim and the hooks read only the approved snapshot that sync writes (ADR-0037). sync
+# would need real agents, so the snapshot is written here as state.WriteSnapshot does: the
+# profile under approved/<first 8 bytes of sha256 of the profile folder, in hex>/, and an
+# empty commit. If that layout changes, the shim refuses to run and this script fails.
+snap=$root/state/approved/$(python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.argv[1].encode()).hexdigest()[:16])' "$root/config/profile")
+mkdir -p "$snap"
+cp "$root/config/profile/squadrn.toml" "$snap/squadrn.toml"
+echo >"$snap/commit"
 printf '{"hook_event_name":"UserPromptSubmit","cwd":"%s"}' "$work/ws" >"$work/hook.json"
 printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"%s"}}' \
   "find . -name '*.go' | xargs grep -n TODO | head -50 && go test ./..." >"$work/bash.json"
 
 cd "$work/ws"
+# Nothing from the session this runs in: an agent or squadrn session around it would set the
+# account and the workspace the shim and the hooks check against.
+unset ANTHROPIC_CONFIG_DIR CLAUDE_CONFIG_DIR CODEX_HOME SQUADRN_DISABLE SQUADRN_PROFILE_DIR \
+  SQUADRN_SHIM_DEPTH SQUADRN_WORKSPACE
 export SQUADRN_HOME=$root HOME=$work
 export PATH="$root/data/shims:$work/agent:/usr/bin:/bin"
-SQUADRN_WORKSPACE=bench "$work/bin/squadrn" internal hook guard-workspace <"$work/hook.json"
+# The hooks run inside the session the shim started, with its workspace and account; since
+# ADR-0036 guard-workspace compares the account too.
+session_account=$root/data/accounts/claude/bench-claude
+SQUADRN_WORKSPACE=bench CLAUDE_CONFIG_DIR=$session_account \
+  "$work/bin/squadrn" internal hook guard-workspace <"$work/hook.json"
 claude # unpacks the core plugin once, outside the measurement
 
-python3 - "$runs" "$budget" "$work" <<'EOF'
+python3 - "$runs" "$budget" "$work" "$session_account" <<'EOF'
 import math, os, subprocess, sys, time
 
-runs, budget, work = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+runs, budget, work, account = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
 hook_in = open(os.path.join(work, "hook.json"), "rb").read()
 bash_in = open(os.path.join(work, "bash.json"), "rb").read()
-hook_env = dict(os.environ, SQUADRN_WORKSPACE="bench")
+hook_env = dict(os.environ, SQUADRN_WORKSPACE="bench", CLAUDE_CONFIG_DIR=account)
 
 def measure(argv, stdin=None, env=None):
     times = []
