@@ -199,8 +199,24 @@ jobs:
             go-cover-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-
             go-cover-${{ runner.os }}-${{ runner.arch }}-
 
+      # The restored cache holds test results too; -count=1 runs every test again, since a
+      # test result is reused when the files the test opened are unchanged, and the files its
+      # child processes read (testscript) are not among them.
       - name: make cover
+        env:
+          GOFLAGS: -count=1
         run: make cover
+
+      # The package times decide how long this job takes, so the slowest are listed in the job
+      # summary.
+      - name: Slowest packages
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo '```text'
+            awk '$1 == "ok" { sub(/s$/, "", $3); printf "%6.1fs  %s\n", $3, $2 }' coverage.log | sort -rn | head -10
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
 
       - name: Smoke-test the native binary
         run: |
