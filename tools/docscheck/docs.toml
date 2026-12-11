@@ -28,8 +28,8 @@ id       = "claude.auth-precedence"
 behavior = "Order of credential sources; an empty variable still takes its place"
 url      = "https://code.claude.com/docs/en/authentication.md"
 section  = "Authentication precedence"
-verified = "2026-12-09"
-hash     = "sha256:262db12919e84def14e7ca3eee4aff5fb45ad3149121934b82222560123608bb"
+verified = "2026-12-11"
+hash     = "sha256:6876045d441e9b3c85fc0e257cca9fded188d817baa53967ac52fc44d779aedb"
 used_by  = ["shim", "account", "doctor"]
 
 [[dep]]
@@ -73,8 +73,8 @@ id       = "claude.subagent-model.explore"
 behavior = "The built-in Explore subagent and how to override it"
 url      = "https://code.claude.com/docs/en/sub-agents.md"
 section  = "Built-in subagents"
-verified = "2026-12-09"
-hash     = "sha256:5ceb2d7fe2218621c479364ed31437f9f049c47a7cc9e85e697f49438445178d"
+verified = "2026-12-11"
+hash     = "sha256:34c226b5f7607c8381333c37eb0d3b6ca35779a6fd30b22031c6416665ceb68c"
 used_by  = ["sync"]
 
 [[dep]]
@@ -91,8 +91,8 @@ id       = "claude.defaults"
 behavior = "Permission modes, model and effort defaults"
 url      = "https://code.claude.com/docs/en/best-practices.md"
 section  = "Change a default"
-verified = "2026-12-09"
-hash     = "sha256:c461ababe99a6c0cc974fc60e3601cf9dfc8a14ed6cbbe9b3321337dec1417f7"
+verified = "2026-12-11"
+hash     = "sha256:8779df3fd9b97d47b76a910fb383f311ca0e5b86473cecd350cc17e5b376064a"
 used_by  = ["profile", "sync"]
 
 [[dep]]
@@ -100,8 +100,8 @@ id       = "claude.defaults.check"
 behavior = "The Stop gate and adversarial review"
 url      = "https://code.claude.com/docs/en/best-practices.md"
 section  = "Give Claude a check to run"
-verified = "2026-12-09"
-hash     = "sha256:b0e31b0986d656eae713357d2290eee8a872761437247dc878658f04859f612d"
+verified = "2026-12-11"
+hash     = "sha256:d0d6b89152f7cc0d689cb506e428c84feb2cb154f765634f989694a63a48ba09"
 used_by  = ["hook", "sync"]
 
 [[dep]]
@@ -235,8 +235,8 @@ id       = "claude.model-config"
 behavior = "Model aliases, best"
 url      = "https://code.claude.com/docs/en/model-config.md"
 section  = "Model aliases"
-verified = "2026-12-09"
-hash     = "sha256:c9642735622206e23d5055a0639863a81a3a435bc40349cc36797251155572ab"
+verified = "2026-12-11"
+hash     = "sha256:20a6940c61a01d1bf68790707287b8d692e9146c3f7e0e2c9f11698815bb16d8"
 used_by  = ["profile"]
 
 [[dep]]
@@ -325,17 +325,17 @@ id       = "claude.sandbox.rules"
 behavior = "Glob patterns in Read rules"
 url      = "https://code.claude.com/docs/en/sandboxing.md"
 section  = "Permission rules"
-verified = "2026-12-09"
-hash     = "sha256:33e55699e2e9545080504fd1e9c0b508f73941298724bc952104ebb14b9e8fbe"
+verified = "2026-12-11"
+hash     = "sha256:e9a9d0bdf938e461df9382d27d0e458e47f9886a92bdb0629e100d966c7af59a"
 used_by  = ["profile", "sync"]
 
 [[dep]]
 id       = "claude.vscode"
 behavior = "claudeCode.claudeProcessWrapper"
-url      = "https://code.claude.com/docs/en/vs-code.md"
-section  = "Extension settings"
-verified = "2026-12-09"
-hash     = "sha256:b0dd1a64d44812f42951e34f82d50fefcad50a77e625f3c0596c9daf6e715f65"
+url      = "https://code.claude.com/docs/en/vs-code-settings.md"
+section  = "Startup settings"
+verified = "2026-12-11"
+hash     = "sha256:eadaa869a5786073f5214b4db1209c6a1cf7524a94a56b91c13920f61192f639"
 used_by  = ["ide"]
 
 [[dep]]
@@ -343,8 +343,8 @@ id       = "claude.plugin-eval"
 behavior = "claude plugin eval and the case format"
 url      = "https://code.claude.com/docs/en/plugin-evals.md"
 section  = "Eval suite reference"
-verified = "2026-12-09"
-hash     = "sha256:dd121c2192104c9171aadf62f33c2fb84fc489652098fcd1cae3b782fa0b8a90"
+verified = "2026-12-11"
+hash     = "sha256:ab7d28b0788f28269f08c1e8b6b17f847aa8fb13c57c949d45c6e47e1ce4b24a"
 used_by  = ["hook"]
 
 [[dep]]
@@ -379,8 +379,8 @@ id       = "api.wif"
 behavior = "Federation variables and credential precedence"
 url      = "https://platform.claude.com/docs/en/manage-claude/wif-reference.md"
 section  = "Environment variables"
-verified = "2026-12-09"
-hash     = "sha256:0fee8e3df3162aaa5f8d89398941204910e7e54d8fe2a885e7a9307db5a6b7cb"
+verified = "2026-12-11"
+hash     = "sha256:287e90558aa743c4f5f82a3e6259a86e497e641af76c41fcdc1297e3fe0d15a2"
 used_by  = ["account", "shim"]
 
 [[dep]]
@@ -460,8 +460,8 @@ id       = "claude.settings.env"
 behavior = "The env setting squadrn writes"
 url      = "https://code.claude.com/docs/en/settings-reference.md"
 section  = "`env`"
-verified = "2026-12-09"
-hash     = "sha256:41baf405d10e623d97a32d35034453212855c168f0f79a41ae45ece0f172d7b2"
+verified = "2026-12-11"
+hash     = "sha256:6d371da9960cf00622f47c28a23cbedf567d4da3f5718f8aa0d88d52e69b3ae0"
 used_by  = ["sync", "profile"]
 
 [[dep]]
@@ -505,8 +505,8 @@ id       = "claude.settings.sandbox"
 behavior = "The sandbox setting squadrn writes"
 url      = "https://code.claude.com/docs/en/settings-reference.md"
 section  = "`sandbox`"
-verified = "2026-12-09"
-hash     = "sha256:185c6a5e7c59fc2781b7bc69c9f3ed2578595b2b0f573d3a40b47718cac291f1"
+verified = "2026-12-11"
+hash     = "sha256:09edc40c80f04032359539becfc2a0b35a45998dc96841e7d4704426d2ef9cab"
 used_by  = ["sync", "profile"]
 
 [[dep]]
