@@ -236,7 +236,8 @@ squadrn-cli/
   scripts/bench-compare.sh      # so benchmark đường nóng với nhánh gốc bằng benchstat
   install.sh  Makefile  .goreleaser.yaml  .golangci.yml  go.mod  go.sum
   README.md  SECURITY.md  CONTRIBUTING.md  CHANGELOG.md  LICENSE
-  CLAUDE.md                     # chỉ dẫn cho agent; bàn giao giữa các phiên nằm trong mô tả PR
+  AGENTS.md                     # chỉ dẫn cho agent, dùng chung cho Claude Code và Codex; bàn giao giữa các phiên nằm trong mô tả PR
+  CLAUDE.md                     # chỉ một dòng @AGENTS.md
 ```
 
 Hai ràng buộc của `go:embed` quyết định vị trí file nhúng: mẫu nhúng không được đi lên thư mục cha, nên plugin và dữ liệu tương thích phải nằm bên trong package nhúng chúng; và file hoặc thư mục bắt đầu bằng dấu chấm bị bỏ qua nếu không có tiền tố `all:`. Chỉ thị nhúng vì vậy liệt kê rõ `all:plugins/squadrn-core/.claude-plugin`, `plugins/squadrn-core/hooks`, `plugins/squadrn-core/skills`, và cố ý không gồm `evals/` (mục Đánh giá cấu hình agent). Hai test `TestAssets_IncludesPluginManifest` và `TestAssets_ExcludesEvals` kiểm điều này ở mọi commit.
@@ -2497,7 +2498,7 @@ Mười ba mốc, làm đúng thứ tự vì mốc sau dùng mã của mốc tr�
 | M9 Lệnh quản lý | `init`, `account add/login/logout/purge` (kiểm `identity`), `workspace add`, `profile pull/status/path`, `ide vscode`; sinh `schema/squadrn.schema.json` từ kiểu Go và kiểm khớp trong CI | Mọi kịch bản nhóm `init`, `account`, `workspace`, `profile` |
 | M10 Phát hành | `self uninstall`, `install.sh`, `.goreleaser.yaml` bổ sung archives, checksum, ký cosign, SBOM, release và Homebrew tap, `release.yml` | `uninstall_restores_home`; trình cài từ chối checksum sai và chữ ký sai trong test với máy chủ giả; `goreleaser release --snapshot --clean --skip=sign` (`make snapshot`) chạy được (ADR-0025) |
 | M11 Đối chiếu docs | `tools/docscheck`, `docs-check.yml` | Với trang docs giả, phát hiện đúng `same`, `changed`, `missing` |
-| M12 Tài liệu | README, `docs/` tiếng Anh, `docs/reference/`, SECURITY.md, CONTRIBUTING.md (gồm mục Git của CLAUDE.md), ADR 0001 đến 0008, dịch chú thích của `scripts/verify-assumptions.sh` sang tiếng Anh | Mỗi mã lỗi có một mục trong hướng dẫn khắc phục sự cố; `make docs` không tạo diff |
+| M12 Tài liệu | README, `docs/` tiếng Anh, `docs/reference/`, SECURITY.md, CONTRIBUTING.md (gồm mục Git của AGENTS.md), ADR 0001 đến 0008, dịch chú thích của `scripts/verify-assumptions.sh` sang tiếng Anh | Mỗi mã lỗi có một mục trong hướng dẫn khắc phục sự cố; `make docs` không tạo diff |
 
 ### Định nghĩa "xong" cho mọi mốc
 
@@ -2530,11 +2531,11 @@ Các hướng dưới đây không thuộc phạm vi 1.0 nhưng thiết kế đ�
 ### Chuẩn bị
 
 1. Xuất tài liệu này ra Markdown và lưu vào repo tại `docs/spec.md`.
-2. Tạo `CLAUDE.md` ở gốc repo theo mẫu dưới. Giữ file ngắn và không import cả đặc tả, vì CLAUDE.md được nạp ở mọi lượt.
+2. Tạo `AGENTS.md` ở gốc repo theo mẫu dưới, để Claude Code và Codex đọc chung một file, và `CLAUDE.md` chỉ có dòng `@AGENTS.md` ([Memory](https://code.claude.com/docs/en/memory.md), "Share one file with other coding tools"). Giữ file ngắn và không import cả đặc tả, vì file được nạp ở mọi lượt.
 3. Tạo `.claude/settings.json` đặt `attribution` thành `{"commit": "", "pr": "", "sessionUrl": false}`, để Claude Code không thêm dòng attribution vào commit và PR ([Settings reference](https://code.claude.com/docs/en/settings-reference.md#attribution)).
 4. Commit các file trên trước khi bắt đầu M0.
 
-### Mẫu `CLAUDE.md` cho repo `squadrn-cli`
+### Mẫu `AGENTS.md` cho repo `squadrn-cli`
 
 ```markdown
 # squadrn-cli
