@@ -97,7 +97,7 @@ squadrn chỉ cho người dùng thấy, không chặn: workspace có khóa tùy
 - Không hỗ trợ Windows gốc; WSL có thể chạy như Linux nhưng không được cam kết.
 - Không tự cài Claude Code hay Codex; chỉ kiểm tra và trỏ tới hướng dẫn cài chính thức.
 - Không có giao diện đồ họa.
-- Không tự xoay account hay gộp hạn mức để né giới hạn sử dụng. Người dùng vẫn chọn account cho từng workspace theo bất kỳ lý do nào, kể cả gói hay hạn mức, và đổi bằng tay trong hồ sơ.
+- Không tự xoay account: đổi account luôn do người dùng ra lệnh. squadrn cho thấy mức dùng hạn mức và gợi ý, người dùng quyết định; tuân thủ điều khoản của từng nhà cung cấp là trách nhiệm của người dùng (ADR-0039).
 
 ### Tiêu chí thành công đo được
 
@@ -211,6 +211,7 @@ squadrn-cli/
     state/                      # manifest, sao lưu, ghi nguyên tử, khóa tiến trình
     hook/                       # guard-workspace, guard-bash, gate-typecheck
     doctor/                     # kiểm tra offline
+    usage/                      # số đo hạn mức statusline ghi lại cho từng account (ADR-0039)
     compat/                     # nhúng agents.toml: khoảng phiên bản agent đã kiểm thử
       compat.go  agents.toml  toolchains.toml
     assets/                     # nhúng plugin lõi
@@ -335,6 +336,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0036 | Siết guard và phiên: `SQUADRN_WORKSPACE` không thay cho phép so account (INV-10); `guard-bash` chặn input quá 1 MiB, kiểm tiếp sau lỗi cú pháp và đọc cú pháp zsh, đọc tùy chọn dài viết tắt của `git push`, `--force` chặn dù có lease, `-c remote.*`; thêm shell, lệnh bọc, lệnh in môi trường, lệnh đọc file và glob bí mật, `secret-resolve` qua biến và `xargs`; `guard-workspace` không có `cwd` thì kiểm thư mục của hook; shim bỏ biến của phiên cha khi đổi workspace hay account; sửa plugin lõi bằng hoán đổi nguyên tử |
 | 0037 | Shim, launcher và mọi hook chỉ đọc bản chụp hồ sơ đã duyệt trong thư mục state, do `sync` ghi từ commit được chấp thuận; `sync` từ chối HEAD chưa duyệt và thay đổi chưa commit; `account add` và `workspace add` có `--commit`; mã `profile.no_snapshot`, `profile.uncommitted`, `profile.not_synced`, `profile.not_a_repo` |
 | 0038 | UX dòng lệnh vòng hai: dòng `Run:` là lệnh trần, gợi ý sửa là cả dòng lệnh đã sửa, gợi ý cờ gần đúng; `sqd completion bash\|zsh\|fish`; `doctor` in mã và lệnh sửa dưới từng dòng, gộp lệnh ở cuối, `workspace.not_synced` một lần mỗi workspace, cảnh báo `workspace.dir_missing` và `workspace.gate_missing`; trả lời không thoát 1; `sync` in bước tiếp và `dry_run` trong JSON; mã `agent.exec_failed`; bỏ `[ui]`, `[log]` khỏi `config.toml` |
+| 0039 | Dùng account linh hoạt: bỏ phi mục tiêu không xoay account, đổi account luôn do người dùng ra lệnh; `sqd statusline` đọc `rate_limits` và ghi số đo vào `usage/<account>.json` trong thư mục state; lệnh `sqd usage`; `sync` đề nghị khóa `statusLine`, không ghi đè của người dùng (`Preserve` trên khóa JSON); `usage_warn` trong `config.toml`; ký hiệu `·`, `⚠`, `↻` chỉ trên dòng statusline; sau đó workspace nhận danh sách account (pool), `sqd use`, INV-10 theo pool |
 
 ### Hợp đồng mã nguồn
 
@@ -755,6 +757,7 @@ Công cụ dùng thư mục theo chuẩn XDG trên cả Linux và macOS, để m
   backups/<thời-điểm>/                   # bản sao trước khi sửa
   approved/<khóa>/squadrn.toml           # bản chụp hồ sơ đã duyệt mà shim, launcher, hook đọc
   approved/<khóa>/commit                 # commit của bản chụp; rỗng khi hồ sơ không có trusted_commit
+  usage/<account>.json                   # số đo hạn mức gần nhất statusline ghi cho account Claude (ADR-0039)
 ```
 
 `<khóa>` là 16 chữ số hex đầu của SHA-256 đường dẫn thư mục hồ sơ, nên mỗi thư mục hồ sơ có bản chụp riêng. Mọi thứ chạy agent hay hook đọc bản chụp, không bao giờ đọc thư mục hồ sơ như nó đang là; chỉ `sync` (và `init`, cho nội dung nó vừa tin) ghi bản chụp, từ nội dung đã được chấp thuận (ADR-0037).
@@ -967,6 +970,7 @@ File trên là tầng workspace sinh cho `acme` trong hồ sơ mẫu, với home
 profile_dir    = "~/.config/squadrn/profile"
 trusted_commit = "<sha của commit hồ sơ đã chấp thuận>"
 require_signed = false              # true: mọi commit hồ sơ mới phải có chữ ký hợp lệ
+usage_warn     = 85                 # statusline đánh dấu cửa sổ hạn mức từ mức % này; số nguyên 1 đến 100
 
 [gate]
 default_timeout = "120s"            # dùng khi workspace không đặt gate.timeout; tối đa 180s
@@ -1188,7 +1192,8 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd completion bash \| zsh \| fish` | In script tự hoàn thành lệnh cho shell; script gọi lệnh ẩn `__complete` của cobra (ADR-0038) | Không |
 | `sqd self uninstall [--purge] [--dry-run] [--yes]` | Gỡ công cụ, shim và dòng PATH; khôi phục mọi file đã sửa (ADR-0025) | Có |
 | `sqd which <agent>` | Giải thích shim sẽ làm gì ở thư mục hiện tại: workspace, account, binary thật, biến môi trường, và lý do. Lệnh đầu tiên cần chạy khi agent dùng nhầm account. In một câu lý do rồi bảng hai cột `workspace`, `account`, `binary`, `settings`, `args`, `env`; mã lý do (`reason`) chỉ có trong JSON (ADR-0038); workspace không cho agent là câu trả lời, thoát 0, kèm hai dòng cách sửa: thêm khóa agent vào bảng workspace, hoặc chạy một lần với `SQUADRN_DISABLE=1` (ADR-0015, ADR-0038); thiếu binary agent thì vẫn giải thích, dòng `binary` ghi `(missing)`, rồi báo `dependency.missing`, thoát 4 (ADR-0031) | Không |
-| `sqd statusline` | In một dòng cho statusline của Claude Code: workspace và account đang dùng, đọc từ biến shim đặt; không gọi mạng, không đọc credentials. Dạng `{workspace} ({account})`; thiếu biến thì không in gì; luôn thoát 0, vì Claude Code ẩn dòng của lệnh lỗi (ADR-0015); ẩn khỏi `--help` vì Claude Code gọi nó, vẫn có trang trong `docs/reference` (ADR-0031) | Không |
+| `sqd statusline` | In một dòng cho statusline của Claude Code: workspace và account đang dùng, đọc từ biến shim đặt; không gọi mạng, không đọc credentials. Dạng `{workspace} ({account})`; thiếu biến thì không in gì; luôn thoát 0, vì Claude Code ẩn dòng của lệnh lỗi (ADR-0015); ẩn khỏi `--help` vì Claude Code gọi nó, vẫn có trang trong `docs/reference` (ADR-0031). Khi JSON phiên trên stdin (tối đa 1 MiB) có `rate_limits`, dòng thêm từng cửa sổ có mặt, như `acme (acme-claude) · 5h 87% ↻14:30 · 7d 41%` (phần trăm làm tròn xuống, giờ reset 5h theo giờ máy); cửa sổ từ `usage_warn` trở lên có dấu `⚠` và màu vàng khi được phép màu, theo `--color`, `NO_COLOR` như với terminal vì Claude Code vẽ màu ANSI; và ghi số đo vào `usage/<account>.json` trong thư mục state, chỉ khi giá trị đổi hay bản cũ đã quá 60 giây (ADR-0039) | Ghi số đo hạn mức trong thư mục state |
+| `sqd usage` | Liệt kê mọi account của hồ sơ đã duyệt với số đo hạn mức gần nhất: cột `ACCOUNT`, `AGENT`, `5H`, `7D`, `RESETS` (giờ reset 5h), `OBSERVED` (bao lâu trước, kèm `stale` khi cũ hơn 5 giờ); cửa sổ đã qua `resets_at` hiện `0% (reset)`; account Codex và account chưa có số đo hiện `no reading`. Không gọi mạng, không đọc credentials; số đo chỉ mới bằng phiên gần nhất của account (ADR-0039) | Không |
 | `sqd ide vscode install \| status \| uninstall` | Tùy chọn: trỏ setting claudeCode.claudeProcessWrapper của VS Code, Insiders, VSCodium, Cursor và Windsurf tới liên kết `claude-ide` trong thư mục shim, để agent do extension khởi động dùng đúng account; chỉ sửa file settings đã có, giữ chú thích, không ghi đè giá trị người dùng tự đặt, ghi manifest theo khóa; `uninstall` chỉ gỡ giá trị còn đúng như squadrn đã ghi (ADR-0024) | Có, khi install hoặc uninstall |
 
 Không có lệnh xóa workspace hay account khỏi hồ sơ: hồ sơ là khai báo, người dùng sửa `squadrn.toml` rồi chạy `sync` để máy hội tụ theo (ADR-0008). Không có lệnh tự cập nhật: cập nhật bằng Homebrew hoặc chạy lại trình cài, cả hai đều kiểm chữ ký.
@@ -1265,7 +1270,7 @@ Quy tắc màu:
 
 - **Nhãn trạng thái:** `ok`, `info`, `warn`, `fail`, căn rộng 5 ký tự để cột thẳng.
 - **Kế hoạch thay đổi:** `+` tạo, `~` sửa, `-` xóa; mục không đổi không hiện. Nhóm theo máy, rồi account (`Plan for account <tên>`), rồi file tầng workspace (`Plan for workspace <tên>`) (ADR-0031).
-- **Chỉ ASCII:** output dán an toàn vào issue, log CI và terminal không hỗ trợ Unicode. Không emoji.
+- **Chỉ ASCII:** output dán an toàn vào issue, log CI và terminal không hỗ trợ Unicode. Không emoji. Ngoại lệ duy nhất là dòng `sqd statusline`, do Claude Code vẽ trong giao diện của nó và không bao giờ được dán vào log: dấu ngăn `·`, dấu cảnh báo `⚠` và mũi tên reset `↻` (loại chuỗi `kindStatus`, ADR-0039).
 
 ### Bố cục
 
@@ -1425,6 +1430,7 @@ Mọi khóa JSON dùng snake\_case, thống nhất với khóa TOML.
 | `profile path` | `path` |
 | `ide vscode status` | `editors`: mảng `{editor, file, value, squadrn, readable}`; `value` là giá trị setting hoặc `null`; `readable` là `false` khi file không đọc được, để phân biệt với setting chưa đặt (ADR-0031) |
 | `secret check` | `secrets`: mảng `{ref, account, ok}` |
+| `usage` | `usage_warn`; `accounts`: mảng `{name, agent, observed_at, fresh, five_hour, seven_day}` theo tên account; `observed_at` là thời điểm RFC 3339 UTC hoặc `null` khi chưa có số đo (luôn `null` với Codex); `fresh` là `false` khi số đo cũ hơn 5 giờ; mỗi cửa sổ là `null` hoặc `{used_percent, resets_at, reset}`, `used_percent` là 0 khi `reset` là `true` vì `resets_at` đã qua (ADR-0039) |
 | `which` | agent, workspace, account, real\_binary, env, args, settings\_file, reason; reason là workspace, outside\_workspace, disabled hoặc not\_allowed; real\_binary là `null` và binary\_found là `false` khi thiếu binary (ADR-0031); workspace, account, settings\_file là `null` khi không có; args là đối số shim chèn (ADR-0015) |
 
 ### Danh mục mã lỗi
@@ -1594,6 +1600,15 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `uninstall.backups` | `Backups of the files you changed stay in {dir}.` | Sau khi gỡ, khi một file được giữ vì người dùng đã sửa còn bản sao lưu |
 | `uninstall.done` | `Uninstalled squadrn.` | Dòng kết quả của `self uninstall` |
 | `uninstall.keep_binary` | `The binary at {path} was not installed by install.sh; delete it the way you installed it.` | Sau khi gỡ, với binary build từ mã nguồn hay nằm ngoài thư mục cài của `install.sh` |
+| `statusline.separator` | `·` | Dấu ngăn giữa các phần của dòng `statusline` (ADR-0039) |
+| `statusline.window` | `{window} {percent}%` | Một cửa sổ hạn mức trên dòng `statusline`, như `7d 41%` |
+| `statusline.window_reset` | `{window} {percent}% ↻{time}` | Cửa sổ 5h kèm giờ reset theo giờ máy |
+| `statusline.warn` | `⚠ {window}` | Cửa sổ từ `usage_warn` trở lên |
+| `usage.no_reading` | `no reading` | Cột `OBSERVED` của `sqd usage` cho account chưa có số đo hay account Codex |
+| `usage.reset` | `{percent}% (reset)` | Cửa sổ đã qua `resets_at` trong `sqd usage` |
+| `usage.observed.stale` | `{when}, stale` | Số đo cũ hơn 5 giờ trong `sqd usage` |
+| `config.problem.percent` | `must be a whole number from 1 to 100` | Lý do của `config.invalid` cho `usage_warn` sai |
+| `doctor.statusline.other` | `account {account} runs its own statusLine, so sqd usage has no readings for it` | Dòng `info` của `doctor` khi account có statusLine của người dùng (ADR-0039) |
 | `apply.replaced` | `{path} was changed outside squadrn; it is regenerated and the old file kept in a backup` | Cảnh báo của `sync` khi sinh lại file do squadrn sinh mà người dùng đã sửa (ADR-0021) |
 | `cancelled` | `Cancelled; nothing was changed.` | Ctrl+C, trả lời không hay đóng đầu vào trước khi ghi |
 | `hint.next` | `Next:` | Nhãn của bước tiếp theo khi không có lỗi; lệnh đi sau |
@@ -1791,7 +1806,7 @@ Mặc định của Claude Code an toàn nhưng viết cho người dùng bất 
 | File chỉ dẫn cá nhân | Nạp | Tầng account: `claudeMdExcludes` với đường dẫn tuyệt đối của `~/.claude/CLAUDE.md` và `~/.claude/rules/**` | Chặn file chỉ dẫn cá nhân lọt vào workspace của khách hàng |
 | Model phiên chính | Mặc định của gói | Tầng workspace: `agent.model`, hoặc model của `agent.tier`; cùng `agent.effort` và `agent.advisor` nếu đặt | Người dùng vẫn đổi được trong phiên bằng `/model` |
 | MCP | Không có | Chỉ khai báo trong subagent cần nó | Không đưa mô tả công cụ vào context chính |
-| Code intelligence, statusline | Không có | Khuyến nghị trong README; `sqd statusline` in dòng workspace và account để dùng làm statusline | Phụ thuộc lựa chọn của từng người |
+| Code intelligence, statusline | Không có | Code intelligence khuyến nghị trong README; `sync` đề nghị khóa `statusLine` chạy `sqd statusline` (workspace, account, hạn mức 5h và 7d), không ghi đè statusLine của người dùng (ADR-0039) | Số đo hạn mức chỉ có từ statusline |
 
 **Hook trong plugin lõi.** Ba hook, đều là lệnh `squadrn internal hook <tên>` viết bằng Go, đọc JSON từ stdin. Tên theo mẫu `<vai-trò>-<đối-tượng>`: `guard` chặn một hành động, `gate` chặn việc kết thúc. Định dạng mã và quy tắc riêng của từng framework, như bảo vệ thư mục migration, thuộc settings của từng dự án, không thuộc plugin lõi.
 
@@ -1839,7 +1854,7 @@ Mục tiêu không phải bật mọi tính năng, mà là mọi tính năng đ�
 | Mở rộng | `claude plugin eval`, đo chi phí plugin | Dùng | Bộ eval bốn ca; đo token plugin lõi mỗi bản phát hành |
 | Mở rộng | Mod | Không dùng ở 1.0 | Ứng viên sau 1.0 cho dòng hiển thị account |
 | Mở rộng | MCP, channels | Theo dự án | CLI trước; MCP khai báo trong subagent cần nó |
-| Mở rộng | Code intelligence, statusline, output style, phím tắt | Khuyến nghị | `sqd statusline` cung cấp dòng hiển thị account |
+| Mở rộng | Code intelligence, statusline, output style, phím tắt | Khuyến nghị; statusline do `sync` đề nghị | `sqd statusline` hiện account và hạn mức, `sync` thêm khóa `statusLine` khi account chưa có (ADR-0039) |
 | Song song | Subagent, worktree, dynamic workflow, `/goal`, `/loop` | Dùng nguyên bản | Launcher và quy tắc worktree giữ đúng account |
 | Tự động | `claude -p`, Agent SDK, GitHub Actions, GitLab CI | Làn tự động | `sqd run`, `--setting-sources user`, WIF |
 | Đám mây | Phiên cloud, Projects, scheduled task trên cloud, Code Review service, PR Steward, Approvals, ultrareview | Ngoài phạm vi | Chạy trên hạ tầng Anthropic và đưa mã lên cloud; người dùng tự quyết theo thỏa thuận khách hàng |
@@ -1960,11 +1975,12 @@ Thân skill `commit-message`: chỉ đọc `git diff --staged`; theo quy ước 
   "processWrapper": "/home/you/.local/bin/squadrn internal launch",
   "crossSessionInbound": "refuse",
   "isolatePeerMachines": true,
-  "disableDeepLinkRegistration": "disable"
+  "disableDeepLinkRegistration": "disable",
+  "statusLine": { "type": "command", "command": "/home/you/.local/bin/squadrn statusline" }
 }
 ```
 
-Account `api-key` có thêm khóa `apiKeyHelper` trỏ tới `squadrn internal secret-resolve <account>` bằng đường dẫn tuyệt đối. Mỗi phần tử trong `allow` và `deny` được ghi vào manifest riêng, nên phần tử người dùng tự thêm không bị đụng tới khi `sync` hay khi gỡ.
+Account `api-key` có thêm khóa `apiKeyHelper` trỏ tới `squadrn internal secret-resolve <account>` bằng đường dẫn tuyệt đối. `statusLine` chỉ được đề nghị: `sync` ghi nó khi `settings.json` của account chưa có khóa này, và để yên, không cảnh báo, khi người dùng đã đặt hay đã sửa statusLine của riêng mình; khi đó account đó không có số đo hạn mức (ADR-0039). Mỗi phần tử trong `allow` và `deny` được ghi vào manifest riêng, nên phần tử người dùng tự thêm không bị đụng tới khi `sync` hay khi gỡ.
 
 ## Adapter Codex
 
@@ -2304,7 +2320,8 @@ used_by  = ["sync", "env", "doctor"]
 | `codex.agents-md` | Thứ tự tìm file chỉ dẫn, giới hạn 32 KiB | [AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md.md) |
 | `legal.oauth-use` | Phạm vi OAuth, cấm làm trung gian đăng nhập | [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance.md) |
 | `claude.cli-commands` | Danh sách lệnh con, vị trí cờ --settings và --setting-sources | CLI reference |
-| `claude.settings` | Gộp file --settings; các khóa squadrn ghi: processWrapper, crossSessionInbound, isolatePeerMachines, claudeMdExcludes, disableDeepLinkRegistration, apiKeyHelper | Settings |
+| `claude.settings` | Gộp file --settings; các khóa squadrn ghi: processWrapper, crossSessionInbound, isolatePeerMachines, claudeMdExcludes, disableDeepLinkRegistration, apiKeyHelper, statusLine | Settings |
+| `claude.statusline.rate-limits` | `rate_limits.five_hour` và `seven_day` trên stdin của statusline: `used_percentage` từ 0 đến 100, `resets_at` theo giây epoch, chỉ có với gói claude.ai và sau phản hồi đầu tiên (ADR-0039) | Customize your status line |
 | `claude.process-wrapper` | Hợp đồng launcher, những tiến trình được bọc, phiên bản tối thiểu | Corporate launcher |
 | `claude.agent-view` | Supervisor theo thư mục cấu hình, daemon stop --any | Agent view |
 | `claude.cross-session` | SendMessage, ListAgents, crossSessionInbound | Cross-session messaging |
@@ -2374,7 +2391,7 @@ Mỗi kịch bản là một file trong `testdata/script/`, chạy với `HOME` 
 | `secret`, `self` | `secret_check_never_prints_values.txtar`, `uninstall_restores_home.txtar`, `uninstall_keeps_user_changes.txtar`, `uninstall_removes_wrapper_and_ide_link.txtar`, `uninstall_stops_account_daemons.txtar` |
 | which, bất biến | which\_explains\_resolution.txtar, which\_outside\_workspace.txtar, which\_missing\_binary.txtar, shim\_no\_recursion\_with\_version\_manager.txtar, sync\_recovers\_from\_journal.txtar |
 | agent theo workspace | workspace\_add\_detects\_toolchains.txtar, sync\_writes\_workspace\_settings.txtar, shim\_injects\_workspace\_settings.txtar, gate\_runs\_only\_the\_profile\_command.txtar, profile\_rejects\_open\_allow\_rule.txtar |
-| launcher, ide, statusline | `launch_execs_args_unchanged.txtar`, `launch_silent_without_stdin.txtar`, `launch_matches_by_account_without_workspace_env.txtar`, `ide_vscode_install_status_uninstall.txtar`, `statusline_prints_workspace_and_account.txtar` |
+| launcher, ide, statusline | `launch_execs_args_unchanged.txtar`, `launch_silent_without_stdin.txtar`, `launch_matches_by_account_without_workspace_env.txtar`, `ide_vscode_install_status_uninstall.txtar`, `statusline_prints_workspace_and_account.txtar`, `statusline_records_usage.txtar`, `statusline_without_rate_limits_unchanged.txtar`, `usage_lists_accounts.txtar`, `sync_adds_statusline_once.txtar`, `sync_keeps_user_statusline.txtar`, `uninstall_removes_statusline.txtar` |
 
 Quy tắc của `guard-bash` được kiểm bằng test dạng bảng trong `internal/hook/guard_bash_test.go`, gồm cả các dạng né mẫu như `bash -c 'rm -rf /'`, `sudo rm -rf ~` và `git push -fu origin main`.
 

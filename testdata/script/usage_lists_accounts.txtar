@@ -1,0 +1,35 @@
+# sqd usage lists every account of the profile with the reading its status line recorded:
+# a recent one, a stale one whose 5-hour window has reset, and none for an account never
+# seen or a Codex account.
+machine
+env TZ=UTC
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+stdin $WORK/session.json
+exec sqd statusline
+cp $WORK/home-claude.json $HOME/.local/state/squadrn/usage/home-claude.json
+
+exec sqd usage
+! stderr .
+stdout '^ACCOUNT +AGENT +5H +7D +RESETS +OBSERVED$'
+stdout '^acme-claude +claude +87% +41% +Jan 1 00:00 +just now$'
+stdout '^acme-codex +codex +- +- +- +no reading$'
+stdout '^globex-claude +claude +- +- +- +no reading$'
+stdout '^home-claude +claude +0% \(reset\) +- +- +\d+ days ago, stale$'
+
+exec sqd usage --json
+! stderr .
+stdout '"command": "usage"'
+stdout '"usage_warn": 85'
+stdout '"name": "acme-claude"'
+stdout '"used_percent": 87.5'
+stdout '"resets_at": "2100-01-01T00:00:00Z"'
+stdout '"fresh": true'
+stdout '"fresh": false'
+stdout '"observed_at": "2020-01-01T08:00:00Z"'
+stdout '"reset": true'
+stdout '"observed_at": null'
+
+-- session.json --
+{"rate_limits":{"five_hour":{"used_percentage":87.5,"resets_at":4102444800},"seven_day":{"used_percentage":41.2,"resets_at":4102444800}}}
+-- home-claude.json --
+{"account": "home-claude", "agent": "claude", "five_hour": {"used_percent": 99, "resets_at": "2020-01-01T10:00:00Z"}, "observed_at": "2020-01-01T08:00:00Z"}

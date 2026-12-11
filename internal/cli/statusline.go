@@ -2,12 +2,19 @@ package cli
 
 import (
 	"io"
+	"math"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/config"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	ratelimit "github.com/hoangthaininh/squadrn-cli/internal/usage" // the name usage is taken by usage()
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -22,28 +29,93 @@ func (a *app) newStatuslineCmd() *cobra.Command {
 		Example: msg.Text("help.statusline.examples", nil),
 		Args:    unknownCommand,
 		RunE: func(*cobra.Command, []string) error {
-			a.runStatusline()
+			a.runStatusline(time.Now())
 			return nil
 		},
 	}
 }
 
 // runStatusline prints "workspace (account)" for the Claude Code status line, from the
-// variables the shim set for the session, or nothing. It always succeeds: Claude Code hides
-// the line of a command that fails. The session JSON on stdin is read and dropped, so Claude
-// Code never blocks writing it.
-func (a *app) runStatusline() {
-	if a.stdin != nil && !term.IsTerminal(int(a.stdin.Fd())) {
-		_, _ = io.Copy(io.Discard, io.LimitReader(a.stdin, maxStatusInput))
-	}
-	ws := a.getenv("SQUADRN_WORKSPACE")
+// variables the shim set for the session, followed by the account's rate-limit windows when
+// the session JSON on stdin holds them; it records them for sqd usage (ADR 0039). It always
+// succeeds and prints nothing on any problem: Claude Code hides the line of a command that
+// fails.
+func (a *app) runStatusline(now time.Time) {
+	input := a.statusInput()
 	home, err := xdg.Home(a.getenv)
-	if ws == "" || err != nil {
+	if err != nil {
 		return
 	}
-	account, ok := agent.AccountNamed(xdg.DirsFor(home, a.getenv), a.getenv("CLAUDE_CONFIG_DIR"))
+	dirs := xdg.DirsFor(home, a.getenv)
+	account, ok := agent.AccountNamed(dirs, a.getenv("CLAUDE_CONFIG_DIR"))
 	if !ok {
 		return
 	}
-	a.printer().Help(msg.Text("statusline.line", map[string]string{"workspace": ws, "account": account}) + "\n")
+	reading, seen := ratelimit.FromStatusLine(input, account, now)
+	if seen {
+		_, _ = ratelimit.NewStore(dirs.State).Record(reading) // a cache: the line matters more
+	}
+	ws := a.getenv("SQUADRN_WORKSPACE")
+	if ws == "" {
+		return
+	}
+	warn := config.DefaultUsageWarn
+	if cfg, err := config.Load(filepath.Join(dirs.Config, config.FileName), home); err == nil {
+		warn = cfg.UsageWarn
+	}
+	p := a.printer()
+	parts := []string{msg.Text("statusline.line", map[string]string{"workspace": ws, "account": account})}
+	if seen {
+		parts = append(parts, windowParts(reading, warn, now, p.Alert)...)
+	}
+	p.Help(strings.Join(parts, " "+msg.Text("statusline.separator", nil)+" ") + "\n")
+}
+
+// statusInput is the session JSON on stdin, or nil when stdin is a terminal or the input is
+// larger than maxStatusInput. Reading it also keeps Claude Code from blocking on the write.
+func (a *app) statusInput() []byte {
+	if a.stdin == nil || term.IsTerminal(int(a.stdin.Fd())) {
+		return nil
+	}
+	data, err := io.ReadAll(io.LimitReader(a.stdin, maxStatusInput+1))
+	if err != nil || len(data) > maxStatusInput {
+		return nil
+	}
+	return data
+}
+
+// windowParts are the status line parts of a reading, 5-hour window first: "5h 87% ↻14:30"
+// and "7d 41%", each marked by alert when at or above warn percent. A part that is absent
+// is left out.
+func windowParts(r ratelimit.Reading, warn int, now time.Time, alert func(string) string) []string {
+	var parts []string
+	mark := func(text string, used float64) string {
+		if used >= float64(warn) {
+			return alert(msg.Text("statusline.warn", map[string]string{"window": text}))
+		}
+		return text
+	}
+	if w := r.FiveHour; w != nil {
+		used := w.UsedAt(now)
+		name := msg.Text("statusline.five_hour", nil)
+		text := msg.Text("statusline.window", map[string]string{"window": name, "percent": percent(used)})
+		if !w.ResetsAt.IsZero() && !w.Reset(now) {
+			text = msg.Text("statusline.window_reset", map[string]string{
+				"window": name, "percent": percent(used), "time": w.ResetsAt.Local().Format("15:04"),
+			})
+		}
+		parts = append(parts, mark(text, used))
+	}
+	if w := r.SevenDay; w != nil {
+		used := w.UsedAt(now)
+		text := msg.Text("statusline.window", map[string]string{"window": msg.Text("statusline.seven_day", nil), "percent": percent(used)})
+		parts = append(parts, mark(text, used))
+	}
+	return parts
+}
+
+// percent shows a used percentage as a whole number, rounded down so a window shows 100%
+// only when it is full.
+func percent(used float64) string {
+	return strconv.Itoa(int(math.Floor(used)))
 }

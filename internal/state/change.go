@@ -33,7 +33,9 @@ type Change struct {
 	// records each of them instead of the whole file, which the user and the agent edit too.
 	Keys []Key
 	// Preserve marks a file the agent itself may edit: once it differs from what squadrn
-	// last wrote, Reconcile keeps it and warns instead of replacing it.
+	// last wrote, Reconcile keeps it and warns instead of replacing it. On a JSONKey change it
+	// marks a key squadrn only offers: written when the file lacks it, and a value the user
+	// set or changed is left alone without a notice, such as their own statusLine.
 	Preserve bool
 	// Do applies a change to a path squadrn alone owns, outside the manifest and the
 	// journal, such as the core plugin folder or a shim link. It must be atomic on its own,

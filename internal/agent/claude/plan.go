@@ -76,7 +76,23 @@ func (c *Claude) accountSettings(a profile.Account, path string) []state.Change 
 	if a.Auth == profile.AuthAPIKey {
 		add("apiKeyHelper", shellWord(c.host.Binary)+" internal secret-resolve "+shellWord(a.Name))
 	}
+	// Only offered: a statusLine of the user's own stays, and sqd usage has no readings for
+	// that account then (ADR 0039).
+	changes = append(changes, state.Change{Action: state.ActionCreate, Path: path, JSONKey: "statusLine",
+		Content: marshal(c.statusLine(), false), Mode: fileMode, Account: a.Name, Preserve: true})
 	return changes
+}
+
+// statusLineSetting is the statusLine key sync offers each Claude account.
+type statusLineSetting struct {
+	Type    string `json:"type"`
+	Command string `json:"command"`
+}
+
+// statusLine runs this squadrn's statusline command by its stable path, through the shell
+// as Claude Code runs it (Customize your status line). doctor reads it back the same way.
+func (c *Claude) statusLine() statusLineSetting {
+	return statusLineSetting{Type: "command", Command: shellWord(c.host.Binary) + " statusline"}
 }
 
 // excludes keeps the user's own instructions out of every workspace. claudeMdExcludes does

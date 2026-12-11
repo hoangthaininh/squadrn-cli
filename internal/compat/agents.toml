@@ -21,7 +21,7 @@ ceiling = "2.2.0"
 settings_keys = [
   "$schema", "apiKeyHelper", "advisorModel", "claudeMdExcludes", "crossSessionInbound",
   "disableDeepLinkRegistration", "effortLevel", "env", "isolatePeerMachines", "model",
-  "permissions", "processWrapper", "sandbox",
+  "permissions", "processWrapper", "sandbox", "statusLine",
 ]
 # Arguments that never open a session (checked on Claude Code 2.1.337 and 2.1.341). Six
 # background-session commands are subcommands only right after "claude"; with a flag before

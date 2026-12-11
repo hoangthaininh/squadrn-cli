@@ -34,6 +34,7 @@ Commands:
   secret      Check the secret references of the profile
   self        Manage the squadrn installation
   sync        Apply the profile to this machine: shims, plugin, account files
+  usage       Show the latest rate-limit usage of each account
   version     Print the squadrn version
   which       Explain what the shim does for an agent in this folder
   workspace   Show and add the workspaces of the profile

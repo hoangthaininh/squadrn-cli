@@ -1,0 +1,21 @@
+# Without rate_limits, as on other plans, older Claude Code or before the first response,
+# the status line is the workspace and account alone, and nothing is recorded.
+machine
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+stdin $WORK/session.json
+exec sqd statusline
+stdout '^acme \(acme-claude\)\n$'
+! stderr .
+! exists $HOME/.local/state/squadrn/usage
+
+# Input that is not JSON changes nothing either.
+stdin $WORK/garbage
+exec sqd statusline
+stdout '^acme \(acme-claude\)\n$'
+! stderr .
+! exists $HOME/.local/state/squadrn/usage
+
+-- session.json --
+{"workspace":{"current_dir":"/tmp"},"model":{"display_name":"Opus"},"rate_limits":{}}
+-- garbage --
+{"rate_limits": {"five_hour":

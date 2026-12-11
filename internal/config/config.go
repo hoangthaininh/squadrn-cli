@@ -24,12 +24,17 @@ const FileName = "config.toml"
 // MaxGateTimeout bounds [gate].default_timeout, as the profile bounds gate.timeout.
 const MaxGateTimeout = 180 * time.Second
 
+// DefaultUsageWarn is the usage_warn of a config.toml that does not set it: the percent of
+// a rate-limit window at which the status line marks it.
+const DefaultUsageWarn = 85
+
 // Config holds the keys of config.toml that this version reads; any other key is an error.
 type Config struct {
 	ProfileDir    string        // absolute, ~ expanded; empty when the file does not set it
 	TrustedCommit string        // the profile commit the user last approved; empty when unset
 	RequireSigned bool          // every new profile commit needs a valid signature
 	GateTimeout   time.Duration // [gate].default_timeout; 0 when the file does not set it
+	UsageWarn     int           // 1 to 100; DefaultUsageWarn when the file does not set it
 }
 
 // Load reads the file at path; home expands a leading ~. A missing file is the zero Config,
@@ -38,7 +43,7 @@ type Config struct {
 func Load(path, home string) (Config, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // the config path is the user's own configuration
 	if errors.Is(err, fs.ErrNotExist) {
-		return Config{}, nil
+		return Config{UsageWarn: DefaultUsageWarn}, nil
 	}
 	if err != nil {
 		return Config{}, msg.IOError(msg.Text("io.read", nil), path, err)
@@ -55,7 +60,7 @@ func Load(path, home string) (Config, error) {
 		}
 		return Config{}, msg.New("config.invalid", map[string]string{"path": path, "reason": reason})
 	}
-	var c Config
+	c := Config{UsageWarn: DefaultUsageWarn}
 	if v, ok := raw["profile_dir"]; ok {
 		s, isString := v.(string)
 		if !isString {
@@ -102,6 +107,13 @@ func Load(path, home string) (Config, error) {
 			c.GateTimeout = d
 		}
 	}
+	if v, ok := raw["usage_warn"]; ok {
+		n, isInt := v.(int64)
+		if !isInt || n < 1 || n > 100 {
+			return Config{}, invalid(path, "usage_warn "+msg.Text("config.problem.percent", nil))
+		}
+		c.UsageWarn = int(n)
+	}
 	if err := unknownKey(data); err != "" {
 		return Config{}, invalid(path, err)
 	}
@@ -113,6 +125,7 @@ type known struct {
 	ProfileDir    any `toml:"profile_dir"`
 	TrustedCommit any `toml:"trusted_commit"`
 	RequireSigned any `toml:"require_signed"`
+	UsageWarn     any `toml:"usage_warn"`
 	Gate          struct {
 		DefaultTimeout any `toml:"default_timeout"`
 	} `toml:"gate"`

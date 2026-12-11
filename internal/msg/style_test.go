@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Style rules from "Đặc tả UX dòng lệnh": ASCII only (so no emoji), no stray spaces, at most
@@ -12,6 +13,11 @@ import (
 // a reason that is a full sentence, and a Run: line that is a command. Why lines are exempt
 // from the length rule because the printer wraps them to the terminal width.
 const maxLine = 100
+
+// statusSymbols are the only non-ASCII runes of the catalog, in kindStatus texts for the
+// status line Claude Code draws in its own interface, never pasted into a log (ADR 0039):
+// the separator, the mark of a window at or above usage_warn, and the reset time.
+var statusSymbols = strings.NewReplacer("\u00b7", ".", "\u26a0", "!", "\u21bb", "@")
 
 var placeholder = regexp.MustCompile(`\{([^{}]*)\}`)
 
@@ -30,6 +36,9 @@ func TestCatalog_StyleRules(t *testing.T) {
 		for _, p := range tx.parts {
 			for _, s := range p.forms() {
 				for _, line := range strings.Split(s, "\n") {
+					if tx.kind == kindStatus {
+						line = statusSymbols.Replace(line)
+					}
 					checkCommonLine(t, k, line, len("  "), tx.kind == kindExamples)
 				}
 				switch tx.kind {
@@ -45,7 +54,7 @@ func TestCatalog_StyleRules(t *testing.T) {
 					if strings.HasSuffix(s, ".") {
 						t.Errorf("%s: a label has no trailing period (%q)", k, s)
 					}
-				case kindDetail:
+				case kindDetail, kindStatus:
 					checkDetail(t, k, s)
 				case kindValue:
 					if strings.Contains(s, " ") {
@@ -101,7 +110,7 @@ func checkCommonLine(t *testing.T, where, s string, prefix int, aligned bool) {
 // checkDetail: lowercase start (or a placeholder or quote), no trailing period.
 func checkDetail(t *testing.T, where, s string) {
 	t.Helper()
-	first := rune(s[0])
+	first, _ := utf8.DecodeRuneInString(s)
 	if unicode.IsUpper(first) {
 		t.Errorf("%s: starts with an uppercase letter (%q)", where, s)
 	}

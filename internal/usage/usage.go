@@ -1,0 +1,109 @@
+// Package usage keeps the rate-limit readings Claude Code hands the status line, one file per
+// account, so sqd usage can show every account side by side (ADR 0039). Nothing here asks
+// a provider: a reading is only as fresh as the account's last session.
+package usage
+
+import (
+	"encoding/json"
+	"math"
+	"time"
+)
+
+// StaleAfter is how old a reading may be before it stops counting: past a whole 5-hour
+// window, the account may have been used elsewhere since.
+const StaleAfter = 5 * time.Hour
+
+// Window is one rate-limit window: how much of it is used and when it starts over.
+type Window struct {
+	UsedPercent float64   `json:"used_percent"`
+	ResetsAt    time.Time `json:"resets_at"` // zero when Claude Code did not say
+}
+
+// Reset reports whether the window has started over by now, so its use counts as 0%.
+func (w Window) Reset(now time.Time) bool {
+	return !w.ResetsAt.IsZero() && !now.Before(w.ResetsAt)
+}
+
+// UsedAt is the percent used at now: 0 once the window has reset.
+func (w Window) UsedAt(now time.Time) float64 {
+	if w.Reset(now) {
+		return 0
+	}
+	return w.UsedPercent
+}
+
+// Reading is what one status line update showed for an account.
+type Reading struct {
+	Account    string    `json:"account"`
+	Agent      string    `json:"agent"`
+	FiveHour   *Window   `json:"five_hour,omitempty"`
+	SevenDay   *Window   `json:"seven_day,omitempty"`
+	ObservedAt time.Time `json:"observed_at"`
+}
+
+// Fresh reports whether the reading is recent enough to count at now.
+func (r Reading) Fresh(now time.Time) bool {
+	return now.Sub(r.ObservedAt) <= StaleAfter
+}
+
+// Empty reports whether the reading holds no window.
+func (r Reading) Empty() bool { return r.FiveHour == nil && r.SevenDay == nil }
+
+// sameWindows reports whether r and o hold the same values.
+func (r Reading) sameWindows(o Reading) bool {
+	return sameWindow(r.FiveHour, o.FiveHour) && sameWindow(r.SevenDay, o.SevenDay)
+}
+
+func sameWindow(a, b *Window) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.UsedPercent == b.UsedPercent && a.ResetsAt.Equal(b.ResetsAt)
+}
+
+// FromStatusLine reads the 5-hour and 7-day windows of the session JSON Claude Code writes
+// to the status line command (Customize your status line, "Available data"). ok is false
+// when the input is not JSON or holds neither window: rate_limits comes only for some plans
+// and after the first response, and each window may be absent on its own. Each part is read
+// on its own, so a value of an unexpected shape drops that window, not the whole input.
+func FromStatusLine(data []byte, account string, now time.Time) (Reading, bool) {
+	var s struct {
+		RateLimits json.RawMessage `json:"rate_limits"`
+	}
+	var limits struct {
+		FiveHour json.RawMessage `json:"five_hour"`
+		SevenDay json.RawMessage `json:"seven_day"`
+	}
+	if json.Unmarshal(data, &s) != nil || json.Unmarshal(s.RateLimits, &limits) != nil {
+		return Reading{}, false
+	}
+	r := Reading{
+		Account:    account,
+		Agent:      "claude",
+		FiveHour:   window(limits.FiveHour),
+		SevenDay:   window(limits.SevenDay),
+		ObservedAt: now.UTC().Truncate(time.Second),
+	}
+	return r, !r.Empty()
+}
+
+// window is raw as a Window, or nil when it is absent or its percentage is not a number
+// from 0 to 100. A resets_at that is not a positive number leaves ResetsAt zero.
+func window(raw json.RawMessage) *Window {
+	var w struct {
+		UsedPercentage any `json:"used_percentage"`
+		ResetsAt       any `json:"resets_at"`
+	}
+	if json.Unmarshal(raw, &w) != nil {
+		return nil
+	}
+	pct, ok := w.UsedPercentage.(float64)
+	if !ok || math.IsNaN(pct) || pct < 0 || pct > 100 {
+		return nil
+	}
+	out := &Window{UsedPercent: pct}
+	if sec, ok := w.ResetsAt.(float64); ok && sec > 0 && sec < 1<<40 {
+		out.ResetsAt = time.Unix(int64(sec), 0).UTC()
+	}
+	return out
+}
