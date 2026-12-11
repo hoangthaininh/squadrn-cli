@@ -79,3 +79,4 @@ given a runner at all. The owner chose to move the platform matrix to release ti
 - The trade-off: a platform-specific break reaches `main` and shows up at the next tag or
   manual run, not on its pull request. Run the workflow by hand before a change that touches
   platform code (paths, signals, file systems, the shim's exec).
+- ADR-0040 lets a pull request skip the jobs its paths do not need; this trade-off stands.

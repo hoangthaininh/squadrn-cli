@@ -1,9 +1,15 @@
 # Checks every pull request and every push to main; release.yml calls it on the tagged commit.
-# Pull requests and main get the quick set, all on Linux: lint, tests with coverage, the
-# cross-build, the no-network run and latency. The full set adds the tests on macOS (Intel and
+#
+# The quick set, all on Linux: lint, tests with coverage, the cross-build, the no-network run,
+# latency, and on pull requests the benchmarks. The full set adds the tests on macOS (Intel and
 # Apple silicon) and Fedora and latency on macOS; it runs on a release tag, which must pass it
-# before anything is published, and on demand (workflow_dispatch). Branch protection requires
-# only the final "ci" job, so jobs can be added or renamed without touching the ruleset.
+# before anything is published, and on demand (workflow_dispatch).
+#
+# A pull request runs only the jobs its paths need (ADR-0040): `changes` classifies them and
+# errs toward running. Pushes to main, tags and manual runs always run every job of their set,
+# so a path the classifier got wrong is caught on main and never reaches a release. Branch
+# protection requires only the final "ci" job, which counts a job skipped on purpose as passed,
+# so jobs can be added, renamed or skipped without touching the ruleset.
 name: ci
 
 on:
@@ -16,16 +22,73 @@ on:
 permissions:
   contents: read
 
-# A newer push to a pull request cancels its older run; each commit on main and each tag has
-# its own group, so none is left without a result. The prefix is fixed: called from
-# release.yml, github.workflow is "release", and a group equal to release.yml's own would
-# deadlock and cancel the release before any job starts.
+# Every step runs as bash -eo pipefail, so a failure inside a pipe fails the step (without
+# shell: bash, a step runs as bash -e and the last command of a pipe decides).
+defaults:
+  run:
+    shell: bash
+
+# A newer push to a pull request cancels its older run; any other run has a group of its own,
+# so none is left without a result. Called from release.yml, run_id is the caller's, and the
+# fixed prefix keeps the group different from release.yml's own, which would deadlock and
+# cancel the release before any job starts.
 concurrency:
-  group: ci-${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/')) && github.ref || github.sha }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  # Which jobs run. code: lint, test, build, no-network, latency, bench. test: test only (a
+  # change to Markdown that tests read). full: the other platforms too. Outside pull requests
+  # code and test are always true.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+      test: ${{ steps.classify.outputs.test }}
+      full: ${{ steps.classify.outputs.full }}
+    steps:
+      # The merge commit of the pull request and its first parent, the base it merges into.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Classify the change
+        id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          full=false
+          case "$EVENT" in workflow_dispatch) full=true ;; esac
+          case "$REF" in refs/tags/*) full=true ;; esac
+          result=$(printf 'code=true\ntest=true\n')
+          if [ "$EVENT" = pull_request ]; then
+            # --no-renames lists both sides of a move, so a file moved onto the skip list
+            # still counts by the path it left.
+            if files=$(git diff --no-renames --name-only HEAD^1 HEAD) && [ -n "$files" ]; then
+              printf 'Changed paths:\n%s\n' "$files"
+              # Only the paths listed in the first two patterns, which no job reads, can skip.
+              # Markdown outside internal/ is read by tests (docs/spec.md, README.md, ...), so
+              # it runs them; under internal/ it is embedded in the binary, so it is code.
+              result=$(printf '%s\n' "$files" | awk '
+                /^(docs\/adr\/|\.claude\/|\.github\/ISSUE_TEMPLATE\/)/ { next }
+                /^(AGENTS\.md|CLAUDE\.md|LICENSE|\.mcp\.json|docs\/verification\.md)$/ { next }
+                /^\.github\/(pull_request_template\.md|dependabot\.yml)$/ { next }
+                NF { test = 1; if ($0 !~ /\.md$/ || $0 ~ /^internal\//) code = 1 }
+                END { printf "code=%s\ntest=%s\n", code ? "true" : "false", test ? "true" : "false" }')
+            else
+              echo "::warning::no changed paths could be listed; running every job"
+            fi
+          fi
+          printf '%s\nfull=%s\n' "$result" "$full" | tee -a "$GITHUB_OUTPUT"
+          { echo '```text'; printf '%s\nfull=%s\n' "$result" "$full"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+
   lint:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -36,11 +99,37 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false # restored below, per job
+
+      # The Go caches and golangci-lint's own, from the last lint run on main (ADR-0040). Only
+      # main saves them, once a day and only after a passing run, so a pull request or a tag
+      # never writes a cache another run reads.
+      - name: Go cache paths
+        id: go-env
+        run: |
+          {
+            echo "build=$(go env GOCACHE)"
+            echo "mod=$(go env GOMODCACHE)"
+            echo "day=$(date -u +%F)"
+          } >>"$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: |
+            ${{ steps.go-env.outputs.build }}
+            ${{ steps.go-env.outputs.mod }}
+            ~/.cache/golangci-lint
+          key: go-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ steps.go-env.outputs.day }}
+          restore-keys: |
+            go-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-lint-${{ runner.os }}-${{ runner.arch }}-
 
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.15.0
           install-only: true
+          skip-cache: true # the cache above holds golangci-lint's
 
       # gofmt, go mod tidy, go vet, golangci-lint and govulncheck, as make check runs them.
       - name: make lint
@@ -60,10 +149,22 @@ jobs:
       - name: Workflows
         run: make lint-workflows
 
-  # Linux, on every run, also measures coverage: the same race-enabled run, with the
-  # thresholds of scripts/check-coverage.sh.
+      - name: Save the caches from main
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go-env.outputs.build }}
+            ${{ steps.go-env.outputs.mod }}
+            ~/.cache/golangci-lint
+          key: go-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ steps.go-env.outputs.day }}
+
+  # Linux, on every run that needs the tests, also measures coverage: the same race-enabled
+  # run, with the thresholds of scripts/check-coverage.sh.
   test:
     name: test (ubuntu)
+    needs: changes
+    if: needs.changes.outputs.test == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -74,6 +175,29 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false # restored below, per job
+
+      # The race and coverage build of the last run on main (ADR-0040); compiling it is about
+      # half of this job without it. Only main saves it.
+      - name: Go cache paths
+        id: go-env
+        run: |
+          {
+            echo "build=$(go env GOCACHE)"
+            echo "mod=$(go env GOMODCACHE)"
+            echo "day=$(date -u +%F)"
+          } >>"$GITHUB_OUTPUT"
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cache
+        with:
+          path: |
+            ${{ steps.go-env.outputs.build }}
+            ${{ steps.go-env.outputs.mod }}
+          key: go-cover-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ steps.go-env.outputs.day }}
+          restore-keys: |
+            go-cover-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-cover-${{ runner.os }}-${{ runner.arch }}-
 
       - name: make cover
         run: make cover
@@ -83,9 +207,19 @@ jobs:
           go build -o "$RUNNER_TEMP/squadrn" ./cmd/squadrn
           "$RUNNER_TEMP/squadrn" version
 
-  # The other three platforms squadrn supports, on a release tag or on demand.
+      - name: Save the Go cache from main
+        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go-env.outputs.build }}
+            ${{ steps.go-env.outputs.mod }}
+          key: go-cover-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ steps.go-env.outputs.day }}
+
+  # The other three platforms squadrn supports, in the full set only.
   test-platforms:
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
     name: test (${{ matrix.name }})
     strategy:
       fail-fast: false
@@ -122,7 +256,6 @@ jobs:
         run: make test
 
       - name: Smoke-test the native binary
-        shell: bash
         run: |
           go build -o "$RUNNER_TEMP/squadrn" ./cmd/squadrn
           "$RUNNER_TEMP/squadrn" version
@@ -130,6 +263,8 @@ jobs:
   # The four release targets, with the same GoReleaser configuration as a release; a native
   # binary from it must report its version and commit.
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -160,6 +295,8 @@ jobs:
   # INV-9: the shim and the launcher open no connection. Test binaries are built with the
   # network, then run in an empty network namespace as the runner user.
   no-network:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -187,9 +324,11 @@ jobs:
           (cd internal/workspace && offline ../../bin/workspace.test -test.short)
           (cd cmd/squadrn && offline ../../bin/script.test -test.run 'TestScript')
 
-  # Hot-path benchmarks against the base branch; pull requests only.
+  # Hot-path benchmarks against the base branch; pull requests only, and only when a change
+  # can reach the benchmarked packages.
   bench:
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -202,21 +341,46 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The directories of the module's packages that the benchmarked packages and their tests
+      # import, computed so a new import is covered without an edit here. A path under one of
+      # them (Go files, test data, embedded files) or a build input can change the numbers.
+      - name: Does the change reach the benchmarks
+        id: hot
+        run: |
+          dirs=$(go list -deps -test -f '{{if and .Module .Module.Main}}{{.Dir}}{{end}}' \
+            ./internal/shim ./internal/hook | sed "s|^$PWD/||" | sort -u)
+          files=$(git diff --no-renames --name-only HEAD^1 HEAD)
+          if [ -z "$dirs" ] || [ -z "$files" ]; then
+            echo "::error::no package or no path to compare"
+            exit 1
+          fi
+          hot=false
+          while IFS= read -r path; do
+            case "$path" in go.mod | go.sum | Makefile | scripts/bench-compare.sh | .github/workflows/ci.yml) hot=true ;; esac
+            for dir in $dirs; do
+              case "$path" in "$dir"/*) hot=true ;; esac
+            done
+          done <<<"$files"
+          echo "hot=$hot" | tee -a "$GITHUB_OUTPUT"
+
       - name: Compare with the base branch
+        if: steps.hot.outputs.hot == 'true'
         env:
           BASE_REF: ${{ github.base_ref }}
         run: make bench BASE="origin/$BASE_REF"
 
   # Whole-process latency of the shim and the hook, reported in the job summary; shared
   # runners are too noisy for a hard budget, which BenchmarkShimResolve keeps. Linux always,
-  # macOS on a tag or on demand.
+  # macOS in the full set.
   latency:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: latency (${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
         runner: >-
-          ${{ fromJSON((startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch')
+          ${{ fromJSON(needs.changes.outputs.full == 'true'
           && '["ubuntu-24.04","macos-15"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
@@ -235,11 +399,12 @@ jobs:
           { echo '```text'; cat latency.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
 
   # The one check branch protection requires. A job that failed or was cancelled fails it; a
-  # job skipped on purpose (bench outside pull requests, the other platforms outside a tag or
-  # a manual run) does not.
+  # job skipped on purpose (one the change does not need, bench outside pull requests, the
+  # other platforms outside the full set) does not. changes is in the list, so a failed
+  # classification fails the check, although every job after it is skipped.
   ci:
     if: always()
-    needs: [lint, test, test-platforms, build, no-network, bench, latency]
+    needs: [changes, lint, test, test-platforms, build, no-network, bench, latency]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
