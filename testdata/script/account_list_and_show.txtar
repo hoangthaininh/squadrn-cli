@@ -16,3 +16,9 @@ exec sqd account show acme-claude --json
 stdout '"workspaces": \['
 ! exec sqd account show acme-claud
 stderr '^error: unknown account "acme-claud"$'
+stderr '^  Run: sqd account show acme-claude$'
+! exec sqd account show zzzzzz
+stderr '^  Check the accounts in the profile\.$'
+stderr '^  Run: sqd account list$'
+! exec sqd account show acme-claud --json
+stdout '"hint": "sqd account show acme-claude --json"'

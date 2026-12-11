@@ -1,0 +1,26 @@
+# After a sync the next step is to sign in each account in use that is signed out, else
+# sqd doctor. JSON prints no hint, and says whether the run was a dry run.
+fresh
+
+# codex login status exits 1 when not signed in, as codex-cli does.
+exec sh -c 'mv "$WORK/fake/codex" "$WORK/codex-link"'
+cp $WORK/signed-out $WORK/fake/codex
+chmod 755 $WORK/fake/codex
+exec sqd sync --yes
+stdout '^Applied \d+ changes\.$'
+stdout '^Next: sqd account login acme-codex$'
+
+exec sh -c 'mv "$WORK/codex-link" "$WORK/fake/codex"'
+exec sqd sync --yes
+stdout '^Next: sqd doctor$'
+exec sqd sync --dry-run --json
+stdout '"dry_run": true'
+! stdout 'Next'
+exec sqd sync --yes --json
+stdout '"dry_run": false'
+! stdout 'Next'
+
+-- signed-out --
+#!/bin/sh
+if [ "$1 $2" = "login status" ]; then echo "Not logged in" >&2; exit 1; fi
+exec "$(readlink "$WORK/codex-link")" "$@"

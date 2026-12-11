@@ -14,8 +14,9 @@ exec git -C $WORK/remote commit -q -m 'add the profile'
 
 exec sqd init --profile file://$WORK/remote --yes
 stdout '^Cloning file://\S+/remote into ~/.config/squadrn/profile\.$'
-stdout '^Next: sqd account login acme-claude$'
-stdout '^Next: sqd sync$'
+stdout '^Next steps:$'
+stdout '^  1. sqd account login acme-claude$'
+stdout '^  2. sqd sync$'
 exec sh -c 'grep -qx "trusted_commit = \"$(git -C "$WORK/remote" rev-parse HEAD)\"" "$HOME/.config/squadrn/config.toml" && echo pinned'
 stdout '^pinned$'
 exec sqd account list

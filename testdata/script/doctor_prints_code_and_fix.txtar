@@ -1,0 +1,27 @@
+# Each problem doctor finds names its code and what fixes it on the line below; the summary
+# lists each command once. A workspace folder missing here and a gate program not on PATH are
+# warnings, and a workspace that misses several synced files is reported once.
+fresh
+exec sqd sync --yes
+rm $HOME/work/shared
+exec sh -c 'printf "[workspace.home.gate]\ncommand = \"no-such-checker --strict\"\n" >> $HOME/.config/squadrn/profile/squadrn.toml'
+approve
+rm $HOME/.local/share/squadrn/accounts/codex/acme-codex/config.toml
+rm $HOME/.local/share/squadrn/accounts/claude/acme-claude/ide
+! exec sqd doctor
+stdout '^  warn  dir     folder ~/work/shared of workspace "shared" does not exist on this machine$'
+stdout '^                workspace.dir_missing  Run: mkdir -p ~/work/shared$'
+stdout '^  warn  gate    gate command no-such-checker of workspace "home" is not on PATH$'
+stdout '^                workspace.gate_missing  Install no-such-checker, or change gate.command of the workspace in squadrn.toml\.$'
+stdout '^                workspace.not_synced  Run: sqd sync$'
+stdout '^0 failures, \d+ warnings$'
+stdout '^Next steps:$'
+stdout '^  \d\. sqd sync$'
+stdout '^  \d\. mkdir -p ~/work/shared$'
+exec sh -c 'sqd doctor | grep -c "workspace \"acme\" is not set up"'
+stdout '^1$'
+
+! exec sqd doctor --json
+stdout '"code": "workspace.dir_missing"'
+stdout '"hint": "mkdir -p ~/work/shared"'
+stdout '"code": "workspace.gate_missing"'

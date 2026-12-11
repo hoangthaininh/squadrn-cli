@@ -11,7 +11,6 @@ stdout '^args +--settings \S+ --setting-sources user$'
 stdout '^env +[A-Z_]+'
 stdout '^ +CLAUDE_CONFIG_DIR=~/.local/share/squadrn/accounts/claude/acme-claude$'
 stdout '^ +unset ANTHROPIC_API_KEY$'
-stdout '^reason +workspace$'
 ! stdout '^real claude'
 
 # In a workspace without codex, claude runs with CODEX_HOME unset, so a nested codex
@@ -34,11 +33,12 @@ stdout '"ok": true'
 cd $HOME/code
 exec sqd which codex
 stdout '^Workspace home does not allow codex, so the shim stops\.$'
-stdout '^reason +not_allowed$'
+stdout '^To use it here, add codex = "<account>" to \[workspace.home\] in squadrn.toml\.$'
+stdout '^Or run SQUADRN_DISABLE=1 codex to start it once with your default account\.$'
+! stdout 'not_allowed'
 
 # A workspace not set up on this machine is explained, then reported.
 rm $HOME/.local/share/squadrn/accounts/claude/home-claude
 ! exec sqd which claude
-stdout '^reason +workspace$'
 stderr '^error: workspace "home" is not set up on this machine$'
 stderr '^  Run: sqd sync$'

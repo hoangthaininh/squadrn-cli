@@ -1,0 +1,23 @@
+# sqd completion prints cobra's script for bash, zsh or fish; the script asks the hidden
+# sqd __complete, which answers from the command tree.
+exec sqd completion bash
+stdout '__start_sqd'
+! stderr .
+exec sqd completion zsh
+stdout '^#compdef sqd$'
+exec sqd completion fish
+stdout 'complete -c sqd'
+exec sqd __complete account l
+stdout '^list\t'
+stdout '^login\t'
+stdout '^logout\t'
+
+# Only these three shells, with the nearest one suggested.
+! exec sqd completion zhs
+stderr '^error: unknown shell "zhs"$'
+stderr '^  Did you mean "zsh"\?$'
+stderr '^  Run: sqd completion zsh$'
+! exec sqd completion powershell
+stderr '^  Use bash, zsh or fish\.$'
+! exec sqd completion
+stderr '^error: missing shell name$'

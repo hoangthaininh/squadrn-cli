@@ -36,10 +36,11 @@ stderr '^error: account "acme-codex" is a codex account$'
 stderr '^  Name an account of the same agent as the flag\.$'
 ! exec sqd workspace add gamma --dir $HOME/work --claude acme-clade --yes
 stderr '^  Did you mean "acme-claude"\?$'
+stderr '^  Run: sqd workspace add gamma --dir \S+/work --claude acme-claude --yes$'
 ! exec sqd workspace add gamma --dir $HOME/work --yes
 stderr '^error: missing --claude or --codex$'
 ! exec sqd workspace add gamma --dir $HOME/nowhere --claude acme-claude --yes
-stderr '^error: \S+/nowhere is not a folder$'
+stderr '^error: ~/nowhere is not a folder$'
 
 # A folder inside another workspace now belongs to the new one.
 mkdir $HOME/work/acme/api

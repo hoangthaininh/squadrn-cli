@@ -29,11 +29,18 @@ exec sqd init --yes
 env SHELL=/usr/bin/zsh
 env ZDOTDIR=$WORK/zdot
 exec sqd init
-stdout '^Add this line to your shell.s startup file:$'
+stdout '^Add this line to \S+/zdot/\.zshrc:$'
 stdout '^  export PATH="\$HOME/.local/share/squadrn/shims:\$PATH"$'
 stdout '^Open a new shell to start using the shims\.$'
 ! stderr .
 ! exists $WORK/zdot/.zshrc
+
+# fish is never edited, but its file and line are named.
+env SHELL=/usr/local/bin/fish
+exec sqd init --yes
+stdout '^Add this line to ~/\.config/fish/config\.fish:$'
+stdout '^  fish_add_path "\$HOME/.local/share/squadrn/shims"$'
+! exists $HOME/.config/fish/config.fish
 
 -- zshrc.want --
 alias ll="ls -l"

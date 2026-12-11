@@ -126,17 +126,19 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	if err := a.initPathLine(dirs, home); err != nil {
 		return err
 	}
+	var next []string
 	if source == sourceSeeded {
-		p.Next("git -C " + shellWord(p.Path(dir)) + " push -u origin HEAD")
+		next = append(next, "git -C "+shellWord(p.Path(dir))+" push -u origin HEAD")
 	}
 	if len(prof.Accounts) == 0 {
-		p.Next("sqd account add claude <name> --auth subscription --plan <plan>")
-		return nil
+		next = append(next, "sqd account add claude <name> --auth subscription --plan <plan>")
+	} else {
+		for _, name := range slices.Sorted(maps.Keys(prof.Accounts)) {
+			next = append(next, "sqd account login "+name)
+		}
+		next = append(next, "sqd sync")
 	}
-	for _, name := range slices.Sorted(maps.Keys(prof.Accounts)) {
-		p.Next("sqd account login " + name)
-	}
-	p.Next("sqd sync")
+	p.NextSteps(next)
 	return nil
 }
 
@@ -396,10 +398,17 @@ const pathMarker = "# added by squadrn"
 func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 	p := a.printer()
 	line := pathLine(agent.ShimDir(dirs), home)
-	file := rcFile(filepath.Base(a.getenv("SHELL")), home, a.getenv("ZDOTDIR"), runtime.GOOS)
+	shell := filepath.Base(a.getenv("SHELL"))
+	file := rcFile(shell, home, a.getenv("ZDOTDIR"), runtime.GOOS)
 	if file == "" {
-		p.Line(msg.Text("init.path_manual", nil))
-		p.Line("  " + line)
+		// fish is not edited, but its line and file are known; another shell gets the sh line.
+		if shell == "fish" {
+			p.Line(msg.Text("init.path_manual_file", map[string]string{"file": p.Path(fishConfig(home, a.getenv("XDG_CONFIG_HOME")))}))
+			p.Line("  " + fishPathLine(agent.ShimDir(dirs), home))
+		} else {
+			p.Line(msg.Text("init.path_manual", nil))
+			p.Line("  " + line)
+		}
 		p.Line(msg.Text("init.new_shell", nil))
 		return nil
 	}
@@ -412,7 +421,7 @@ func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 	}
 	if !a.yes && !p.Interactive() {
 		// Nobody to ask: the rest of init is done, so leave the line to the user.
-		p.Line(msg.Text("init.path_manual", nil))
+		p.Line(msg.Text("init.path_manual_file", map[string]string{"file": p.Path(file)}))
 		p.Line("  " + line)
 		p.Line(msg.Text("init.new_shell", nil))
 		return nil
@@ -445,11 +454,28 @@ func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 // pathLine is the export line that puts the shim folder first on PATH, written with $HOME
 // when the folder is under it, as spec "sqd init" shows.
 func pathLine(shimDir, home string) string {
-	dir := shimDir
-	if rel, err := filepath.Rel(home, shimDir); err == nil && !strings.HasPrefix(rel, "..") {
-		dir = "$HOME/" + filepath.ToSlash(rel)
+	return "export PATH=" + strconv.Quote(homePath(shimDir, home)+":$PATH")
+}
+
+// homePath writes path with $HOME when it is under home, for a startup file.
+func homePath(path, home string) string {
+	if rel, err := filepath.Rel(home, path); err == nil && !strings.HasPrefix(rel, "..") {
+		return "$HOME/" + filepath.ToSlash(rel)
 	}
-	return "export PATH=" + strconv.Quote(dir+":$PATH")
+	return path
+}
+
+// fishPathLine is the line of fish's config that puts the shim folder first on PATH.
+func fishPathLine(shimDir, home string) string {
+	return "fish_add_path " + strconv.Quote(homePath(shimDir, home))
+}
+
+// fishConfig is the startup file of fish: config.fish in its folder under XDG_CONFIG_HOME.
+func fishConfig(home, configHome string) string {
+	if !filepath.IsAbs(configHome) {
+		configHome = filepath.Join(home, ".config")
+	}
+	return filepath.Join(configHome, "fish", "config.fish")
 }
 
 // rcFile is the startup file the shell reads (spec "Tính di động"): zsh reads .zshrc, in

@@ -38,7 +38,7 @@ func (r *runner) workspaces(p *probes) []Check {
 	var out []Check
 	for _, ws := range r.workspacesInScope() {
 		scope := msg.Text("doctor.scope.workspace", map[string]string{"name": ws.Name})
-		var checks []Check
+		checks := r.folder(scope, ws)
 		for _, a := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
 			acct, ok := r.d.Machine.Account(ws, a)
 			if !ok {
@@ -46,12 +46,103 @@ func (r *runner) workspaces(p *probes) []Check {
 			}
 			checks = append(checks, r.account(scope, ws, acct, p)...)
 		}
+		checks = onceNotSynced(checks)
 		for i := range checks {
 			checks[i].Dir = ws.Dir
 		}
 		out = append(out, checks...)
 	}
 	return out
+}
+
+// onceNotSynced keeps one workspace.not_synced of a workspace, the first, at the worst level
+// of them: each missing file has the same cause and the same fix, sqd sync.
+func onceNotSynced(checks []Check) []Check {
+	first := -1
+	out := checks[:0]
+	for _, c := range checks {
+		if c.Code != "workspace.not_synced" {
+			out = append(out, c)
+			continue
+		}
+		if first < 0 {
+			first = len(out)
+			out = append(out, c)
+			continue
+		}
+		if c.Level == LevelFail {
+			out[first].Level = LevelFail
+		}
+	}
+	return out
+}
+
+// folder warns when the workspace's folder is missing on this machine, and when the program
+// its gate runs first is not on PATH: the gate then cannot check Claude's work.
+func (r *runner) folder(scope string, ws profile.Workspace) []Check {
+	var out []Check
+	if _, err := os.Stat(ws.Dir); errors.Is(err, fs.ErrNotExist) {
+		dir := xdg.Abbreviate(ws.Dir, r.d.Home)
+		out = append(out, problem(scope, LevelWarn, "dir", msg.New("workspace.dir_missing", map[string]string{
+			"dir": dir, "dir_arg": shellPath(dir), "workspace": ws.Name,
+		})))
+	}
+	if name := gateProgram(ws.Gate.Command); name != "" && ws.Claude != "" {
+		var found bool
+		if strings.Contains(name, "/") {
+			// A relative path is relative to the project the session runs in, unknown here.
+			found = !filepath.IsAbs(name) || executable(name)
+		} else {
+			_, found = lookPath(name, r.d.Getenv("PATH"))
+		}
+		if !found {
+			out = append(out, problem(scope, LevelWarn, "gate", msg.New("workspace.gate_missing", map[string]string{
+				"command": name, "workspace": ws.Name,
+			})))
+		}
+	}
+	return out
+}
+
+// gateProgram is the program a gate command starts, its first word, or "" when the command
+// starts with something only the shell knows: a variable, a quote, a builtin.
+func gateProgram(command string) string {
+	fields := strings.Fields(command)
+	if len(fields) == 0 {
+		return ""
+	}
+	name := fields[0]
+	if strings.ContainsAny(name, "=$'\"`\\(){};|&<>*?~") {
+		return ""
+	}
+	switch name {
+	case "cd", "exec", "command", "eval", "test", "[", "true", "false", ":", ".", "source", "set", "export", "if", "for", "while", "case", "!":
+		return ""
+	}
+	return name
+}
+
+// executable reports whether path is a regular file someone may run.
+func executable(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0
+}
+
+// shellPath is a path for a command line: one starting with ~/ keeps the tilde unquoted so
+// the shell expands it, and the rest is quoted when it needs to be.
+func shellPath(path string) string {
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		return "~/" + shellQuote(rest)
+	}
+	return shellQuote(path)
+}
+
+// shellQuote quotes s for a POSIX shell unless it holds only characters that need none.
+func shellQuote(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./@:+=,") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // account is the checks of one agent's account in ws.

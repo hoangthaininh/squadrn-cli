@@ -33,5 +33,5 @@ cd $WORK
 # --commit needs a Git repository and says how to make one; nothing is appended.
 ! exec sqd account add claude beta-claude --auth subscription --plan max --commit --yes
 stderr '^error: profile at ~/.config/squadrn/profile is not a Git repository$'
-stderr '^  Run: git -C ~/.config/squadrn/profile init, then run the command again$'
+stderr '^  Run: git -C ~/.config/squadrn/profile init$'
 ! grep beta-claude $HOME/.config/squadrn/profile/squadrn.toml

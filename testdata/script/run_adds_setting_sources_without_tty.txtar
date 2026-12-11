@@ -14,7 +14,7 @@ env SQUADRN_DISABLE=
 # Outside every workspace it needs an account.
 cd $HOME/elsewhere
 ! exec sqd run claude
-stderr '^error: no workspace contains \S+/elsewhere$'
+stderr '^error: no workspace contains ~/elsewhere$'
 exec sqd run claude --account home-claude -- -p hi
 stdout '^real claude args: --setting-sources user -p hi$'
 stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/home-claude$'
@@ -24,6 +24,7 @@ stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/home-claude$'
 ! exec sqd run claude --account home-claud
 stderr '^error: unknown account "home-claud"$'
 stderr 'Did you mean "home-claude"\?'
+stderr '^  Run: sqd run claude --account home-claude$'
 ! exec sqd run codex --account home-claude
 stderr '^error: account "home-claude" is a claude account$'
 ! exec sqd run gemini

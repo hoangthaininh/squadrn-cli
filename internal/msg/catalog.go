@@ -2,8 +2,8 @@ package msg
 
 // The tables below copy "Danh mục mã lỗi", "Chuỗi thông điệp" and "Chuỗi thông điệp thường"
 // from docs/spec.md; they are the only source of user-visible text. A code's Run: entry is a
-// command plus an optional note after it; a code with no command has only the note, an
-// explanation printed without the "Run:" label.
+// bare command that runs as it is; a code with no command has a note instead, an explanation
+// printed without the "Run:" label. Prose about a command belongs in the reason.
 
 type kind int
 
@@ -22,7 +22,7 @@ type code struct {
 	what phrase
 	why  string
 	run  string // the command to run next; empty when no command fixes the problem
-	note string // prose after the command, or the whole explanation when run is empty
+	note string // the explanation printed when run is empty
 }
 
 var codes = map[string]code{
@@ -61,8 +61,8 @@ var codes = map[string]code{
 		"New profile commits come from the branch it tracks, and it tracks none yet.",
 		"git -C {dir} push -u {remote} HEAD", ""},
 	"profile.diverged": {1, p("profile has local commits and new commits on {remote}"),
-		"Both follow the commit you trusted, so this is not a rewrite, but they cannot be fast-forwarded; nothing was changed.",
-		"git -C {dir} pull --rebase", ", then sqd profile pull to review the result"},
+		"Both follow the commit you trusted, so this is not a rewrite, but they cannot be fast-forwarded; nothing was changed. Rebase, then run sqd profile pull to review the result.",
+		"git -C {dir} pull --rebase", ""},
 	"profile.no_toml": {1, p("{url} holds no squadrn.toml"),
 		"A profile repository has squadrn.toml at its root; the clone was removed.",
 		"", "Check the URL, or add squadrn.toml to that repository."},
@@ -92,8 +92,8 @@ var codes = map[string]code{
 		"The {backend} backend returned an error; no value was printed.",
 		"", "Unlock the backend or fix the reference in squadrn.toml; sqd secret check tests it."},
 	"agent.version_untested": {1, p("{agent} {version} is {ceiling} or newer, past the tested range {min} to {max}"),
-		"Behavior squadrn relies on may have changed in this version.",
-		"sqd sync --force", " after reading the squadrn release notes"},
+		"Behavior squadrn relies on may have changed in this version; update squadrn, or read its release notes before forcing.",
+		"sqd sync --force", ""},
 	"agent.version_unsupported": {1, p("{agent} {version} is older than {min}, the oldest version squadrn supports"),
 		"Features squadrn relies on may be missing from this version.",
 		"{agent} update", ""},
@@ -128,8 +128,8 @@ var codes = map[string]code{
 		"The shim unpacks them when a session starts; sqd sync writes them now and shows any error.",
 		"sqd sync", ""},
 	"internal.unexpected": {1, p("unexpected error: {summary}"),
-		"This is a bug in squadrn.",
-		"sqd doctor --json", ", then attach the output to a GitHub issue"},
+		"This is a bug in squadrn; attach the output of this command to a GitHub issue.",
+		"sqd doctor --json", ""},
 	"auth.identity_mismatch": {3, p("{account} is signed in as {actual}, profile expects {expected}"),
 		"The account may have been signed in with the wrong browser session.",
 		"sqd account login {account}", ""},
@@ -185,9 +185,20 @@ var codes = map[string]code{
 	"agent.timeout": {3, p("{command} gave no answer within {seconds} seconds"),
 		"The doctor stops waiting so that it never hangs, and skips this check.",
 		"", "Run the command yourself to see what it waits for."},
-	"profile.not_approved": {3, p("profile HEAD {head} is not the commit you approved ({trusted})"),
-		"Agents keep the profile you approved last, and sync stops until you review these commits.",
-		"sqd profile pull", " to review them and approve them"},
+	// A read-only probe of an agent that could not start (ADR 0038).
+	"agent.exec_failed": {1, p("could not run {agent}: {reason}"),
+		"squadrn ran it only to read its version or sign-in, so nothing was changed.",
+		"{agent} --version", ""},
+	// sqd doctor, per workspace (ADR 0038).
+	"workspace.dir_missing": {3, p(`folder {dir} of workspace "{workspace}" does not exist on this machine`),
+		"Agents use the workspace only inside that folder; clone or create it here.",
+		"mkdir -p {dir_arg}", ""},
+	"workspace.gate_missing": {3, p(`gate command {command} of workspace "{workspace}" is not on PATH`),
+		"Claude skips the gate that checks its work before it stops while the program is missing.",
+		"", "Install {command}, or change gate.command of the workspace in squadrn.toml."},
+	"profile.not_approved": {3, p("checked-out commit {head} is not the one you approved ({trusted})"),
+		"Agents keep the profile you approved last, and sync stops until you review these commits; profile pull shows them and asks to approve them.",
+		"sqd profile pull", ""},
 	// The approved snapshot the shim, the launcher and the hooks read (ADR 0037).
 	"profile.no_snapshot": {1, p("no approved profile on this machine yet"),
 		"Agents and hooks run only on a profile you approved, and sync records it.",
@@ -199,8 +210,8 @@ var codes = map[string]code{
 		"Agents and hooks read the copy the last sync approved; profile changes since then wait for sync.",
 		"sqd sync", ""},
 	"profile.not_a_repo": {1, p("profile at {dir} is not a Git repository"),
-		"The --commit flag records the change as a commit of the profile and approves it.",
-		"git -C {dir} init", ", then run the command again"},
+		"The --commit flag records the change as a commit of the profile and approves it; make it a repository, then run the command again.",
+		"git -C {dir} init", ""},
 }
 
 type text struct {
@@ -237,6 +248,7 @@ var texts = map[string]text{
 	"cancelled":                    {kind: kindSentence, parts: ps("Cancelled; nothing was changed.")},
 	"hint.next":                    {kind: kindValue, parts: ps("Next:")},
 	"hint.run":                     {kind: kindValue, parts: ps("Run:")},
+	"hint.next_steps":              {kind: kindLabel, parts: ps("Next steps:")},
 	"doctor.summary": {kind: kindLabel, parts: []phrase{
 		plural("fail", "{fail} failure", "{fail} failures"),
 		plural("warn", "{warn} warning", "{warn} warnings"),
@@ -296,6 +308,7 @@ var texts = map[string]text{
 	"init.ask_url":                     {kind: kindPrompt, parts: ps("Git URL of the profile (empty to start from a template):")},
 	"init.cloning":                     {kind: kindSentence, parts: ps("Cloning {url} into {dir}.")},
 	"init.path_manual":                 {kind: kindLabel, parts: ps("Add this line to your shell's startup file:")},
+	"init.path_manual_file":            {kind: kindLabel, parts: ps("Add this line to {file}:")},
 	"init.path_added":                  {kind: kindSentence, parts: ps("Added the line to {file}.")},
 	"init.path_skipped":                {kind: kindSentence, parts: ps("Skipped; add the line yourself to use the shims.")},
 	"init.path_line":                   {kind: kindLabel, parts: ps("The shims need this line in {file}:")},
@@ -303,6 +316,7 @@ var texts = map[string]text{
 	"init.seeded":                      {kind: kindSentence, parts: ps("{url} is empty, so the template profile was committed in {dir}; push it to share it.")},
 	"init.commit_message":              {kind: kindLabel, parts: ps("Start the profile from the squadrn template")},
 	"login.done":                       {kind: kindSentence, parts: ps("{account} is signed in with {method}.")},
+	"logout.done":                      {kind: kindSentence, parts: ps("{account} is signed out.")},
 	"purge.confirm":                    {kind: kindPrompt, parts: ps(`Type "{account}" to delete {dir}:`)},
 	"profile.confirm":                  {kind: kindPrompt, parts: []phrase{plural("count", "Apply {count} new profile commit from {remote}?", "Apply {count} new profile commits from {remote}?")}},
 	"profile.confirm_local":            {kind: kindPrompt, parts: []phrase{plural("count", "Approve {count} profile commit you have not approved yet?", "Approve {count} profile commits you have not approved yet?")}},
@@ -361,6 +375,9 @@ var texts = map[string]text{
 	"version.unknown":                  {kind: kindValue, parts: ps("unknown")},
 
 	"config.relative_home": {kind: kindDetail, parts: ps("squadrn ignores SQUADRN_HOME={value}, which is not an absolute path")},
+	// Keys config.toml once reserved and no longer accepts (ADR 0038).
+	"config.removed_color": {kind: kindDetail, parts: ps("{key} on line {line} is no longer read; delete it and use --color or NO_COLOR")},
+	"config.removed_key":   {kind: kindDetail, parts: ps("{key} on line {line} is no longer read; delete it")},
 
 	"error.label":         {kind: kindValue, parts: ps("error:")},
 	"warning.label":       {kind: kindValue, parts: ps("warning:")},
@@ -489,6 +506,9 @@ var texts = map[string]text{
 	"usage.why_argument":           {kind: kindSentence, parts: ps("Check the arguments this command takes.")},
 	"usage.color_choices":          {kind: kindSentence, parts: ps("Use auto, always or never.")},
 	"usage.bool_choices":           {kind: kindSentence, parts: ps("Use true or false.")},
+	"usage.missing_shell":          {kind: kindDetail, parts: ps("missing shell name")},
+	"usage.unknown_shell":          {kind: kindDetail, parts: ps(`unknown shell "{name}"`)},
+	"usage.why_shell":              {kind: kindSentence, parts: ps("Use bash, zsh or fish.")},
 
 	"help.usage":            {kind: kindLabel, parts: ps("Usage:")},
 	"help.usage_line":       {kind: kindLabel, parts: ps("{command} <command> [flags]")},
@@ -527,6 +547,10 @@ var texts = map[string]text{
 	"help.flag.codex":       {kind: kindLabel, parts: ps("Codex `account` of the workspace")},
 	"help.flag.profile_url": {kind: kindLabel, parts: ps("Git `url` of the profile to clone")},
 	"help.flag.template":    {kind: kindLabel, parts: ps("Start from a template profile")},
+	"help.completion.short": {kind: kindSentence, parts: ps("Print the shell completion script for bash, zsh or fish.")},
+	"help.completion.examples": {kind: kindExamples, parts: ps("sqd completion zsh   Print it; source <(sqd completion zsh) in ~/.zshrc\n" +
+		"sqd completion bash  The same for bash, in ~/.bashrc\n" +
+		"sqd completion fish > ~/.config/fish/completions/sqd.fish")},
 
 	"help.env.short":                     {kind: kindSentence, parts: ps("Print the environment the shim sets in this folder.")},
 	"help.env.examples":                  {kind: kindExamples, parts: ps("sqd env              Print export lines for sh, bash and zsh\nsqd env --format fish  Print set lines for fish\nsqd env --json         Print the variables as JSON")},
@@ -613,7 +637,6 @@ var texts = map[string]text{
 	"field.settings":           {kind: kindValue, parts: ps("settings")},
 	"field.args":               {kind: kindValue, parts: ps("args")},
 	"field.env":                {kind: kindValue, parts: ps("env")},
-	"field.reason":             {kind: kindValue, parts: ps("reason")},
 	"field.policy":             {kind: kindValue, parts: ps("policy")},
 	"field.client":             {kind: kindValue, parts: ps("client")},
 	"field.toolchains":         {kind: kindValue, parts: ps("toolchains")},
@@ -652,6 +675,8 @@ var texts = map[string]text{
 	"which.outside_workspace": {kind: kindSentence, parts: ps("{dir} is in no workspace, so {agent} runs unchanged.")},
 	"which.disabled":          {kind: kindSentence, parts: ps("SQUADRN_DISABLE=1 is set, so {agent} runs unchanged.")},
 	"which.not_allowed":       {kind: kindSentence, parts: ps("Workspace {workspace} does not allow {agent}, so the shim stops.")},
+	"which.allow":             {kind: kindSentence, parts: ps(`To use it here, add {agent} = "<account>" to [workspace.{workspace}] in squadrn.toml.`)},
+	"which.disable_once":      {kind: kindSentence, parts: ps("Or run SQUADRN_DISABLE=1 {agent} to start it once with your default account.")},
 	"shim.purpose":            {kind: kindDetail, parts: ps("run your sessions")},
 	"shim.recursion":          {kind: kindDetail, parts: ps("the {agent} shim called itself {depth} times in a row")},
 	"hook.binary_missing":     {kind: kindDetail, parts: ps("error: squadrn hook cannot run, {path} is missing; reinstall squadrn and restart the session")},

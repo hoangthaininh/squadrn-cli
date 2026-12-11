@@ -16,7 +16,7 @@ exec sh -c 'cd "$HOME/.config/squadrn/profile" && { echo "# local note"; cat squ
 
 ! exec sqd profile pull --yes
 stderr '^error: profile has local commits and new commits on origin$'
-stderr '^  Run: git -C ~/.config/squadrn/profile pull --rebase, then sqd profile pull to review the result$'
+stderr '^  Run: git -C ~/.config/squadrn/profile pull --rebase$'
 ! grep globex $HOME/.config/squadrn/profile/squadrn.toml
 
 # The hint works: after the rebase, pull shows both commits and pins the result.

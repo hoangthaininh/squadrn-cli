@@ -4,7 +4,7 @@ fresh
 env FAKE_CLAUDE_VERSION=3.0.0
 ! exec sqd sync --yes
 stderr '^error: claude 3.0.0 is 2.2.0 or newer, past the tested range 2.1.293 to 2.1.341$'
-stderr '^  Run: sqd sync --force after reading the squadrn release notes$'
+stderr '^  Run: sqd sync --force$'
 ! exists $HOME/.local/share/squadrn/accounts
 
 env FAKE_CLAUDE_VERSION=2.2.0

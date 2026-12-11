@@ -303,18 +303,18 @@ func (a *app) finishAppend(ctx context.Context, r profileRepo, commit, offer boo
 		commit = ok
 	}
 	dir := shellWord(p.Path(r.dir))
+	var steps []string
 	switch {
 	case commit:
 		if err := a.commitProfile(ctx, r, message); err != nil {
 			return err
 		}
 		if _, err := gitOut(ctx, r.dir, "remote", "get-url", "--", remoteOf(ctx, r.dir)); err == nil {
-			p.Next("git -C " + dir + " push")
+			steps = append(steps, "git -C "+dir+" push")
 		}
 	case r.cfg.TrustedCommit != "":
-		p.Next("git -C " + dir + " commit -m " + shellWord(message) + " -- " + workspace.ProfileFile)
-		p.Next("sqd profile pull")
+		steps = append(steps, "git -C "+dir+" commit -m "+shellWord(message)+" -- "+workspace.ProfileFile, "sqd profile pull")
 	}
-	p.Next(next)
+	p.NextSteps(append(steps, next))
 	return nil
 }

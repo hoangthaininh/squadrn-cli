@@ -19,7 +19,7 @@ stdout '^Profile is at [0-9a-f]{12}, now the trusted commit\.$'
 cp $WORK/v3.toml $HOME/.config/squadrn/profile/squadrn.toml
 exec git -C $HOME/.config/squadrn/profile commit -q -a --amend -m 'add globex and home'
 exec sh -c 'sqd sync --dry-run || true'
-stderr 'is not the commit you approved'
+stderr 'is not the one you approved'
 
 exec sqd profile pull --yes
 stdout '^  [0-9a-f]+ add globex and home$'

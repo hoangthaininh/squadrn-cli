@@ -5,7 +5,8 @@ exec sqd sync --yes
 exec sh $WORK/break-hooks.sh
 ! exec sqd doctor
 stdout '^  fail  plugin  the hooks of squadrn-core run /opt/gone/squadrn, which is not this squadrn$'
-stdout '^Run: sqd sync'
+stdout '^                hook.binary_invalid  Run: sqd sync$'
+stdout '^Next: sqd sync$'
 
 -- break-hooks.sh --
 for f in "$HOME"/.local/share/squadrn/core/*/plugins/squadrn-core/hooks/hooks.json; do

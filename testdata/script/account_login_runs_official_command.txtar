@@ -33,6 +33,7 @@ env FAKE_LOGIN_EXIT=7
 env FAKE_LOGIN_EXIT=
 exec sqd account logout acme-codex
 stdout '^fake codex logout$'
+stdout '^acme-codex is signed out\.$'
 stdout 'CODEX_HOME=\S+/accounts/codex/acme-codex '
 
 # An api-key account whose reference does not resolve: the secret's error, for either agent.

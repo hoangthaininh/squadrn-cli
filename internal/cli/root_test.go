@@ -52,7 +52,16 @@ func TestExecute_MapsOutcomesToExitCodes(t *testing.T) {
 		{name: "suggests help over self for a short typo", args: []string{"hel"}, wantCode: exitUsage, wantStderr: `Did you mean "help"?`},
 		{name: "suggests self", args: []string{"slef"}, wantCode: exitUsage, wantStderr: `Did you mean "self"?`},
 		{name: "far from help gets no suggestion", args: []string{"hxyz"}, wantCode: exitUsage, wantStderr: "Check the list of commands in the help."},
-		{name: "cobra completion command is unknown", args: []string{"__complete", "v"}, wantCode: exitUsage, wantStderr: "error: unknown command \"__complete\"\n  Check the list of commands in the help.\n  Run: sqd --help\n"},
+		{name: "cobra completion command answers", args: []string{"__complete", "vers"}, wantCode: 0, wantStdout: "version\t"},
+		{name: "a typo runs the corrected command", args: []string{"acount", "list"}, wantCode: exitUsage, wantStderr: "  Did you mean \"account\"?\n  Run: sqd account list\n"},
+		{name: "a typo of a subcommand runs the corrected command", args: []string{"account", "lst"}, wantCode: exitUsage, wantStderr: "  Run: sqd account list\n"},
+		{name: "unknown flag suggests the nearest", args: []string{"version", "--jsno"}, wantCode: exitUsage, wantStderr: "error: unknown flag --jsno\n  Did you mean \"--json\"?\n  Run: sqd version --json\n"},
+		{name: "unknown flag with a value suggests the nearest", args: []string{"--colr=never", "version"}, wantCode: exitUsage, wantStderr: "  Run: sqd --color=never version\n"},
+		{name: "completion needs a shell", args: []string{"completion"}, wantCode: exitUsage, wantStderr: "error: missing shell name\n  Use bash, zsh or fish.\n"},
+		{name: "completion suggests a shell", args: []string{"completion", "zhs"}, wantCode: exitUsage, wantStderr: "  Did you mean \"zsh\"?\n  Run: sqd completion zsh\n"},
+		{name: "completion for fish", args: []string{"completion", "fish"}, wantCode: 0, wantStdout: "complete -c sqd"},
+		{name: "completion for zsh", args: []string{"completion", "zsh"}, wantCode: 0, wantStdout: "#compdef sqd"},
+		{name: "completion for bash", args: []string{"completion", "bash"}, wantCode: 0, wantStdout: "__start_sqd"},
 		{name: "help output names the docs root", args: []string{"help", "version"}, wantCode: 0, wantStdout: "Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference\n"},
 		{name: "exclusive flags are a usage error", args: []string{"init", "--profile", "x", "--template"}, wantCode: exitUsage, wantStderr: "error: --profile and --template cannot be used together\n  Use only one of them.\n  Run: sqd init --help\n"},
 		{name: "render-plugin takes no argument", args: []string{"internal", "render-plugin", "extra", "--out", "x"}, wantCode: exitUsage, wantStderr: "error: unexpected argument \"extra\"\n"},
@@ -80,13 +89,15 @@ func TestExecute_MapsOutcomesToExitCodes(t *testing.T) {
 	}
 }
 
-func TestExecute_RejectsCobraCompletionCommand(t *testing.T) {
+// A no at a question is a failed command, exit 1; 130 stays for Ctrl+C.
+func TestExit_DeclinedIsOne(t *testing.T) {
 	stdout, stderr := tempFile(t, "stdout"), tempFile(t, "stderr")
+	a := &app{stdout: stdout, stderr: stderr, getenv: noEnv}
 
-	code := Execute([]string{"completion", "fish"}, nil, stdout, stderr, noEnv)
+	code := a.exit(fmt.Errorf("asking: %w", ui.ErrDeclined), state.Writes())
 
-	if code != exitUsage {
-		t.Fatalf("Execute(completion) = %d, want %d: completion lands in a later milestone", code, exitUsage)
+	if code != exitError || readFile(t, stderr) != "Cancelled; nothing was changed.\n" {
+		t.Fatalf("exit = %d, stderr = %q", code, readFile(t, stderr))
 	}
 }
 

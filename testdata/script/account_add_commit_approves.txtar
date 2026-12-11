@@ -11,7 +11,7 @@ exec sqd init --template --yes
 
 exec sqd account add claude acme-claude --auth subscription --plan max --commit --yes
 stdout '^Added account acme-claude to the profile\.$'
-stdout '^Committed [0-9a-f]{12} to the profile, now the trusted commit\.$'
+stdout '^Committed [0-9a-f]{7} to the profile, now the trusted commit\.$'
 ! stdout 'push'
 stdout '^Next: sqd workspace add <name> --dir <path> --claude acme-claude$'
 exec git -C $HOME/.config/squadrn/profile log -1 --format=%s
@@ -20,7 +20,7 @@ exec sh -c 'grep -qx "trusted_commit = \"$(git -C "$HOME/.config/squadrn/profile
 stdout '^pinned$'
 
 exec sqd workspace add acme --dir $HOME/work/acme --claude acme-claude --commit --yes
-stdout '^Committed [0-9a-f]{12} to the profile, now the trusted commit\.$'
+stdout '^Committed [0-9a-f]{7} to the profile, now the trusted commit\.$'
 stdout '^Next: sqd sync$'
 exec sqd profile status
 stdout '^state +clean$'
@@ -34,8 +34,10 @@ cd $WORK
 # Without --commit, the change waits for a commit and an approval.
 exec sqd account add claude beta-claude --auth subscription --plan max --yes
 ! stdout 'Committed'
-stdout '^Next: git -C ~/.config/squadrn/profile commit -m ''Add account beta-claude'' -- squadrn.toml$'
-stdout '^Next: sqd profile pull$'
+stdout '^Next steps:$'
+stdout '^  1. git -C ~/.config/squadrn/profile commit -m ''Add account beta-claude'' -- squadrn.toml$'
+stdout '^  2. sqd profile pull$'
+stdout '^  3. sqd workspace add <name> --dir <path> --claude beta-claude$'
 ! exec sqd sync --yes
 stderr '^error: profile has changes that are not committed$'
 stderr '^  Run: git -C ~/.config/squadrn/profile commit -a -m ''Update the profile''$'
@@ -49,7 +51,7 @@ stderr '^error: profile has changes that are not committed$'
 
 exec git -C $HOME/.config/squadrn/profile commit -q -m 'Add account beta-claude' -- squadrn.toml
 ! exec sqd sync --yes
-stderr 'is not the commit you approved'
+stderr 'is not the one you approved'
 exec sqd profile pull --yes
 stdout 'now the trusted commit'
 exec sqd sync --yes

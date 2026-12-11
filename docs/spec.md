@@ -181,7 +181,7 @@ Go thắng ở chỗ quan trọng nhất với công cụ này: binary nhỏ, kh
 | Nhu cầu | Lựa chọn | Lý do |
 | --- | --- | --- |
 | Đọc TOML | `github.com/pelletier/go-toml/v2` | Thuần Go, ít phụ thuộc bắc cầu |
-| Lệnh con, trợ giúp, shell completion | `github.com/spf13/cobra` | Chuẩn của `gh` và `kubectl`, sinh completion cho bash và zsh |
+| Lệnh con, trợ giúp, shell completion | `github.com/spf13/cobra` | Chuẩn của `gh` và `kubectl`, sinh completion cho bash, zsh và fish |
 | Phân tích lệnh shell cho `guard-bash` | `mvdan.cc/sh/v3/syntax` | Bộ phân tích shell của `shfmt`; bắt được lệnh lồng trong đường ống và subshell mà biểu thức chính quy bỏ sót |
 | Phát hiện terminal | `golang.org/x/term` | Thư viện phụ chính thức của Go |
 | Kiểu giá trị cờ, lỗi cờ có kiểu | `github.com/spf13/pflag` | Đã đi kèm cobra; import trực tiếp để `--color` kiểm giá trị lúc phân tích và để đổi lỗi cờ sang chuỗi của `msg` (ADR-0011) |
@@ -334,6 +334,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0035 | Skill `commit-message` theo quy ước commit của chính repo, chỉ dùng Conventional Commits khi repo không có; mô tả không còn đọc như điều kiện kích hoạt cho model |
 | 0036 | Siết guard và phiên: `SQUADRN_WORKSPACE` không thay cho phép so account (INV-10); `guard-bash` chặn input quá 1 MiB, kiểm tiếp sau lỗi cú pháp và đọc cú pháp zsh, đọc tùy chọn dài viết tắt của `git push`, `--force` chặn dù có lease, `-c remote.*`; thêm shell, lệnh bọc, lệnh in môi trường, lệnh đọc file và glob bí mật, `secret-resolve` qua biến và `xargs`; `guard-workspace` không có `cwd` thì kiểm thư mục của hook; shim bỏ biến của phiên cha khi đổi workspace hay account; sửa plugin lõi bằng hoán đổi nguyên tử |
 | 0037 | Shim, launcher và mọi hook chỉ đọc bản chụp hồ sơ đã duyệt trong thư mục state, do `sync` ghi từ commit được chấp thuận; `sync` từ chối HEAD chưa duyệt và thay đổi chưa commit; `account add` và `workspace add` có `--commit`; mã `profile.no_snapshot`, `profile.uncommitted`, `profile.not_synced`, `profile.not_a_repo` |
+| 0038 | UX dòng lệnh vòng hai: dòng `Run:` là lệnh trần, gợi ý sửa là cả dòng lệnh đã sửa, gợi ý cờ gần đúng; `sqd completion bash\|zsh\|fish`; `doctor` in mã và lệnh sửa dưới từng dòng, gộp lệnh ở cuối, `workspace.not_synced` một lần mỗi workspace, cảnh báo `workspace.dir_missing` và `workspace.gate_missing`; trả lời không thoát 1; `sync` in bước tiếp và `dry_run` trong JSON; mã `agent.exec_failed`; bỏ `[ui]`, `[log]` khỏi `config.toml` |
 
 ### Hợp đồng mã nguồn
 
@@ -606,7 +607,8 @@ type Options struct {
     Home                      string // hiển thị bằng ~
     Getenv                    func(string) string
 }
-var ErrCancelled error // Ctrl+C hoặc hết đầu vào khi đang hỏi; lệnh thoát 130
+var ErrCancelled error // Ctrl+C khi đang hỏi; lệnh thoát 130
+var ErrDeclined error  // trả lời không, hay hết đầu vào khi đang hỏi; lệnh thoát 1 (ADR-0038)
 func New(stdout, stderr *os.File, opts Options) *Printer
 func (p *Printer) Status(level, area, message string)
 func (p *Printer) Plan(pl state.Plan)
@@ -966,17 +968,11 @@ profile_dir    = "~/.config/squadrn/profile"
 trusted_commit = "<sha của commit hồ sơ đã chấp thuận>"
 require_signed = false              # true: mọi commit hồ sơ mới phải có chữ ký hợp lệ
 
-[ui]
-color = "auto"                      # auto | always | never
-
-[log]
-level = "warn"                      # debug | info | warn | error
-
 [gate]
 default_timeout = "120s"            # dùng khi workspace không đặt gate.timeout; tối đa 180s
 ```
 
-Khóa nào ngoài các khóa trên, kể cả trong bảng `[ui]`, `[log]`, `[gate]`, là lỗi `config.invalid` nêu tên khóa và dòng của nó: gõ nhầm `require_sign = true` không được âm thầm tắt việc kiểm chữ ký (ADR-0029).
+Khóa nào ngoài các khóa trên, kể cả trong bảng `[gate]`, là lỗi `config.invalid` nêu tên khóa và dòng của nó: gõ nhầm `require_sign = true` không được âm thầm tắt việc kiểm chữ ký (ADR-0029). `[ui].color` và `[log].level` từng được nhận mà không được đọc; nay chúng là lỗi với lý do riêng (`ui on line 1 is no longer read; delete it and use --color or NO_COLOR`), vì màu chỉ theo `--color` và `NO_COLOR` (ADR-0038).
 
 ### Shim: chọn account lúc agent khởi chạy
 
@@ -1178,7 +1174,7 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd doctor [--workspace <tên>]` | Kiểm shim, danh tính, phiên bản, plugin, bí mật; không tiêu token | Không |
 | `sqd sync` | Hội tụ máy về hồ sơ: shim, plugin lõi, thư mục account, subagent, `settings.json`; dọn những gì hồ sơ không còn khai báo, trừ thư mục account | Có |
 | `sqd env [--format sh\|fish\|json]` | In biến môi trường mà shim sẽ đặt cho thư mục hiện tại | Không |
-| `sqd run <agent> [--account <tên>] [-- <đối số>]` | Như shim nhưng gọi tường minh; dùng trong CI và script. Không theo `SQUADRN_DISABLE` hay `SQUADRN_SHIM_DEPTH`; ngoài mọi workspace báo `workspace.not_found`, trừ khi có `--account` (khi đó không chèn `--settings`) (ADR-0015) | Không |
+| `sqd run <agent> [flags] [-- args...]` (`--account <tên>`) | Như shim nhưng gọi tường minh; dùng trong CI và script. Không theo `SQUADRN_DISABLE` hay `SQUADRN_SHIM_DEPTH`; ngoài mọi workspace báo `workspace.not_found`, trừ khi có `--account` (khi đó không chèn `--settings`) (ADR-0015) | Không |
 | `sqd version` | In phiên bản, khoảng phiên bản agent đã kiểm thử và ngưỡng chấp nhận (`ceiling`), và lệnh cập nhật đúng với cách đã cài | Không |
 | `sqd workspace add <tên> --dir <đường-dẫn> [--claude <account>] [--codex <account>]` | Nối workspace vào hồ sơ, kèm account của từng agent (ít nhất một trong hai cờ, ADR-0031) và toolchains suy từ lockfile | Có |
 | `sqd workspace list \| show <tên>` | Xem workspace | Không |
@@ -1189,9 +1185,9 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd profile pull` | Lấy thay đổi hồ sơ, hiển thị diff, chờ chấp thuận | Có |
 | `sqd profile status \| path` | Xem hồ sơ không dùng mạng: thư mục, remote, nhánh, commit đã tin, HEAD, cây sạch hay không và số commit sau commit đã tin; `path` in đường dẫn tuyệt đối của thư mục hồ sơ, dùng được với `cd` | Không |
 | `sqd secret check` | Kiểm mọi tham chiếu bí mật giải được, không in giá trị | Không |
-| `sqd completion bash \| zsh` | In script tự hoàn thành lệnh cho shell | Không |
+| `sqd completion bash \| zsh \| fish` | In script tự hoàn thành lệnh cho shell; script gọi lệnh ẩn `__complete` của cobra (ADR-0038) | Không |
 | `sqd self uninstall [--purge] [--dry-run] [--yes]` | Gỡ công cụ, shim và dòng PATH; khôi phục mọi file đã sửa (ADR-0025) | Có |
-| `sqd which <agent>` | Giải thích shim sẽ làm gì ở thư mục hiện tại: workspace, account, binary thật, biến môi trường, và lý do. Lệnh đầu tiên cần chạy khi agent dùng nhầm account. In một câu lý do rồi bảng hai cột `workspace`, `account`, `binary`, `settings`, `args`, `env`, `reason`; workspace không cho agent là câu trả lời, thoát 0 (ADR-0015); thiếu binary agent thì vẫn giải thích, dòng `binary` ghi `(missing)`, rồi báo `dependency.missing`, thoát 4 (ADR-0031) | Không |
+| `sqd which <agent>` | Giải thích shim sẽ làm gì ở thư mục hiện tại: workspace, account, binary thật, biến môi trường, và lý do. Lệnh đầu tiên cần chạy khi agent dùng nhầm account. In một câu lý do rồi bảng hai cột `workspace`, `account`, `binary`, `settings`, `args`, `env`; mã lý do (`reason`) chỉ có trong JSON (ADR-0038); workspace không cho agent là câu trả lời, thoát 0, kèm hai dòng cách sửa: thêm khóa agent vào bảng workspace, hoặc chạy một lần với `SQUADRN_DISABLE=1` (ADR-0015, ADR-0038); thiếu binary agent thì vẫn giải thích, dòng `binary` ghi `(missing)`, rồi báo `dependency.missing`, thoát 4 (ADR-0031) | Không |
 | `sqd statusline` | In một dòng cho statusline của Claude Code: workspace và account đang dùng, đọc từ biến shim đặt; không gọi mạng, không đọc credentials. Dạng `{workspace} ({account})`; thiếu biến thì không in gì; luôn thoát 0, vì Claude Code ẩn dòng của lệnh lỗi (ADR-0015); ẩn khỏi `--help` vì Claude Code gọi nó, vẫn có trang trong `docs/reference` (ADR-0031) | Không |
 | `sqd ide vscode install \| status \| uninstall` | Tùy chọn: trỏ setting claudeCode.claudeProcessWrapper của VS Code, Insiders, VSCodium, Cursor và Windsurf tới liên kết `claude-ide` trong thư mục shim, để agent do extension khởi động dùng đúng account; chỉ sửa file settings đã có, giữ chú thích, không ghi đè giá trị người dùng tự đặt, ghi manifest theo khóa; `uninstall` chỉ gỡ giá trị còn đúng như squadrn đã ghi (ADR-0024) | Có, khi install hoặc uninstall |
 
@@ -1215,12 +1211,12 @@ Không có lệnh xóa workspace hay account khỏi hồ sơ: hồ sơ là khai 
 | Mã | Nghĩa |
 | --- | --- |
 | 0 | Thành công |
-| 1 | Lỗi khi chạy |
+| 1 | Lỗi khi chạy, hoặc người dùng trả lời không ở câu hỏi xác nhận (ADR-0038) |
 | 2 | Sai cú pháp, thiếu cờ, hoặc cần xác nhận mà không có terminal |
 | 3 | Kiểm tra phát hiện vấn đề (`doctor`, `secret check`, phương thức đăng nhập sai) |
 | 4 | Thiếu phụ thuộc (`git`, binary agent thật) |
 | 5 | Bị chính sách của workspace chặn |
-| 130 | Người dùng ngắt (Ctrl+C) |
+| 130 | Người dùng ngắt (Ctrl+C), kể cả khi đang hỏi |
 
 ## Đặc tả UX dòng lệnh
 
@@ -1303,17 +1299,24 @@ machine
   ok    git     found 2.47.1
   ok    shim    claude and codex resolve to ~/.local/share/squadrn/shims
   info  claude  version 2.1.340 (tested up to 2.1.337, accepted below 2.2.0)
-  warn  codex   version 0.180.0 (tested range 0.171.0 to 0.174.0)
+  warn  codex   codex 0.180.0 is 0.179.0 or newer, past the tested range 0.171.0 to 0.174.0
+                agent.version_untested  Run: sqd sync --force
 
 workspace acme  (~/work/acme)
   ok    claude  account acme-claude, signed in with a claude.ai subscription
   ok    plugin  squadrn-core 1.0.0 loaded, hooks point to /home/you/.local/bin/squadrn
-  ok    codex   account acme-codex, signed in with ChatGPT
-  fail  secret  pass:openai/acme-ci not found
+  fail  codex   acme-codex is not signed in
+                auth.signed_out  Run: sqd account login acme-codex
 
 1 failure, 1 warning
-Run: sqd secret check
+Next steps:
+  1. sqd account login acme-codex
+  2. sqd sync --force
 ```
+
+Dưới mỗi dòng `fail` hay `warn`, `doctor` in mã lỗi và dòng `Run:` của nó (hoặc câu giải thích khi không có lệnh sửa), thụt tới cột thông điệp; cuối output là các lệnh đó, mỗi lệnh một lần, lỗi trước cảnh báo: một lệnh thì `Next:`, nhiều lệnh thì `Next steps:` đánh số. `workspace.not_synced` chỉ báo một lần cho mỗi workspace, ở mức nặng nhất trong các file thiếu. Mỗi workspace còn có hai cảnh báo: thư mục `dir` không có trên máy (`workspace.dir_missing`), và từ đầu của `gate.command` không có trên PATH (`workspace.gate_missing`) (ADR-0038).
+
+`sqd sync` áp xong in `Next: sqd doctor`, hoặc `sqd account login <tên>` cho từng account đang dùng mà chưa đăng nhập; `--json` thêm `"dry_run": true|false` vào `data` (ADR-0038).
 
 `sqd workspace list`:
 
@@ -1340,6 +1343,7 @@ Các số phiên bản trong mẫu chỉ minh họa định dạng.
 - **Xóa dữ liệu không lấy lại được**, như `account purge`, không chấp nhận Enter hay `y`: người dùng phải gõ đủ tên account, vì thư mục đó chứa đăng nhập và lịch sử phiên. `--yes` vẫn trả lời câu hỏi này, để dòng `Run:` của `usage.confirmation_required` luôn đúng và script dùng được (ADR-0010).
 - **Không terminal:** chỉ hỏi khi cả stdin (nơi đọc câu trả lời) lẫn stderr (nơi in câu hỏi) là terminal; ngược lại, hoặc với `--json` hay `--quiet` (vì `--quiet` giấu kế hoạch đang được xác nhận), không bao giờ hỏi: thiếu `--yes` thì dừng với mã 2, dòng đầu nói lý do (`confirmation needed but --quiet hides what would change`) và dòng `Run:` nói đúng cờ cần thêm (ADR-0011).
 - **Ctrl+C khi đang hỏi:** hủy với mã 130 và in `Cancelled; nothing was changed.` chỉ khi tiến trình chưa ghi file nào; đã ghi thì chỉ thoát 130 (ADR-0011).
+- **Trả lời không, hay hết đầu vào (Ctrl+D):** in cùng câu đó khi chưa ghi gì và thoát 1, để script phân biệt được với thành công; 130 chỉ dành cho Ctrl+C (ADR-0038).
 
 ### Tiến trình
 
@@ -1349,7 +1353,7 @@ Các số phiên bản trong mẫu chỉ minh họa định dạng.
 
 ### Trợ giúp
 
-Mọi `--help` theo cùng một khuôn: một dòng mô tả, `Usage`, `Examples` (hai đến ba ví dụ thật, đặt trước danh sách cờ), `Flags`, và đường dẫn tới tài liệu. `sqd help <lệnh>` tương đương `sqd <lệnh> --help`. Gõ sai tên lệnh thì gợi ý tên gần nhất, kể cả `help`. Đường dẫn tài liệu trỏ tới thư mục `docs/reference/`, nơi mỗi lệnh có một trang `sqd_<lệnh>.md` mà `make docs` sinh từ cây lệnh; trỏ thẳng tới trang của từng lệnh thì vượt 80 cột (ADR-0027). Tên chương trình ở đầu dòng `Usage` là tên sản phẩm được tô cyan. Lệnh ẩn `__complete` mà cobra tự thêm bị coi là lệnh không biết cho tới khi `sqd completion` được làm (ADR-0014).
+Mọi `--help` theo cùng một khuôn: một dòng mô tả, `Usage`, `Examples` (hai đến ba ví dụ thật, đặt trước danh sách cờ), `Flags`, và đường dẫn tới tài liệu. `sqd help <lệnh>` tương đương `sqd <lệnh> --help`. Gõ sai tên lệnh thì gợi ý tên gần nhất, kể cả `help`. Đường dẫn tài liệu trỏ tới thư mục `docs/reference/`, nơi mỗi lệnh có một trang `sqd_<lệnh>.md` mà `make docs` sinh từ cây lệnh; trỏ thẳng tới trang của từng lệnh thì vượt 80 cột (ADR-0027). Tên chương trình ở đầu dòng `Usage` là tên sản phẩm được tô cyan. Lệnh ẩn `__complete` mà cobra tự thêm trả lời script của `sqd completion` (ADR-0038). Cờ gõ sai cũng được gợi ý cờ dài gần nhất; khi có gợi ý, dòng `Run:` là cả dòng lệnh đã sửa (ADR-0038).
 
 ```text
 Apply the profile to this machine: shims, plugin, account files.
@@ -1375,7 +1379,7 @@ Flags:
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```
 
-Mẫu help cũ vượt 80 cột, giới hạn mọi trang help phải giữ, và thiếu `--json`, `--quiet` mà bảng JSON và bảng cờ chung đã định cho `sync`. `--workspace` giới hạn thay đổi theo account và phần dọn dẹp vào các account của workspace đó cùng file tầng workspace của nó; thay đổi của máy (shim, plugin lõi) vẫn áp. Trả lời không ở câu hỏi xác nhận in `Cancelled; nothing was changed.` và thoát 0 (ADR-0021).
+Mẫu help cũ vượt 80 cột, giới hạn mọi trang help phải giữ, và thiếu `--json`, `--quiet` mà bảng JSON và bảng cờ chung đã định cho `sync`. `--workspace` giới hạn thay đổi theo account và phần dọn dẹp vào các account của workspace đó cùng file tầng workspace của nó; thay đổi của máy (shim, plugin lõi) vẫn áp. Trả lời không ở câu hỏi xác nhận in `Cancelled; nothing was changed.` và thoát 1 (ADR-0021, ADR-0038). Áp xong, hoặc không có gì để đổi, `sync` in bước tiếp: `sqd account login <tên>` cho từng account đang dùng mà chưa đăng nhập, ngược lại `sqd doctor`; JSON có thêm `"dry_run"` (ADR-0038).
 
 ```text
 error: unknown command "wokspace"
@@ -1449,6 +1453,9 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `agent.version_untested` | 1 | Phiên bản agent từ `ceiling` trở lên khi `sync` (với `doctor` chỉ là cảnh báo; ADR-0032) |
 | `agent.version_unsupported` | 1 | Phiên bản agent cũ hơn `min_version` khi `sync` (với `doctor` chỉ là cảnh báo; ADR-0032) |
 | `agent.version_unreadable` | 1 | Không đọc được phiên bản agent khi `sync` (với `doctor` chỉ là cảnh báo; ADR-0032) |
+| `agent.exec_failed` | 1 | Hệ điều hành không chạy được binary agent khi squadrn chỉ đọc phiên bản hay trạng thái đăng nhập (ADR-0038) |
+| `workspace.dir_missing` | 3 | Thư mục của workspace không có trên máy này; cảnh báo của `doctor` (ADR-0038) |
+| `workspace.gate_missing` | 3 | Chương trình đầu của `gate.command` không có trên PATH; cảnh báo của `doctor` (ADR-0038) |
 | `state.locked` | 1 | Một lệnh ghi khác đang chạy |
 | `state.invalid` | 1 | `manifest.json` hoặc `journal.json` hỏng hoặc thuộc schema mới hơn |
 | `state.no_home` | 1 | `HOME` rỗng hoặc không phải đường dẫn tuyệt đối (ADR-0011) |
@@ -1508,7 +1515,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `account.in_profile` | `account "{name}" is still in the profile` | Remove it from squadrn.toml and run sqd sync before purging its directory. | `sqd profile path` |
 | `auth.mismatch` | `{account} is signed in with {actual}, profile says {expected}` | The two methods bill and handle data differently. | `sqd account login {account}` |
 | `secret.unresolved` | `secret {ref} could not be resolved` | The {backend} backend returned an error; no value was printed. | *Unlock the backend or fix the reference in squadrn.toml; sqd secret check tests it.* |
-| `agent.version_untested` | `{agent} {version} is {ceiling} or newer, past the tested range {min} to {max}` | Behavior squadrn relies on may have changed in this version. | `sqd sync --force` after reading the squadrn release notes |
+| `agent.version_untested` | `{agent} {version} is {ceiling} or newer, past the tested range {min} to {max}` | Behavior squadrn relies on may have changed in this version; update squadrn, or read its release notes before forcing. | `sqd sync --force` |
 | `agent.version_unsupported` | `{agent} {version} is older than {min}, the oldest version squadrn supports` | Features squadrn relies on may be missing from this version. | `{agent} update` |
 | `agent.version_unreadable` | `could not read the {agent} version` | squadrn cannot check it against the tested range; sqd sync --force skips the check. | `{agent} --version` |
 | `state.locked` | `another squadrn command is changing this machine` | Only one command that writes files can run at a time. | *Wait for it to finish, then run the command again.* |
@@ -1519,7 +1526,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `state.journal_pending` | `{path} is left from an interrupted run` | squadrn finishes an interrupted run before it plans a new one, and this one is not finished yet. | `sqd sync` |
 | `state.symlink` | `{path} is a symbolic link` | squadrn does not change linked files yet, so it changed nothing. | *Replace the link with a regular file to let squadrn manage it.* |
 | `state.core_missing` | `plugin files for squadrn {version} are missing or out of date` | The shim unpacks them when a session starts; sqd sync writes them now and shows any error. | `sqd sync` |
-| `internal.unexpected` | `unexpected error: {summary}` | This is a bug in squadrn. | `sqd doctor --json`, then attach the output to a GitHub issue |
+| `internal.unexpected` | `unexpected error: {summary}` | This is a bug in squadrn; attach the output of this command to a GitHub issue. | `sqd doctor --json` |
 | `auth.identity_mismatch` | `{account} is signed in as {actual}, profile expects {expected}` | The account may have been signed in with the wrong browser session. | `sqd account login {account}` |
 | `launch.wrong_workspace` | `{dir} belongs to workspace "{target}", this session runs for "{current}"` | A session keeps the account and settings of the workspace it started in. | `cd {dir} && claude` |
 | `workspace.not_synced` | `workspace "{workspace}" is not set up on this machine` | {path} is missing; sqd sync writes it from the profile. | `sqd sync` |
@@ -1540,16 +1547,21 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `agent.version_too_old` | `{agent} {version} is older than {min}, which {feature} needs` | Workspace {workspace} turns that feature on. | `{agent} update` |
 | `auth.wif_incomplete` | `{account} lacks {name} for Workload Identity Federation` | The agent cannot sign in without it. | *Set it in the environment of the CI job.* |
 | `agent.timeout` | `{command} gave no answer within {seconds} seconds` | The doctor stops waiting so that it never hangs, and skips this check. | *Run the command yourself to see what it waits for.* |
-| `profile.not_approved` | `profile HEAD {head} is not the commit you approved ({trusted})` | Agents keep the profile you approved last, and sync stops until you review these commits. | `sqd profile pull` to review them and approve them |
+| `profile.not_approved` | `checked-out commit {head} is not the one you approved ({trusted})` | Agents keep the profile you approved last, and sync stops until you review these commits; profile pull shows them and asks to approve them. | `sqd profile pull` |
 | `profile.no_snapshot` | `no approved profile on this machine yet` | Agents and hooks run only on a profile you approved, and sync records it. | `sqd sync` |
 | `profile.uncommitted` | `profile has changes that are not committed` | Only committed changes you approve reach agents; after this commit, sqd profile pull approves it. | `git -C {dir} commit -a -m 'Update the profile'` |
 | `profile.not_synced` | `the profile in use is not the one you approved` | Agents and hooks read the copy the last sync approved; profile changes since then wait for sync. | `sqd sync` |
-| `profile.not_a_repo` | `profile at {dir} is not a Git repository` | The --commit flag records the change as a commit of the profile and approves it. | `git -C {dir} init`, then run the command again |
+| `profile.not_a_repo` | `profile at {dir} is not a Git repository` | The --commit flag records the change as a commit of the profile and approves it; make it a repository, then run the command again. | `git -C {dir} init` |
 | `profile.no_remote` | `profile at {dir} has no Git remote` | squadrn shares and pulls the profile through its remote, and never replaces a profile that exists. | `git -C {dir} remote add origin {url} && git -C {dir} push -u origin HEAD` |
 | `profile.other_remote` | `profile at {dir} already comes from {remote}` | An existing profile is never replaced, so {url} was not cloned. | `mv {dir} {dir}.old && sqd init --profile {url}` |
 | `profile.no_upstream` | `profile branch {branch} tracks no branch of {remote}` | New profile commits come from the branch it tracks, and it tracks none yet. | `git -C {dir} push -u {remote} HEAD` |
-| `profile.diverged` | `profile has local commits and new commits on {remote}` | Both follow the commit you trusted, so this is not a rewrite, but they cannot be fast-forwarded; nothing was changed. | `git -C {dir} pull --rebase`, then sqd profile pull to review the result |
+| `profile.diverged` | `profile has local commits and new commits on {remote}` | Both follow the commit you trusted, so this is not a rewrite, but they cannot be fast-forwarded; nothing was changed. Rebase, then run sqd profile pull to review the result. | `git -C {dir} pull --rebase` |
 | `profile.no_toml` | `{url} holds no squadrn.toml` | A profile repository has squadrn.toml at its root; the clone was removed. | *Check the URL, or add squadrn.toml to that repository.* |
+| `agent.exec_failed` | `could not run {agent}: {reason}` | squadrn ran it only to read its version or sign-in, so nothing was changed. | `{agent} --version` |
+| `workspace.dir_missing` | `folder {dir} of workspace "{workspace}" does not exist on this machine` | Agents use the workspace only inside that folder; clone or create it here. | `mkdir -p {dir_arg}` |
+| `workspace.gate_missing` | `gate command {command} of workspace "{workspace}" is not on PATH` | Claude skips the gate that checks its work before it stops while the program is missing. | *Install {command}, or change gate.command of the workspace in squadrn.toml.* |
+
+Dòng `Run:` luôn là một lệnh trần, chạy được nguyên văn; mọi lời giải thích về lệnh đó nằm ở dòng lý do. Với `usage.invalid` có tên gần đúng, dòng `Run:` là chính dòng lệnh người dùng gõ với tên được gợi ý thay vào chỗ tên gõ sai (`sqd account show personal-claude`); tên account hay workspace không có tên gần đúng thì là `sqd account list` hay `sqd workspace list` (ADR-0038).
 
 Một test duyệt mọi mã trong danh mục và kiểm: mã nào cũng có đủ ba phần, mọi `{tên}` trong chuỗi đều có trong `Args` khi lỗi được tạo ở mã nguồn, và chuỗi tuân luật văn phong ở mục Đặc tả UX dòng lệnh.
 
@@ -1583,8 +1595,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `uninstall.done` | `Uninstalled squadrn.` | Dòng kết quả của `self uninstall` |
 | `uninstall.keep_binary` | `The binary at {path} was not installed by install.sh; delete it the way you installed it.` | Sau khi gỡ, với binary build từ mã nguồn hay nằm ngoài thư mục cài của `install.sh` |
 | `apply.replaced` | `{path} was changed outside squadrn; it is regenerated and the old file kept in a backup` | Cảnh báo của `sync` khi sinh lại file do squadrn sinh mà người dùng đã sửa (ADR-0021) |
-| `cancelled` | `Cancelled; nothing was changed.` | Ctrl+C trước khi ghi |
+| `cancelled` | `Cancelled; nothing was changed.` | Ctrl+C, trả lời không hay đóng đầu vào trước khi ghi |
 | `hint.next` | `Next:` | Nhãn của bước tiếp theo khi không có lỗi; lệnh đi sau |
+| `hint.next_steps` | `Next steps:` | Thay `Next:` khi có từ hai bước trở lên, mỗi lệnh một dòng đánh số (ADR-0038) |
 | `hint.run` | `Run:` | Nhãn của lệnh sửa sau lỗi hoặc cảnh báo; lệnh đi sau |
 | `doctor.summary` | `{fail} failures, {warn} warnings` | Dòng cuối của `doctor` |
 | `secret.check_summary` | `{fail} of {count} secret references could not be resolved` | Dòng cuối của `secret check` khi có lỗi |
@@ -1613,6 +1626,10 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `purge.logout_first` | `The folder holds the sign-in of {account}; to sign it out first, run:` | Trước câu hỏi của `account purge`, kèm lệnh đăng xuất của agent với đúng thư mục account, vì account không còn trong hồ sơ nên `sqd account logout` không dùng được (ADR-0031) |
 | `workspace.nested` | `{dir} is inside workspace {outer}; from now on it belongs to {name}.` | `workspace add` với thư mục nằm trong workspace khác |
 | `login.done` | `{account} is signed in with {method}.` | Sau `account login` |
+| `logout.done` | `{account} is signed out.` | Sau `account logout` thành công (ADR-0038) |
+| `init.path_manual_file` | `Add this line to {file}:` | `init` không hỏi được (không terminal, hay fish), khi biết file khởi động của shell (ADR-0038) |
+| `which.allow` | `To use it here, add {agent} = "<account>" to [workspace.{workspace}] in squadrn.toml.` | `which` trong workspace không cho agent (ADR-0038) |
+| `which.disable_once` | `Or run SQUADRN_DISABLE=1 {agent} to start it once with your default account.` | Sau `which.allow` (ADR-0038) |
 | `purge.confirm` | `Type "{account}" to delete {dir}:` | Xác nhận gõ tay của `account purge` |
 | `profile.confirm` | `Apply {count} new profile commits from {remote}?` | Trước khi áp `profile pull` |
 | `profile.current` | `Profile is up to date.` | `profile pull` không có commit mới |

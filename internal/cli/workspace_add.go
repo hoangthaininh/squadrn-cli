@@ -62,7 +62,7 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	}
 	dir, err := absDir(xdg.Expand(o.dir, home))
 	if err != nil {
-		return usageWhy(cmd, msg.Text("usage.not_a_dir", map[string]string{"path": o.dir}), msg.Text("usage.why_dir", nil))
+		return usageWhy(cmd, msg.Text("usage.not_a_dir", map[string]string{"path": xdg.Abbreviate(o.dir, home)}), msg.Text("usage.why_dir", nil))
 	}
 	m, err := a.profileFolder()
 	if err != nil {
@@ -81,7 +81,7 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	}
 	outer, nested := m.Profile.WorkspaceFor(dir)
 	if nested && isRoot(m.Profile, outer, dir) {
-		return usageWhy(cmd, msg.Text("usage.same_dir", map[string]string{"path": o.dir, "name": outer.Name}), msg.Text("usage.why_same_dir", nil))
+		return usageWhy(cmd, msg.Text("usage.same_dir", map[string]string{"path": xdg.Abbreviate(o.dir, home), "name": outer.Name}), msg.Text("usage.why_same_dir", nil))
 	}
 	path, err := a.profilePath()
 	if err != nil {
@@ -119,10 +119,7 @@ func workspaceAccount(cmd *cobra.Command, prof *profile.Profile, ag profile.Agen
 	acct, ok := prof.Accounts[name]
 	if !ok {
 		detail := msg.Text("usage.unknown_account", map[string]string{"name": name})
-		if s := nearest(name, accountNames(prof, ag)); s != "" {
-			return usage(cmd, detail, s)
-		}
-		return usageWhy(cmd, detail, msg.Text("usage.why_account", nil))
+		return unknownName(cmd, detail, name, accountNames(prof, ag), msg.Text("usage.why_account", nil), "sqd account list")
 	}
 	if acct.Agent != ag {
 		return usageWhy(cmd, msg.Text("usage.wrong_agent_account", map[string]string{"name": name, "agent": string(acct.Agent)}), msg.Text("usage.why_wrong_agent", nil))

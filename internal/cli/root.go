@@ -119,7 +119,7 @@ func Execute(args []string, stdin, stdout, stderr *os.File, getenv func(string) 
 // other error is returned as it is.
 func cobraError(cmd *cobra.Command, err error) error {
 	var e *msg.Error
-	if errors.As(err, &e) || errors.As(err, new(exitCode)) || errors.Is(err, ui.ErrCancelled) {
+	if errors.As(err, &e) || errors.As(err, new(exitCode)) || errors.Is(err, ui.ErrCancelled) || errors.Is(err, ui.ErrDeclined) {
 		return err
 	}
 	if cmd.ValidateFlagGroups() == nil {
@@ -195,14 +195,52 @@ func (a *app) exit(err error, writes int64) int {
 			a.printer().Cancelled()
 		}
 		return exitInterrupted
+	case errors.Is(err, ui.ErrDeclined):
+		// A no is not an interrupt: 130 stays for Ctrl+C.
+		if state.Writes() == writes {
+			a.printer().Cancelled()
+		}
+		return exitError
 	}
 	err = withProblems(err)
-	a.printer().Error(err)
 	var e *msg.Error
 	if errors.As(err, &e) {
+		a.correct(e)
+	}
+	a.printer().Error(err)
+	if e != nil {
 		return msg.ExitCode(e.Code)
 	}
 	return exitError
+}
+
+// correct gives a usage error that suggests a name the command line with that name in place
+// of the mistyped one as the command to run; the help stays the fallback when the mistyped
+// word is not among the arguments as typed.
+func (a *app) correct(e *msg.Error) {
+	wrong, right := e.Args["wrong"], e.Args["suggestion"]
+	if e.Code != "usage.invalid" || wrong == "" || right == "" || e.Args["fix"] != "" {
+		return
+	}
+	words := make([]string, 0, len(a.args)+1)
+	words = append(words, "sqd")
+	found := false
+	for _, arg := range a.args {
+		if !found {
+			switch {
+			case arg == wrong:
+				arg, found = right, true
+			case strings.HasPrefix(wrong, "-") && strings.HasPrefix(arg, wrong+"="):
+				arg, found = right+strings.TrimPrefix(arg, wrong), true
+			case !strings.HasPrefix(wrong, "-") && strings.HasPrefix(arg, "--") && strings.HasSuffix(arg, "="+wrong):
+				arg, found = strings.TrimSuffix(arg, wrong)+right, true
+			}
+		}
+		words = append(words, shellWord(arg))
+	}
+	if found {
+		e.Args["fix"] = strings.Join(words, " ")
+	}
 }
 
 // withProblems returns a profile.invalid error with the problems of the profile attached, so
@@ -247,9 +285,7 @@ func (a *app) newRootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			if cmd.Name() == cobra.ShellCompRequestCmd {
-				// Cobra adds this hidden command on its own; shell completion has its own
-				// milestone, and until then the name is as unknown as any other.
-				return unknownCommand(cmd.Root(), []string{cmd.CalledAs()})
+				return nil // cobra's own command, which the scripts of sqd completion call
 			}
 			a.command = commandPath(cmd)
 			if home := a.getenv("SQUADRN_HOME"); home != "" && !filepath.IsAbs(home) && !hidden(cmd) {
@@ -282,7 +318,8 @@ func (a *app) newRootCmd() *cobra.Command {
 		return flagError(cmd, err)
 	})
 	root.AddCommand(a.newVersionCmd(), a.newDoctorCmd(), a.newSyncCmd(), a.newEnvCmd(), a.newRunCmd(), a.newWhichCmd(), a.newStatuslineCmd(),
-		a.newInitCmd(), a.newProfileCmd(), a.newWorkspaceCmd(), a.newAccountCmd(), a.newIDECmd(), a.newSecretCmd(), a.newSelfCmd(), a.newInternalCmd())
+		a.newInitCmd(), a.newProfileCmd(), a.newWorkspaceCmd(), a.newAccountCmd(), a.newIDECmd(), a.newSecretCmd(), a.newSelfCmd(), a.newInternalCmd(),
+		a.newCompletionCmd())
 	// Every level suggests the same way: "account lst" finds list as "lst" finds nothing else.
 	var near func(*cobra.Command)
 	near = func(c *cobra.Command) {
@@ -320,7 +357,12 @@ func flagError(cmd *cobra.Command, err error) error {
 	)
 	switch {
 	case errors.As(err, &notExist):
-		return usage(cmd, msg.Text("usage.unknown_flag", map[string]string{"flag": flagName(notExist.GetSpecifiedName(), notExist.GetSpecifiedShortnames())}), "")
+		flag := flagName(notExist.GetSpecifiedName(), notExist.GetSpecifiedShortnames())
+		detail := msg.Text("usage.unknown_flag", map[string]string{"flag": flag})
+		if s := nearFlag(cmd, notExist.GetSpecifiedName()); s != "" && notExist.GetSpecifiedShortnames() == "" {
+			return suggest(cmd, detail, flag, s)
+		}
+		return usage(cmd, detail, "")
 	case errors.As(err, &needValue):
 		return usage(cmd, msg.Text("usage.flag_needs_value", map[string]string{"flag": flagName(needValue.GetSpecifiedName(), needValue.GetSpecifiedShortnames())}), "")
 	case errors.As(err, &badValue):
@@ -353,6 +395,55 @@ func usage(cmd *cobra.Command, detail, suggestion string) error {
 		"detail":     detail,
 		"command":    commandPath(cmd),
 		"suggestion": suggestion,
+	})
+}
+
+// nearFlag is the long flag of cmd nearest to name, as --name, or "" when none is within two
+// edits or starts with name.
+func nearFlag(cmd *cobra.Command, name string) string {
+	if name == "" {
+		return ""
+	}
+	var names []string
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if !f.Hidden {
+			names = append(names, f.Name)
+		}
+	})
+	if s := nearest(name, names); s != "" {
+		return "--" + s
+	}
+	for _, n := range names {
+		if len(name) > 1 && strings.HasPrefix(n, name) {
+			return "--" + n
+		}
+	}
+	return ""
+}
+
+// suggest is usage with right suggested for the mistyped wrong; Execute makes the Run: line
+// the command as typed with right in place of wrong.
+func suggest(cmd *cobra.Command, detail, wrong, right string) error {
+	return msg.New("usage.invalid", map[string]string{
+		"detail":     detail,
+		"command":    commandPath(cmd),
+		"suggestion": right,
+		"wrong":      wrong,
+	})
+}
+
+// unknownName refuses a name the profile does not have: the nearest of names is suggested,
+// with the command corrected; without one, why says what to check and list is the command
+// that lists the names.
+func unknownName(cmd *cobra.Command, detail, name string, names []string, why, list string) error {
+	if s := nearest(name, names); s != "" {
+		return suggest(cmd, detail, name, s)
+	}
+	return msg.New("usage.invalid", map[string]string{
+		"detail":  detail,
+		"command": commandPath(cmd),
+		"why":     why,
+		"fix":     list,
 	})
 }
 
@@ -393,7 +484,7 @@ func unknownCommand(cmd *cobra.Command, args []string) error {
 		return usageWhy(cmd, msg.Text("usage.unexpected_argument", map[string]string{"name": name}), msg.Text("usage.why_argument", nil))
 	}
 	if s := suggestion(cmd, name); s != "" {
-		return usage(cmd, msg.Text("usage.unknown_command", map[string]string{"name": name}), s)
+		return suggest(cmd, msg.Text("usage.unknown_command", map[string]string{"name": name}), name, s)
 	}
 	return usageWhy(cmd, msg.Text("usage.unknown_command", map[string]string{"name": name}), msg.Text("usage.why_command", nil))
 }

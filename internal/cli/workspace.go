@@ -108,11 +108,7 @@ func (a *app) runWorkspaceShow(cmd *cobra.Command, name string) error {
 	}
 	ws, ok := m.Profile.Workspaces[name]
 	if !ok {
-		detail := msg.Text("usage.unknown_workspace", map[string]string{"name": name})
-		if s := nearest(name, slices.Collect(maps.Keys(m.Profile.Workspaces))); s != "" {
-			return usage(cmd, detail, s)
-		}
-		return usageWhy(cmd, detail, msg.Text("usage.why_workspace", nil))
+		return unknownWorkspace(cmd, m.Profile, name)
 	}
 	settings := ""
 	if ws.Claude != "" {

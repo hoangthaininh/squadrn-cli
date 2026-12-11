@@ -12,6 +12,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
+	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -136,10 +137,7 @@ func findAccount(cmd *cobra.Command, p *profile.Profile, name string) (profile.A
 		return acct, nil
 	}
 	detail := msg.Text("usage.unknown_account", map[string]string{"name": name})
-	if s := nearest(name, slices.Collect(maps.Keys(p.Accounts))); s != "" {
-		return acct, usage(cmd, detail, s)
-	}
-	return acct, usageWhy(cmd, detail, msg.Text("usage.why_account", nil))
+	return acct, unknownName(cmd, detail, name, slices.Collect(maps.Keys(p.Accounts)), msg.Text("usage.why_account", nil), "sqd account list")
 }
 
 type accountAddOptions struct {
@@ -345,9 +343,9 @@ func (a *app) confirmAppend(path, table string, dryRun bool) (bool, error) {
 		return false, err
 	}
 	if !ok {
-		p.Cancelled()
+		return false, ui.ErrDeclined
 	}
-	return ok, nil
+	return true, nil
 }
 
 // profilePath is the squadrn.toml this machine uses.

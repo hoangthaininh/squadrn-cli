@@ -182,6 +182,44 @@ func (p *Printer) Next(command string) {
 	_ = p.write(p.out, hint(p.outColor, true, msg.Escape(command))+"\n")
 }
 
+// NextSteps ends a successful result with the commands to run next, on stdout: one as a
+// "Next: <command>" line, several as a numbered "Next steps:" list. Quiet and JSON modes print
+// nothing.
+func (p *Printer) NextSteps(commands []string) {
+	if p.opts.JSON || p.opts.Quiet || len(commands) == 0 {
+		return
+	}
+	if len(commands) == 1 {
+		p.Next(commands[0])
+		return
+	}
+	var b strings.Builder
+	b.WriteString(paint(p.outColor, dim, msg.Text("hint.next_steps", nil)) + "\n")
+	for i, c := range commands {
+		fmt.Fprintf(&b, "  %d. %s\n", i+1, paint(p.outColor, cyan, msg.Escape(c)))
+	}
+	_ = p.write(p.out, b.String())
+}
+
+// Fix prints, under the Status line of a check at level, the code of e and what to do: "Run:
+// <command>", or the note when no command fixes it. It is indented to the message of the
+// Status line and follows its rules: quiet mode keeps failures only, JSON mode prints nothing.
+func (p *Printer) Fix(level string, e *msg.Error) {
+	if p.opts.JSON || (p.opts.Quiet && level != "fail") {
+		return
+	}
+	command, note := msg.RunParts(e)
+	what := msg.Escape(note)
+	if command != "" {
+		what = hint(p.outColor, false, msg.Escape(command))
+	}
+	_ = p.write(p.out, strings.Repeat(" ", statusIndent)+paint(p.outColor, dim, msg.Escape(e.Code))+"  "+what+"\n")
+}
+
+// statusIndent is the width of a Status line before its message: two spaces, the level in
+// five columns, a space, the area in seven, a space.
+const statusIndent = 16
+
 // Run ends a check that found problems with what to do about e, on stdout: "Run: <command>"
 // and its note, or the note alone when no command fixes it. Quiet and JSON modes print
 // nothing.

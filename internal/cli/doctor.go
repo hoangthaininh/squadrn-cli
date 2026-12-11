@@ -95,8 +95,9 @@ func (a *app) doctorJSON(checks []doctor.Check) error {
 	return a.printer().JSON(a.command, map[string]any{"checks": checks}, errs)
 }
 
-// printDoctor prints the checks under a heading per scope, the checks to run by hand, the
-// counts, and what to run for the first failure, else the first warning.
+// printDoctor prints the checks under a heading per scope, each problem with its code and
+// what fixes it, the checks to run by hand, the counts, and the commands that fix the
+// problems, each once.
 func (a *app) printDoctor(checks []doctor.Check, m *workspace.Machine) {
 	p := a.printer()
 	scope := ""
@@ -117,6 +118,7 @@ func (a *app) printDoctor(checks []doctor.Check, m *workspace.Machine) {
 			for _, pr := range c.Problem.Problems {
 				p.Line("    " + ui.ProblemLine(pr))
 			}
+			p.Fix(c.Level, c.Problem)
 		}
 	}
 	if m != nil {
@@ -124,7 +126,7 @@ func (a *app) printDoctor(checks []doctor.Check, m *workspace.Machine) {
 	}
 	p.Line("")
 	var fail, warn int
-	var first *msg.Error
+	var next []string
 	for _, level := range []string{doctor.LevelFail, doctor.LevelWarn} {
 		for _, c := range checks {
 			if c.Level != level || c.Problem == nil {
@@ -135,17 +137,18 @@ func (a *app) printDoctor(checks []doctor.Check, m *workspace.Machine) {
 			} else {
 				warn++
 			}
-			if first == nil {
-				first = c.Problem
+			if command, _ := msg.RunParts(c.Problem); command != "" && !slices.Contains(next, command) {
+				next = append(next, command)
 			}
 		}
 	}
-	if first == nil {
+	if fail+warn == 0 {
 		p.Line(msg.Text("doctor.clean", nil))
 		return
 	}
 	p.Line(msg.Text("doctor.summary", map[string]string{"fail": strconv.Itoa(fail), "warn": strconv.Itoa(warn)}))
-	p.Run(first)
+	// Each command once, failures first: one command often fixes several lines.
+	p.NextSteps(next)
 }
 
 // printManual lists the checks that need a session, which doctor never opens.

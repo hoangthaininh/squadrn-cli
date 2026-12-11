@@ -14,23 +14,61 @@ error: profile has 1 problem
 ```
 
 The first line says what went wrong, the second why it matters, and the third what to do,
-often as a `Run:` line with the command to run next. `sqd doctor` prints the same problems as
-`fail` or `warn` lines, one per check, and ends with the next command to run.
+often as a `Run:` line with a command you can copy and run as it is. When you mistyped a
+name, the `Run:` line is your command with the nearest name in its place. `sqd doctor` prints
+the same problems as `fail` or `warn` lines, one per check, each followed by its code and
+its fix, and ends with the commands to run next, each once:
 
-With `--json`, the code is in the `error.code` field (and in each problem of `sqd doctor
---json`), so you can find its entry here by name.
+```text
+workspace acme  (~/work/acme)
+  fail  codex   acme-codex is not signed in
+                auth.signed_out  Run: sqd account login acme-codex
+
+1 failure, 0 warnings
+Next: sqd account login acme-codex
+```
+
+With `--json`, the code is in the `code` field of each item of `errors` (see
+[JSON output](#json-output)), so you can find its entry here by name.
+
+## JSON output
+
+Every command with `--json` prints one JSON object on stdout, in the same envelope:
+
+```json
+{
+  "schema_version": 1,
+  "command": "doctor",
+  "ok": false,
+  "data": { "checks": [] },
+  "errors": [
+    { "code": "auth.signed_out", "message": "acme-codex is not signed in", "hint": "sqd account login acme-codex", "note": "" }
+  ]
+}
+```
+
+- `schema_version` changes only when the envelope or a command's `data` changes in a way that
+  breaks a script.
+- `command` is the command path after `sqd`, such as `account show`.
+- `ok` is `true` when `errors` is empty; the exit code says the same thing.
+- `data` holds the result of the command, or `null`; its keys are on the command's page in
+  [the reference](reference/sqd.md).
+- `errors` is always an array. Each error has `code` (an entry of this page), `message` (the
+  first line of the text error), `hint` (a command to run as it is, or empty) and `note` (an
+  explanation when no command fixes it, or empty). An error that counts problems, such as
+  `profile.invalid`, adds `problems`: an array of `{path, message}`.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | 0 | Success |
-| 1 | The command failed |
+| 1 | The command failed, or you answered no at a question (or closed its input with Ctrl+D) |
 | 2 | Wrong flag or argument, or a confirmation was needed and no terminal was attached |
 | 3 | A check found a problem (`sqd doctor`, `sqd secret check`, a sign-in check) |
 | 4 | A program squadrn needs is missing |
 | 5 | The workspace's policy blocked the agent |
-| 130 | Interrupted with Ctrl+C |
+| 130 | Interrupted with Ctrl+C, also at a question |
 
 ## Before anything else
 
@@ -54,10 +92,22 @@ error: <what was wrong with the command line>
 ```
 
 Exit code 2. A flag, argument or value is wrong: an unknown flag, a missing argument, a name
-with characters squadrn does not accept, or a value outside the allowed list. When the
-mistake is close to a real name, the message suggests it.
+with characters squadrn does not accept, a value outside the allowed list, or two flags that
+ask for different outputs, such as `sqd env --json --format fish`. When the mistake is close
+to a real command, flag, account or workspace, the message suggests it and the `Run:` line is
+your command with the suggestion in place:
 
-**Fix:** read the help of the command and run it again with valid arguments.
+```text
+error: unknown account "personall-claude"
+  Did you mean "personal-claude"?
+  Run: sqd account show personal-claude
+```
+
+An account or workspace name with no near match points at `sqd account list` or
+`sqd workspace list` instead.
+
+**Fix:** run the suggested command, or read the help of the command and run it again with
+valid arguments.
 
 **Check:** `sqd <command> --help`
 
@@ -122,10 +172,11 @@ error: ~/.config/squadrn/config.toml is not a valid config file: <reason>
 ```
 
 Exit code 1. `config.toml` holds the settings of this machine: `profile_dir`,
-`trusted_commit`, `require_signed`, `[ui].color`, `[log].level` and
-`[gate].default_timeout` (at most `180s`). The reason names the key and the problem; any
-other key, such as a typo like `require_sign`, is reported with its line, so a misspelled
-setting never leaves a check silently off. Because
+`trusted_commit`, `require_signed` and `[gate].default_timeout` (at most `180s`). The reason
+names the key and the problem; any other key, such as a typo like `require_sign`, is
+reported with its line, so a misspelled setting never leaves a check silently off. Earlier
+versions accepted `[ui].color` and `[log].level` without reading them; the reason now says
+they are no longer read: delete them, and use `--color` or `NO_COLOR` for color. Because
 the shim reads this file too, `claude` and `codex` stop in every workspace until it is fixed.
 The same code reports an account's `settings.json` that is not valid JSON during `sqd sync`.
 
@@ -229,8 +280,8 @@ would sign in with it.
 
 ```text
 error: claude 2.2.0 is 2.2.0 or newer, past the tested range 2.1.293 to 2.1.337
-  Behavior squadrn relies on may have changed in this version.
-  Run: sqd sync --force after reading the squadrn release notes
+  Behavior squadrn relies on may have changed in this version; update squadrn, or read its release notes before forcing.
+  Run: sqd sync --force
 ```
 
 Exit code 1 from `sqd sync`; a warning (exit code 3) from `sqd doctor`. Each squadrn release
@@ -285,6 +336,26 @@ version in another form and the agent works, run `sqd sync --force`.
 
 **Check:** `sqd doctor`
 
+### `agent.exec_failed`
+
+```text
+error: could not run claude: exec format error
+  squadrn ran it only to read its version or sign-in, so nothing was changed.
+  Run: claude --version
+```
+
+Exit code 1. squadrn started the agent only to read something from it, such as its version
+during `sqd sync` (also with `--dry-run`) or how an account is signed in after
+`sqd account login`, and the system could not run the program at all. `exec format error`
+means the file is not a program for this machine: a binary for another CPU, a download cut
+short, or a script without a `#!` line. `permission denied` means it is not executable.
+
+**Fix:** run the command on the `Run:` line, which shows the same error without squadrn;
+reinstall the agent if it fails.
+
+**Check:** `claude --version` (or `codex --version`) prints a version, then run the squadrn
+command again.
+
 ### `agent.version_too_old`
 
 ```text
@@ -322,8 +393,8 @@ for.
 
 ```text
 error: unexpected error: <summary>
-  This is a bug in squadrn.
-  Run: sqd doctor --json, then attach the output to a GitHub issue
+  This is a bug in squadrn; attach the output of this command to a GitHub issue.
+  Run: sqd doctor --json
 ```
 
 Exit code 1. Something happened that squadrn does not expect, for example the shim calling
@@ -430,8 +501,8 @@ pins the same way, and keeps the clone so you can look at it.
 
 ```text
 error: profile has local commits and new commits on origin
-  Both follow the commit you trusted, so this is not a rewrite, but they cannot be fast-forwarded; nothing was changed.
-  Run: git -C ~/.config/squadrn/profile pull --rebase, then sqd profile pull to review the result
+  Both follow the commit you trusted, so this is not a rewrite, but they cannot be fast-forwarded; nothing was changed. Rebase, then run sqd profile pull to review the result.
+  Run: git -C ~/.config/squadrn/profile pull --rebase
 ```
 
 Exit code 1 (from `sqd profile pull`). The profile folder has commits the remote does not, and
@@ -521,9 +592,9 @@ init` without `--profile`.
 ### `profile.not_approved`
 
 ```text
-error: profile HEAD 9b1d2e4f7a3c is not the commit you approved (3f2a9c1e8d0b)
-  Agents keep the profile you approved last, and sync stops until you review these commits.
-  Run: sqd profile pull to review them and approve them
+error: checked-out commit 9b1d2e4 is not the one you approved (3f2a9c1)
+  Agents keep the profile you approved last, and sync stops until you review these commits; profile pull shows them and asks to approve them.
+  Run: sqd profile pull
 ```
 
 Exit code 3 (from `sqd sync`, `account add --commit` and `workspace add --commit`; `sqd doctor`
@@ -600,8 +671,8 @@ shows the changed lines and asks before it uses them.
 
 ```text
 error: profile at ~/.config/squadrn/profile is not a Git repository
-  The --commit flag records the change as a commit of the profile and approves it.
-  Run: git -C ~/.config/squadrn/profile init, then run the command again
+  The --commit flag records the change as a commit of the profile and approves it; make it a repository, then run the command again.
+  Run: git -C ~/.config/squadrn/profile init
 ```
 
 Exit code 1, from `sqd account add --commit` and `sqd workspace add --commit`. Nothing was
@@ -674,11 +745,48 @@ error: workspace "acme" is not set up on this machine
 
 Exit code 1. The profile has the workspace, but this machine does not have its files yet:
 the account folder or the workspace settings file. This is normal right after
-`sqd workspace add`, `sqd account add` or a `sqd profile pull`.
+`sqd workspace add`, `sqd account add` or a `sqd profile pull`. `sqd doctor` reports it
+once per workspace, however many of its files are missing: a failure when a session could
+not start, a warning when only a link such as the account's `ide` folder is missing.
 
 **Fix:** run `sqd sync`.
 
 **Check:** `sqd which claude` in the workspace folder.
+
+### `workspace.dir_missing`
+
+```text
+warning: folder ~/work/acme of workspace "acme" does not exist on this machine
+  Agents use the workspace only inside that folder; clone or create it here.
+  Run: mkdir -p ~/work/acme
+```
+
+Exit code 3 (from `sqd doctor`). The profile is shared between machines, and this one does
+not have the workspace's `dir` yet, so the workspace has no effect here.
+
+**Fix:** clone the projects of the workspace into that folder, or create it with the command
+on the `Run:` line. If the folder lives elsewhere on this machine, the workspace's `dir` in
+`squadrn.toml` is wrong for it: workspaces use one path on every machine, so move the folder.
+
+**Check:** `sqd doctor`
+
+### `workspace.gate_missing`
+
+```text
+warning: gate command pnpm of workspace "acme" is not on PATH
+  Claude skips the gate that checks its work before it stops while the program is missing.
+  Install pnpm, or change gate.command of the workspace in squadrn.toml.
+```
+
+Exit code 3 (from `sqd doctor`). The first word of `gate.command` in the workspace's
+`[workspace.<name>.gate]` table is not a program on the `PATH` of this shell, so the gate
+cannot run and Claude finishes without it. A command that starts with a shell builtin, a
+variable or a relative path is not checked.
+
+**Fix:** install the program, or change `gate.command` in `squadrn.toml` to one this machine
+has.
+
+**Check:** `sqd doctor`
 
 ### `launch.wrong_workspace`
 

@@ -15,19 +15,20 @@ Examples:
   sqd doctor           Check shims, sign-ins, versions and secrets
 
 Commands:
-  account    Add, sign in, sign out, show and purge accounts
-  doctor     Check shims, sign-ins, versions and secrets; spends no tokens
-  env        Print the environment the shim sets in this folder
-  ide        Make editor extensions start agents with the workspace's account
-  init       Set up this machine: folders, the profile, the shims and PATH
-  profile    Bring in and inspect the shared profile
-  run        Run an agent with the account of this workspace
-  secret     Check the secret references of the profile
-  self       Manage the squadrn installation
-  sync       Apply the profile to this machine: shims, plugin, account files
-  version    Print the squadrn version
-  which      Explain what the shim does for an agent in this folder
-  workspace  Show and add the workspaces of the profile
+  account     Add, sign in, sign out, show and purge accounts
+  completion  Print the shell completion script for bash, zsh or fish
+  doctor      Check shims, sign-ins, versions and secrets; spends no tokens
+  env         Print the environment the shim sets in this folder
+  ide         Make editor extensions start agents with the workspace's account
+  init        Set up this machine: folders, the profile, the shims and PATH
+  profile     Bring in and inspect the shared profile
+  run         Run an agent with the account of this workspace
+  secret      Check the secret references of the profile
+  self        Manage the squadrn installation
+  sync        Apply the profile to this machine: shims, plugin, account files
+  version     Print the squadrn version
+  which       Explain what the shim does for an agent in this folder
+  workspace   Show and add the workspaces of the profile
 
 Flags:
       --color when   When to use color: auto, always or never (default auto)
@@ -40,6 +41,7 @@ Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ## Commands
 
 - [sqd account](sqd_account.md)
+- [sqd completion](sqd_completion.md)
 - [sqd doctor](sqd_doctor.md)
 - [sqd env](sqd_env.md)
 - [sqd ide](sqd_ide.md)

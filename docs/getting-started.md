@@ -65,18 +65,28 @@ the shims `claude` and `codex`. It then offers to add one line to your shell's s
 export PATH="$HOME/.local/share/squadrn/shims:$PATH"
 ```
 
-Without a terminal (in a script) and without `--yes`, it prints the line for you to add and
-changes no file. Open a new shell afterwards. From then on, typing `claude` or `codex` runs
-the shim, which picks the account for the current folder and starts the real agent.
+Without a terminal (in a script) and without `--yes`, it prints the line and the file to add
+it to, and changes no file. Open a new shell afterwards. From then on, typing `claude` or
+`codex` runs the shim, which picks the account for the current folder and starts the real
+agent.
 
-fish is not set up for you; add the shims folder yourself:
+fish is not set up for you: `init` prints the line for `~/.config/fish/config.fish`, which
+adds the shims folder:
 
 ```text
-fish_add_path ~/.local/share/squadrn/shims
+fish_add_path "$HOME/.local/share/squadrn/shims"
 ```
 
-`init` ends with the next command to run. If your team already has a profile, see
-[another machine](#another-machine) instead.
+`init` ends with the next steps to run, numbered when there are several. If your team
+already has a profile, see [another machine](#another-machine) instead.
+
+To complete `sqd` commands and flags with Tab, load the completion script
+from your shell's startup file: `source <(sqd completion zsh)` in `~/.zshrc` (after
+`compinit`), `source <(sqd completion bash)` in `~/.bashrc`, or once for fish:
+
+```sh
+sqd completion fish > ~/.config/fish/completions/sqd.fish
+```
 
 ## 3. Add an account
 
@@ -133,9 +143,11 @@ sqd sync
 
 `sync` writes the account settings, the workspace settings and the plugin squadrn loads into
 every Claude Code session, and records the approved profile the shim and the hooks read. It
-shows the plan and asks before it changes anything. It stops with
-[`profile.uncommitted`](troubleshooting.md#profileuncommitted) if you added something without
-`--commit`: commit it as the error says, approve it with `sqd profile pull`, then sync again.
+shows the plan and asks before it changes anything; answering no changes nothing and exits 1.
+It stops with [`profile.uncommitted`](troubleshooting.md#profileuncommitted) if you added
+something without `--commit`: commit it as the error says, approve it with
+`sqd profile pull`, then sync again. It ends with the next step: `sqd account login <name>`
+for each account in use that is not signed in yet, else `sqd doctor`.
 
 Each squadrn release is tested with a range of agent versions and accepts newer ones up to a
 ceiling: the next minor release of Claude Code, five minor releases ahead for Codex.
@@ -163,8 +175,18 @@ sqd doctor
 ```
 
 `doctor` checks the machine (shim first on `PATH`, agent versions) and each workspace
-(sign-in, settings, plugin). Each problem names a code with an entry in
-[troubleshooting](troubleshooting.md) and the command that fixes it.
+(its folder, sign-in, settings, plugin, gate). Under each problem it prints a code with an
+entry in [troubleshooting](troubleshooting.md) and the command that fixes it, and it ends
+with those commands, each once:
+
+```text
+workspace personal  (~/code)
+  fail  claude  personal-claude is not signed in
+                auth.signed_out  Run: sqd account login personal-claude
+
+1 failure, 0 warnings
+Next: sqd account login personal-claude
+```
 
 Then, inside a workspace folder:
 

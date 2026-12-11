@@ -72,6 +72,10 @@ var specCodes = map[string]int{
 	"profile.no_upstream":  1,
 	"profile.diverged":     1,
 	"profile.no_toml":      1,
+	// ADR 0038
+	"agent.exec_failed":      1,
+	"workspace.dir_missing":  3,
+	"workspace.gate_missing": 3,
 }
 
 func TestCatalog_CodesMatchSpec(t *testing.T) {
@@ -150,7 +154,7 @@ func TestRender_PluralFollowsCount(t *testing.T) {
 func TestRender_UnknownCodeBecomesInternalError(t *testing.T) {
 	what, why, _ := Render(&Error{Code: "no.such_code"})
 
-	if what != "unexpected error: no.such_code" || why != "This is a bug in squadrn." {
+	if what != "unexpected error: no.such_code" || why != "This is a bug in squadrn; attach the output of this command to a GitHub issue." {
 		t.Fatalf("Render(unknown) = %q, %q", what, why)
 	}
 }
@@ -172,14 +176,25 @@ func TestRender_ExplanationHasNoCommand(t *testing.T) {
 	}
 }
 
-func TestRunParts_SplitsCommandFromNote(t *testing.T) {
-	e := New("agent.version_untested", map[string]string{"agent": "claude", "version": "9", "min": "1", "max": "2"})
+func TestRunParts_BareCommand(t *testing.T) {
+	e := New("agent.version_untested", map[string]string{"agent": "claude", "version": "9", "min": "1", "max": "2", "ceiling": "3"})
 
 	command, note := RunParts(e)
 	_, _, run := Render(e)
 
-	if command != "sqd sync --force" || note != " after reading the squadrn release notes" || run != command+note {
+	if command != "sqd sync --force" || note != "" || run != command {
 		t.Fatalf("RunParts() = %q, %q; run = %q", command, note, run)
+	}
+}
+
+// A usage error can run the corrected command line instead of the help.
+func TestRunParts_UsageFix(t *testing.T) {
+	e := New("usage.invalid", map[string]string{"detail": "x", "command": "account show", "suggestion": "acme", "fix": "sqd account show acme\x1b"})
+
+	command, note := RunParts(e)
+
+	if command != `sqd account show acme\x1b` || note != "" {
+		t.Fatalf("RunParts() = %q, %q", command, note)
 	}
 }
 

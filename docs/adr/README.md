@@ -42,3 +42,4 @@ and its consequences. A record that changes an earlier decision says so.
 | 0035 | [The commit-message skill follows the repository's convention](0035-commit-message-follows-the-repository.md) |
 | 0036 | [Guard and session hardening](0036-guard-and-session-hardening.md) |
 | 0037 | [Agents and hooks run on an approved snapshot of the profile](0037-approved-profile-snapshot.md) |
+| 0038 | [Command-line UX, round two: runnable hints, completion, sharper doctor](0038-cli-ux-round-two.md) |

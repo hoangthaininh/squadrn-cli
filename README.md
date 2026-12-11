@@ -77,7 +77,6 @@ settings   ~/.local/share/squadrn/workspaces/personal/settings.json
 env        SQUADRN_WORKSPACE=personal
            CLAUDE_CONFIG_DIR=~/.local/share/squadrn/accounts/claude/personal-claude
            …
-reason     workspace
 ```
 
  [Getting started](docs/getting-started.md)
@@ -151,7 +150,7 @@ repository root and keeps it out of commits through `.git/info/exclude`.
 - [Getting started](docs/getting-started.md): from a clean machine to a first workspace.
 - [The profile](docs/profile.md): every key of `squadrn.toml` and `config.toml`.
 - [Troubleshooting](docs/troubleshooting.md): one entry per error code.
-- [Command reference](docs/reference/sqd.md): the help of every command.
+- [Command reference](docs/reference/sqd.md): the help of every command; [JSON output](docs/troubleshooting.md#json-output) describes what `--json` prints.
 - [Decisions](docs/adr/README.md): why squadrn works the way it does.
 - [Security](SECURITY.md) and [contributing](CONTRIBUTING.md).
 

@@ -63,7 +63,7 @@ func TestError_PlainErrorIsInternalUnexpected(t *testing.T) {
 
 	h.p.Error(errors.New("disk on fire"))
 
-	if got := h.stderr(t); !strings.HasPrefix(got, "error: unexpected error: disk on fire\n  This is a bug in squadrn.\n") {
+	if got := h.stderr(t); !strings.HasPrefix(got, "error: unexpected error: disk on fire\n  This is a bug in squadrn; attach the output of this command to a GitHub issue.\n") {
 		t.Fatalf("stderr = %q", got)
 	}
 }
@@ -250,9 +250,9 @@ func readFile(t *testing.T, f *os.File) string {
 func TestError_ColorsOnlyTheCommandOfTheRunLine(t *testing.T) {
 	h := newHarness(t, Options{Color: "always"}, false)
 
-	h.p.Error(msg.New("agent.version_untested", map[string]string{"agent": "claude", "version": "9", "min": "1", "max": "2"}))
+	h.p.Error(msg.New("agent.version_untested", map[string]string{"agent": "claude", "version": "9", "min": "1", "max": "2", "ceiling": "3"}))
 
-	if want := "\x1b[36msqd sync --force\x1b[0m after reading the squadrn release notes\n"; !strings.HasSuffix(h.stderr(t), want) {
+	if want := "\x1b[2mRun:\x1b[0m \x1b[36msqd sync --force\x1b[0m\n"; !strings.HasSuffix(h.stderr(t), want) {
 		t.Fatalf("stderr = %q, want suffix %q", h.stderr(t), want)
 	}
 }

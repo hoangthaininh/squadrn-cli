@@ -28,8 +28,8 @@ exec squadrn internal hook gate-typecheck
 
 # Sync refuses it rather than apply it, and points at the review.
 ! exec sqd sync --yes
-stderr '^error: profile HEAD [0-9a-f]{12} is not the commit you approved \([0-9a-f]{12}\)$'
-stderr '^  Run: sqd profile pull to review them and approve them$'
+stderr '^error: checked-out commit [0-9a-f]{7} is not the one you approved \([0-9a-f]{7}\)$'
+stderr '^  Run: sqd profile pull$'
 stdin stop.json
 exec squadrn internal hook gate-typecheck
 ! exists $HOME/work/acme/gate-ran
