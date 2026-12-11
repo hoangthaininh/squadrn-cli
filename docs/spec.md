@@ -755,6 +755,7 @@ Công cụ dùng thư mục theo chuẩn XDG trên cả Linux và macOS, để m
   backups/<thời-điểm>/                   # bản sao trước khi sửa
   approved/<khóa>/squadrn.toml           # bản chụp hồ sơ đã duyệt mà shim, launcher, hook đọc
   approved/<khóa>/commit                 # commit của bản chụp; rỗng khi hồ sơ không có trusted_commit
+  selected.json                          # account `sqd use` chọn trong pool, theo workspace và agent; 0600 (ADR-0039)
 ```
 
 `<khóa>` là 16 chữ số hex đầu của SHA-256 đường dẫn thư mục hồ sơ, nên mỗi thư mục hồ sơ có bản chụp riêng. Mọi thứ chạy agent hay hook đọc bản chụp, không bao giờ đọc thư mục hồ sơ như nó đang là; chỉ `sync` (và `init`, cho nội dung nó vừa tin) ghi bản chụp, từ nội dung đã được chấp thuận (ADR-0037).
@@ -779,6 +780,11 @@ identity = "dev@acme.com"          # tùy chọn: email phải khớp claude aut
 [account.personal-claude]          # account Max cá nhân
 agent = "claude"
 plan  = "max"
+auth  = "subscription"
+
+[account.personal-claude-2]        # account Pro cá nhân thứ hai; sqd use chọn nó khi account đầu hết hạn mức
+agent = "claude"
+plan  = "pro"
 auth  = "subscription"
 
 [account.acme-claude-ci]
@@ -817,7 +823,7 @@ timeout = "90s"
 
 [workspace.personal]
 dir    = "~/code"
-claude = "personal-claude"
+claude = ["personal-claude", "personal-claude-2"]  # pool: account đầu là mặc định (ADR-0039)
 
 [workspace.personal.agent]
 toolchains    = ["bun"]
@@ -868,6 +874,7 @@ Quy tắc kiểm khi nạp hồ sơ (ADR-0013). Mọi vấn đề được báo 
 - `[defaults].secret_backend` được giữ chỗ: giá trị vẫn được kiểm (`pass`, `keychain`, `onepassword`, `env`) để hồ sơ cũ còn hợp lệ, nhưng không mã nào đọc nó, vì mỗi tham chiếu bí mật tự ghi backend của nó; không có giá trị mặc định, và hồ sơ mẫu không ghi khóa này, vì một hồ sơ dùng chung cho máy macOS và Linux không có một giá trị đúng (ADR-0030).
 - Tên account và workspace đúng mẫu; account Claude bắt buộc có `plan`; `auth = "api-key"` bắt buộc có `secret`, và `secret` phải là tham chiếu (`pass:`, `keychain:`, `op://`, `env:`); kiểu auth khác không được có `secret`.
 - Khóa `claude` và `codex` của workspace trỏ tới account có thật và đúng agent. Agent không có khóa trong workspace thì không được phép ở đó: shim và `sqd run` dừng với mã 5.
+- Mỗi khóa đó nhận một tên account, hoặc một danh sách không rỗng các tên account của cùng agent, mỗi tên một lần: pool của workspace, account đầu là mặc định (ADR-0039). Vấn đề của một phần tử mang chỉ số của nó (`workspace.acme.claude[1]`). Một tên trần là pool một account, nên hồ sơ cũ không đổi nghĩa. `sqd use` chọn account khác trong pool cho từng máy, ghi vào `selected.json` trong thư mục state, không sửa hồ sơ; lựa chọn chỉ có hiệu lực khi account còn trong pool đã duyệt, không thì account mặc định chạy và `doctor` cảnh báo `workspace.selection_stale`. `Machine.Account` là nơi duy nhất quyết định account: shim, `run`, `env`, `which`, launcher, hook và `doctor` đều đi qua nó. `sync --workspace` ghi mọi account của pool; tầng workspace của Claude vẫn sinh từ account mặc định.
 - `policy` của workspace là một file Markdown trong `policies/` (`policies/<tên>.md`, không có thư mục con), một trong những file hồ sơ được chứa. Khi kiểm hồ sơ cùng các file của một commit (`init`, `profile pull`), file đó phải có trong commit; khi nạp hồ sơ từ đĩa (shim, `sync`) thì chỉ kiểm dạng, để shim không dừng vì một file văn bản (ADR-0030).
 - Workspace có khóa `codex` và đặt `agent.tier` cần bảng `[tier.codex]`, vì shim chọn model Codex theo bậc từ bảng đó; thiếu bảng thì là vấn đề, không âm thầm bỏ model (ADR-0030).
 - Workspace được phép lồng nhau; một thư mục thuộc workspace có thư mục là tiền tố dài nhất của nó, so theo ranh giới đường dẫn đã chuẩn hóa (nên `~/work/acme` và `~/work/acme-old` là hai thư mục khác nhau). `dir` không được chứa ký tự điều khiển. Hai workspace không được có cùng thư mục, so sau khi giải liên kết và, trên macOS, không phân biệt hoa thường. Thư mục mà máy này không giải được (thư mục cha không có quyền, một file chắn đường) được so như đã viết, không bị báo lỗi, vì một hồ sơ dùng chung cho nhiều máy. Nhờ vậy người để mọi dự án trong `~/code` vẫn gắn được riêng một thư mục khách hàng bên trong. Khóa `identity` của account, nếu có, là email mà `claude auth status` phải trả về: `account login` kiểm ngay sau khi đăng nhập, `doctor` kiểm mỗi lần chạy, để một lần đăng nhập nhầm phiên trình duyệt bị phát hiện thay vì âm thầm gắn sai danh tính.
@@ -1018,7 +1025,7 @@ Shim chỉ bắt được phiên mà người dùng gõ `claude`. Claude Code c�
 
 Tầng account vì vậy đặt `processWrapper` trỏ tới `squadrn internal launch`; Claude Code cố ý không cho đặt setting này ở tầng project. Launcher làm đúng hai việc:
 
-1. Giải workspace của thư mục làm việc như shim. Từ chối khi account Claude của workspace đó khác account đang sở hữu `CLAUDE_CONFIG_DIR`, hoặc khi phiên có biến `SQUADRN_WORKSPACE` (shim đặt, phiên con thừa kế) mà biến này nêu workspace khác. Biến chỉ là lời khai: tiến trình nào cũng đặt được, nên nó không bao giờ thay cho phép so account (ADR-0036). So theo workspace chứ không chỉ theo account, vì nhiều workspace có thể dùng chung một account nhưng mỗi workspace có quyền, tên miền, model và chính sách riêng. Khi từ chối, in một dòng lỗi `launch.wrong_workspace` ra stderr và thoát mã 1; Claude Code không khởi động tiến trình và hiện lý do (INV-10).
+1. Giải workspace của thư mục làm việc như shim. Từ chối khi account đang sở hữu `CLAUDE_CONFIG_DIR` không thuộc pool Claude của workspace đó (bất kỳ account nào trong pool, không chỉ account đang được chọn, để phiên mở trước khi `sqd use` đổi account vẫn chạy tiếp; ADR-0039), hoặc khi phiên có biến `SQUADRN_WORKSPACE` (shim đặt, phiên con thừa kế) mà biến này nêu workspace khác. Biến chỉ là lời khai: tiến trình nào cũng đặt được, nên nó không bao giờ thay cho phép so account (ADR-0036). So theo workspace chứ không chỉ theo account, vì nhiều workspace có thể dùng chung một account nhưng mỗi workspace có quyền, tên miền, model và chính sách riêng. Khi từ chối, in một dòng lỗi `launch.wrong_workspace` ra stderr và thoát mã 1; Claude Code không khởi động tiến trình và hiện lý do (INV-10).
 2. Trường hợp còn lại, `exec "$@"` ngay, giữ nguyên đối số, biến môi trường và thư mục làm việc.
 
 Kiểm trên máy thật (Claude Code 2.1.337, `docs/verification.md` mục 7) cho thấy bước 1 không đủ để giữ INV-10: Claude Code gọi launcher cho background service với thư mục làm việc là `$HOME`, và cho các tiến trình phiên "spare" chờ sẵn với thư mục làm việc là `/tmp/cc-daemon-<uid>/<id>/spare`; thư mục của phiên chỉ được gán khi spare được nhận, sau khi launcher đã chạy. Launcher vì vậy giữ bước 1 làm lớp chặn sớm cho tiến trình nào khởi động ngay trong thư mục của nó, còn INV-10 do hook `guard-workspace` của plugin lõi thực thi khi thư mục của phiên đã biết (ADR-0016): trên `UserPromptSubmit`, hook giải workspace của `cwd` trong input và so với workspace của phiên theo cùng quy tắc ở bước 1; khác thì chặn prompt bằng mã thoát 2, lý do là câu của `launch.wrong_workspace`. Phiên vào nhầm workspace vì vậy mở được nhưng không nhận được prompt nào, kể cả tin nhắn từ phiên khác. Launcher và hook dùng chung một hàm so khớp.
@@ -1100,7 +1107,7 @@ Mục này đặc tả những tính chất hệ thống phải giữ ở mọi 
 
 | Mã | Bất biến | Cách kiểm |
 | --- | --- | --- |
-| INV-1 Cách ly | Với mọi thư mục `d` thuộc workspace `W` và agent `a` có khóa trong `W`, tiến trình `a` khởi chạy qua shim từ `d` nhận thư mục cấu hình của đúng account `W.a`. Ngoài mọi workspace, môi trường không bị thay đổi. | Kịch bản nhóm `shim`; fuzz chuẩn hóa đường dẫn |
+| INV-1 Cách ly | Với mọi thư mục `d` thuộc workspace `W` và agent `a` có khóa trong `W`, tiến trình `a` khởi chạy qua shim từ `d` nhận thư mục cấu hình của đúng account `W.a`: account `sqd use` chọn trên máy này khi nó còn trong pool `W.a`, không thì account mặc định của pool (ADR-0039). Ngoài mọi workspace, môi trường không bị thay đổi. | Kịch bản nhóm `shim`; fuzz chuẩn hóa đường dẫn |
 | INV-2 Duy nhất | Mỗi thư mục được giải về đúng một workspace: workspace có thư mục là tiền tố dài nhất của nó. Kết quả không phụ thuộc thứ tự khai báo trong hồ sơ. | Test tính chất: hoán vị thứ tự các bảng và lồng ngẫu nhiên, kết quả giải không đổi |
 | INV-3 Lũy đẳng | `sync` chạy lần hai ngay sau lần một cho kế hoạch rỗng. | `sync_idempotent.txtar` |
 | INV-4 Tất định | Kế hoạch chỉ phụ thuộc hồ sơ, manifest, trạng thái file, phiên bản binary và mục Commands trong `--help` của agent; cùng đầu vào cho cùng kế hoạch, sắp theo thứ tự `Apply` rồi theo đường dẫn (ADR-0021). | Lập kế hoạch hai lần, và từ hồ sơ đảo thứ tự bảng, so từng byte (`sync_dry_run.txtar`) |
@@ -1109,7 +1116,7 @@ Mục này đặc tả những tính chất hệ thống phải giữ ở mọi 
 | INV-7 An toàn khi sập | Dừng đột ngột ở bất kỳ điểm nào trong `Apply` để mỗi file ở đúng một trong hai trạng thái cũ hoặc mới; lần chạy ghi tiếp theo tự hoàn tất hoặc báo rõ. | Test tiêm lỗi tại từng bước của `Apply` |
 | INV-8 Không đệ quy | Shim và launcher không bao giờ gọi lại chính chúng, kể cả khi agent được cài qua trình quản lý phiên bản. | `shim_no_recursion_with_version_manager.txtar` |
 | INV-9 Không mạng | Shim, launcher, hook, `sync` và `doctor` không mở kết nối mạng. `sync` chạy `claude --help` và `codex --help`; cả hai chạy xong, thoát 0, khi mạng bị chặn (Claude Code 2.1.337, codex-cli 0.171.0, `sandbox-exec` chặn mạng trên macOS; ADR-0021). | Chạy test trong network namespace rỗng trên Linux CI (`unshare -n`) |
-| INV-10 Không chạy chéo | Mọi tiến trình Claude Code khởi động trong thư mục thuộc workspace `W`, kể cả phiên nền, phiên agent view, Remote Control và teammate của agent team, chạy với cấu hình của chính `W`: thư mục cấu hình của account `W.claude` và file tầng workspace của `W`. Trường hợp ngược lại bị từ chối khởi động, kể cả khi hai workspace dùng chung một account. | `launch_refuses_cross_workspace.txtar`, test dạng bảng của `guard-workspace`, và thử thật với `claude --bg` trong thư mục của workspace khác cùng account (ADR-0016) |
+| INV-10 Không chạy chéo | Mọi tiến trình Claude Code khởi động trong thư mục thuộc workspace `W`, kể cả phiên nền, phiên agent view, Remote Control và teammate của agent team, chạy với cấu hình của chính `W`: thư mục cấu hình của một account trong pool `W.claude` và file tầng workspace của `W`. Account trong pool nhưng không phải account đang chọn vẫn được phép, để phiên mở trước khi `sqd use` đổi account không bị chặn (ADR-0039). Trường hợp ngược lại bị từ chối khởi động, kể cả khi hai workspace dùng chung một account. | `launch_refuses_cross_workspace.txtar`, `guard_workspace_allows_pool_account.txtar`, test dạng bảng của `guard-workspace`, và thử thật với `claude --bg` trong thư mục của workspace khác cùng account (ADR-0016) |
 | INV-11 Chỉ nội dung đã duyệt | Shim, launcher và mọi hook (kể cả `gate.command` của `gate-typecheck`) chỉ hành động theo bản chụp hồ sơ mà một người đã chấp thuận: commit `trusted_commit` hay commit trước nó, hoặc, với hồ sơ không có `trusted_commit`, nội dung đã được xác nhận ở `sync`. Commit lấy về bằng `git pull` thường hay chỉnh sửa chưa commit không có hiệu lực cho tới khi được duyệt và `sync` (ADR-0037). | `gate_ignores_unapproved_pull.txtar`, `shim_ignores_unapproved_edit.txtar`, `sync_local_profile_asks.txtar` |
 
 ### An toàn khi sập: nhật ký ý định
@@ -1175,6 +1182,7 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd sync` | Hội tụ máy về hồ sơ: shim, plugin lõi, thư mục account, subagent, `settings.json`; dọn những gì hồ sơ không còn khai báo, trừ thư mục account | Có |
 | `sqd env [--format sh\|fish\|json]` | In biến môi trường mà shim sẽ đặt cho thư mục hiện tại | Không |
 | `sqd run <agent> [flags] [-- args...]` (`--account <tên>`) | Như shim nhưng gọi tường minh; dùng trong CI và script. Không theo `SQUADRN_DISABLE` hay `SQUADRN_SHIM_DEPTH`; ngoài mọi workspace báo `workspace.not_found`, trừ khi có `--account` (khi đó không chèn `--settings`) (ADR-0015) | Không |
+| `sqd use [account] [--agent claude\|codex] [--reset] [--continue]` | Chọn account của workspace thư mục hiện tại trong pool của nó, chỉ trên máy này, ghi `selected.json` trong thư mục state, không sửa hồ sơ. Không đối số: liệt kê pool từng agent, đánh dấu account đang dùng và mặc định. Agent suy ra từ account; account ngoài pool là lỗi dùng sai kèm gợi ý tên gần nhất. `--reset` quay về mặc định. `--continue` sau khi đổi chạy `claude --resume <đường-dẫn>` theo đường của `sqd run`, với transcript mới nhất của thư mục hiện tại trong thư mục account dùng trước đó; không thấy thì `session.no_transcript`; Codex báo `session.resume_unsupported` (ADR-0039) | Có, chỉ `selected.json` |
 | `sqd version` | In phiên bản, khoảng phiên bản agent đã kiểm thử và ngưỡng chấp nhận (`ceiling`), và lệnh cập nhật đúng với cách đã cài | Không |
 | `sqd workspace add <tên> --dir <đường-dẫn> [--claude <account>] [--codex <account>]` | Nối workspace vào hồ sơ, kèm account của từng agent (ít nhất một trong hai cờ, ADR-0031) và toolchains suy từ lockfile | Có |
 | `sqd workspace list \| show <tên>` | Xem workspace | Không |
@@ -1187,7 +1195,7 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd secret check` | Kiểm mọi tham chiếu bí mật giải được, không in giá trị | Không |
 | `sqd completion bash \| zsh \| fish` | In script tự hoàn thành lệnh cho shell; script gọi lệnh ẩn `__complete` của cobra (ADR-0038) | Không |
 | `sqd self uninstall [--purge] [--dry-run] [--yes]` | Gỡ công cụ, shim và dòng PATH; khôi phục mọi file đã sửa (ADR-0025) | Có |
-| `sqd which <agent>` | Giải thích shim sẽ làm gì ở thư mục hiện tại: workspace, account, binary thật, biến môi trường, và lý do. Lệnh đầu tiên cần chạy khi agent dùng nhầm account. In một câu lý do rồi bảng hai cột `workspace`, `account`, `binary`, `settings`, `args`, `env`; mã lý do (`reason`) chỉ có trong JSON (ADR-0038); workspace không cho agent là câu trả lời, thoát 0, kèm hai dòng cách sửa: thêm khóa agent vào bảng workspace, hoặc chạy một lần với `SQUADRN_DISABLE=1` (ADR-0015, ADR-0038); thiếu binary agent thì vẫn giải thích, dòng `binary` ghi `(missing)`, rồi báo `dependency.missing`, thoát 4 (ADR-0031) | Không |
+| `sqd which <agent>` | Giải thích shim sẽ làm gì ở thư mục hiện tại: workspace, account (account đang chọn trong pool; dòng `pool` khi pool có hơn một account, ADR-0039), binary thật, biến môi trường, và lý do. Lệnh đầu tiên cần chạy khi agent dùng nhầm account. In một câu lý do rồi bảng hai cột `workspace`, `account`, `binary`, `settings`, `args`, `env`; mã lý do (`reason`) chỉ có trong JSON (ADR-0038); workspace không cho agent là câu trả lời, thoát 0, kèm hai dòng cách sửa: thêm khóa agent vào bảng workspace, hoặc chạy một lần với `SQUADRN_DISABLE=1` (ADR-0015, ADR-0038); thiếu binary agent thì vẫn giải thích, dòng `binary` ghi `(missing)`, rồi báo `dependency.missing`, thoát 4 (ADR-0031) | Không |
 | `sqd statusline` | In một dòng cho statusline của Claude Code: workspace và account đang dùng, đọc từ biến shim đặt; không gọi mạng, không đọc credentials. Dạng `{workspace} ({account})`; thiếu biến thì không in gì; luôn thoát 0, vì Claude Code ẩn dòng của lệnh lỗi (ADR-0015); ẩn khỏi `--help` vì Claude Code gọi nó, vẫn có trang trong `docs/reference` (ADR-0031) | Không |
 | `sqd ide vscode install \| status \| uninstall` | Tùy chọn: trỏ setting claudeCode.claudeProcessWrapper của VS Code, Insiders, VSCodium, Cursor và Windsurf tới liên kết `claude-ide` trong thư mục shim, để agent do extension khởi động dùng đúng account; chỉ sửa file settings đã có, giữ chú thích, không ghi đè giá trị người dùng tự đặt, ghi manifest theo khóa; `uninstall` chỉ gỡ giá trị còn đúng như squadrn đã ghi (ADR-0024) | Có, khi install hoặc uninstall |
 
@@ -1314,7 +1322,7 @@ Next steps:
   2. sqd sync --force
 ```
 
-Dưới mỗi dòng `fail` hay `warn`, `doctor` in mã lỗi và dòng `Run:` của nó (hoặc câu giải thích khi không có lệnh sửa), thụt tới cột thông điệp; cuối output là các lệnh đó, mỗi lệnh một lần, lỗi trước cảnh báo: một lệnh thì `Next:`, nhiều lệnh thì `Next steps:` đánh số. `workspace.not_synced` chỉ báo một lần cho mỗi workspace, ở mức nặng nhất trong các file thiếu. Mỗi workspace còn có hai cảnh báo: thư mục `dir` không có trên máy (`workspace.dir_missing`), và từ đầu của `gate.command` không có trên PATH (`workspace.gate_missing`) (ADR-0038).
+Dưới mỗi dòng `fail` hay `warn`, `doctor` in mã lỗi và dòng `Run:` của nó (hoặc câu giải thích khi không có lệnh sửa), thụt tới cột thông điệp; cuối output là các lệnh đó, mỗi lệnh một lần, lỗi trước cảnh báo: một lệnh thì `Next:`, nhiều lệnh thì `Next steps:` đánh số. `workspace.not_synced` chỉ báo một lần cho mỗi workspace, ở mức nặng nhất trong các file thiếu. Mỗi workspace còn có hai cảnh báo: thư mục `dir` không có trên máy (`workspace.dir_missing`), và từ đầu của `gate.command` không có trên PATH (`workspace.gate_missing`) (ADR-0038). Với pool (ADR-0039), account đang dùng được kiểm đầy đủ và lỗi của nó là `fail`; các account khác trong pool chỉ được kiểm đã `sync` và đã đăng nhập, lỗi là `warn`; lựa chọn của `sqd use` không còn trong pool là cảnh báo `workspace.selection_stale`.
 
 `sqd sync` áp xong in `Next: sqd doctor`, hoặc `sqd account login <tên>` cho từng account đang dùng mà chưa đăng nhập; `--json` thêm `"dry_run": true|false` vào `data` (ADR-0038).
 
@@ -1417,15 +1425,16 @@ Mọi khóa JSON dùng snake\_case, thống nhất với khóa TOML.
 | `doctor` | `checks`: mảng `{scope, level, area, message, code}`; `level` là `ok`, `info`, `warn` hoặc `fail`, `code` rỗng với `ok` và `info`; `errors` chứa mọi `warn` và `fail`, nên `ok` là `false` đúng khi mã thoát là 3 (ADR-0023) |
 | `sync` | `changes`: mảng `{action, path, account}` với `action` là `create`, `modify` hoặc `delete`, `account` là `null` với thay đổi của máy; `applied`: số thay đổi đã áp (0 với `--dry-run` hay khi không có gì); `kept`: mảng `{path, key}` những gì người dùng đã sửa nên được giữ, `key` là `null` với cả file (ADR-0021) |
 | `env` | `workspace` (`null` ngoài mọi workspace), `env`: ánh xạ tên biến sang giá trị, hoặc `null` nghĩa là bỏ đặt |
-| `workspace list` | `workspaces`: mảng `{name, dir, claude, codex}`; agent không có là `null` |
-| `workspace show` | `workspace`: `{name, dir, claude, codex, policy, client, agent, settings_file}`; `agent` gồm `toolchains`, `tier`, `model`, `effort`, `advisor`, `allow`, `domains` (ADR-0015) |
+| `workspace list` | `workspaces`: mảng `{name, dir, claude, codex, pools, in_use}`; agent không có là `null`; `claude`, `codex` là account mặc định, `pools` ánh xạ agent sang mảng pool, `in_use` ánh xạ agent sang account đang dùng trên máy này (ADR-0039) |
+| `workspace show` | `workspace`: `{name, dir, claude, codex, pools, in_use, policy, client, agent, settings_file}`; `agent` gồm `toolchains`, `tier`, `model`, `effort`, `advisor`, `allow`, `domains` (ADR-0015) |
 | `account list` | `accounts`: mảng `{name, agent, plan, auth, config_dir}`; `plan` là `null` khi không đặt |
 | `account show` | `account`: `{name, agent, plan, auth, secret, identity, config_dir, workspaces}`; `secret` là tham chiếu, không bao giờ là giá trị; khóa không đặt là `null` |
 | `profile status` | `dir`, `remote`, `branch`, `trusted_commit`, `head` (`null` khi không có), `clean`, `untrusted_commits` (số commit sau `trusted_commit`, `null` khi chưa ghim) |
 | `profile path` | `path` |
 | `ide vscode status` | `editors`: mảng `{editor, file, value, squadrn, readable}`; `value` là giá trị setting hoặc `null`; `readable` là `false` khi file không đọc được, để phân biệt với setting chưa đặt (ADR-0031) |
 | `secret check` | `secrets`: mảng `{ref, account, ok}` |
-| `which` | agent, workspace, account, real\_binary, env, args, settings\_file, reason; reason là workspace, outside\_workspace, disabled hoặc not\_allowed; real\_binary là `null` và binary\_found là `false` khi thiếu binary (ADR-0031); workspace, account, settings\_file là `null` khi không có; args là đối số shim chèn (ADR-0015) |
+| `use` | Liệt kê: `workspace`, `accounts`: mảng `{agent, account, in_use, default}`. Đổi: `workspace`, `agent`, `account`, `previous`. `--reset`: `workspace`, `accounts` ánh xạ agent sang account mặc định (ADR-0039) |
+| `which` | agent, workspace, account, pool, real\_binary, env, args, settings\_file, reason; reason là workspace, outside\_workspace, disabled hoặc not\_allowed; real\_binary là `null` và binary\_found là `false` khi thiếu binary (ADR-0031); workspace, account, settings\_file là `null` khi không có; args là đối số shim chèn (ADR-0015) |
 
 ### Danh mục mã lỗi
 
@@ -1456,6 +1465,9 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `agent.exec_failed` | 1 | Hệ điều hành không chạy được binary agent khi squadrn chỉ đọc phiên bản hay trạng thái đăng nhập (ADR-0038) |
 | `workspace.dir_missing` | 3 | Thư mục của workspace không có trên máy này; cảnh báo của `doctor` (ADR-0038) |
 | `workspace.gate_missing` | 3 | Chương trình đầu của `gate.command` không có trên PATH; cảnh báo của `doctor` (ADR-0038) |
+| `workspace.selection_stale` | 3 | Account `sqd use` chọn không còn trong pool của workspace; account mặc định chạy; cảnh báo của `doctor` (ADR-0039) |
+| `session.no_transcript` | 1 | `sqd use --continue` không thấy transcript nào của thư mục hiện tại trong account dùng trước đó, hoặc tên thư mục dự án quá 200 ký tự; account đã đổi (ADR-0039) |
+| `session.resume_unsupported` | 1 | `sqd use --continue` với account Codex; không có gì thay đổi (ADR-0039) |
 | `state.locked` | 1 | Một lệnh ghi khác đang chạy |
 | `state.invalid` | 1 | `manifest.json` hoặc `journal.json` hỏng hoặc thuộc schema mới hơn |
 | `state.no_home` | 1 | `HOME` rỗng hoặc không phải đường dẫn tuyệt đối (ADR-0011) |
@@ -1560,6 +1572,9 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `agent.exec_failed` | `could not run {agent}: {reason}` | squadrn ran it only to read its version or sign-in, so nothing was changed. | `{agent} --version` |
 | `workspace.dir_missing` | `folder {dir} of workspace "{workspace}" does not exist on this machine` | Agents use the workspace only inside that folder; clone or create it here. | `mkdir -p {dir_arg}` |
 | `workspace.gate_missing` | `gate command {command} of workspace "{workspace}" is not on PATH` | Claude skips the gate that checks its work before it stops while the program is missing. | *Install {command}, or change gate.command of the workspace in squadrn.toml.* |
+| `workspace.selection_stale` | `account {account} picked for {agent} in workspace "{workspace}" is no longer in its pool` | Sessions there use the default account {default} until you pick another one. | `cd {dir_arg} && sqd use --reset --agent {agent}` |
+| `session.no_transcript` | `no earlier claude session of {dir} found for account {account}` | The account is switched; claude --resume lists the sessions you can resume on it. | `claude --resume` |
+| `session.resume_unsupported` | `--continue is not supported for {agent} yet` | Codex resumes a session by its id or name from its own folder, not from the folder of another account. | *Switch without --continue and start a new session; the old one stays with its account.* |
 
 Dòng `Run:` luôn là một lệnh trần, chạy được nguyên văn; mọi lời giải thích về lệnh đó nằm ở dòng lý do. Với `usage.invalid` có tên gần đúng, dòng `Run:` là chính dòng lệnh người dùng gõ với tên được gợi ý thay vào chỗ tên gõ sai (`sqd account show personal-claude`); tên account hay workspace không có tên gần đúng thì là `sqd account list` hay `sqd workspace list` (ADR-0038).
 
