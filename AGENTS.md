@@ -5,7 +5,7 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
 
 ## Commands
 - make check   # gofmt, vet, golangci-lint, govulncheck, tests; must pass before any task is done
-- make test    # go test -race ./..., including testscript
+- make test    # go test -race -parallel 16 ./..., including testscript
 - make build   # goreleaser snapshot for four targets
 
 ## Rules

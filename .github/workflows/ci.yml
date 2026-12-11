@@ -204,7 +204,7 @@ jobs:
       # child processes read (testscript) are not among them.
       - name: make cover
         env:
-          GOFLAGS: -count=1 -parallel=16
+          GOFLAGS: -count=1
         run: make cover
 
       # The package times decide how long this job takes, so the slowest are listed in the job
