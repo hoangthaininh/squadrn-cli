@@ -1,0 +1,14 @@
+# An edit to squadrn.toml that nobody approved does not reach the shim: it reads the snapshot
+# sync approved, so the workspace keeps its account until the next sync (ADR 0037).
+machine
+exec sh -c 'sed "s/^claude = \"acme-claude\"$/claude = \"home-claude\"/" "$HOME/.config/squadrn/profile/squadrn.toml" > edited && cp edited "$HOME/.config/squadrn/profile/squadrn.toml"'
+grep '^claude = "home-claude"$' $HOME/.config/squadrn/profile/squadrn.toml
+cd $HOME/work/acme/api
+exec claude hello
+stdout '^CLAUDE_CONFIG_DIR=\S+/squadrn/accounts/claude/acme-claude$'
+! stderr .
+
+# Approved, as sync does, the edit applies.
+approve
+exec claude hello
+stdout '^CLAUDE_CONFIG_DIR=\S+/squadrn/accounts/claude/home-claude$'

@@ -1,6 +1,7 @@
 # login runs the agent's own command in the account's folder, without a key from the shell,
 # then checks how the account is signed in.
 fresh
+approve
 env ANTHROPIC_API_KEY=sk-ant-from-the-shell
 exec sqd account login acme-claude
 stdout '^fake claude auth login$'
@@ -37,6 +38,7 @@ stdout 'CODEX_HOME=\S+/accounts/codex/acme-codex '
 
 # An api-key account whose reference does not resolve: the secret's error, for either agent.
 exec sh -c 'printf "\n[account.ci-codex]\nagent = \"codex\"\nauth = \"api-key\"\nsecret = \"env:ACME_MISSING_KEY\"\n" >> $HOME/.config/squadrn/profile/squadrn.toml'
+approve
 ! exec sqd account login ci-codex
 stderr '^error: secret env:ACME_MISSING_KEY could not be resolved$'
 ! stdout 'fake codex'

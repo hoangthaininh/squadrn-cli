@@ -6,8 +6,14 @@ one TOML file, `squadrn.toml`, in a Git repository at `~/.config/squadrn/profile
 same accounts; it holds no secrets and no code.
 
 squadrn never rewrites the profile. `sqd account add` and `sqd workspace add` append tables
-to the end, after showing them and asking, and leave your comments and order alone. To change
-or remove something, edit the file, then run `sqd sync`.
+to the end, after showing them and asking, and leave your comments and order alone; with
+`--commit` they also commit the change and approve it. To change or remove something by hand,
+edit the file, commit it, approve the commit with `sqd profile pull`, then run `sqd sync`.
+
+Agents and hooks never read this file directly. `sqd sync` copies the content you approved
+into squadrn's state folder, and the shim, the launcher and every hook (including the gate
+command) read only that copy. An edit, or a commit that arrives by a plain `git pull`, takes
+effect only once it is approved and synced. See [Approval](#approval).
 
 ## Editor support
 
@@ -251,6 +257,28 @@ This keeps a pulled profile from running code on your machine.
   carry a signature git can verify.
 - `sqd profile status` shows the trusted commit and whether the clone is clean.
 
+## Approval
+
+What a profile commit says runs on every machine that shares it, gate commands included, so
+nothing in it takes effect until a person approves it:
+
+- `sqd profile pull` approves new commits, from the remote or made in the folder, after
+  showing their diff, and records the last one as `trusted_commit`.
+- `sqd account add --commit` and `sqd workspace add --commit` commit the table you just
+  approved and record that commit as trusted, so you do not approve your own change twice. On
+  a terminal they offer the commit when you leave the flag out. With a remote, push afterwards.
+- `sqd sync` applies only approved content: it stops with
+  [`profile.not_approved`](troubleshooting.md#profilenot_approved) when HEAD is not the trusted
+  commit or one before it, and with
+  [`profile.uncommitted`](troubleshooting.md#profileuncommitted) when `squadrn.toml`,
+  `AGENTS.md` or `policies/` have uncommitted changes. It reads the content from the commit,
+  then records it as the copy agents and hooks run on.
+- A profile folder that is not a Git repository has no trusted commit. `sqd sync` shows the
+  lines of `squadrn.toml` changed since its last sync and asks before it uses them; `--yes`
+  approves.
+- `sqd doctor` warns about uncommitted changes and about an approved commit not synced yet
+  ([`profile.not_synced`](troubleshooting.md#profilenot_synced)).
+
 ## Machine settings: `config.toml`
 
 `~/.config/squadrn/config.toml` belongs to this machine, not to the profile:
@@ -269,5 +297,5 @@ Any other key is an error that names the key and its line, so a typo such as
 `[log].level`, which earlier versions accepted without reading, are such keys now: delete
 them, and use `--color` or `NO_COLOR` for color. With
 `require_signed = true`, `sqd init --profile <url>` also checks the signature of the commit it
-pins. `sqd sync` and `sqd doctor` warn when the profile folder's HEAD is not `trusted_commit`
-or a commit before it; `sqd profile pull` reviews those commits and pins HEAD.
+pins. `sqd sync` stops, and `sqd doctor` warns, when the profile folder's HEAD is not
+`trusted_commit` or a commit before it; `sqd profile pull` reviews those commits and pins HEAD.

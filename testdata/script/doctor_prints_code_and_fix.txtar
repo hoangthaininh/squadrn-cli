@@ -5,6 +5,7 @@ fresh
 exec sqd sync --yes
 rm $HOME/work/shared
 exec sh -c 'printf "[workspace.home.gate]\ncommand = \"no-such-checker --strict\"\n" >> $HOME/.config/squadrn/profile/squadrn.toml'
+approve
 rm $HOME/.local/share/squadrn/accounts/codex/acme-codex/config.toml
 rm $HOME/.local/share/squadrn/accounts/claude/acme-claude/ide
 ! exec sqd doctor

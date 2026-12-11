@@ -93,19 +93,24 @@ sqd completion fish > ~/.config/fish/completions/sqd.fish
 Name accounts after who issues and pays for them. For a Claude Max plan of your own:
 
 ```sh
-sqd account add claude personal-claude --auth subscription --plan max
+sqd account add claude personal-claude --auth subscription --plan max --commit
 ```
 
 squadrn shows the tables it will append to `squadrn.toml` and asks first. For a new plan it
 also appends a tier table that maps `fast`, `balanced` and `deep` to models. The account gets
 its own folder under `~/.local/share/squadrn/accounts/claude/`.
 
+`--commit` commits the change in the profile repository and records it as approved. Agents
+and hooks run only on profile content someone approved, so a change that is not committed
+and approved is not applied: `sqd sync` stops and says how to commit it. On a terminal,
+squadrn offers the commit if you leave the flag out.
+
 Other kinds of accounts:
 
 ```sh
-sqd account add claude acme-claude --auth subscription --plan team
-sqd account add codex acme-codex --auth subscription
-sqd account add codex acme-codex-ci --auth api-key --secret pass:openai/acme-ci
+sqd account add claude acme-claude --auth subscription --plan team --commit
+sqd account add codex acme-codex --auth subscription --commit
+sqd account add codex acme-codex-ci --auth api-key --secret pass:openai/acme-ci --commit
 ```
 
 An API key is never stored: `--secret` is a reference to where it lives (pass, macOS
@@ -117,7 +122,7 @@ A workspace is a folder tree and the accounts its agents use. Name at least one 
 account with `--claude` or `--codex`:
 
 ```sh
-sqd workspace add personal --dir ~/code --claude personal-claude
+sqd workspace add personal --dir ~/code --claude personal-claude --commit
 ```
 
 An agent without an account in the workspace may not run there. squadrn looks for lockfiles
@@ -137,9 +142,12 @@ sqd sync
 ```
 
 `sync` writes the account settings, the workspace settings and the plugin squadrn loads into
-every Claude Code session. It shows the plan and asks before it changes anything; answering
-no changes nothing and exits 1. It ends with the next step: `sqd account login <name>` for
-each account in use that is not signed in yet, else `sqd doctor`.
+every Claude Code session, and records the approved profile the shim and the hooks read. It
+shows the plan and asks before it changes anything; answering no changes nothing and exits 1.
+It stops with [`profile.uncommitted`](troubleshooting.md#profileuncommitted) if you added
+something without `--commit`: commit it as the error says, approve it with
+`sqd profile pull`, then sync again. It ends with the next step: `sqd account login <name>`
+for each account in use that is not signed in yet, else `sqd doctor`.
 
 Each squadrn release is tested with a range of agent versions and accepts newer ones up to a
 ceiling: the next minor release of Claude Code, five minor releases ahead for Codex.
@@ -194,22 +202,18 @@ session with `claude` as usual.
 
 The profile is a Git repository at `sqd profile path`. To use it on other machines, or with
 the people who share your accounts, publish it to a repository of your own. Create an empty
-private repository on your Git host, then commit what `account add` and `workspace add`
-appended and push:
+private repository on your Git host, then push the commits `--commit` made:
 
 ```sh
-git -C "$(sqd profile path)" add squadrn.toml
-git -C "$(sqd profile path)" commit -m "Add the personal workspace"
 git -C "$(sqd profile path)" remote add origin git@github.com:you/squadrn-profile.git
 git -C "$(sqd profile path)" push -u origin HEAD
-sqd profile pull
 ```
 
-`init` recorded only the template commit as trusted, so `sqd sync` warns and `sqd doctor`
-reports [`profile.not_approved`](troubleshooting.md#profilenot_approved) for commits made in
-the folder. With nothing new on the remote, `sqd profile pull` shows those commits with their
-diff, asks, and records the last one as trusted. A profile with no remote yet works the same
-way: `pull` then only approves the commits made here.
+Commits you make by hand in the folder are not approved yet: `sqd sync` stops and `sqd doctor`
+reports [`profile.not_approved`](troubleshooting.md#profilenot_approved). With nothing new on
+the remote, `sqd profile pull` shows those commits with their diff, asks, and records the last
+one as trusted. A profile with no remote yet works the same way: `pull` then only approves
+the commits made here.
 
 ## Another machine
 
@@ -222,7 +226,9 @@ sqd init --profile git@github.com:you/squadrn-profile.git
 `init` clones the repository, checks that it holds only profile files, records the cloned
 commit as trusted (with `require_signed`, after checking its signature), and sets up the
 shims and the `PATH` line as in step 2. It then prints the next steps: sign in to each
-account (`sqd account login <name>`) and `sqd sync`; finish with `sqd doctor`.
+account (`sqd account login <name>`) and `sqd sync`; finish with `sqd doctor`. `init` also
+records the cloned commit as the approved profile agents run on, so sign-in works before the
+first sync.
 
 - **An empty repository** gets the template: `init` commits it locally, records it as
   trusted, and prints `git -C ~/.config/squadrn/profile push -u origin HEAD` as the first
@@ -235,11 +241,13 @@ account (`sqd account login <name>`) and `sqd sync`; finish with `sqd doctor`.
 
 ## Day to day
 
-- Edit `squadrn.toml` (or use `account add` and `workspace add`), run `sqd sync`, then
-  commit and push the profile as above, followed by `sqd profile pull` to approve your commit.
+- Use `account add` and `workspace add` with `--commit`, then `sqd sync`, and push. For an
+  edit by hand: commit it, run `sqd profile pull` to approve your commit, then `sqd sync`.
+  Until then agents and hooks keep the profile you approved last.
 - When the profile changed elsewhere, run `sqd profile pull`, then `sqd sync`. `pull` shows
   every new commit with its author and diff, and asks before it records the new trusted
-  commit.
+  commit. A plain `git pull` in the profile folder changes nothing agents do: `sqd sync`
+  refuses the new commits until `sqd profile pull` approves them.
 - If you committed on two machines, `pull` stops with
   [`profile.diverged`](troubleshooting.md#profilediverged): run
   `git -C "$(sqd profile path)" pull --rebase`, then `sqd profile pull` again, which reviews

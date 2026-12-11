@@ -15,7 +15,7 @@ import (
 
 type workspaceAddOptions struct {
 	dir, claude, codex string
-	dryRun             bool
+	dryRun, commit     bool
 }
 
 func (a *app) newWorkspaceAddCmd() *cobra.Command {
@@ -34,6 +34,7 @@ func (a *app) newWorkspaceAddCmd() *cobra.Command {
 	f.StringVar(&o.claude, "claude", "", msg.Text("help.flag.claude", nil))
 	f.StringVar(&o.codex, "codex", "", msg.Text("help.flag.codex", nil))
 	f.BoolVar(&o.dryRun, "dry-run", false, msg.Text("help.flag.dry_run", nil))
+	f.BoolVar(&o.commit, "commit", false, msg.Text("help.flag.commit", nil))
 	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
 	f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
 	return cmd
@@ -43,6 +44,8 @@ func (a *app) newWorkspaceAddCmd() *cobra.Command {
 // lại"): the folder must exist and the flags must name accounts of the right agent, else a
 // usage error; a name in use is workspace.exists. The profile's own rules then check the
 // whole table. Toolchains come from the lockfiles in the folder and up to two levels below.
+// With --commit, or when accepted on a terminal, the change becomes an approved commit
+// (ADR 0037).
 func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOptions) error {
 	if !profile.ValidName(name) {
 		return usageWhy(cmd, msg.Text("usage.invalid_name", map[string]string{"name": name}), msg.Text("usage.why_name", nil))
@@ -61,7 +64,7 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	if err != nil {
 		return usageWhy(cmd, msg.Text("usage.not_a_dir", map[string]string{"path": xdg.Abbreviate(o.dir, home)}), msg.Text("usage.why_dir", nil))
 	}
-	m, err := a.machine()
+	m, err := a.profileFolder()
 	if err != nil {
 		return err
 	}
@@ -89,6 +92,10 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	if err := profile.CheckAppend(path, table, a.getenv); err != nil {
 		return err
 	}
+	repo, offer, err := a.appendCommit(cmd.Context(), o.commit && !o.dryRun)
+	if err != nil {
+		return err
+	}
 	if nested {
 		p.Line(msg.Text("workspace.nested", map[string]string{"dir": p.Path(dir), "name": name, "outer": outer.Name}))
 	}
@@ -99,8 +106,8 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 		return err
 	}
 	p.Line(msg.Text("workspace.added", map[string]string{"name": name}))
-	p.Next("sqd sync")
-	return nil
+	return a.finishAppend(cmd.Context(), repo, o.commit, offer,
+		msg.Text("profile.commit_workspace", map[string]string{"name": name}), "sqd sync")
 }
 
 // workspaceAccount checks the account a flag of workspace add names: it exists and is an

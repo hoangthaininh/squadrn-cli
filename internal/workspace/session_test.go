@@ -31,7 +31,10 @@ codex = "acme-codex"
 		wantCurrent string // empty: allowed
 	}{
 		{"outside every workspace", other, map[string]string{"SQUADRN_WORKSPACE": "home"}, ""},
-		{"same workspace", acme, map[string]string{"SQUADRN_WORKSPACE": "acme"}, ""},
+		{"same workspace", acme, map[string]string{"SQUADRN_WORKSPACE": "acme", "CLAUDE_CONFIG_DIR": accountDir("acme-claude")}, ""},
+		{"workspace named by another account", acme, map[string]string{"SQUADRN_WORKSPACE": "acme", "CLAUDE_CONFIG_DIR": accountDir("home-claude")}, "home-claude"},
+		{"workspace named on the default config dir", acme, map[string]string{"SQUADRN_WORKSPACE": "acme"}, msg.Text("field.default_config_dir", nil)},
+		{"workspace named without claude", solo, map[string]string{"SQUADRN_WORKSPACE": "solo", "CLAUDE_CONFIG_DIR": accountDir("acme-claude")}, "acme-claude"},
 		{"other workspace", acme, map[string]string{"SQUADRN_WORKSPACE": "home"}, "home"},
 		{"workspace outranks the account", acme, map[string]string{"SQUADRN_WORKSPACE": "home", "CLAUDE_CONFIG_DIR": accountDir("acme-claude")}, "home"},
 		{"owner account", acme, map[string]string{"CLAUDE_CONFIG_DIR": accountDir("acme-claude")}, ""},

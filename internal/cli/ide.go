@@ -143,11 +143,20 @@ func readEditorSettings(path string) (data, value string, set, ok bool, err erro
 	return string(b), value, set, true, err
 }
 
-// writeSettings writes an editor's settings, through a link, keeping the file's mode.
-func writeSettings(path, data string) error {
+// writeSettings writes data over an editor's settings, through a link, keeping the file's
+// mode. The plan was made from before; a file the editor saved since is left as it is, with
+// state.file_changed, as Apply does.
+func writeSettings(path, before, data string) error {
 	target := path
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		target = resolved
+	}
+	cur, err := os.ReadFile(target) //nolint:gosec // the user's editor settings
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return msg.IOError(msg.Text("io.read", nil), path, err)
+	}
+	if err != nil || string(cur) != before {
+		return msg.New("state.file_changed", map[string]string{"path": path})
 	}
 	mode := fs.FileMode(0o644)
 	if fi, err := os.Stat(target); err == nil {
@@ -171,8 +180,7 @@ func (a *app) runIDEInstall(dryRun bool) error {
 		return err
 	}
 	defer release()
-	type edit struct{ path, data string }
-	var edits []edit
+	var edits []editorEdit
 	found := 0
 	for _, e := range a.vscodeSettings(s.home) {
 		data, value, set, ok, err := readEditorSettings(e.path)
@@ -198,7 +206,7 @@ func (a *app) runIDEInstall(dryRun bool) error {
 			p.WarnLine(msg.Text("ide.unreadable", map[string]string{"file": p.Path(e.path)}))
 			continue
 		}
-		edits = append(edits, edit{e.path, out})
+		edits = append(edits, editorEdit{e.path, data, out})
 	}
 	if found == 0 {
 		p.Line(msg.Text("ide.none_found", nil))
@@ -233,7 +241,7 @@ func (a *app) runIDEInstall(dryRun bool) error {
 		return err
 	}
 	for _, e := range edits {
-		if err := writeSettings(e.path, e.data); err != nil {
+		if err := writeSettings(e.path, e.before, e.data); err != nil {
 			return err
 		}
 		m.RecordKey(e.path, vscodeWrapperKey, []byte(s.value))
@@ -259,8 +267,7 @@ func (a *app) runIDEUninstall(dryRun bool) error {
 		return err
 	}
 	defer release()
-	type edit struct{ path, data string }
-	var edits []edit
+	var edits []editorEdit
 	var forget []string
 	kept := 0
 	for _, e := range a.vscodeSettings(s.home) {
@@ -289,7 +296,7 @@ func (a *app) runIDEUninstall(dryRun bool) error {
 		if err != nil {
 			return err
 		}
-		edits = append(edits, edit{e.path, out})
+		edits = append(edits, editorEdit{e.path, data, out})
 	}
 	if len(edits) == 0 && len(forget) == 0 {
 		if kept > 0 {
@@ -321,7 +328,7 @@ func (a *app) runIDEUninstall(dryRun bool) error {
 		m.ForgetKey(path, vscodeWrapperKey)
 	}
 	for _, e := range edits {
-		if err := writeSettings(e.path, e.data); err != nil {
+		if err := writeSettings(e.path, e.before, e.data); err != nil {
 			return err
 		}
 		m.ForgetKey(e.path, vscodeWrapperKey)

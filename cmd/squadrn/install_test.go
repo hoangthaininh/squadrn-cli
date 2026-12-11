@@ -563,3 +563,156 @@ func TestInstall_InstallDirWithSlash(t *testing.T) {
 		t.Errorf("stdout:\n%s", stdout)
 	}
 }
+
+// TestInstall_PathHintUsesHome writes the PATH line for a startup file with $HOME for a
+// folder under HOME, and the absolute path for any other, a sibling of HOME included.
+func TestInstall_PathHintUsesHome(t *testing.T) {
+	r := goodRelease(t)
+	e := newInstallEnv(t, "/bin/sh", r)
+	tests := []struct{ dir, want string }{
+		{"", `  export PATH="$HOME/.local/bin:$PATH"` + "\n"},
+		{filepath.Join(e.home, "my bin"), `  export PATH="$HOME/my bin:$PATH"` + "\n"},
+		{filepath.Join(e.work, "tools"), `  export PATH="` + filepath.Join(e.work, "tools") + `:$PATH"` + "\n"},
+		{e.home + "2/bin", `  export PATH="` + e.home + `2/bin:$PATH"` + "\n"},
+	}
+	for _, tt := range tests {
+		var env []string
+		dir := filepath.Join(e.home, ".local", "bin")
+		if tt.dir != "" {
+			env, dir = []string{"SQUADRN_INSTALL_DIR=" + tt.dir}, tt.dir
+		}
+		stdout, stderr, err := e.run(env...)
+		if err != nil {
+			t.Fatalf("install.sh into %q: %v\n%s\n%s", tt.dir, err, stdout, stderr)
+		}
+		if !strings.Contains(stdout, dir+" is not on your PATH. Add this line to your shell's startup file:\n"+tt.want) ||
+			!strings.Contains(stdout, "Next: "+dir+"/sqd init --template\n") {
+			t.Errorf("into %q, stdout:\n%s\nwant the line:\n%s", tt.dir, stdout, tt.want)
+		}
+	}
+}
+
+// TestInstall_PicksTheNativeBuildUnderRosetta: a shell under Rosetta reports x86_64 on an
+// Apple silicon Mac, and sysctl.proc_translated says so; the arm64 build is installed.
+func TestInstall_PicksTheNativeBuildUnderRosetta(t *testing.T) {
+	// What the system's own sysctl answers, for the case with none on PATH.
+	native := "amd64"
+	if out, err := exec.Command("/usr/sbin/sysctl", "-n", "sysctl.proc_translated").Output(); err == nil && strings.TrimSpace(string(out)) == "1" {
+		native = "arm64"
+	}
+	tests := []struct {
+		name, os, sysctl, want string
+		rosetta                bool
+	}{
+		{name: "translated", os: "Darwin", sysctl: "echo 1", want: "darwin_arm64", rosetta: true},
+		{name: "native x86_64", os: "Darwin", sysctl: "echo 0", want: "darwin_amd64"},
+		{name: "sysctl fails", os: "Darwin", sysctl: "exit 1", want: "darwin_" + native, rosetta: native == "arm64"},
+		{name: "no sysctl on PATH", os: "Darwin", want: "darwin_" + native, rosetta: native == "arm64"},
+		{name: "linux", os: "Linux", sysctl: "echo 1", want: "linux_amd64"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := goodRelease(t)
+			e := newInstallEnv(t, "/bin/sh", r)
+			e.write("uname", "#!/bin/sh\ncase \"$1\" in -s) echo "+tt.os+" ;; *) echo x86_64 ;; esac\n")
+			if tt.sysctl != "" {
+				e.write("sysctl", "#!/bin/sh\n[ \"$*\" = '-n sysctl.proc_translated' ] || exit 2\n"+tt.sysctl+"\n")
+			}
+			stdout, stderr, err := e.run()
+			if err != nil {
+				t.Fatalf("install.sh: %v\n%s\n%s", err, stdout, stderr)
+			}
+			want := "squadrn_" + releaseVersion + "_" + tt.want + ".tar.gz"
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			got := ""
+			for _, path := range r.requests {
+				if strings.HasSuffix(path, ".tar.gz") {
+					got = filepath.Base(path)
+				}
+			}
+			if got != want {
+				t.Errorf("downloaded %q, want %q", got, want)
+			}
+			if said := strings.Contains(stdout, "This shell runs under Rosetta; installing the arm64 build.\n"); said != tt.rosetta {
+				t.Errorf("Rosetta line printed = %v, want %v:\n%s", said, tt.rosetta, stdout)
+			}
+		})
+	}
+}
+
+// TestInstall_KnowsAnSqdLinkedToSquadrn: an sqd that links to a file named squadrn is another
+// squadrn install, such as Homebrew's, and says so; any other sqd is another program. Either
+// way it stays, and this squadrn is installed under its full name.
+func TestInstall_KnowsAnSqdLinkedToSquadrn(t *testing.T) {
+	tests := []struct {
+		name   string
+		inDir  bool   // the sqd is in the install folder, else elsewhere on PATH
+		target string // the sqd link's target; "" for a regular file
+		stderr string // after the sqd's path
+	}{
+		{name: "link in the folder", inDir: true, target: "/opt/homebrew/Cellar/squadrn/1.0.0/bin/squadrn",
+			stderr: " links to another squadrn, /opt/homebrew/Cellar/squadrn/1.0.0/bin/squadrn, which sqd keeps running; this one is installed as squadrn only"},
+		{name: "other program in the folder", inDir: true, target: "/usr/local/bin/sqd-tool",
+			stderr: " is another program; squadrn is installed as squadrn only"},
+		{name: "file in the folder", inDir: true,
+			stderr: " is another program; squadrn is installed as squadrn only"},
+		{name: "link on PATH", target: "../Cellar/squadrn/1.0.0/bin/squadrn",
+			stderr: " is another squadrn install, such as Homebrew's, which sqd keeps running; this one is installed as squadrn only"},
+		{name: "other program on PATH", target: "../tools/squadrn-old",
+			stderr: " is another program named sqd; squadrn is installed as squadrn only"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newInstallEnv(t, "/bin/sh", goodRelease(t))
+			bin := filepath.Join(e.home, ".local", "bin")
+			where := e.bin
+			if tt.inDir {
+				where = bin
+			}
+			if err := os.MkdirAll(where, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			sqd := filepath.Join(where, "sqd")
+			if tt.target != "" {
+				if !tt.inDir {
+					// command -v finds only a link whose target runs.
+					target := filepath.Join(where, tt.target)
+					if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					//nolint:gosec // G306: a program on PATH is executable
+					if err := os.WriteFile(target, []byte("#!/bin/sh\n"), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.Symlink(tt.target, sqd); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				//nolint:gosec // G306: a program on PATH is executable
+				if err := os.WriteFile(sqd, []byte("#!/bin/sh\necho another sqd\n"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stdout, stderr, err := e.run("PATH=" + bin + ":" + e.bin + ":/usr/bin:/bin")
+			if err != nil {
+				t.Fatalf("install.sh: %v\n%s\n%s", err, stdout, stderr)
+			}
+			if !strings.Contains(stderr, "warning: "+sqd+tt.stderr+"\n") {
+				t.Errorf("stderr:\n%s\nwant:\nwarning: %s%s", stderr, sqd, tt.stderr)
+			}
+			if got, _ := os.Readlink(sqd); got != tt.target {
+				t.Errorf("sqd now links to %q, want %q", got, tt.target)
+			}
+			if !tt.inDir {
+				if _, err := os.Lstat(filepath.Join(bin, "sqd")); err == nil {
+					t.Error("made an sqd link next to another sqd on PATH")
+				}
+			}
+			if !strings.Contains(stdout, "Next: squadrn init --template\n") {
+				t.Errorf("stdout:\n%s", stdout)
+			}
+		})
+	}
+}

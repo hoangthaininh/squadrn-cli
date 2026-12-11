@@ -52,7 +52,8 @@ A security review found places where squadrn ran or printed more than a user wou
   would set. `sqd env` and `sqd which` show the `unset` lines.
 - **Hook input.** Input a hook cannot read follows the hook's panic policy: guard-bash and the
   gate let the event pass, guard-workspace blocks with `hook.bad_input`.
-- **Approved profile.** `sqd sync` warns, and `sqd doctor` reports, the new code
+- **Approved profile.** (Superseded in part by ADR 0037: sync now refuses, and agents and
+  hooks read an approved snapshot.) `sqd sync` warns, and `sqd doctor` reports, the new code
   `profile.not_approved` (exit 3) when the profile HEAD is neither `trusted_commit` nor a
   commit before it. With nothing new upstream, `sqd profile pull` checks the commits from
   `trusted_commit` to HEAD, shows them with their diff, asks `profile.confirm_local` and pins

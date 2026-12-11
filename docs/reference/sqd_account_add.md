@@ -15,6 +15,7 @@ Examples:
 Flags:
       --auth method   Sign-in method: subscription, api-key or wif
       --color when    When to use color: auto, always or never (default auto)
+      --commit        Commit the change to the profile and approve it
       --dry-run       Show changes without making them
   -h, --help          Show help for this command
       --no-color      Same as --color never

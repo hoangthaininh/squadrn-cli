@@ -178,8 +178,12 @@ func TestApply_RefusesWhileJournalPending(t *testing.T) {
 
 	err := f.plan().Apply(m, ApplyOptions{Stamp: stamp})
 
-	if err == nil {
-		t.Fatal("Apply ran over a pending journal; Recover must run first")
+	var me *msg.Error
+	if !errors.As(err, &me) || me.Code != "state.journal_pending" || me.Args["path"] != filepath.Join(f.stateDir, journalFile) {
+		t.Fatalf("Apply() = %v, want state.journal_pending: Recover must run first", err)
+	}
+	if got := content(t, f.keep); got != "keep-old" {
+		t.Errorf("%s = %q, want it untouched", f.keep, got)
 	}
 }
 

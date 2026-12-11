@@ -142,7 +142,7 @@ func findAccount(cmd *cobra.Command, p *profile.Profile, name string) (profile.A
 
 type accountAddOptions struct {
 	auth, plan, secret string
-	dryRun             bool
+	dryRun, commit     bool
 }
 
 func (a *app) newAccountAddCmd() *cobra.Command {
@@ -161,6 +161,7 @@ func (a *app) newAccountAddCmd() *cobra.Command {
 	f.StringVar(&o.plan, "plan", "", msg.Text("help.flag.plan", nil))
 	f.StringVar(&o.secret, "secret", "", msg.Text("help.flag.secret", nil))
 	f.BoolVar(&o.dryRun, "dry-run", false, msg.Text("help.flag.dry_run", nil))
+	f.BoolVar(&o.commit, "commit", false, msg.Text("help.flag.commit", nil))
 	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
 	f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
 	return cmd
@@ -181,12 +182,14 @@ func agentAndName(cmd *cobra.Command, args []string) error {
 // check the flags, refuse a name in use, check that an API key's reference resolves, show
 // the table, ask, append through profile.AppendTable, then make the account's folder. A
 // Claude plan the profile has no tier table for gets one in the same append (ADR 0027).
+// With --commit, or when accepted on a terminal, the change becomes an approved commit
+// (ADR 0037).
 func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o accountAddOptions) error {
 	acct, err := accountFromFlags(cmd, ag, name, o)
 	if err != nil {
 		return err
 	}
-	m, err := a.machine()
+	m, err := a.profileFolder()
 	if err != nil {
 		return err
 	}
@@ -217,6 +220,10 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 	if err := profile.CheckAppend(path, table, a.getenv); err != nil {
 		return err
 	}
+	repo, offer, err := a.appendCommit(cmd.Context(), o.commit && !o.dryRun)
+	if err != nil {
+		return err
+	}
 	if ok, err := a.confirmAppend(path, table, o.dryRun); err != nil || !ok {
 		return err
 	}
@@ -229,8 +236,9 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 	}
 	p.Line(msg.Text("account.added", map[string]string{"name": name}))
 	// The order of the docs: accounts, then the workspaces that use them, sync, login.
-	p.Next("sqd workspace add <name> --dir <path> --" + string(ag) + " " + name)
-	return nil
+	return a.finishAppend(cmd.Context(), repo, o.commit, offer,
+		msg.Text("profile.commit_account", map[string]string{"name": name}),
+		"sqd workspace add <name> --dir <path> --"+string(ag)+" "+name)
 }
 
 // accountFromFlags checks the flags of account add before anything is read or written, so a

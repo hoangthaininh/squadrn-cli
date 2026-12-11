@@ -70,7 +70,8 @@ type uninstallPlan struct {
 	state    bool         // the state folder was there before this run
 }
 
-type editorEdit struct{ path, data string }
+// editorEdit is a planned write of an editor's settings: data, planned from before.
+type editorEdit struct{ path, before, data string }
 
 // runSelfUninstall undoes what squadrn did to the machine (INV-5): it restores or deletes
 // every file in the manifest that still holds what squadrn wrote, takes its line out of the
@@ -159,7 +160,7 @@ func (a *app) runSelfUninstall(ctx context.Context, o uninstallOptions) error {
 		return err
 	}
 	for _, e := range u.editors {
-		if err := writeSettings(e.path, e.data); err != nil {
+		if err := writeSettings(e.path, e.before, e.data); err != nil {
 			return err
 		}
 		m.ForgetKey(e.path, vscodeWrapperKey)
@@ -260,7 +261,7 @@ func (a *app) planUninstall(dirs xdg.Dirs, m *state.Manifest, o uninstallOptions
 			u.claude = append(u.claude, dir)
 		}
 	}
-	u.binary = installedBinary(installMethod(version, executable()), executable(), a.installDir(dirs))
+	u.binary = installedBinary(installMethod(version, executable()), executable(), a.installDir())
 	return u, nil
 }
 
@@ -282,17 +283,20 @@ func (u *uninstallPlan) editor(e state.Entry) error {
 	if err != nil {
 		return err
 	}
-	u.editors = append(u.editors, editorEdit{e.Path, out})
+	u.editors = append(u.editors, editorEdit{e.Path, data, out})
 	return nil
 }
 
 // installDir is the folder install.sh installs into: SQUADRN_INSTALL_DIR as it is now, or
-// ~/.local/bin.
-func (a *app) installDir(dirs xdg.Dirs) string {
+// ~/.local/bin; "" when HOME is not an absolute path, so no folder is taken for it.
+func (a *app) installDir() string {
 	if dir := a.getenv("SQUADRN_INSTALL_DIR"); filepath.IsAbs(dir) {
 		return dir
 	}
-	home, _ := xdg.Home(a.getenv)
+	home, err := xdg.Home(a.getenv)
+	if err != nil {
+		return ""
+	}
 	return filepath.Join(home, ".local", "bin")
 }
 

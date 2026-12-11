@@ -1,0 +1,62 @@
+# sync --workspace cleans up only what belongs to that workspace: a stale file of one of its
+# accounts goes, while the files of a workspace and an account dropped from the profile stay
+# for a full sync.
+fresh
+cp $WORK/agents.md $HOME/.config/squadrn/profile/AGENTS.md
+exec sqd sync --yes
+exists $HOME/.local/share/squadrn/accounts/codex/acme-codex/AGENTS.md
+exists $HOME/.local/share/squadrn/accounts/claude/globex-claude/agents/Explore.md
+exists $HOME/.local/share/squadrn/workspaces/globex/settings.json
+
+rm $HOME/.config/squadrn/profile/AGENTS.md
+cp $WORK/profile.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --workspace acme --yes
+stdout '^  - ~/.local/share/squadrn/accounts/codex/acme-codex/AGENTS.md$'
+! stdout 'squadrn/(accounts|workspaces)/.*globex'
+! exists $HOME/.local/share/squadrn/accounts/codex/acme-codex/AGENTS.md
+exists $HOME/.local/share/squadrn/accounts/claude/globex-claude/agents/Explore.md
+exists $HOME/.local/share/squadrn/workspaces/globex/settings.json
+exec sqd sync --workspace acme --yes
+stdout '^Nothing to change\.$'
+
+# A full sync then cleans up the rest.
+exec sqd sync --yes
+stdout '^  - ~/.local/share/squadrn/workspaces/globex/settings.json$'
+! exists $HOME/.local/share/squadrn/accounts/claude/globex-claude/agents/Explore.md
+! exists $HOME/.local/share/squadrn/workspaces/globex/settings.json
+
+-- agents.md --
+Run the tests before every commit.
+-- profile.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.home-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.acme-codex]
+agent = "codex"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "acme-claude"
+codex  = "acme-codex"
+[workspace.acme.agent]
+tier = "fast"
+[workspace.shared]
+dir    = "~/work/shared"
+claude = "acme-claude"
+[workspace.home]
+dir    = "~/code"
+claude = "home-claude"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+[tier.codex]
+fast = "gpt-6-luna"
+balanced = "gpt-6.2-sol"
+deep = "gpt-6.2-sol"

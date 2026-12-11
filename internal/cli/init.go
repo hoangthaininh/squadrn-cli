@@ -117,6 +117,9 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	if err := config.Set(configPath, keys...); err != nil {
 		return err
 	}
+	if err := a.initSnapshot(ctx, dirs); err != nil {
+		return err
+	}
 	if err := initShims(dirs, self, a.getenv("PATH")); err != nil {
 		return err
 	}
@@ -137,6 +140,28 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	}
 	p.NextSteps(next)
 	return nil
+}
+
+// initSnapshot records the profile init just trusted as the snapshot agents and hooks run
+// on, so they work before the first sync (ADR 0037). A profile with a trusted commit gives
+// the content of that commit, when HEAD is approved and clean; sync reports the reason
+// otherwise. A profile without one is trusted once, here, as its commit would be: only when
+// no snapshot exists yet, since a later edit is approved by sync.
+func (a *app) initSnapshot(ctx context.Context, dirs xdg.Dirs) error {
+	r, err := a.profileRepo()
+	if err != nil {
+		return err
+	}
+	if r.cfg.TrustedCommit == "" {
+		if _, ok, err := state.ReadSnapshot(dirs.State, r.dir); err != nil || ok {
+			return err
+		}
+	}
+	src, err := a.approvedContent(ctx, r)
+	if err != nil {
+		return nil //nolint:nilerr // left for sync, which stops with the same error and its fix
+	}
+	return writeSnapshot(dirs.State, r.dir, src)
 }
 
 // initDependencies stops without git and warns about a missing agent, or on Linux about

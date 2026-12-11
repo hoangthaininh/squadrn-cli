@@ -2,7 +2,9 @@
 # with no tier table gets one in the same append, shown before it is written.
 fresh
 rm $HOME/.config/squadrn
+rm $WORK/fake/git
 env SHELL=/bin/sh
+env GIT_CONFIG_NOSYSTEM=1
 exec sqd init --template --yes
 
 exec sqd account add claude acme-claude --auth subscription --plan max --dry-run

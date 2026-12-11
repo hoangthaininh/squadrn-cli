@@ -2,6 +2,7 @@ package hook
 
 import (
 	"context"
+	"errors"
 	"path"
 	"slices"
 	"strings"
@@ -21,6 +22,7 @@ const (
 	maxCommand    = 64 << 10 // longer commands are blocked: checking them would cost too much
 	maxDepth      = 8        // levels of sh -c, eval and here-documents fed to a shell
 	maxUnwrap     = 16       // wrappers peeled off one command, as in sudo env timeout rm
+	maxResync     = 64       // parse errors one script may recover from before it is blocked
 	guardDeadline = 3 * time.Second
 )
 
@@ -84,24 +86,116 @@ func (c *checker) block(reason string) {
 	}
 }
 
-// script checks shell source at a nesting depth. Statements before a syntax error are still
-// checked: bash runs the lines before the one it cannot parse.
+// script checks shell source at a nesting depth. A syntax error does not end the check: a
+// shell runs what comes before and, for a mistake found only when a part is expanded, what
+// comes after, and zsh syntax that bash rejects runs in zsh, the shell Claude Code often
+// uses. So the source is parsed as bash, then as zsh, and past an error in both the check
+// resumes at the next ;, &, | or newline (ADR 0036).
 func (c *checker) script(src string, depth int) {
 	if depth > maxDepth {
 		c.block(msg.Text("hook.bash.too_deep", nil))
 		return
 	}
-	p := syntax.NewParser(syntax.Variant(syntax.LangBash))
-	for stmt, err := range p.StmtsSeq(strings.NewReader(src)) {
-		if err != nil {
-			c.unparsed = true
+	for resyncs := 0; ; resyncs++ {
+		stmts, at := parse(src)
+		for _, stmt := range stmts {
+			c.walk(stmt, depth)
+			if c.reason != "" {
+				return
+			}
+		}
+		if at < 0 {
 			return
 		}
-		c.walk(stmt, depth)
-		if c.reason != "" {
+		c.unparsed = true
+		next := resync(src, at)
+		if next < 0 {
 			return
+		}
+		if resyncs == maxResync {
+			c.block(msg.Text("hook.bash.too_broken", nil))
+			return
+		}
+		src = src[next:]
+	}
+}
+
+// dialects are tried in order; the first that parses the whole source wins.
+var dialects = []syntax.LangVariant{syntax.LangBash, syntax.LangZsh}
+
+// parse returns the statements of src and -1, or, when no dialect parses all of it, the
+// statements before the error of the dialect that got furthest and the error's offset.
+func parse(src string) ([]*syntax.Stmt, int) {
+	var best []*syntax.Stmt
+	bestAt := -1
+	for _, lang := range dialects {
+		stmts, at := parseAs(src, lang)
+		if at < 0 {
+			return stmts, -1
+		}
+		if at > bestAt {
+			best, bestAt = stmts, at
 		}
 	}
+	return best, bestAt
+}
+
+// parseAs parses src in one dialect. A parser that panics, as the experimental zsh support
+// might, counts as an error after the statements it returned.
+func parseAs(src string, lang syntax.LangVariant) (stmts []*syntax.Stmt, at int) {
+	end := func() int {
+		if len(stmts) == 0 {
+			return 0
+		}
+		return int(stmts[len(stmts)-1].End().Offset())
+	}
+	defer func() {
+		if recover() != nil {
+			at = end()
+		}
+	}()
+	p := syntax.NewParser(syntax.Variant(lang))
+	for stmt, err := range p.StmtsSeq(strings.NewReader(src)) {
+		if err != nil {
+			return stmts, max(errorOffset(err), end())
+		}
+		stmts = append(stmts, stmt)
+	}
+	return stmts, -1
+}
+
+func errorOffset(err error) int {
+	var pos syntax.Pos
+	var pe syntax.ParseError
+	var le syntax.LangError
+	switch {
+	case errors.As(err, &pe):
+		pos = pe.Pos
+	case errors.As(err, &le):
+		pos = le.Pos
+	}
+	if !pos.IsValid() {
+		return 0
+	}
+	return int(pos.Offset())
+}
+
+// separators are where checking resumes after a syntax error.
+const separators = ";&|\n"
+
+// resync returns where checking resumes after an error at offset at: past the first run of
+// separators at or after it, or -1 when none follows.
+func resync(src string, at int) int {
+	at = min(at, len(src))
+	i := strings.IndexAny(src[at:], separators)
+	if i < 0 {
+		return -1
+	}
+	i += at
+	for i < len(src) && strings.IndexByte(separators, src[i]) >= 0 {
+		i++
+	}
+	return i
 }
 
 func (c *checker) walk(node syntax.Node, depth int) {
@@ -174,15 +268,33 @@ func rawText(w *syntax.Word) string {
 }
 
 func (c *checker) decl(d *syntax.DeclClause) {
-	if d.Variant == nil || d.Variant.Value != "export" {
+	if d.Variant == nil {
 		return
 	}
+	variant := d.Variant.Value
+	if variant != "export" && variant != "declare" && variant != "typeset" {
+		return
+	}
+	var options string
 	for _, a := range d.Args {
-		if !a.Naked || a.Name != nil || a.Value == nil || wordArg(a.Value).value != "-p" {
+		if !a.Naked || a.Name != nil || a.Value == nil {
+			return // a name: prints or sets that variable only
+		}
+		v := wordArg(a.Value)
+		if !v.known || !strings.HasPrefix(v.value, "-") {
 			return
 		}
+		options += v.value[1:]
 	}
-	c.block(msg.Text("hook.bash.print_env", nil))
+	// export prints the exported variables with no argument or -p only; declare and typeset
+	// print every variable bare, with -p, or the exported ones with -x.
+	dumps := strings.Trim(options, "p") == ""
+	if variant != "export" {
+		dumps = options == "" || strings.ContainsAny(options, "px")
+	}
+	if dumps {
+		c.block(msg.Text("hook.bash.print_env", nil))
+	}
 }
 
 // call checks one simple command, after peeling off the wrappers that run another command.
@@ -190,6 +302,10 @@ func (c *checker) call(words []*syntax.Word, depth int) {
 	cmd := resolve(args(words))
 	if cmd.printsEnv {
 		c.block(msg.Text("hook.bash.print_env", nil))
+		return
+	}
+	if cmd.fetches {
+		c.block(msg.Text("hook.bash.pipe_shell", nil))
 		return
 	}
 	if isShell(cmd.name) {
@@ -215,18 +331,33 @@ func (c *checker) call(words []*syntax.Word, depth int) {
 // resolvesSecret reports a run of squadrn internal secret-resolve, which prints an API key
 // whenever stdout is a pipe: squadrn or sqd by any path with secret-resolve among its
 // arguments, or any program, such as one named by a variable, given both internal and
-// secret-resolve (ADR 0029).
+// secret-resolve (ADR 0029). A word that cannot be known after internal may be
+// secret-resolve, and so may the words xargs appends, so those block too (ADR 0036).
 func resolvesSecret(cmd command) bool {
+	ours := cmd.name == "squadrn" || cmd.name == "sqd"
 	words := map[string]bool{}
+	internal, unknownFirst, unknownAfter, knownSub, first := false, false, false, false, true
 	for _, a := range cmd.argv[1:] {
-		if a.known {
+		option := a.known && strings.HasPrefix(a.value, "-")
+		if !a.known {
+			unknownAfter = unknownAfter || internal || unknownFirst
+			unknownFirst = unknownFirst || first
+		} else {
 			words[a.value] = true
+			internal = internal || a.value == "internal"
+			knownSub = knownSub || !option && a.value != "internal"
 		}
+		first = first && option
 	}
-	if !words["secret-resolve"] {
-		return false
+	switch {
+	case words["secret-resolve"]:
+		return ours || internal
+	case unknownAfter && (internal || unknownFirst):
+		return ours || cmd.name == "" && internal
+	case cmd.viaXargs && ours:
+		return !knownSub
 	}
-	return cmd.name == "squadrn" || cmd.name == "sqd" || words["internal"]
+	return false
 }
 
 // command is a simple command with its wrappers peeled off.
@@ -235,6 +366,8 @@ type command struct {
 	argv      []arg
 	scripts   []string // shell source the wrappers run: env -S, eval
 	printsEnv bool
+	fetches   bool // eval runs what a download prints, as in eval "$(curl ...)"
+	viaXargs  bool // xargs appends words read from stdin
 }
 
 func resolve(argv []arg) command {
@@ -260,7 +393,15 @@ func resolve(argv []arg) command {
 				return cmd // only looks the name up
 			}
 			rest = skipOptions(rest, "", nil)
-		case "nohup":
+		case "nohup", "builtin":
+		case "setsid":
+			rest = skipOptions(rest, "", nil)
+		case "stdbuf":
+			rest = skipOptions(rest, "ioe", []string{"--input", "--output", "--error"})
+		case "caffeinate":
+			rest = skipOptions(rest, "tw", nil)
+		case "busybox":
+			// busybox runs the applet its first argument names, as in busybox sh -c.
 		case "nice":
 			rest = skipOptions(rest, "n", []string{"--adjustment"})
 		case "exec":
@@ -272,6 +413,7 @@ func resolve(argv []arg) command {
 			}
 		case "xargs":
 			rest = skipXargs(rest)
+			cmd.viaXargs = true
 		case "env":
 			var ok bool
 			if rest, ok = skipEnv(rest, &cmd); !ok {
@@ -280,6 +422,8 @@ func resolve(argv []arg) command {
 		case "eval":
 			if src, ok := joined(rest); ok {
 				cmd.scripts = append(cmd.scripts, src)
+			} else {
+				cmd.fetches = slices.ContainsFunc(rest, func(a arg) bool { return !a.known && downloads(a.word) })
 			}
 			return cmd
 		default:
@@ -440,12 +584,25 @@ func rule(name string, rest []arg) string {
 				return msg.Text("hook.bash.dd_device", nil)
 			}
 		}
+		for _, a := range rest {
+			if in, ok := strings.CutPrefix(a.value, "if="); ok && secretFile(arg{value: in, known: a.known}) {
+				return msg.Text("hook.bash.secret_file", nil)
+			}
+		}
 	case name == "chmod" || name == "chown":
 		if recursive(rest, "R", "--recursive", false) && anyTarget(rest, isRoot) {
 			return msg.Text("hook.bash.chmod_root", nil)
 		}
 	case name == "printenv":
 		if !slices.ContainsFunc(rest, func(a arg) bool { return !strings.HasPrefix(a.text(), "-") }) {
+			return msg.Text("hook.bash.print_env", nil)
+		}
+	case name == "set":
+		if len(rest) == 0 { // set alone prints every variable
+			return msg.Text("hook.bash.print_env", nil)
+		}
+	case name == "ps":
+		if psShowsEnv(rest) {
 			return msg.Text("hook.bash.print_env", nil)
 		}
 	case name == "source" || name == ".":
@@ -486,7 +643,51 @@ func fedDownload(a arg) bool {
 	return false
 }
 
-func isShell(name string) bool { return name == "sh" || name == "bash" || name == "zsh" }
+func isShell(name string) bool {
+	switch name {
+	case "sh", "bash", "zsh", "dash", "ksh", "mksh", "ash":
+		return true
+	}
+	return false
+}
+
+// stdinPaths name the standard input as a file, as in source /dev/stdin.
+var stdinPaths = []string{"/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
+
+func isStdin(a *arg) bool { return a != nil && a.known && slices.Contains(stdinPaths, a.value) }
+
+// psShowsEnv reports a ps that prints the environment of processes: the e of the BSD
+// syntax, as in ps eww or ps auxe, or -E on macOS. A value such as -o user is skipped.
+func psShowsEnv(rest []arg) bool {
+	const dashValue, bsdValue = "CGgOopqstUukN", "oOptUk"
+	for i := 0; i < len(rest); i++ {
+		s := rest[i].text()
+		dash := strings.HasPrefix(s, "-")
+		switch {
+		case strings.HasPrefix(s, "--"):
+			if !strings.Contains(s, "=") && i+1 < len(rest) && !strings.HasPrefix(rest[i+1].text(), "-") {
+				i++
+			}
+			continue
+		case !letters(strings.TrimPrefix(s, "-")):
+			continue // a pid, a list or a value
+		}
+		cluster, withValue := s, bsdValue
+		if dash {
+			cluster, withValue = s[1:], dashValue
+		}
+		if j := strings.IndexAny(cluster, withValue); j >= 0 {
+			if j == len(cluster)-1 {
+				i++ // the value is the next word
+			}
+			cluster = cluster[:j]
+		}
+		if dash && strings.ContainsRune(cluster, 'E') || !dash && strings.ContainsRune(cluster, 'e') {
+			return true
+		}
+	}
+	return false
+}
 
 // shellArgs is how a shell was asked to get its script.
 type shellArgs struct {
@@ -572,11 +773,14 @@ func readsScript(s *syntax.Stmt) bool {
 		return false
 	}
 	cmd := resolve(args(call.Args))
+	if cmd.name == "source" || cmd.name == "." {
+		return len(cmd.argv) > 1 && isStdin(&cmd.argv[1])
+	}
 	if !isShell(cmd.name) {
 		return false
 	}
 	sh := shellScript(cmd.argv[1:])
-	return sh.stdin && sh.inline == nil
+	return sh.stdin && sh.inline == nil || isStdin(sh.file)
 }
 
 // downloads reports whether a node runs curl or wget anywhere inside it.
@@ -665,13 +869,31 @@ func harmlessDevice(dev string) bool {
 
 func anySecret(rest []arg) bool { return slices.ContainsFunc(rest, secretFile) }
 
-// secretFile matches the patterns of the Read deny rules: .env*, *.pem and *.key.
+// secretFile matches the patterns of the Read deny rules: .env*, *.pem and *.key, and a
+// glob that would name such a file, as .en? or *.p?m, unless it names ordinary files too,
+// as * does.
 func secretFile(a arg) bool {
 	if !a.known {
 		return false
 	}
 	base := path.Base(a.text())
-	return strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key")
+	if strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key") {
+		return true
+	}
+	if !strings.ContainsAny(base, "*?[") {
+		return false
+	}
+	matches := func(names ...string) bool {
+		return slices.ContainsFunc(names, func(name string) bool {
+			ok, err := path.Match(base, name)
+			return err == nil && ok
+		})
+	}
+	if matches("main.go", "README", "notes.txt", ".gitignore") {
+		return false
+	}
+	// A glob matches a leading dot only when it spells one.
+	return strings.HasPrefix(base, ".") && matches(".env", ".env.local") || matches("server.pem", "server.key")
 }
 
 // What a git push does that guard-bash blocks.
@@ -681,47 +903,178 @@ const (
 	pushDelete
 )
 
+// pushOptions are the long options of git push, which git accepts abbreviated to any
+// unique prefix; valued take a value, in the next word unless written with =.
+var pushOptions = []string{
+	"all", "branches", "mirror", "tags", "follow-tags", "atomic", "dry-run", "porcelain", "delete",
+	"prune", "verbose", "quiet", "progress", "force", "force-with-lease", "force-if-includes",
+	"set-upstream", "thin", "receive-pack", "exec", "repo", "recurse-submodules", "verify", "signed",
+	"push-option", "ipv4", "ipv6", "no-verify",
+}
+
+var pushValued = []string{"receive-pack", "exec", "repo", "recurse-submodules", "push-option"}
+
+// gitLong returns the option of names that s, a word after --, spells in full or as a
+// unique prefix, and whether it was negated with no-; "" when it spells none or several,
+// which git refuses.
+func gitLong(s string, names []string) (string, bool) {
+	s, _, _ = strings.Cut(s, "=")
+	if slices.Contains(names, s) {
+		return s, false
+	}
+	match := func(s string) string {
+		found := ""
+		for _, n := range names {
+			if strings.HasPrefix(n, s) {
+				if found != "" {
+					return ""
+				}
+				found = n
+			}
+		}
+		return found
+	}
+	if name := match(s); name != "" {
+		return name, false
+	}
+	if rest, ok := strings.CutPrefix(s, "no-"); ok && rest != "" {
+		if slices.Contains(names, rest) {
+			return rest, true
+		}
+		return match(rest), true
+	}
+	return "", false
+}
+
 // push reports a git push that deletes remote refs (--delete, -d, --mirror, --prune, or a
-// :branch refspec after the remote), else one that forces (--force, -f or a +refspec) with
-// no --force-with-lease, else pushPlain.
+// :branch refspec after the remote), else one that forces (--force or -f, even with a
+// lease, since --force applies to every ref the lease does not name, or a +refspec without
+// a lease), else pushPlain. Long options count abbreviated as git reads them, and -c
+// settings that make a push mirror or force count as the option would (ADR 0036).
 func push(rest []arg) int {
+	globals := gitConfig(rest)
 	rest = skipOptions(rest, "Cc", []string{"--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path"})
+	if len(rest) > 0 {
+		if alias, ok := globals.aliases[rest[0].text()]; ok && rest[0].known {
+			return push(append(alias, rest[1:]...))
+		}
+	}
 	if len(rest) == 0 || rest[0].text() != "push" {
 		return pushPlain
 	}
-	force, lease, del, operands := false, false, false, 0
-	for _, a := range rest[1:] {
-		s := a.text()
+	force, lease, del, plus := false, false, globals.deletes, globals.plus
+	deletes := map[string]bool{}
+	operands, dashes := 0, false
+	for i := 1; i < len(rest); i++ {
+		s := rest[i].text()
 		switch {
-		case s == "--force":
-			force = true
-		case s == "--force-with-lease" || strings.HasPrefix(s, "--force-with-lease="):
-			lease = true
-		case s == "--delete" || s == "--mirror" || s == "--prune":
-			del = true
-		case strings.HasPrefix(s, "--"):
-		case strings.HasPrefix(s, "-") && len(s) > 1:
-			cluster, _, _ := strings.Cut(s[1:], "o") // -o takes the rest as its value
+		case s == "--" && !dashes:
+			dashes = true
+		case strings.HasPrefix(s, "--") && !dashes:
+			name, negated := gitLong(s[2:], pushOptions)
+			switch name {
+			case "force":
+				force = !negated
+			case "force-with-lease":
+				lease = !negated
+			case "delete", "mirror", "prune":
+				deletes[name] = !negated
+			}
+			if slices.Contains(pushValued, name) && !negated && !strings.Contains(s, "=") {
+				i++
+			}
+		case strings.HasPrefix(s, "-") && len(s) > 1 && !dashes:
+			cluster, value, valued := strings.Cut(s[1:], "o") // -o takes the rest as its value
 			force = force || strings.ContainsRune(cluster, 'f')
-			del = del || strings.ContainsRune(cluster, 'd')
+			deletes["delete"] = deletes["delete"] || strings.ContainsRune(cluster, 'd')
+			if valued && value == "" {
+				i++
+			}
 		case strings.HasPrefix(s, "+") && len(s) > 1:
-			force = true
+			plus = true
 		default:
 			operands++
 			del = del || operands > 1 && strings.HasPrefix(s, ":") && len(s) > 1
 		}
 	}
 	switch {
-	case del:
+	case del || deletes["delete"] || deletes["mirror"] || deletes["prune"]:
 		return pushDelete
-	case force && !lease:
+	case force || plus && !lease:
 		return pushForce
 	}
 	return pushPlain
 }
 
+// gitSettings is what git -c settings change for a push.
+type gitSettings struct {
+	deletes bool             // remote.<name>.mirror is true, or a push refspec deletes
+	plus    bool             // a remote.<name>.push refspec forces
+	aliases map[string][]arg // alias.<name> that runs a git command
+}
+
+// gitConfig reads the -c settings before git's subcommand.
+func gitConfig(rest []arg) gitSettings {
+	g := gitSettings{aliases: map[string][]arg{}}
+	for i := 0; i < len(rest); i++ {
+		s := rest[i].text()
+		var setting string
+		switch {
+		case s == "-c" && i+1 < len(rest):
+			i++
+			if !rest[i].known {
+				continue
+			}
+			setting = rest[i].value
+		case strings.HasPrefix(s, "-c") && rest[i].known:
+			setting = s[2:]
+		case s == "-C" || s == "--git-dir" || s == "--work-tree" || s == "--namespace" || s == "--config-env" || s == "--exec-path":
+			i++
+			continue
+		case strings.HasPrefix(s, "-"):
+			continue
+		default:
+			return g
+		}
+		key, value, _ := strings.Cut(setting, "=")
+		parts := strings.Split(key, ".")
+		section, last := strings.ToLower(parts[0]), strings.ToLower(parts[len(parts)-1])
+		switch {
+		case section == "remote" && len(parts) >= 3 && last == "mirror":
+			g.deletes = g.deletes || gitTrue(value)
+		case section == "remote" && len(parts) >= 3 && last == "push":
+			g.plus = g.plus || strings.HasPrefix(value, "+")
+			g.deletes = g.deletes || strings.HasPrefix(value, ":") && len(value) > 1
+		case section == "alias" && len(parts) == 2 && !strings.HasPrefix(value, "!"):
+			var words []arg
+			for _, w := range strings.Fields(value) {
+				words = append(words, arg{value: w, known: true})
+			}
+			if len(words) > 0 {
+				g.aliases[parts[1]] = words
+			}
+		}
+	}
+	return g
+}
+
+// gitTrue reads a git boolean as true: no value, true, yes, on or a number other than 0.
+func gitTrue(v string) bool {
+	switch strings.ToLower(v) {
+	case "", "true", "yes", "on":
+		return true
+	case "false", "no", "off", "0":
+		return false
+	}
+	return strings.Trim(v, "0123456789") == "" && strings.Trim(v, "0") != ""
+}
+
 // fileReaders print or copy the files they are given.
-var fileReaders = []string{"cat", "less", "more", "head", "tail", "cp", "base64", "xxd", "od", "strings", "hexdump"}
+var fileReaders = []string{
+	"cat", "less", "more", "head", "tail", "cp", "base64", "xxd", "od", "strings", "hexdump",
+	"tac", "nl", "rev", "sort", "uniq", "cut", "fold", "fmt", "column", "pr", "paste", "comm", "join",
+	"diff", "sdiff", "cmp", "bat", "batcat", "view", "zcat",
+}
 
 // filter is how a program that takes a pattern or a program before its files reads options.
 type filter struct {

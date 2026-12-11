@@ -60,7 +60,7 @@ func TestPlan_DisableRunsTheAgentUnchanged(t *testing.T) {
 // Step 2: a nested shim counts the hop and does not resolve again, even without a profile.
 func TestPlan_DepthIncrementsAndSkipsResolve(t *testing.T) {
 	f := newFixture(t)
-	if err := os.Remove(filepath.Join(f.dirs.Config, "profile", "squadrn.toml")); err != nil {
+	if err := os.Remove(f.snapshot()); err != nil {
 		t.Fatal(err)
 	}
 	for in, want := range map[string]string{"1": "2", "2": "3", "junk": "2", "-4": "2"} {
@@ -172,13 +172,20 @@ func TestPlan_OutsideAnyWorkspaceKeepsTheAccountEnv(t *testing.T) {
 
 func TestPlan_ProfileProblemsStopTheShim(t *testing.T) {
 	f := newFixture(t)
-	path := filepath.Join(f.dirs.Config, "profile", "squadrn.toml")
-	f.write(path, "schema = 1\n[account.Bad]\n", 0o600)
+	f.write(f.snapshot(), "schema = 1\n[account.Bad]\n", 0o600)
 	pr, _ := f.process("claude", "elsewhere")
 	if err := pr.run(); codeOf(err) != "profile.invalid" {
 		t.Errorf("broken profile: %v", err)
 	}
-	if err := os.Remove(path); err != nil {
+	// ADR 0037: without the snapshot sync writes, the shim stops even outside workspaces,
+	// whatever the profile folder holds; without a profile at all, it says so.
+	if err := os.Remove(f.snapshot()); err != nil {
+		t.Fatal(err)
+	}
+	if err := pr.run(); codeOf(err) != "profile.no_snapshot" {
+		t.Errorf("no snapshot: %v", err)
+	}
+	if err := os.Remove(filepath.Join(f.dirs.Config, "profile", "squadrn.toml")); err != nil {
 		t.Fatal(err)
 	}
 	if err := pr.run(); codeOf(err) != "profile.not_found" {
@@ -244,6 +251,42 @@ func TestPlan_SetsAndUnsetsTheCredentialEnv(t *testing.T) {
 		if call.env[k] != v {
 			t.Errorf("%s = %q, want %q", k, call.env[k], v)
 		}
+	}
+}
+
+// A session started from another session's command keeps that session's variables only
+// when it stays in the same workspace and account.
+func TestPlan_UnsetsTheParentSessionOnAnotherAccount(t *testing.T) {
+	parent := map[string]string{
+		"CLAUDECODE": "1", "CLAUDE_CODE_CHILD_SESSION": "1", "CLAUDE_CODE_SESSION_ID": "s1",
+		"CLAUDE_CODE_BRIDGE_SESSION_ID": "session_1", "CLAUDE_CODE_MESSAGING_SOCKET": "/tmp/inbox.sock",
+		"CLAUDE_CODE_MESSAGING_TOKEN": "t", "CLAUDE_EFFORT": "high",
+	}
+	for _, tt := range []struct {
+		name, workspace, account, dir string
+		kept                          bool
+	}{
+		{"another account", "acme", "acme-claude", "code/app", false},
+		{"another workspace on the same account", "acme", "acme-claude", "work/acme-old", false},
+		{"no squadrn parent", "", "", "work/acme", false},
+		{"same workspace and account", "acme", "acme-claude", "work/acme/api", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			maps.Copy(f.env, parent)
+			f.env["SQUADRN_WORKSPACE"] = tt.workspace
+			if tt.account != "" {
+				f.env["CLAUDE_CONFIG_DIR"] = agent.AccountDir(f.dirs, accountNamed(tt.account))
+			}
+			pr, call := f.process("claude", tt.dir)
+			mustRun(t, pr)
+			for k, v := range parent {
+				got, ok := call.env[k]
+				if tt.kept && got != v || !tt.kept && ok {
+					t.Errorf("%s = %q (set %v), kept %v", k, got, ok, tt.kept)
+				}
+			}
+		})
 	}
 }
 

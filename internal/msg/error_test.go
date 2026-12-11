@@ -36,6 +36,7 @@ var specCodes = map[string]int{
 	"state.no_home":               1,
 	"state.io_failed":             1,
 	"state.file_changed":          1,
+	"state.journal_pending":       1,
 	"state.symlink":               1,
 	"state.core_missing":          1,
 	"internal.unexpected":         1,
@@ -60,6 +61,11 @@ var specCodes = map[string]int{
 	"agent.timeout":             3,
 	// sqd sync and sqd doctor (ADR 0029)
 	"profile.not_approved": 3,
+	// the approved snapshot (ADR 0037)
+	"profile.no_snapshot": 1,
+	"profile.uncommitted": 1,
+	"profile.not_synced":  3,
+	"profile.not_a_repo":  1,
 	// sqd init and sqd profile pull (ADR 0030)
 	"profile.no_remote":    1,
 	"profile.other_remote": 1,
