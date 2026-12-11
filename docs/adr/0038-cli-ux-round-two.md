@@ -29,7 +29,10 @@ accepted `[ui].color` and `[log].level` and read neither.
   mkdir -p <dir>`) and `workspace.gate_missing` (the first word of `gate.command` is not on
   `PATH`; shell syntax, builtins and relative paths are not checked).
 - **`profile.not_approved`** reads `checked-out commit <head> is not the one you approved
-  (<trusted>)`, with 7-character hashes as in `sqd profile status`.
+  (<trusted>)`, with 7-character hashes as in `sqd profile status` and the `Committed`
+  line of `--commit` (ADR-0037). `profile.not_a_repo` follows the bare-command rule too, and
+  the next steps after `account add` or `workspace add` without `--commit` (commit, approve,
+  then the next command) print as one numbered list.
 - **Declining exits 1.** No, Ctrl+D or end of input at a question prints `Cancelled; nothing
   was changed.` when nothing was written, and exits 1. 130 stays for Ctrl+C.
 - **`sync` ends with the next step:** `sqd account login <name>` for each account in use that
