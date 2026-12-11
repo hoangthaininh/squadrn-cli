@@ -73,8 +73,10 @@ input and dropped it. Codex has no such feed.
 - The first turn after a switch has no prompt cache, so it costs more of the new account's
   limit.
 - Codex has no status line feed, so Codex accounts have no readings.
-- Claude Code sends `rate_limits` only to claude.ai subscribers; accounts signed in another way
-  never have readings.
+- Claude Code sends `rate_limits` only to claude.ai Pro, Max and Ultra subscribers, or behind a
+  Claude apps gateway with a spend limit (statusline, "Rate limit usage"). Team and Enterprise
+  seats are not listed, so they may never have readings: the pool and `sqd use` still work for
+  them, without figures or a suggestion. Check on a Team session once.
 - A user who keeps their own statusLine gets no readings for that account unless their script
   pipes its input to `sqd statusline`.
 - New strings: `statusline.separator`, `statusline.five_hour`, `statusline.seven_day`,
