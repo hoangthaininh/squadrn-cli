@@ -67,13 +67,15 @@ func peel(args []string, self string) []string {
 	return args
 }
 
-// allowed checks the working directory against the session (workspace.CheckSession).
+// allowed checks the working directory against the session (workspace.CheckSession). The
+// profile is found through the session's account, so a process started with another $HOME
+// is still checked against this install's profile (ADR 0043).
 func (pr process) allowed() error {
-	home, err := xdg.Home(pr.Getenv)
+	home, dirs, err := xdg.Session(pr.Getenv)
 	if err != nil {
 		return msg.New("state.no_home", nil)
 	}
-	m, err := workspace.Load(xdg.DirsFor(home, pr.Getenv), home, pr.Getenv, "")
+	m, err := workspace.Load(dirs, home, pr.Getenv, "")
 	if err != nil {
 		return err
 	}

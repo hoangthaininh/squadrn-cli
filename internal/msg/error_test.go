@@ -39,6 +39,7 @@ var specCodes = map[string]int{
 	"state.journal_pending":       1,
 	"state.symlink":               1,
 	"state.core_missing":          1,
+	"state.anchor_stale":          1,
 	"internal.unexpected":         1,
 	"auth.identity_mismatch":      3,
 	"launch.wrong_workspace":      1,

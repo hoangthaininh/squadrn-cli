@@ -146,7 +146,7 @@ func (a *app) runSecretResolve(cmd *cobra.Command, name string) error {
 	if !stdoutIsPipe(a.stdout) {
 		return usageWhy(cmd, msg.Text("usage.secret_not_pipe", nil), msg.Text("usage.why_secret_not_pipe", nil))
 	}
-	m, err := a.machine()
+	m, err := a.sessionMachine()
 	if err != nil {
 		return err
 	}

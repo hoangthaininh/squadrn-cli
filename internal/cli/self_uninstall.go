@@ -185,6 +185,12 @@ func (a *app) runSelfUninstall(ctx context.Context, o uninstallOptions) error {
 			return msg.IOError(msg.Text("io.delete", nil), dir, err)
 		}
 	}
+	// The record of squadrn's folders goes with them (ADR 0043); a session left on a kept
+	// account then finds them through $HOME again.
+	anchor := filepath.Join(dirs.Data, xdg.AnchorFile)
+	if err := os.Remove(anchor); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return msg.IOError(msg.Text("io.delete", nil), anchor, err)
+	}
 	// The lock file goes while still held: deleting it after the release could delete the
 	// lock of a command that started meanwhile.
 	if err := removeState(dirs.State, u.backups); err != nil {
