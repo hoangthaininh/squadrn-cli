@@ -14,7 +14,7 @@ Examples:
 Commands:
   check  Resolve every secret reference of the profile without printing a value
 
-Flags:
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command
       --no-color     Same as --color never

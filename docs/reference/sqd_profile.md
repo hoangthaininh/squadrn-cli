@@ -18,7 +18,7 @@ Commands:
   pull    Fetch new profile commits, show them, and apply them once approved
   status  Show the profile's repository without using the network
 
-Flags:
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command
       --no-color     Same as --color never

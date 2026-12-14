@@ -18,7 +18,7 @@ Commands:
   status     Show the process wrapper each editor uses
   uninstall  Remove the process wrapper squadrn set
 
-Flags:
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command
       --no-color     Same as --color never

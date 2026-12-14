@@ -1371,7 +1371,7 @@ Các số phiên bản trong mẫu chỉ minh họa định dạng.
 
 ### Trợ giúp
 
-Mọi `--help` theo cùng một khuôn: một dòng mô tả, `Usage`, `Examples` (hai đến ba ví dụ thật, đặt trước danh sách cờ), `Flags`, và đường dẫn tới tài liệu. `sqd help <lệnh>` tương đương `sqd <lệnh> --help`. Gõ sai tên lệnh thì gợi ý tên gần nhất, kể cả `help`. Ở `sqd --help`, lệnh được chia ba nhóm theo mục đích: *Daily commands* (`doctor`, `run`, `usage`, `use`, `which`), *Setup commands* (`account`, `ide`, `init`, `profile`, `secret`, `sync`, `workspace`) và *Other commands*; lệnh con vẫn một danh sách `Commands:` (ADR-0041). Đường dẫn tài liệu trỏ tới thư mục `docs/reference/`, nơi mỗi lệnh có một trang `sqd_<lệnh>.md` mà `make docs` sinh từ cây lệnh; trỏ thẳng tới trang của từng lệnh thì vượt 80 cột (ADR-0027). Tên chương trình ở đầu dòng `Usage` là tên sản phẩm được tô cyan. Lệnh ẩn `__complete` mà cobra tự thêm trả lời script của `sqd completion` (ADR-0038); mọi đối số và cờ nhận giá trị đều có gợi ý, chỉ đọc hồ sơ đã duyệt và thư mục của squadrn, không mạng, không resolve secret, lỗi thì không trả gì (ADR-0041). Cờ gõ sai cũng được gợi ý cờ dài gần nhất; khi có gợi ý, dòng `Run:` là cả dòng lệnh đã sửa (ADR-0038).
+Mọi `--help` theo cùng một khuôn: một dòng mô tả, `Usage`, `Arguments` (mô tả từng đối số của dòng `Usage`, theo đúng thứ tự, khi lệnh có đối số), `Examples` (hai đến ba ví dụ thật, đặt trước danh sách cờ), `Flags` (cờ riêng của lệnh), `Global flags` (`--color`, `--no-color`, `-h`, mà mọi lệnh đều nhận), và đường dẫn tới tài liệu của đúng bản phát hành (tag `v<phiên bản>`; bản build không phải phát hành thì `main`) (ADR-0042). `sqd help <lệnh>` tương đương `sqd <lệnh> --help`. Gõ sai tên lệnh thì gợi ý tên gần nhất, kể cả `help`. Ở `sqd --help`, lệnh được chia ba nhóm theo mục đích: *Daily commands* (`doctor`, `run`, `usage`, `use`, `which`), *Setup commands* (`account`, `ide`, `init`, `profile`, `secret`, `sync`, `workspace`) và *Other commands*; lệnh con vẫn một danh sách `Commands:` (ADR-0041). Đường dẫn tài liệu trỏ tới thư mục `docs/reference/`, nơi mỗi lệnh có một trang `sqd_<lệnh>.md` mà `make docs` sinh từ cây lệnh; trỏ thẳng tới trang của từng lệnh thì vượt 80 cột (ADR-0027). Tên chương trình ở đầu dòng `Usage` là tên sản phẩm được tô màu chủ đạo. Thiếu tên account hay workspace thì lỗi in dòng `Usage: …` thay cho câu lý do và `Run:` trỏ tới lệnh liệt kê (`sqd account list`, `sqd workspace list`) (ADR-0042). Lệnh ẩn `__complete` mà cobra tự thêm trả lời script của `sqd completion` (ADR-0038); mọi đối số và cờ nhận giá trị đều có gợi ý, chỉ đọc hồ sơ đã duyệt và thư mục của squadrn, không mạng, không resolve secret, lỗi thì không trả gì (ADR-0041). Cờ gõ sai cũng được gợi ý cờ dài gần nhất; khi có gợi ý, dòng `Run:` là cả dòng lệnh đã sửa (ADR-0038).
 
 ```text
 Apply the profile to this machine: shims, plugin, account files.
@@ -1384,15 +1384,17 @@ Examples:
   sqd sync --workspace acme  Apply only one workspace
 
 Flags:
-      --color when       When to use color: auto, always or never (default auto)
       --dry-run          Show changes without making them
       --force            Allow an agent version squadrn does not accept
-  -h, --help             Show help for this command
       --json             Print one JSON object for scripts
-      --no-color         Same as --color never
   -q, --quiet            Print only errors
   -w, --workspace name   Limit to one workspace
   -y, --yes              Answer yes to confirmations
+
+Global flags:
+      --color when   When to use color: auto, always or never (default auto)
+  -h, --help         Show help for this command
+      --no-color     Same as --color never
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```
@@ -1526,7 +1528,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `usage.invalid` | `{detail}` | Check the flags for this command. | `sqd {command} --help` |
 | `usage.confirmation_required` | `confirmation needed but {reason}` | Changes to your files need an explicit yes. | `sqd {command_line}` |
 | `dependency.missing` | `{name} is not installed` | squadrn needs {name} to {purpose}. | `open {install_url}` |
-| `profile.not_found` | `no profile found at {path}` | squadrn needs a profile that maps workspaces to accounts. | `sqd init --template` |
+| `profile.not_found` | `no profile found at {path}` | squadrn needs a profile that maps workspaces to accounts; sqd init clones your team's or starts from a template. | `sqd init` |
 | `profile.invalid` | `profile has {count} problems` | Fix each problem listed above, then run the command again. | *The fix is an edit to squadrn.toml.* |
 | `profile.dirty` | `profile has uncommitted changes` | Pulling now could mix your edits with incoming ones. | `git -C {dir} status` |
 | `profile.history_rewritten` | `profile history was rewritten upstream` | This can mean the repository was tampered with; nothing was changed. | *Check with the profile's owner before trusting it again.* |

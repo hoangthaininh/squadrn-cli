@@ -3,7 +3,8 @@ machine
 cd $HOME/elsewhere
 exec sqd which claude
 stdout '^~/elsewhere is in no workspace, so claude runs unchanged\.$'
-stdout '^workspace +-$'
+stdout '^binary +\S+'
+! stdout '^workspace'
 exec sqd which claude --json
 stdout '"workspace": null'
 stdout '"reason": "outside_workspace"'

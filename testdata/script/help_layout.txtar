@@ -17,10 +17,10 @@ Usage:
   sqd <command> [flags]
 
 Examples:
-  sqd init --template  Set up this machine from a template profile
-  sqd sync             Apply the profile to this machine
-  sqd which claude     Show which account claude uses in this folder
-  sqd doctor           Check shims, sign-ins, versions and secrets
+  sqd init          Get started: clone a team profile or start from a template
+  sqd sync          Apply the profile to this machine
+  sqd which claude  Show which account claude uses in this folder
+  sqd doctor        Check shims, sign-ins, versions and secrets
 
 Daily commands:
   doctor      Check shims, sign-ins, versions and secrets; spends no tokens
@@ -63,9 +63,11 @@ Examples:
   squadrn version     Same, with the full command name
 
 Flags:
+      --json   Print one JSON object for scripts
+
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command
-      --json         Print one JSON object for scripts
       --no-color     Same as --color never
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference

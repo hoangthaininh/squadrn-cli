@@ -34,7 +34,7 @@ stdout '^pool +acme-claude, spare-claude$'
 exec sqd env
 stdout 'CLAUDE_CONFIG_DIR=''\S+/accounts/claude/spare-claude'''
 exec sqd workspace list
-stdout '^acme +~/work/acme +acme-claude, spare-claude\* +acme-codex$'
+stdout '^acme +~/work/acme +acme-claude, spare-claude \(in use\) +acme-codex$'
 exec sqd workspace show acme --json
 stdout '"in_use": \{\s+"claude": "spare-claude",'
 stdout '"claude": "acme-claude"'

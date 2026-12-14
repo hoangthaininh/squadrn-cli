@@ -13,15 +13,17 @@ Examples:
   sqd sync --workspace acme  Apply only one workspace
 
 Flags:
-      --color when       When to use color: auto, always or never (default auto)
       --dry-run          Show changes without making them
       --force            Allow an agent version squadrn does not accept
-  -h, --help             Show help for this command
       --json             Print one JSON object for scripts
-      --no-color         Same as --color never
   -q, --quiet            Print only errors
   -w, --workspace name   Limit to one workspace
   -y, --yes              Answer yes to confirmations
+
+Global flags:
+      --color when   When to use color: auto, always or never (default auto)
+  -h, --help         Show help for this command
+      --no-color     Same as --color never
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```

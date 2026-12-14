@@ -66,16 +66,23 @@ lands with it.
 
 ### Phase 2: errors, help and the first run
 
-- A bare `sqd init` with a terminal asks whether to clone the team's profile (a URL) or start
-  from the template; without a terminal it stays a usage error. Hints that sent a new user to
-  `sqd init --template` name `sqd init`, and root help gets a "Get started: sqd init" line.
-- A missing argument prints the usage line in the error and points at the command that lists
-  the valid values, such as `sqd account list`; `--help` stays the fallback.
-- `--help` splits the command's own `Flags:` from `Global flags:` (`--color`, `--no-color`,
-  `-h`), describes arguments such as `<agent>`, and links the docs of the installed release
-  tag instead of `main`.
-- `which` collapses its `unset` lines into one; the full list stays in `--json`.
-- One marker for "in use" everywhere, in words, which screen readers read.
+- A bare `sqd init` already asks for the profile's Git URL with a terminal, an empty answer
+  starting from the template; without a terminal it stays a usage error. The hint of
+  `profile.not_found`, which sent every new user to `sqd init --template` even when they join
+  a team, names `sqd init` and says what it offers; the first example of `sqd --help` and
+  `sqd init --help` is `sqd init`.
+- A missing account or workspace name shows the usage line in place of the reason and runs
+  the command that lists the names (`sqd account list`, `sqd workspace list`), as clap prints
+  `Usage:`; `--help` stays the fallback where no list fits (a new name, `account purge`).
+- `--help` adds `Arguments:`, one line per argument of the usage line, held by a test that
+  walks the tree; splits the command's own `Flags:` from `Global flags:` (`--color`,
+  `--no-color`, `-h`), as gh shows inherited flags apart; and links the docs of the
+  release's tag, or `main` for a build that is not a release.
+- `which` counts the variables it clears in one line (`unset 14 variables that could pick
+  another account; sqd env lists them`); `sqd env` and `--json` still name each one. Outside
+  every workspace it prints its sentence and the binary, without rows of `-`.
+- The account in use reads `cmp-main (in use)` in `workspace list`, the words `sqd use`
+  uses, instead of an unexplained `*`.
 
 ### Phase 3: a flag contract, held by a test
 

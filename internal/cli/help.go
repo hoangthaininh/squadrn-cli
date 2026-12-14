@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
@@ -35,8 +34,9 @@ func newHelpCmd() *cobra.Command {
 	}
 }
 
-// renderHelp prints every --help in one layout: description, Usage, Examples, Commands,
-// Flags (local and global together) and a link to the docs. It writes through the Printer,
+// renderHelp prints every --help in one layout: description, Usage, Arguments, Examples,
+// Commands, the command's own Flags, the Global flags every command takes, and a link to the
+// docs of this release (ADR 0042). It writes through the Printer,
 // which keeps a failed write for Execute to report, since cobra's help function returns
 // nothing.
 func (a *app) renderHelp(cmd *cobra.Command, args []string) {
@@ -60,6 +60,17 @@ func (a *app) renderHelp(cmd *cobra.Command, args []string) {
 	// The usage line starts with the program name, the product name of the help.
 	name := cmd.Root().Name()
 	b.WriteString("  " + p.Brand(name) + strings.TrimPrefix(line, name) + "\n")
+
+	if args := argumentHelp[commandPath(cmd)]; len(args) > 0 {
+		section(&b, msg.Text("help.arguments", nil))
+		width := 0
+		for _, arg := range args {
+			width = max(width, len(arg.name))
+		}
+		for _, arg := range args {
+			fmt.Fprintf(&b, "  %-*s  %s\n", width, arg.name, arg.text)
+		}
+	}
 
 	if cmd.Example != "" {
 		section(&b, msg.Text("help.examples", nil))
@@ -94,18 +105,58 @@ func (a *app) renderHelp(cmd *cobra.Command, args []string) {
 		}
 	}
 
-	flags := pflag.NewFlagSet(cmd.Name(), pflag.ContinueOnError)
-	flags.AddFlagSet(cmd.LocalFlags())
-	flags.AddFlagSet(cmd.InheritedFlags())
-	if flags.HasAvailableFlags() {
+	// The command's own flags first; the ones every command takes (--color, --no-color, -h)
+	// apart, so they do not crowd out the few that matter here, as gh does.
+	if local := cmd.LocalFlags(); local.HasAvailableFlags() {
 		section(&b, msg.Text("help.flags", nil))
-		b.WriteString(flags.FlagUsages())
+		b.WriteString(local.FlagUsages())
+	}
+	if global := cmd.InheritedFlags(); global.HasAvailableFlags() {
+		section(&b, msg.Text("help.global_flags", nil))
+		b.WriteString(global.FlagUsages())
 	}
 
 	// One folder for every command: a link to the command's own page would pass 80 columns.
-	b.WriteString("\n" + msg.Text("help.docs", map[string]string{"url": msg.Text("help.docs_url", nil)}) + "\n")
+	b.WriteString("\n" + msg.Text("help.docs", map[string]string{"url": docsURL(Version())}) + "\n")
 
 	p.Help(b.String())
+}
+
+// docsURL is the reference folder of the docs for version: the release's tag, so the page
+// matches the binary, or main for a build that is not a release.
+func docsURL(version string) string {
+	ref := "main"
+	if releaseVersion.MatchString(version) {
+		ref = "v" + version
+	}
+	return msg.Text("help.docs_url", map[string]string{"ref": ref})
+}
+
+// releaseVersion is the version of a tagged release, such as 1.2.0 or 0.1.0-rc.3; a build
+// from a commit carries more after it.
+var releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+(-rc\.\d+)?$`)
+
+// argumentHelp describes the arguments of each command that takes some, in the order of
+// its usage line. A test holds every argument of a usage line to an entry.
+var argumentHelp = map[string][]struct{ name, text string }{
+	"account add": {
+		{"<agent>", msg.Text("help.arg.agent", nil)},
+		{"<name>", msg.Text("help.arg.new_account", nil)},
+	},
+	"account login":  {{"<name>", msg.Text("help.arg.account", nil)}},
+	"account logout": {{"<name>", msg.Text("help.arg.account", nil)}},
+	"account show":   {{"<name>", msg.Text("help.arg.account", nil)}},
+	"account purge":  {{"<name>", msg.Text("help.arg.removed_account", nil)}},
+	"completion":     {{"<shell>", msg.Text("help.arg.shell", nil)}},
+	"help":           {{"[command]", msg.Text("help.arg.command", nil)}},
+	"run": {
+		{"<agent>", msg.Text("help.arg.agent", nil)},
+		{"args...", msg.Text("help.arg.agent_args", nil)},
+	},
+	"use":            {{"[account]", msg.Text("help.arg.pool_account", nil)}},
+	"which":          {{"<agent>", msg.Text("help.arg.agent", nil)}},
+	"workspace add":  {{"<name>", msg.Text("help.arg.new_workspace", nil)}},
+	"workspace show": {{"<name>", msg.Text("help.arg.workspace", nil)}},
 }
 
 // exampleGap splits an example into its command and its description: two spaces or more.

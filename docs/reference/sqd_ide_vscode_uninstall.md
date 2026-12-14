@@ -13,12 +13,14 @@ Examples:
   sqd ide vscode uninstall --dry-run  Show the files only
 
 Flags:
+      --dry-run   Show changes without making them
+  -q, --quiet     Print only errors
+  -y, --yes       Answer yes to confirmations
+
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
-      --dry-run      Show changes without making them
   -h, --help         Show help for this command
       --no-color     Same as --color never
-  -q, --quiet        Print only errors
-  -y, --yes          Answer yes to confirmations
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```

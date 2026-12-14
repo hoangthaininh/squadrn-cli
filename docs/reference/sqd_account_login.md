@@ -8,11 +8,14 @@ Sign in with the agent's own flow, in the account's folder.
 Usage:
   sqd account login <name> [flags]
 
+Arguments:
+  <name>  an account of the profile; sqd account list shows them
+
 Examples:
   sqd account login acme-claude  Run claude auth login for acme-claude
   sqd account login acme-codex   Run codex login for acme-codex
 
-Flags:
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command
       --no-color     Same as --color never

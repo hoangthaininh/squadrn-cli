@@ -8,12 +8,15 @@ Print the shell completion script for bash, zsh or fish.
 Usage:
   sqd completion <shell> [flags]
 
+Arguments:
+  <shell>  bash, zsh or fish
+
 Examples:
   sqd completion zsh   Print it; source <(sqd completion zsh) in ~/.zshrc
   sqd completion bash  The same for bash, in ~/.bashrc
   sqd completion fish > ~/.config/fish/completions/sqd.fish
 
-Flags:
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command
       --no-color     Same as --color never

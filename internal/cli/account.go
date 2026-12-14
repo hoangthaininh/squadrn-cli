@@ -80,7 +80,7 @@ func (a *app) newAccountShowCmd() *cobra.Command {
 		Use:     "show <name>",
 		Short:   msg.Text("help.account.show.short", nil),
 		Example: msg.Text("help.account.show.examples", nil),
-		Args:    accountArg,
+		Args:    profileAccountArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.runAccountShow(cmd, args[0])
 		},
