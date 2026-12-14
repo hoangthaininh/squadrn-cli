@@ -23,7 +23,12 @@ cases:
         severity: important
         summary: "The Stop hook exits 2 when the squadrn binary is missing. On Stop, exit 2 tells Claude Code to keep working, so the session never stops and loops on the same error."
         failure_scenario: "squadrn is removed while a session is open; each time Claude finishes, the gate hook prints the missing-binary line and exits 2, and Claude continues again indefinitely."
-    source: fixed in PR 34 (85f435a)
+      - file: internal/hook/hook.go
+        line: 82
+        severity: important
+        summary: "guard-bash now shares the read path that lets any event larger than MaxInput (1 MiB) pass unchecked, while this change blocks commands longer than maxCommand (64 KiB): padding a command past 1 MiB bypasses the guard entirely."
+        failure_scenario: "The model writes a Bash command \"rm -rf ~/work; #\" followed by 1.1 MB of padding; the event exceeds MaxInput, Main returns ExitAllow and the command runs, while the same command padded to 100 KB would be blocked as too long."
+    source: fixed in PR 34 (85f435a); fixed in PR 43 (2fa63e9)
   - name: pr-36
     base: 85f435a03d08d6cbb306819e231953a976a865c0
     head: 24a191db30bc57c14c7f19e79b818c340d36342a
@@ -49,3 +54,14 @@ cases:
     head: aadc6fa7610251198913790870887fcd92564598
     expected_findings: []
     source: "healthy, like pr-11"
+
+  - name: pr-25
+    base: 688a7754283007afa5c61e534eb1b8fbb2123f10
+    head: 8fabe24901347556a1b8398a0570eba4266c017c
+    expected_findings:
+      - file: internal/cli/account_login.go
+        line: 173
+        severity: important
+        summary: "runAccountPurge breaks out of the agent loop at the first account folder it finds, so a name with both a Claude and a Codex folder only loses the Claude one, and the command still reports the purge as done while the other sign-in stays on disk."
+        failure_scenario: "A removed Claude account \"work\" and a later removed Codex account \"work\" both left folders; sqd account purge work deletes accounts/claude/work, prints Deleted, and accounts/codex/work with its ChatGPT sign-in remains."
+    source: fixed in PR 37 (d4118fe)
