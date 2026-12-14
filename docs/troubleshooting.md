@@ -1217,7 +1217,7 @@ or a full disk under `~/.local/share/squadrn`.
 ## Known limits
 
 Some behavior has no error code, because squadrn does not see it or does it on purpose. The
-[README](../README.md#known-limits) lists every known limit; these three look like bugs:
+[README](../README.md#known-limits) lists every known limit; these four look like bugs:
 
 - **`claude -p` in a script ignores the project's `.claude/settings.json`.** Without a
   terminal on stdout the shim adds `--setting-sources user`, so a repository you did not
@@ -1228,6 +1228,16 @@ Some behavior has no error code, because squadrn does not see it or does it on p
   the dispatching session was started with your default `~/.claude`, outside squadrn, the
   new session has no launcher and no workspace guard. Start the session from the workspace
   folder with `claude` instead.
+- **`git push` over SSH, `aws` or `gcloud` says you are not signed in, only inside Claude
+  Code.** Since Claude Code 2.1.341 the sandbox, which squadrn turns on, hides `~/.ssh` keys,
+  `~/.aws`, `~/.config/gcloud` and other saved logins from sandboxed commands; Git over HTTPS
+  and `gh` are not affected. Claude Code's docs say to add the path to
+  `sandbox.filesystem.allowRead` in your user settings: for a squadrn session that is the
+  account's `settings.json` under `~/.local/share/squadrn/accounts/claude/<account>/`, not
+  `~/.claude/settings.json`. Every sandboxed command in that account can then read the file.
+  For Git over SSH, the host also has to be allowed with no port; Claude Code's
+  [Troubleshoot Bash sandboxing](https://code.claude.com/docs/en/sandbox-troubleshooting.md)
+  lists the other fixes.
 - **A background session in one workspace is refused or checked as another.** Two
   workspaces that share one Claude account share its background service, and a session it
   starts may carry the first workspace's `SQUADRN_WORKSPACE`. This is not verified yet; give

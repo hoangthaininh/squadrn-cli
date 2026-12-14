@@ -255,6 +255,20 @@ both positions are unchanged. The one FAIL, `accept-program`, came from the scri
 of subcommands, which now includes it; `agents.toml` already had it. Sections 1 to 7 were not
 repeated; `max_version` moves to 2.1.341 on this evidence.
 
+## Re-check on Claude Code 2.1.346 and codex-cli 0.177.4
+
+On 2026-12-14, on the same macOS 15.8.3 x86_64 machine, `scripts/verify-assumptions.sh` ran
+with Claude Code 2.1.346 and codex-cli 0.177.4 (installed in a scratch folder ahead of the
+machine's 0.171.0), spending no tokens. Every verdict matched the 2.1.341 re-check: the same
+seven background-session commands lose their meaning after a leading flag, flags after a
+read-only subcommand are still refused, no subcommand is missing from `agents.toml`, and the
+`auth status` fields, `ANTHROPIC_CONFIG_DIR`, one daemon per config folder and `codex -c` in
+both positions are unchanged. `shell-credential-env` was INFO only because the shell already
+had `ANTHROPIC_CONFIG_DIR`, which the shim unsets. `docscheck -commands` found no new
+subcommand; codex-cli 0.177.4 refuses `apply` and `cloud`, which stay in `non_session` for the
+older releases in range. Sections 1 to 7 were not repeated; `max_version` moves to 2.1.346 for
+Claude Code and to 0.177.4 for Codex, whose ceiling moves to 0.182.0, on this evidence.
+
 ## Appendix: the report of `scripts/verify-assumptions.sh`
 
 Run with `bash scripts/verify-assumptions.sh`, spending no tokens. Machine-specific paths are
