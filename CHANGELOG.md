@@ -1,10 +1,8 @@
 # Changelog
 
-Each release's notes are on its GitHub release page:
-<https://github.com/hoangthaininh/squadrn-cli/releases>.
-
-The notes are generated when a release is built, so this file does not repeat them. Each one
-lists:
+Every release has a section here, newest first, written before the release is tagged. The
+release page on GitHub (<https://github.com/hoangthaininh/squadrn-cli/releases>) adds what
+the release workflow generates:
 
 - the Claude Code and Codex versions the release was tested with, and the ceiling for each. A
   newer version below the ceiling is accepted without a warning. With an older version than
@@ -12,8 +10,7 @@ lists:
   `--force`, and `sqd doctor` warns;
 - the sections of the official agent docs squadrn relies on that changed since the previous
   release;
-- the changes since the previous release, grouped as breaking changes, features, fixes,
-  performance and documentation, from the commit messages.
+- every commit since the previous release, grouped by kind.
 
 Tags with a pre-release part, such as `v0.1.0-rc.1`, are pre-releases for testing. GitHub
 does not mark them as the latest release, so the install script and Homebrew install only
@@ -22,3 +19,69 @@ stable releases. To try one, set `SQUADRN_VERSION`, as its notes show.
 Releases follow [semantic versioning](https://semver.org). Before 1.0, a minor version may
 change commands, flags, output or file formats; its notes list each such change under
 breaking changes.
+
+## [Unreleased]
+
+## [0.1.0-rc.4] - 2026-12-14
+
+### Changed
+
+- On a terminal, `sqd init` guides you to a first session. It offers to add a Claude account,
+  use the current folder as a workspace, sync and sign in, and Enter takes each default.
+  Answering no stops and prints the commands that remain. `--yes` keeps `init` a script
+  (ADR 0044).
+- `account add` defaults `--auth` to `subscription`. `plan` is optional for a Claude account:
+  without it, the tiers `fast`, `balanced` and `deep` run `haiku`, `sonnet` and `opus`. The
+  tier table that `account add` writes for `pro` now runs Opus for `deep`.
+- `workspace add` defaults `--dir` to the current folder. It also defaults `--claude` to the
+  profile's Claude account when there is only one.
+- A profile with no remote commits and approves what `sqd` appends. A profile with a remote
+  asks, and commits only with `--commit` or a yes typed at the terminal. On a terminal,
+  `sync` shows an uncommitted edit of a local profile and offers to commit it.
+- `sqd` with no argument shows the current folder's workspace and accounts, and the next
+  command. `sqd env` is hidden from the help and still works.
+- `sqd init` run again on a set-up machine ends with `sqd doctor`.
+- Commands that take no argument no longer offer file names on Tab.
+
+### Added
+
+- Sessions find squadrn's folders through their account, whatever `$HOME` they get
+  (ADR 0043). `sqd doctor` warns when that record is stale.
+
+## [0.1.0-rc.3] - 2026-12-11
+
+### Added
+
+- Account pools, and `sqd use` to pick a workspace's account on this machine, with
+  `--continue` to resume the last session on another account.
+- `sqd usage` shows each account's latest 5-hour and 7-day rate-limit usage.
+
+## [0.1.0-rc.2] - 2026-12-11
+
+### Changed
+
+- Agents and hooks run on a snapshot of the profile that you approved. `sync` refuses a
+  profile commit nobody approved, and changes that are not committed (ADR 0037).
+- Sharper `doctor` output, Tab completion, and hints you can run as printed.
+
+### Fixed
+
+- Closed ways around the workspace guard and `guard-bash`.
+
+## [0.1.0-rc.1] - 2026-12-09
+
+First pre-release.
+
+- Shims for `claude` and `codex` that start each agent with the account of the current
+  folder's workspace.
+- The `squadrn.toml` profile, shared through Git, with `init`, `account`, `workspace`,
+  `profile`, `sync`, `doctor`, `which`, `run`, `env`, `ide` and `secret` commands.
+- The core plugin, with the `guard-bash`, workspace guard and `gate-typecheck` hooks.
+- Secret references for API keys (pass, Keychain, 1Password, environment), never stored.
+- `self uninstall`, `install.sh`, signed releases with checksums and an SBOM.
+
+[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.1.0-rc.4...HEAD
+[0.1.0-rc.4]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.1.0-rc.3...v0.1.0-rc.4
+[0.1.0-rc.3]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.1.0-rc.2...v0.1.0-rc.3
+[0.1.0-rc.2]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.1.0-rc.1...v0.1.0-rc.2
+[0.1.0-rc.1]: https://github.com/hoangthaininh/squadrn-cli/releases/tag/v0.1.0-rc.1

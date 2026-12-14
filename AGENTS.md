@@ -24,6 +24,13 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
 - No AI attribution: no `Co-Authored-By` trailer for an assistant, no "Generated with" line, and no
   mention of the coding assistant or its files. `.claude/settings.json` turns Claude Code's attribution off.
 - One branch and one PR per milestone; never push to main.
+- A PR with a change users can see adds a line under `## [Unreleased]` in CHANGELOG.md.
+- Releases (rc or stable) take two steps, and the tag never goes on a feature commit:
+  1. A branch `chore/release-vX.Y.Z` with a PR titled `chore(release): vX.Y.Z`. It renames
+     `[Unreleased]` to `## [X.Y.Z] - <date>`, adds an empty `[Unreleased]` and updates the
+     compare links. Merge it.
+  2. An annotated tag `vX.Y.Z` on that merge commit, pushed to start `release.yml`. Its
+     preflight refuses any other commit and any changelog without the section.
 
 ## When the spec is wrong, incomplete or outdated
 Prefer the better solution, and classify every departure from the spec:
