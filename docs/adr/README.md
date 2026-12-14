@@ -45,3 +45,4 @@ and its consequences. A record that changes an earlier decision says so.
 | 0038 | [Command-line UX, round two: runnable hints, completion, sharper doctor](0038-cli-ux-round-two.md) |
 | 0039 | [Flexible account use: usage readings, account pools, user-triggered switching](0039-flexible-account-use.md) |
 | 0040 | [CI runs what a change needs, with a cache only main writes](0040-ci-runs-what-a-change-needs.md) |
+| 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |

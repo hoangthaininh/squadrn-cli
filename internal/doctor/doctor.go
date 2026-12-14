@@ -66,6 +66,9 @@ type Deps struct {
 	// Approval compares the profile HEAD with trusted_commit: profile.not_approved when the
 	// HEAD is not a commit the user approved, else nil. Nil skips the check.
 	Approval func(ctx context.Context) *msg.Error
+	// Completion reports the startup file of the user's shell and whether it loads the Tab
+	// completion of sqd; file is "" for a shell squadrn does not edit. Nil skips the check.
+	Completion func() (file string, on bool)
 }
 
 // Run performs every check and returns them in a fixed order: the machine first, then each

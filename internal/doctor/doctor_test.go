@@ -577,3 +577,27 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+// Tab completion missing from the shell's startup file is an info line, never a problem; a
+// shell squadrn does not edit, or one that loads it, gives no line (ADR 0041).
+func TestRun_CompletionOffIsInfo(t *testing.T) {
+	f := newFixture(t)
+	f.d.Completion = func() (string, bool) { return filepath.Join(f.d.Home, ".zshrc"), false }
+	checks := f.run(t)
+	if Failed(checks) {
+		t.Fatalf("missing completion is a problem:\n%s", dump(checks))
+	}
+	want := "machine | info | completion | tab completion is off; sqd init adds it to ~/.zshrc"
+	if got := dump(checks); !strings.Contains(got, want) {
+		t.Errorf("missing %q in\n%s", want, got)
+	}
+	for _, c := range []func() (string, bool){
+		func() (string, bool) { return filepath.Join(f.d.Home, ".zshrc"), true },
+		func() (string, bool) { return "", false },
+	} {
+		f.d.Completion = c
+		if got := dump(f.run(t)); strings.Contains(got, "completion") {
+			t.Errorf("unexpected completion line in\n%s", got)
+		}
+	}
+}

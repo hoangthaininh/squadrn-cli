@@ -1,5 +1,6 @@
-# init adds the shim folder to PATH in the startup file of the user's shell, once, marked
-# and recorded in the manifest so uninstall can take out exactly that line.
+# init adds the shim folder to PATH and the Tab completion of sqd (ADR 0041) in the startup
+# file of the user's shell, once, marked and recorded in the manifest so uninstall can take
+# out exactly those lines.
 fresh
 rm $HOME/.config/squadrn
 rm $WORK/fake/git
@@ -9,20 +10,34 @@ exec sqd init --template --yes
 stdout '^The shims need this line in ~/.zshrc:$'
 stdout '^  export PATH="\$HOME/.local/share/squadrn/shims:\$PATH"$'
 stdout '^Added the line to ~/.zshrc\.$'
+stdout '^Tab completion needs this line in ~/.zshrc:$'
+stdout '^  command -v sqd >/dev/null && \(\( \$\+functions\[compdef\] \)\) && eval "\$\(sqd completion zsh\)"$'
 stdout '^Open a new shell to start using the shims\.$'
 cmp $HOME/.zshrc $WORK/zshrc.want
 grep '"line": "# added by squadrn\\nexport PATH=' $HOME/.local/state/squadrn/manifest.json
+grep '"line": "# added by squadrn\\ncommand -v sqd' $HOME/.local/state/squadrn/manifest.json
 
 # Once only.
 exec sqd init --yes
 ! stdout 'Added the line'
 cmp $HOME/.zshrc $WORK/zshrc.want
 
-# A login bash reads .bash_profile on macOS, .bashrc on Linux.
+# A login bash reads .bash_profile on macOS, .bashrc on Linux; its line needs the
+# bash-completion package.
 env SHELL=/bin/bash
 exec sqd init --yes
-[darwin] exists $HOME/.bash_profile
-[linux] exists $HOME/.bashrc
+[darwin] grep 'declare -F _get_comp_words_by_ref >/dev/null && eval "\$\(sqd completion bash\)"' $HOME/.bash_profile
+[linux] grep 'declare -F _get_comp_words_by_ref >/dev/null && eval "\$\(sqd completion bash\)"' $HOME/.bashrc
+
+# A completion line the user wrote counts: init adds only the PATH line.
+env SHELL=/bin/zsh
+env ZDOTDIR=$WORK/own
+mkdir $WORK/own
+exec sh -c 'echo "source <(sqd completion zsh)" > "$ZDOTDIR/.zshrc"'
+exec sqd init --yes
+stdout '^Added the line to \S+/own/\.zshrc\.$'
+! stdout 'Tab completion'
+! grep 'eval' $WORK/own/.zshrc
 
 # Without a terminal or --yes there is nobody to ask: init finishes and leaves the line to
 # the user.
@@ -31,6 +46,7 @@ env ZDOTDIR=$WORK/zdot
 exec sqd init
 stdout '^Add this line to \S+/zdot/\.zshrc:$'
 stdout '^  export PATH="\$HOME/.local/share/squadrn/shims:\$PATH"$'
+stdout '^For Tab completion, add this line to \S+/zdot/\.zshrc:$'
 stdout '^Open a new shell to start using the shims\.$'
 ! stderr .
 ! exists $WORK/zdot/.zshrc
@@ -40,6 +56,8 @@ env SHELL=/usr/local/bin/fish
 exec sqd init --yes
 stdout '^Add this line to ~/\.config/fish/config\.fish:$'
 stdout '^  fish_add_path "\$HOME/.local/share/squadrn/shims"$'
+stdout '^For Tab completion, run this once:$'
+stdout '^  sqd completion fish > "\$HOME/.config/fish/completions/sqd.fish"$'
 ! exists $HOME/.config/fish/config.fish
 
 -- zshrc.want --
@@ -47,3 +65,6 @@ alias ll="ls -l"
 
 # added by squadrn
 export PATH="$HOME/.local/share/squadrn/shims:$PATH"
+
+# added by squadrn
+command -v sqd >/dev/null && (( $+functions[compdef] )) && eval "$(sqd completion zsh)"

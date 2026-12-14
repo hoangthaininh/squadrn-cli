@@ -1,12 +1,16 @@
 # sqd completion prints cobra's script for bash, zsh or fish; the script asks the hidden
 # sqd __complete, which answers from the command tree.
+# Each script also completes squadrn, the binary sqd links to (ADR 0041).
 exec sqd completion bash
 stdout '__start_sqd'
+stdout ' -F __start_sqd sqd squadrn$'
 ! stderr .
 exec sqd completion zsh
-stdout '^#compdef sqd$'
+stdout '^#compdef sqd squadrn$'
+stdout '^compdef _sqd sqd squadrn$'
 exec sqd completion fish
 stdout 'complete -c sqd'
+stdout '^complete -c squadrn --wraps sqd$'
 exec sqd __complete account l
 stdout '^list\t'
 stdout '^login\t'

@@ -540,3 +540,15 @@ func ValidPlan(plan string) bool {
 func ValidName(name string) bool {
 	return namePattern.MatchString(name)
 }
+
+// Plans lists the plans a Claude account may have, for completion.
+func Plans() []string { return slices.Clone(plans) }
+
+// AuthNames lists the auth values an account may have, for completion.
+func AuthNames() []string {
+	out := make([]string, len(auths))
+	for i, a := range auths {
+		out[i] = string(a)
+	}
+	return out
+}

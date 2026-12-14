@@ -18,6 +18,8 @@ func newHelpCmd() *cobra.Command {
 		Use:     "help [command]",
 		Short:   msg.Text("help.help.short", nil),
 		Example: msg.Text("help.help.examples", nil),
+		// cobra adds the help command when the tree runs, after wireCompletion.
+		ValidArgsFunction: commandChoices,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target, rest, err := cmd.Root().Find(args)
 			if err != nil {
@@ -67,17 +69,28 @@ func (a *app) renderHelp(cmd *cobra.Command, args []string) {
 	}
 
 	if cmd.HasAvailableSubCommands() {
-		section(&b, msg.Text("help.commands", nil))
 		width := 0
 		for _, c := range cmd.Commands() {
 			if c.IsAvailableCommand() {
 				width = max(width, len(c.Name()))
 			}
 		}
-		for _, c := range cmd.Commands() {
-			if c.IsAvailableCommand() {
-				fmt.Fprintf(&b, "  %-*s  %s\n", width, c.Name(), strings.TrimSuffix(c.Short, "."))
+		list := func(keep func(*cobra.Command) bool) {
+			for _, c := range cmd.Commands() {
+				if c.IsAvailableCommand() && keep(c) {
+					fmt.Fprintf(&b, "  %-*s  %s\n", width, c.Name(), strings.TrimSuffix(c.Short, "."))
+				}
 			}
+		}
+		if groups := cmd.Groups(); len(groups) > 0 {
+			// sqd --help: one section per group, in the order of commandGroups.
+			for _, g := range groups {
+				section(&b, g.Title)
+				list(func(c *cobra.Command) bool { return c.GroupID == g.ID })
+			}
+		} else {
+			section(&b, msg.Text("help.commands", nil))
+			list(func(*cobra.Command) bool { return true })
 		}
 	}
 
