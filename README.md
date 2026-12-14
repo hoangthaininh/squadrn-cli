@@ -133,6 +133,14 @@ repository root and keeps it out of commits through `.git/info/exclude`.
   `.claude/settings.local.json` are not loaded: a repository you did not write cannot run its
   hooks or helpers in an unattended run. The workspace's settings from `squadrn.toml` still
   apply, through `--settings`; put what the run needs, such as allowed commands, there.
+- **Saved logins in sandboxed commands.** squadrn turns Claude Code's sandbox on, and since
+  Claude Code 2.1.341 sandboxed commands cannot read `~/.ssh` keys, `~/.aws`,
+  `~/.config/gcloud` and other saved logins. Git over HTTPS, `gh` and npm still work; `git`
+  over SSH, `aws` and `gcloud` fail as if signed out. To let one through, add its exact path
+  to `sandbox.filesystem.allowRead` in the account's own `settings.json`
+  (`~/.local/share/squadrn/accounts/claude/<account>/settings.json`), not in
+  `~/.claude/settings.json`, which squadrn's sessions do not read. `sqd sync` keeps keys you
+  add there.
 - **Agent versions.** Each release is tested with a range of Claude Code and Codex versions
   and accepts newer ones up to a ceiling: the next minor release of Claude Code, five minor
   releases ahead for Codex. `sqd version` prints both. With an agent outside the accepted
