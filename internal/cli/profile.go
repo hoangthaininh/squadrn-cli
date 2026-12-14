@@ -57,19 +57,33 @@ func (a *app) profileRepo() (profileRepo, error) {
 }
 
 func (a *app) newProfilePullCmd() *cobra.Command {
+	var dryRun bool
 	cmd := &cobra.Command{
 		Use:     "pull",
 		Short:   msg.Text("help.profile.pull.short", nil),
 		Example: msg.Text("help.profile.pull.examples", nil),
 		Args:    unknownCommand,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return a.runProfilePull(cmd.Context())
+			return a.runProfilePull(cmd.Context(), dryRun)
 		},
 	}
 	f := cmd.Flags()
+	f.BoolVar(&dryRun, "dry-run", false, msg.Text("help.flag.dry_run_pull", nil))
 	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
 	f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
+	a.jsonFlag(cmd)
 	return cmd
+}
+
+// pullResult prints the JSON result of profile pull: the commits it shows for approval, the
+// commit they lead to, and whether the user approved them (ADR 0042).
+func (a *app) pullResult(target string, commits []string, approved, dryRun bool) error {
+	if !a.json {
+		return nil
+	}
+	return a.printer().JSON(a.command, map[string]any{
+		"commit": nullable(target), "commits": nonNil(commits), "approved": approved, "dry_run": dryRun,
+	}, nil)
 }
 
 // runProfilePull brings in the profile's new commits in the eight steps of spec "sqd
@@ -77,16 +91,21 @@ func (a *app) newProfilePullCmd() *cobra.Command {
 // the commits and their diff, one approval, a fast-forward, and the pinned commit. With
 // nothing new upstream it offers the local commits since trusted_commit for approval
 // instead, so the hint of profile.not_approved always has an answer (ADR 0029).
-func (a *app) runProfilePull(ctx context.Context) error {
+//
+// A dry run fetches, which moves only the remote-tracking refs, and shows the commits; it
+// approves nothing and leaves the branch where it is.
+func (a *app) runProfilePull(ctx context.Context, dryRun bool) error {
 	r, err := a.profileRepo()
 	if err != nil {
 		return err
 	}
-	release, err := state.Lock(r.dirs.State, lockWait)
-	if err != nil {
-		return err
+	if !dryRun {
+		release, err := state.Lock(r.dirs.State, lockWait)
+		if err != nil {
+			return err
+		}
+		defer release()
 	}
-	defer release()
 	p := a.printer()
 	status, err := gitOut(ctx, r.dir, "status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
@@ -144,13 +163,17 @@ func (a *app) runProfilePull(ctx context.Context) error {
 	}
 	if len(commits) == 0 || target == head && approved(ctx, r.dir, r.cfg.TrustedCommit, head) {
 		p.Line(msg.Text("profile.current", nil))
-		return nil
+		return a.pullResult(target, nil, false, dryRun)
 	}
 	if err := checkCommit(ctx, r, target, commits); err != nil {
 		return err
 	}
 	if err := a.showPull(ctx, r.dir, base, target, commits); err != nil {
 		return err
+	}
+	if dryRun {
+		p.Line(msg.Text("apply.dry_run", nil))
+		return a.pullResult(target, commits, false, true)
 	}
 	count := strconv.Itoa(len(commits))
 	question := msg.Text("profile.confirm_local", map[string]string{"count": count})
@@ -176,7 +199,7 @@ func (a *app) runProfilePull(ctx context.Context) error {
 	}
 	p.Line(msg.Text("profile.pulled", map[string]string{"commit": target[:12]}))
 	p.Next("sqd sync --dry-run")
-	return nil
+	return a.pullResult(target, commits, true, false)
 }
 
 func commitExists(ctx context.Context, dir, commit string) bool {

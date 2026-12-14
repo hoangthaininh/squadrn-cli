@@ -55,6 +55,7 @@ func (a *app) newSecretCmd() *cobra.Command {
 		},
 	}
 	a.jsonFlag(check)
+	check.Flags().BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
 	cmd.AddCommand(check)
 	return cmd
 }

@@ -86,11 +86,23 @@ lands with it.
 
 ### Phase 3: a flag contract, held by a test
 
-- Every command with a result has `--json`; every command that writes has `--dry-run`,
-  `--yes` and `-q`. The commands that lack one get it (`account add`, `workspace add`, `init`,
-  `profile pull`, `secret check`, …).
-- A test walks the command tree and fails on a command that breaks the contract, as the
-  completion test of ADR-0041 does.
+- **The contract.** Every command with a result has `--json`; every command that asks before
+  it writes (it has `--yes`) also has `--dry-run` and `-q`; a check that exits 3 (`doctor`,
+  `secret check`) has `-q`. `TestFlags_Contract` walks the tree and fails on a command that
+  breaks it, as the completion test of ADR-0041 does.
+- **Left without `--json`, on purpose:** `completion` prints a script for the shell; `run`,
+  `account login` and `account logout` hand the terminal to the agent, whose output squadrn
+  does not read; `help` prints help.
+- **Added:**
+  - `--json` to `account add` and `workspace add` (one shape: the table, whether it was
+    appended and committed, the next steps), `account purge`, `ide vscode install` and
+    `uninstall`, `self uninstall` and `init` (the shape of `sync`), and `profile pull`.
+  - `--dry-run` to `init`, which works out its plan before writing anything: the folders,
+    the profile (cloned or from the template), the shims and the startup file it offers to
+    edit; and to `profile pull`, which fetches (that moves only the remote-tracking refs),
+    shows the commits, and approves nothing.
+  - `-q` to `secret check` and `self uninstall`.
+- With `--json`, a command that would ask needs `--yes`, as `sync` already does.
 
 ## Rejected
 

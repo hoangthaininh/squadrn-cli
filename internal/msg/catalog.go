@@ -591,6 +591,7 @@ var texts = map[string]text{
 	"help.flag.purge":          {kind: kindLabel, parts: ps("Also delete account folders, sign-ins and history")},
 	"help.flag.yes":            {kind: kindLabel, parts: ps("Answer yes to confirmations")},
 	"help.flag.out":            {kind: kindLabel, parts: ps("The `dir` to write the rendered plugin into")},
+	"help.flag.dry_run_pull":   {kind: kindLabel, parts: ps("Fetch and show the new commits without approving them")},
 	"help.flag.quiet":          {kind: kindLabel, parts: ps("Print only errors")},
 	"help.sync.short":          {kind: kindSentence, parts: ps("Apply the profile to this machine: shims, plugin, account files.")},
 	"help.sync.examples":       {kind: kindExamples, parts: ps("sqd sync --dry-run         Show what would change\nsqd sync --workspace acme  Apply only one workspace")},

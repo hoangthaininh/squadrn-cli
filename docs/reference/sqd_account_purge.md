@@ -17,6 +17,7 @@ Examples:
 
 Flags:
       --dry-run   Show changes without making them
+      --json      Print one JSON object for scripts
   -q, --quiet     Print only errors
   -y, --yes       Answer yes to confirmations
 

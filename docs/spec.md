@@ -1222,6 +1222,9 @@ Không có lệnh xóa workspace hay account khỏi hồ sơ: hồ sơ là khai 
 | `-y`, `--yes` | Trả lời có cho câu hỏi xác nhận; không vượt rào an toàn |
 | `-q`, `--quiet` | Chỉ in lỗi |
 | `--color <auto\|always\|never>` | `Mặc định auto; --no-color là bí danh của --color never; cờ nào đứng sau thắng (mục Đặc tả UX dòng lệnh, ADR-0011)` |
+| `-v`, `--version` | Chỉ ở gốc: in như `sqd version` (ADR-0042) |
+
+Quy ước cờ (ADR-0042, giữ bởi một test duyệt cây lệnh): lệnh nào có kết quả thì có `--json`, trừ `completion`, `run`, `account login`, `account logout` và `help`; lệnh nào hỏi trước khi ghi (có `--yes`) thì có thêm `--dry-run` và `-q`; lệnh kiểm thoát 3 (`doctor`, `secret check`) có `-q`. `--json` mà lệnh cần hỏi thì phải kèm `--yes`.
 
 ### Mã thoát
 
@@ -1436,6 +1439,11 @@ Mọi khóa JSON dùng snake\_case, thống nhất với khóa TOML.
 | `version` | `version`, `commit`, `built_at`, `install_method` (`installer`, `homebrew` hoặc `source`), `tested` (`claude` và `codex`, mỗi cái có `min`, `max`, `ceiling`) |
 | `doctor` | `checks`: mảng `{scope, level, area, message, code}`; `level` là `ok`, `info`, `warn` hoặc `fail`, `code` rỗng với `ok` và `info`; `errors` chứa mọi `warn` và `fail`, nên `ok` là `false` đúng khi mã thoát là 3 (ADR-0023) |
 | `sync` | `changes`: mảng `{action, path, account}` với `action` là `create`, `modify` hoặc `delete`, `account` là `null` với thay đổi của máy; `applied`: số thay đổi đã áp (0 với `--dry-run` hay khi không có gì); `kept`: mảng `{path, key}` những gì người dùng đã sửa nên được giữ, `key` là `null` với cả file (ADR-0021) |
+| `init`, `self uninstall` | Cùng khóa với `sync` (`changes`, `applied`, `kept`, `dry_run`); `init` thêm `next`: mảng lệnh nên chạy tiếp. Kế hoạch của `init` liệt kê thư mục, hồ sơ (clone hay mẫu), shim và file khởi động shell mà nó đề nghị sửa; dòng người dùng từ chối thì không được thêm (ADR-0042) |
+| `account add`, `workspace add` | `account` hoặc `workspace` (tên), `profile` (đường dẫn `squadrn.toml`), `table` (bảng TOML nối vào), `appended`, `committed`, `dry_run`, `next` (ADR-0042) |
+| `account purge` | `account`, `folders`: mảng thư mục tìm thấy, `deleted`, `dry_run` (ADR-0042) |
+| `ide vscode install`, `ide vscode uninstall` | `files`: mảng file settings sửa (hay sẽ sửa với `--dry-run`), `applied`, `dry_run` (ADR-0042) |
+| `profile pull` | `commit` (commit đích, `null` khi không có), `commits`: mảng commit đem ra duyệt, `approved`, `dry_run`; `--dry-run` vẫn fetch, chỉ dời ref của remote, không duyệt và không dời nhánh (ADR-0042) |
 | `env` | `workspace` (`null` ngoài mọi workspace), `env`: ánh xạ tên biến sang giá trị, hoặc `null` nghĩa là bỏ đặt |
 | `workspace list` | `workspaces`: mảng `{name, dir, claude, codex, pools, in_use}`; agent không có là `null`; `claude`, `codex` là account mặc định, `pools` ánh xạ agent sang mảng pool, `in_use` ánh xạ agent sang account đang dùng trên máy này (ADR-0039) |
 | `workspace show` | `workspace`: `{name, dir, claude, codex, pools, in_use, policy, client, agent, settings_file}`; `agent` gồm `toolchains`, `tier`, `model`, `effort`, `advisor`, `allow`, `domains` (ADR-0015) |

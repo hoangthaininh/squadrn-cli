@@ -20,6 +20,15 @@ stdout '^1 new commit:$'
 stderr '^error: confirmation needed but no terminal is attached$'
 ! grep globex $HOME/.config/squadrn/profile/squadrn.toml
 
+# A dry run fetches and shows the commits; it approves nothing (ADR 0042).
+exec sqd profile pull --dry-run --json
+stdout '"approved": false'
+stdout '"dry_run": true'
+stdout '"commits": \[\n\s+"[0-9a-f]{40}"'
+! grep globex $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd profile pull --dry-run
+stdout '^Dry run: nothing was changed\.$'
+
 exec sqd profile pull --yes
 stdout '^  [0-9a-f]+ add globex$'
 stdout '^Authors: Owner <owner@acme.com>$'

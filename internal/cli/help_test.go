@@ -54,3 +54,39 @@ func TestDocsURL_FollowsRelease(t *testing.T) {
 		}
 	}
 }
+
+// The flag contract of ADR 0042: every command with a result has --json; every command that
+// asks before it writes (it has --yes) also has --dry-run and -q; a check that exits 3 has
+// -q. A new command that breaks it fails here.
+func TestFlags_Contract(t *testing.T) {
+	// Commands without --json, each for a reason: a script for the shell, or the agent's
+	// own terminal session, which squadrn does not read.
+	noJSON := map[string]bool{"completion": true, "run": true, "account login": true, "account logout": true, "help": true}
+	checks := map[string]bool{"doctor": true, "secret check": true}
+	root := (&app{getenv: func(string) string { return "" }}).newRootCmd()
+	root.InitDefaultHelpCmd()
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		if c.Hidden {
+			return
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+		if !c.Runnable() || c.HasAvailableSubCommands() || !c.HasParent() {
+			return
+		}
+		path := commandPath(c)
+		has := func(name string) bool { return c.Flags().Lookup(name) != nil }
+		if !noJSON[path] && !has("json") {
+			t.Errorf("%s: no --json", path)
+		}
+		if has("yes") && (!has("dry-run") || !has("quiet")) {
+			t.Errorf("%s: asks before it writes but lacks --dry-run or -q", path)
+		}
+		if checks[path] && !has("quiet") {
+			t.Errorf("%s: a check without -q", path)
+		}
+	}
+	walk(root)
+}

@@ -293,7 +293,7 @@ func (a *app) appendCommit(ctx context.Context, commit bool) (profileRepo, bool,
 // finishAppend commits the appended table when asked or accepted, then prints the next
 // steps: push when there is a remote to share with, or, when nothing was committed in a Git
 // profile, the commit and the approval sync will want; then next.
-func (a *app) finishAppend(ctx context.Context, r profileRepo, commit, offer bool, message, next string) error {
+func (a *app) finishAppend(ctx context.Context, job appendJob, r profileRepo, commit, offer bool, message, next string) error {
 	p := a.printer()
 	if !commit && offer {
 		ok, err := p.Confirm(msg.Text("profile.commit_confirm", nil), true)
@@ -315,6 +315,10 @@ func (a *app) finishAppend(ctx context.Context, r profileRepo, commit, offer boo
 	case r.cfg.TrustedCommit != "":
 		steps = append(steps, "git -C "+dir+" commit -m "+shellWord(message)+" -- "+workspace.ProfileFile, "sqd profile pull")
 	}
-	p.NextSteps(append(steps, next))
+	steps = append(steps, next)
+	if a.json {
+		return a.appendResult(job, true, commit, steps)
+	}
+	p.NextSteps(steps)
 	return nil
 }

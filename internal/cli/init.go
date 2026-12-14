@@ -28,6 +28,7 @@ import (
 type initOptions struct {
 	profileURL string
 	template   bool
+	dryRun     bool
 }
 
 func (a *app) newInitCmd() *cobra.Command {
@@ -44,8 +45,10 @@ func (a *app) newInitCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&o.profileURL, "profile", "", msg.Text("help.flag.profile_url", nil))
 	f.BoolVar(&o.template, "template", false, msg.Text("help.flag.template", nil))
+	f.BoolVar(&o.dryRun, "dry-run", false, msg.Text("help.flag.dry_run", nil))
 	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
 	f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
+	a.jsonFlag(cmd)
 	cmd.MarkFlagsMutuallyExclusive("profile", "template")
 	return cmd
 }
@@ -68,6 +71,24 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	if err := a.initDependencies(dirs, self); err != nil {
 		return err
 	}
+	path, err := workspace.ProfilePath(dirs, home, a.getenv)
+	if err != nil {
+		return err
+	}
+	// The plan is worked out before anything is written: a dry run prints it and stops, and
+	// --json reports it (ADR 0042).
+	plan, err := a.initPlan(dirs, home, path, self, o)
+	if err != nil {
+		return err
+	}
+	if o.dryRun {
+		p.Plan(plan)
+		p.Line(msg.Text("apply.dry_run", nil))
+		if a.json {
+			return p.JSON(a.command, syncJSON(plan, 0, nil, true), nil)
+		}
+		return nil
+	}
 	for _, dir := range []string{dirs.Config, dirs.Data, dirs.State} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return msg.IOError(msg.Text("io.create", nil), dir, err)
@@ -83,10 +104,6 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	}
 	defer release()
 
-	path, err := workspace.ProfilePath(dirs, home, a.getenv)
-	if err != nil {
-		return err
-	}
 	dir := filepath.Dir(path)
 	source, err := a.initProfile(cmd, dir, path, o)
 	if err != nil {
@@ -138,8 +155,50 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 		}
 		next = append(next, "sqd sync")
 	}
+	if a.json {
+		data := syncJSON(plan, len(plan), nil, false)
+		data["next"] = next
+		return p.JSON(a.command, data, nil)
+	}
 	p.NextSteps(next)
 	return nil
+}
+
+// initPlan is what init would write: the folders squadrn keeps, the profile (cloned or from
+// the template) when there is none, the shims, and the lines it offers to add to the shell's
+// startup file. A line the user declines is not added; the plan lists what is offered.
+func (a *app) initPlan(dirs xdg.Dirs, home, path, self string, o initOptions) (state.Plan, error) {
+	var pl state.Plan
+	for _, dir := range []string{dirs.Config, dirs.Data, dirs.State} {
+		if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+			pl = append(pl, state.Change{Action: state.ActionCreate, Path: dir})
+		}
+	}
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		target := path
+		if o.profileURL != "" {
+			target = filepath.Dir(path) // the clone
+		}
+		pl = append(pl, state.Change{Action: state.ActionCreate, Path: target})
+	}
+	binary := shim.HookBinary(self, a.getenv("PATH"))
+	for _, name := range []string{"claude", "codex"} {
+		if c, ok := linkChange(filepath.Join(agent.ShimDir(dirs), name), binary); ok {
+			pl = append(pl, state.Change{Action: c.Action, Path: c.Path})
+		}
+	}
+	file, offers, err := a.shellOffers(dirs, home)
+	if err != nil {
+		return nil, err
+	}
+	if len(offers) > 0 {
+		action := state.ActionModify
+		if _, err := os.Stat(file); errors.Is(err, fs.ErrNotExist) {
+			action = state.ActionCreate
+		}
+		pl = append(pl, state.Change{Action: action, Path: file})
+	}
+	return pl, nil
 }
 
 // initSnapshot records the profile init just trusted as the snapshot agents and hooks run
@@ -399,6 +458,38 @@ type shellOffer struct {
 	line, label, manual, skipped string
 }
 
+// shellOffers are the lines init offers to add to the startup file of the user's shell, and
+// that file: the PATH line and the completion line, each unless the file already has it. A
+// shell whose file init does not edit, such as fish, has no file and no offers.
+func (a *app) shellOffers(dirs xdg.Dirs, home string) (string, []shellOffer, error) {
+	p := a.printer()
+	shell := filepath.Base(a.getenv("SHELL"))
+	file := rcFile(shell, home, a.getenv("ZDOTDIR"), runtime.GOOS)
+	if file == "" {
+		return "", nil, nil
+	}
+	data, err := os.ReadFile(file) //nolint:gosec // the user's own shell startup file
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return file, nil, msg.IOError(msg.Text("io.read", nil), file, err)
+	}
+	shown := p.Path(file)
+	var offers []shellOffer
+	if line := pathLine(agent.ShimDir(dirs), home); !strings.Contains(string(data), line) {
+		offers = append(offers, shellOffer{line,
+			msg.Text("init.path_line", map[string]string{"file": shown}),
+			msg.Text("init.path_manual_file", map[string]string{"file": shown}),
+			msg.Text("init.path_skipped", nil)})
+	}
+	// A completion line the user wrote, as the getting-started guide shows, counts too.
+	if c := completionLine(shell); c != "" && !strings.Contains(string(data), "sqd completion") {
+		offers = append(offers, shellOffer{c,
+			msg.Text("init.completion_line", map[string]string{"file": shown}),
+			msg.Text("init.completion_manual_file", map[string]string{"file": shown}),
+			msg.Text("init.completion_skipped", nil)})
+	}
+	return file, offers, nil
+}
+
 // initPathLine adds the shim folder to PATH, and the Tab completion of sqd (ADR 0041), in
 // the startup file of the user's shell. Each line is shown and asked for, marked, and
 // recorded in the manifest so uninstall removes it; a line already there is not offered
@@ -422,25 +513,11 @@ func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 		p.Line(msg.Text("init.new_shell", nil))
 		return nil
 	}
-	data, err := os.ReadFile(file) //nolint:gosec // the user's own shell startup file
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return msg.IOError(msg.Text("io.read", nil), file, err)
+	file, offers, err := a.shellOffers(dirs, home)
+	if err != nil {
+		return err
 	}
 	shown := p.Path(file)
-	var offers []shellOffer
-	if !strings.Contains(string(data), line) {
-		offers = append(offers, shellOffer{line,
-			msg.Text("init.path_line", map[string]string{"file": shown}),
-			msg.Text("init.path_manual_file", map[string]string{"file": shown}),
-			msg.Text("init.path_skipped", nil)})
-	}
-	// A completion line the user wrote, as the getting-started guide shows, counts too.
-	if c := completionLine(shell); c != "" && !strings.Contains(string(data), "sqd completion") {
-		offers = append(offers, shellOffer{c,
-			msg.Text("init.completion_line", map[string]string{"file": shown}),
-			msg.Text("init.completion_manual_file", map[string]string{"file": shown}),
-			msg.Text("init.completion_skipped", nil)})
-	}
 	if len(offers) == 0 {
 		return nil
 	}

@@ -15,7 +15,9 @@ Examples:
 
 Flags:
       --dry-run   Show changes without making them
+      --json      Print one JSON object for scripts
       --purge     Also delete account folders, sign-ins and history
+  -q, --quiet     Print only errors
   -y, --yes       Answer yes to confirmations
 
 Global flags:

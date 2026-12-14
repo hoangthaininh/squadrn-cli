@@ -181,7 +181,19 @@ func (a *app) newAccountPurgeCmd() *cobra.Command {
 	f.BoolVar(&dryRun, "dry-run", false, msg.Text("help.flag.dry_run", nil))
 	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
 	f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
+	a.jsonFlag(cmd)
 	return cmd
+}
+
+// purgeResult prints the JSON result of account purge: the folders it found, and whether it
+// deleted them (ADR 0042).
+func (a *app) purgeResult(name string, folders []string, deleted, dryRun bool) error {
+	if !a.json {
+		return nil
+	}
+	return a.printer().JSON(a.command, map[string]any{
+		"account": name, "folders": nonNil(folders), "deleted": deleted, "dry_run": dryRun,
+	}, nil)
 }
 
 // runAccountPurge deletes the folder of an account the profile no longer has (spec "sqd
@@ -211,7 +223,7 @@ func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) err
 	if len(found) == 0 {
 		// Nothing left to delete, as after an earlier purge: running it again is safe.
 		p.Line(msg.Text("purge.nothing", map[string]string{"account": name}))
-		return nil
+		return a.purgeResult(name, nil, false, dryRun)
 	}
 	if !dryRun {
 		release, err := state.Lock(m.Dirs.State, lockWait)
@@ -223,10 +235,11 @@ func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) err
 	if len(found) > 1 {
 		p.WarnLine(msg.Text("purge.both", map[string]string{"account": name}))
 	}
-	var shown []string
+	var shown, folders []string
 	for _, acct := range found {
 		dir := agent.AccountDir(m.Dirs, acct)
 		shown = append(shown, p.Path(dir))
+		folders = append(folders, dir)
 		p.Line(msg.Text("purge.logout_first", map[string]string{"account": name}))
 		p.Line("  " + logoutCommand(p, acct.Agent, dir))
 	}
@@ -235,7 +248,7 @@ func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) err
 			p.Line(msg.Text("purge.would_delete", map[string]string{"dir": dir}))
 		}
 		p.Line(msg.Text("apply.dry_run", nil))
-		return nil
+		return a.purgeResult(name, folders, false, true)
 	}
 	ok, err := p.ConfirmTyped(msg.Text("purge.confirm", map[string]string{"account": name, "dir": joinAnd(shown)}), name)
 	if err != nil {
@@ -254,7 +267,7 @@ func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) err
 		}
 		p.Line(msg.Text("purge.done", map[string]string{"dir": p.Path(dir)}))
 	}
-	return nil
+	return a.purgeResult(name, folders, true, false)
 }
 
 // logoutCommand is the agent's own sign-out for the account folder dir, run past the shim:

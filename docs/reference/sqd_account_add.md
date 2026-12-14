@@ -20,6 +20,7 @@ Flags:
       --auth method   Sign-in method: subscription, api-key or wif
       --commit        Commit the change to the profile and approve it
       --dry-run       Show changes without making them
+      --json          Print one JSON object for scripts
       --plan plan     Claude plan: pro, max, ultra, team, enterprise or api
   -q, --quiet         Print only errors
       --secret ref    Secret ref of the API key, such as pass:openai/acme-ci

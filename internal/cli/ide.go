@@ -90,6 +90,7 @@ func (a *app) newIDECmd() *cobra.Command {
 		f.BoolVar(&dryRun, "dry-run", false, msg.Text("help.flag.dry_run", nil))
 		f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
 		f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
+		a.jsonFlag(c)
 	}
 	status := &cobra.Command{
 		Use:     "status",
@@ -210,7 +211,7 @@ func (a *app) runIDEInstall(dryRun bool) error {
 	}
 	if found == 0 {
 		p.Line(msg.Text("ide.none_found", nil))
-		return nil
+		return a.ideResult(nil, 0, dryRun)
 	}
 	if len(edits) == 0 {
 		// The settings are in place; the link may still point at a binary an upgrade removed.
@@ -220,7 +221,7 @@ func (a *app) runIDEInstall(dryRun bool) error {
 			}
 		}
 		p.Line(msg.Text("ide.already", nil))
-		return nil
+		return a.ideResult(nil, 0, dryRun)
 	}
 	p.Line(msg.Text("ide.install_plan", map[string]string{"key": vscodeWrapperKey, "wrapper": p.Path(s.wrapper)}))
 	for _, e := range edits {
@@ -228,7 +229,7 @@ func (a *app) runIDEInstall(dryRun bool) error {
 	}
 	if dryRun {
 		p.Line(msg.Text("apply.dry_run", nil))
-		return nil
+		return a.ideResult(edits, 0, true)
 	}
 	ok, err := p.Confirm(msg.Text("ide.confirm", nil), false)
 	if err != nil {
@@ -251,7 +252,7 @@ func (a *app) runIDEInstall(dryRun bool) error {
 	}
 	p.Line(msg.Text("ide.installed", map[string]string{"count": strconv.Itoa(len(edits))}))
 	p.Line(msg.Text("ide.reload", nil))
-	return nil
+	return a.ideResult(edits, len(edits), false)
 }
 
 // runIDEUninstall removes the setting from every file where squadrn set it and the value is
@@ -299,11 +300,10 @@ func (a *app) runIDEUninstall(dryRun bool) error {
 		edits = append(edits, editorEdit{e.path, data, out})
 	}
 	if len(edits) == 0 && len(forget) == 0 {
-		if kept > 0 {
-			return nil
+		if kept == 0 {
+			p.Line(msg.Text("ide.nothing", nil))
 		}
-		p.Line(msg.Text("ide.nothing", nil))
-		return nil
+		return a.ideResult(nil, 0, dryRun)
 	}
 	if len(edits) > 0 {
 		p.Line(msg.Text("ide.uninstall_plan", map[string]string{"key": vscodeWrapperKey}))
@@ -313,7 +313,7 @@ func (a *app) runIDEUninstall(dryRun bool) error {
 	}
 	if dryRun {
 		p.Line(msg.Text("apply.dry_run", nil))
-		return nil
+		return a.ideResult(edits, 0, true)
 	}
 	if len(edits) > 0 {
 		ok, err := p.Confirm(msg.Text("ide.confirm", nil), false)
@@ -350,7 +350,20 @@ func (a *app) runIDEUninstall(dryRun bool) error {
 	if len(forget) > 0 {
 		p.Line(msg.Text("ide.forgot", map[string]string{"count": strconv.Itoa(len(forget))}))
 	}
-	return nil
+	return a.ideResult(edits, len(edits), false)
+}
+
+// ideResult prints the JSON result of ide vscode install or uninstall: the settings files it
+// edits, or would edit on a dry run, and how many it changed (ADR 0042).
+func (a *app) ideResult(edits []editorEdit, applied int, dryRun bool) error {
+	if !a.json {
+		return nil
+	}
+	files := make([]string, len(edits))
+	for i, e := range edits {
+		files[i] = e.path
+	}
+	return a.printer().JSON(a.command, map[string]any{"files": files, "applied": applied, "dry_run": dryRun}, nil)
 }
 
 // ideManifest takes the lock, unless this is a dry run, and loads the manifest.

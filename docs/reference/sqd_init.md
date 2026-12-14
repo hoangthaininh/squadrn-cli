@@ -14,6 +14,8 @@ Examples:
   sqd init --template                                 Start from a template
 
 Flags:
+      --dry-run       Show changes without making them
+      --json          Print one JSON object for scripts
       --profile url   Git url of the profile to clone
   -q, --quiet         Print only errors
       --template      Start from a template profile

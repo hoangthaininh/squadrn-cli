@@ -13,7 +13,8 @@ Examples:
   sqd secret check --json  The same as JSON
 
 Flags:
-      --json   Print one JSON object for scripts
+      --json    Print one JSON object for scripts
+  -q, --quiet   Print only errors
 
 Global flags:
       --color when   When to use color: auto, always or never (default auto)
