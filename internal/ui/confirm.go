@@ -108,7 +108,7 @@ func (p *Printer) Cancelled() {
 }
 
 func (p *Printer) prompt(text string) {
-	_ = p.write(p.err, paint(p.errColor, cyan, "?")+" "+text+" ")
+	_ = p.write(p.err, paint(p.errColor, p.brand, "?")+" "+text+" ")
 }
 
 // readLine reads one answer. Ctrl+C while waiting cancels: the signal is caught only for the

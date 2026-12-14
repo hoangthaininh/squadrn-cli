@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 )
@@ -22,6 +23,7 @@ func (a *app) syncNext(ctx context.Context, m workspace.Machine, only string, in
 	}
 	names := accountsInUse(m.Profile, only)
 	signedOut := make([]bool, len(names))
+	done := a.printer().Progress(msg.Text("sync.progress_signin", nil))
 	var wg sync.WaitGroup
 	for i, name := range names {
 		acct := m.Profile.Accounts[name]
@@ -40,6 +42,7 @@ func (a *app) syncNext(ctx context.Context, m workspace.Machine, only string, in
 		})
 	}
 	wg.Wait()
+	done()
 	var next []string
 	for i, name := range names {
 		if signedOut[i] {

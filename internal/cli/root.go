@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -38,6 +39,9 @@ type app struct {
 	p                     *ui.Printer
 }
 
+// colorChoices are the values of --color.
+var colorChoices = []string{"auto", "always", "never"}
+
 // colorFlag is the value of --color; pflag rejects anything else while parsing, so the check
 // also covers --help, which skips the commands' run hooks.
 type colorFlag string
@@ -46,12 +50,11 @@ func (c *colorFlag) String() string { return string(*c) }
 func (c *colorFlag) Type() string   { return "when" }
 
 func (c *colorFlag) Set(v string) error {
-	switch v {
-	case "auto", "always", "never":
+	if slices.Contains(colorChoices, v) {
 		*c = colorFlag(v)
 		return nil
 	}
-	return choiceError(msg.Text("usage.color_choices", nil))
+	return choiceError{msg.Text("usage.color_choices", nil), colorChoices}
 }
 
 // noColorFlag is --no-color: it writes "never" into the --color value, so whichever of the
@@ -65,7 +68,7 @@ func (n noColorFlag) IsBoolFlag() bool { return true }
 func (n noColorFlag) Set(v string) error {
 	on, err := strconv.ParseBool(v)
 	if err != nil {
-		return choiceError(msg.Text("usage.bool_choices", nil))
+		return choiceError{msg.Text("usage.bool_choices", nil), []string{"true", "false"}}
 	}
 	if on {
 		*n.color = "never"
@@ -84,10 +87,14 @@ type exitCode int
 
 func (e exitCode) Error() string { return "exit " + strconv.Itoa(int(e)) }
 
-// choiceError is a flag value error holding a catalog sentence that names the valid values.
-type choiceError string
+// choiceError is a flag value error: a catalog sentence naming the valid values, and the
+// values, so a near miss such as --color nevr is suggested with the command corrected.
+type choiceError struct {
+	why    string
+	values []string
+}
 
-func (c choiceError) Error() string { return string(c) }
+func (c choiceError) Error() string { return c.why }
 
 // Execute runs the command tree with args (without the program name) and returns the exit code.
 func Execute(args []string, stdin, stdout, stderr *os.File, getenv func(string) string) int {
@@ -206,6 +213,10 @@ func (a *app) exit(err error, writes int64) int {
 	var e *msg.Error
 	if errors.As(err, &e) {
 		a.correct(e)
+		if e.Code == "state.io_failed" && state.Writes() == writes {
+			// "recorded any changes it had already made" would alarm after a dry run.
+			e.Args["unchanged"] = "true"
+		}
 	}
 	a.printer().Error(err)
 	if e != nil {
@@ -294,9 +305,14 @@ func (a *app) newRootCmd() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if v, _ := cmd.Flags().GetBool("version"); v {
+				return a.runVersion(cmd)
+			}
 			return cmd.Help()
 		},
 	}
+	// sqd --version and -v print what sqd version prints, as claude -v does (ADR 0042).
+	root.Flags().BoolP("version", "v", false, msg.Text("help.flag.version", nil))
 	flags := root.PersistentFlags()
 	flags.BoolP("help", "h", false, msg.Text("help.flag.help", nil))
 	a.color = "auto"
@@ -330,9 +346,29 @@ func (a *app) newRootCmd() *cobra.Command {
 		}
 	}
 	near(root)
+	flagGroupsFirst(root)
 	groupCommands(root)
 	a.wireCompletion(root)
 	return root
+}
+
+// flagGroupsFirst makes every command report flags that cannot go together before it checks
+// its arguments: cobra checks arguments first, so "use --reset --continue" blamed the missing
+// account instead of the pair of flags.
+func flagGroupsFirst(c *cobra.Command) {
+	check := c.Args
+	c.Args = func(cmd *cobra.Command, args []string) error {
+		if err := cmd.ValidateFlagGroups(); err != nil {
+			return cobraError(cmd, err)
+		}
+		if check == nil {
+			return nil // cobra's default for a nil Args accepts any arguments
+		}
+		return check(cmd, args)
+	}
+	for _, sub := range c.Commands() {
+		flagGroupsFirst(sub)
+	}
 }
 
 // commandGroups sort the top-level commands of sqd --help by what they are for (ADR 0041):
@@ -405,7 +441,10 @@ func flagError(cmd *cobra.Command, err error) error {
 		detail := msg.Text("usage.invalid_value", map[string]string{"value": badValue.GetValue(), "flag": "--" + badValue.GetFlag().Name})
 		why := ""
 		if errors.As(err, &choice) {
-			why = choice.Error()
+			if s := nearest(badValue.GetValue(), choice.values); s != "" {
+				return suggest(cmd, detail, badValue.GetValue(), s)
+			}
+			why = choice.why
 		}
 		return usageWhy(cmd, detail, why)
 	case errors.As(err, &badSyntax):
@@ -481,6 +520,16 @@ func unknownName(cmd *cobra.Command, detail, name string, names []string, why, l
 		"why":     why,
 		"fix":     list,
 	})
+}
+
+// unknownValue refuses a value outside values for flag, suggesting the nearest one with the
+// command corrected; without one, why names the valid values.
+func unknownValue(cmd *cobra.Command, flag, value string, values []string, why string) error {
+	detail := msg.Text("usage.invalid_value", map[string]string{"value": value, "flag": flag})
+	if s := nearest(value, values); s != "" {
+		return suggest(cmd, detail, value, s)
+	}
+	return usageWhy(cmd, detail, why)
 }
 
 // usageWhy is usage with a reason sentence from the catalog instead of the default one.

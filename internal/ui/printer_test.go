@@ -92,7 +92,7 @@ func TestError_ColorsLabelsOnly(t *testing.T) {
 	h.p.Error(msg.New("account.exists", map[string]string{"name": "x"}))
 
 	got := h.stderr(t)
-	for _, want := range []string{"\x1b[31merror:\x1b[0m ", "\x1b[2mRun:\x1b[0m ", "\x1b[36msqd account list\x1b[0m"} {
+	for _, want := range []string{"\x1b[31merror:\x1b[0m ", "\x1b[2mRun:\x1b[0m ", "\x1b[96msqd account list\x1b[0m"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("stderr %q lacks %q", got, want)
 		}
@@ -252,7 +252,7 @@ func TestError_ColorsOnlyTheCommandOfTheRunLine(t *testing.T) {
 
 	h.p.Error(msg.New("agent.version_untested", map[string]string{"agent": "claude", "version": "9", "min": "1", "max": "2", "ceiling": "3"}))
 
-	if want := "\x1b[2mRun:\x1b[0m \x1b[36msqd sync --force\x1b[0m\n"; !strings.HasSuffix(h.stderr(t), want) {
+	if want := "\x1b[2mRun:\x1b[0m \x1b[96msqd sync --force\x1b[0m\n"; !strings.HasSuffix(h.stderr(t), want) {
 		t.Fatalf("stderr = %q, want suffix %q", h.stderr(t), want)
 	}
 }
@@ -281,5 +281,41 @@ func TestWrap_CountsRunesNotBytes(t *testing.T) {
 
 	if len(got) != 1 {
 		t.Fatalf("wrap() = %q, want one line of 11 runes", got)
+	}
+}
+
+// A long area widens the column for every line, and a long message or note wraps under
+// itself at the terminal width; a command stays whole so it can be copied (ADR 0042).
+func TestStatus_AlignsLongAreasAndWraps(t *testing.T) {
+	h := newHarness(t, Options{}, false)
+	h.p.outWidth = 60
+
+	h.p.AlignAreas([]string{"git", "completion"})
+	h.p.Status("ok", "git", "found 2.47.1")
+	h.p.Status("fail", "completion", "tab completion is off; sqd init adds it to ~/.zshrc and more words")
+	h.p.Fix("fail", msg.New("state.core_missing", map[string]string{"version": "1.0.0"}))
+	h.p.Fix("fail", msg.New("shim.not_first", map[string]string{"agent": "claude", "path": "~/.local/bin/claude", "dir": "~/.local/share/squadrn/shims"}))
+
+	want := "  ok    git        found 2.47.1\n" +
+		"  fail  completion tab completion is off; sqd init adds it\n" +
+		"                   to ~/.zshrc and more words\n" +
+		"                   state.core_missing  Run: sqd sync\n" +
+		"                   shim.not_first\n" +
+		"                     Open a new shell after sqd init, or put\n" +
+		"                     ~/.local/share/squadrn/shims first on\n" +
+		"                     PATH in your shell's startup file.\n"
+	if got := h.stdout(t); got != want {
+		t.Fatalf("stdout =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// Headings are bold when stdout has color, and plain text without it.
+func TestHeading_BoldWithColor(t *testing.T) {
+	plain := newHarness(t, Options{}, false)
+	plain.p.Heading("workspace acme")
+	colored := newHarness(t, Options{Color: "always"}, false)
+	colored.p.Heading("workspace acme")
+	if plain.stdout(t) != "workspace acme\n" || colored.stdout(t) != "\x1b[1mworkspace acme\x1b[0m\n" {
+		t.Fatalf("plain %q, colored %q", plain.stdout(t), colored.stdout(t))
 	}
 }

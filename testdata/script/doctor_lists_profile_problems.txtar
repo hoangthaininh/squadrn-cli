@@ -16,7 +16,7 @@ stdout '"path": "account.bad-one.plan",\s*"message": "must be pro, max, ultra, t
 ! stderr .
 
 ! exec sqd doctor
-stdout '^  fail  profile profile has 2 problems$'
+stdout '^  fail +profile +profile has 2 problems$'
 stdout '^    account.bad-one.plan: must be pro, max, ultra, team, enterprise or api$'
 stdout '^    account.bad-two.auth: must be subscription, api-key or wif$'
 

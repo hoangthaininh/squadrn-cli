@@ -5,6 +5,12 @@ cp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
 
 ! exec sqd account add claude new-claude --auth subscription --plan maxx --yes
 stderr '^error: invalid value "maxx" for --plan$'
+stderr '^  Did you mean "max"\?$'
+stderr '^  Run: sqd account add claude new-claude --auth subscription --plan max --yes$'
+
+# A value near none of the plans lists them all.
+! exec sqd account add claude new-claude --auth subscription --plan platinum --yes
+stderr '^error: invalid value "platinum" for --plan$'
 stderr '^  Use pro, max, ultra, team, enterprise or api\.$'
 stderr '^  Run: sqd account add --help$'
 ! stderr 'profile has'

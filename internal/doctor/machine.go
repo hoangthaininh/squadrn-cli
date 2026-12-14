@@ -172,11 +172,11 @@ func (r *runner) claudeMachine(scope string) []Check {
 	return append(out, r.statusLines(scope)...)
 }
 
-// statusLines notes each Claude account whose statusLine is the user's own rather than the
+// statusLines notes, in one line, the Claude accounts whose statusLine is the user's own rather than the
 // one sync offers: its usage readings are then not recorded (ADR 0039). An account without
 // statusLine is not synced yet, which its workspace reports.
 func (r *runner) statusLines(scope string) []Check {
-	var out []Check
+	var own []string
 	for _, name := range sortedKeys(r.d.Machine.Profile.Accounts) {
 		acct := r.d.Machine.Profile.Accounts[name]
 		if acct.Agent != profile.AgentClaude {
@@ -195,9 +195,22 @@ func (r *runner) statusLines(scope string) []Check {
 		if runsStatusline(command, r.d.Self) {
 			continue
 		}
-		out = append(out, line(scope, LevelInfo, "usage", msg.Text("doctor.statusline.other", map[string]string{"account": name})))
+		own = append(own, name)
 	}
-	return out
+	if len(own) == 0 {
+		return nil
+	}
+	return []Check{line(scope, LevelInfo, "usage", msg.Text("doctor.statusline.other", map[string]string{
+		"accounts": joinNames(own), "count": strconv.Itoa(len(own)),
+	}))}
+}
+
+// joinNames joins names as "a", "a and b" or "a, b and c".
+func joinNames(names []string) string {
+	if len(names) == 1 {
+		return names[0]
+	}
+	return msg.Text("doctor.and", map[string]string{"first": strings.Join(names[:len(names)-1], ", "), "second": names[len(names)-1]})
 }
 
 // runsStatusline reports whether a statusLine command is squadrn's statusline: this binary

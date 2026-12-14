@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -36,5 +37,19 @@ func TestIOError_KeepsCodedErrorsAndNil(t *testing.T) {
 	coded := fmt.Errorf("applying: %w", New("state.locked", nil))
 	if got := IOError("write", "/x", coded); !errors.Is(got, coded) || IOError("write", "/x", nil) != nil {
 		t.Fatal("IOError changed an error that already has a code, or wrapped nil")
+	}
+}
+
+// A failure before anything was written, as in a dry run, says nothing changed instead of
+// "recorded any changes it had already made" (ADR 0042).
+func TestRender_IOFailureBeforeAnyWrite(t *testing.T) {
+	e := New("state.io_failed", map[string]string{"action": "read", "path": "/x", "reason": "denied"})
+	_, why, _ := Render(e)
+	if !strings.Contains(why, "recorded any changes") {
+		t.Fatalf("why = %q", why)
+	}
+	e.Args["unchanged"] = "true"
+	if _, why, _ = Render(e); why != "squadrn stopped there; nothing was changed." {
+		t.Fatalf("why = %q", why)
 	}
 }

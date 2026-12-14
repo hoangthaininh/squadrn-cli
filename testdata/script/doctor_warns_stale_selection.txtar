@@ -10,17 +10,17 @@ exec sqd sync --yes
 cd $HOME/work/acme
 exec sqd use spare-claude
 exec sqd doctor --workspace acme
-stdout '^  ok    claude  account spare-claude, signed in with a claude\.ai subscription$'
-stdout '^  ok    claude  account acme-claude, signed in with a claude\.ai subscription$'
+stdout '^  ok +claude +account spare-claude, signed in with a claude\.ai subscription$'
+stdout '^  ok +claude +account acme-claude, signed in with a claude\.ai subscription$'
 stdout '^All checks passed\.$'
 
 # The profile drops spare-claude: the pick no longer counts, the default runs, doctor warns.
 cp $WORK/pool-without-spare.toml $HOME/.config/squadrn/profile/squadrn.toml
 exec sqd sync --yes
 ! exec sqd doctor --workspace acme
-stdout '^  warn  claude  account spare-claude picked for claude in workspace "acme" is no longer in its pool$'
+stdout '^  warn +claude +account spare-claude picked for claude in workspace "acme" is no longer in its pool$'
 stdout 'workspace.selection_stale  Run: cd ~/work/acme && sqd use --reset --agent claude$'
-stdout '^  ok    claude  account acme-claude, signed in with a claude\.ai subscription$'
+stdout '^  ok +claude +account acme-claude, signed in with a claude\.ai subscription$'
 stdout '^0 failures, 1 warning$'
 exec sqd which claude
 stdout '^account +acme-claude$'

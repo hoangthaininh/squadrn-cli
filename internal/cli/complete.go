@@ -224,12 +224,12 @@ func (a *app) wireCompletion(root *cobra.Command) {
 		"run":            runArgs,
 	}
 	flags := map[string]map[string]cobra.CompletionFunc{
-		"":              {"color": choices("auto", "always", "never")},
+		"":              {"color": choices(colorChoices...)},
 		"account add":   {"auth": choices(profile.AuthNames()...), "plan": choices(profile.Plans()...), "secret": secretPrefixes},
 		"workspace add": {"dir": dirPath, "claude": a.accounts(ofAgent(profile.AgentClaude)), "codex": a.accounts(ofAgent(profile.AgentCodex))},
 		"doctor":        {"workspace": a.workspaces},
 		"sync":          {"workspace": a.workspaces},
-		"env":           {"format": choices("sh", "fish", "json")},
+		"env":           {"format": choices(formatChoices...)},
 		"init":          {"profile": filePath},
 		"run":           {"account": a.runAccounts},
 		"use":           {"agent": agentChoices},

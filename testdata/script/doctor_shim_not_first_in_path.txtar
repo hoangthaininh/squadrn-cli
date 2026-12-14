@@ -6,6 +6,6 @@ cp $WORK/fake/claude $WORK/early/claude
 chmod 755 $WORK/early/claude
 env PATH=$WORK/early:$PATH
 ! exec sqd doctor
-stdout '^  fail  shim    claude on PATH is \S+/early/claude'
+stdout '^  fail +shim +claude on PATH is \S+/early/claude'
 ! stdout 'claude and codex resolve to'
 stdout '^1 failure, 0 warnings$'

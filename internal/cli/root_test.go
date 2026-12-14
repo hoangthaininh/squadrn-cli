@@ -29,7 +29,8 @@ func TestExecute_MapsOutcomesToExitCodes(t *testing.T) {
 		{name: "unknown command", args: []string{"wokspace"}, wantCode: exitUsage, wantStderr: `unknown command "wokspace"`},
 		{name: "suggests nearest command", args: []string{"vrsion"}, wantCode: exitUsage, wantStderr: `Did you mean "version"?`},
 		{name: "unknown flag", args: []string{"--nope"}, wantCode: exitUsage, wantStderr: "error: unknown flag --nope\n  Check the flags for this command.\n"},
-		{name: "unknown shorthand", args: []string{"-v"}, wantCode: exitUsage, wantStderr: "error: unknown flag -v\n"},
+		{name: "unknown shorthand", args: []string{"-z"}, wantCode: exitUsage, wantStderr: "error: unknown flag -z\n"},
+		{name: "-v prints the version", args: []string{"-v"}, wantCode: exitOK, wantStdout: "squadrn "},
 		{name: "unknown shorthand in a group", args: []string{"-hx"}, wantCode: exitUsage, wantStderr: "error: unknown flag -x\n"},
 		{name: "unknown multibyte shorthand", args: []string{"-é"}, wantCode: exitUsage, wantStderr: "error: unknown flag -é\n"},
 		{name: "flag needs a value", args: []string{"--color"}, wantCode: exitUsage, wantStderr: "error: flag --color needs a value\n"},
@@ -113,7 +114,7 @@ func TestExecute_WriteFailureExitsWithError(t *testing.T) {
 		t.Fatalf("Execute(version) with a closed stdout = %d, want %d", code, exitError)
 	}
 	want := "error: could not write standard output: file already closed\n" +
-		"  squadrn stopped there and recorded any changes it had already made.\n" +
+		"  squadrn stopped there; nothing was changed.\n" +
 		"  Fix the cause above, then run the command again.\n"
 	if errOut := readFile(t, stderr); errOut != want {
 		t.Fatalf("stderr = %q, want %q", errOut, want)

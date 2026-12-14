@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"os"
 	"slices"
@@ -93,12 +92,13 @@ func (a *app) runSecretCheck(ctx context.Context) error {
 		done()
 		results[row.Ref] = err
 	}
-	width := 0
-	for _, row := range rows {
-		width = max(width, len(row.Account))
-	}
+	accounts := make([]string, len(rows))
 	for i, row := range rows {
-		account := fmt.Sprintf("%-*s", width, row.Account) // aligns the references
+		accounts[i] = row.Account
+	}
+	p.AlignAreas(accounts) // aligns the references
+	for i, row := range rows {
+		account := row.Account
 		err := results[row.Ref]
 		rows[i].OK = err == nil
 		if err == nil {

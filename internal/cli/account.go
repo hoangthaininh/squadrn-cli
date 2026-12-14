@@ -251,11 +251,11 @@ func accountFromFlags(cmd *cobra.Command, ag profile.Agent, name string, o accou
 	case o.auth == "":
 		return acct, usageWhy(cmd, msg.Text("usage.missing_auth", nil), msg.Text("usage.why_auth", nil))
 	case acct.Auth != profile.AuthSubscription && acct.Auth != profile.AuthAPIKey && acct.Auth != profile.AuthWIF:
-		return acct, usageWhy(cmd, msg.Text("usage.invalid_value", map[string]string{"value": o.auth, "flag": "--auth"}), msg.Text("usage.why_auth", nil))
+		return acct, unknownValue(cmd, "--auth", o.auth, profile.AuthNames(), msg.Text("usage.why_auth", nil))
 	case ag == profile.AgentClaude && o.plan == "":
 		return acct, usageWhy(cmd, msg.Text("usage.missing_plan", nil), msg.Text("usage.why_plan", nil))
 	case ag == profile.AgentClaude && !profile.ValidPlan(o.plan):
-		return acct, usageWhy(cmd, msg.Text("usage.invalid_value", map[string]string{"value": o.plan, "flag": "--plan"}), msg.Text("usage.why_plan", nil))
+		return acct, unknownValue(cmd, "--plan", o.plan, profile.Plans(), msg.Text("usage.why_plan", nil))
 	case ag == profile.AgentClaude && acct.Auth == profile.AuthWIF && o.plan != "api":
 		return acct, usageWhy(cmd, msg.Text("usage.wif_plan", nil), msg.Text("usage.why_wif_plan", nil))
 	case acct.Auth == profile.AuthAPIKey && o.secret == "":
