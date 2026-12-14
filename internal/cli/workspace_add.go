@@ -16,12 +16,13 @@ import (
 type workspaceAddOptions struct {
 	dir, claude, codex string
 	dryRun, commit     bool
+	guided             bool // init's guide asked already: show the table, do not ask again
 }
 
 func (a *app) newWorkspaceAddCmd() *cobra.Command {
 	var o workspaceAddOptions
 	cmd := &cobra.Command{
-		Use:     "add <name> --dir <path>",
+		Use:     "add <name>",
 		Short:   msg.Text("help.workspace.add.short", nil),
 		Example: msg.Text("help.workspace.add.examples", nil),
 		Args:    nameArg,
@@ -52,10 +53,7 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 		return usageWhy(cmd, msg.Text("usage.invalid_name", map[string]string{"name": name}), msg.Text("usage.why_name", nil))
 	}
 	if o.dir == "" {
-		return usageWhy(cmd, msg.Text("usage.missing_dir", nil), msg.Text("usage.why_dir", nil))
-	}
-	if o.claude == "" && o.codex == "" {
-		return usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil), msg.Text("usage.why_workspace_agent", nil))
+		o.dir = "." // the folder the user stands in, the usual case (ADR 0044)
 	}
 	home, err := xdg.Home(a.getenv)
 	if err != nil {
@@ -71,6 +69,14 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	}
 	if _, ok := m.Profile.Workspaces[name]; ok {
 		return msg.New("workspace.exists", map[string]string{"name": name})
+	}
+	if o.claude == "" && o.codex == "" {
+		// With one Claude account there is nothing to choose (ADR 0044).
+		if names := accountNames(m.Profile, profile.AgentClaude); len(names) == 1 {
+			o.claude = names[0]
+		} else {
+			return usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil), msg.Text("usage.why_workspace_agent", nil))
+		}
 	}
 	for _, f := range []struct {
 		agent profile.Agent
@@ -100,7 +106,7 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	if nested {
 		p.Line(msg.Text("workspace.nested", map[string]string{"dir": p.Path(dir), "name": name, "outer": outer.Name}))
 	}
-	job := appendJob{kind: "workspace", name: name, path: path, table: table, dryRun: o.dryRun}
+	job := appendJob{kind: "workspace", name: name, path: path, table: table, dryRun: o.dryRun, asked: o.guided}
 	if ok, err := a.confirmAppend(job); err != nil || !ok {
 		return err
 	}

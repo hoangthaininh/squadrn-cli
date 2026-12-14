@@ -34,7 +34,7 @@ func (c *Claude) Plan(a profile.Account, p profile.Profile) []state.Change {
 	changes := c.accountSettings(a, filepath.Join(dir, "settings.json"))
 	changes = append(changes,
 		state.Change{Action: state.ActionCreate, Path: filepath.Join(dir, "agents", "Explore.md"),
-			Content: explore(p.Tiers.Claude[a.Plan][profile.TierFast]), Mode: fileMode, Account: a.Name},
+			Content: explore(p.TierModel(a, profile.TierFast)), Mode: fileMode, Account: a.Name},
 		state.Change{Action: state.ActionCreate, Path: filepath.Join(dir, "ide"),
 			Symlink: filepath.Join(c.host.Home, ".claude", "ide"), Account: a.Name},
 	)
@@ -159,7 +159,7 @@ func (c *Claude) workspaceLayer(a profile.Account, p profile.Profile, w profile.
 		ClaudeMdExcludes: c.excludes(),
 	}
 	if s.Model == "" && cfg.Tier != "" {
-		s.Model = p.Tiers.Claude[a.Plan][cfg.Tier]
+		s.Model = p.TierModel(a, cfg.Tier)
 	}
 	if cfg.CodeMode {
 		s.Env = map[string]string{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"}

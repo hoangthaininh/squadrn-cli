@@ -1,0 +1,44 @@
+# A person alone goes from init to sync with three short commands (ADR 0044): account add
+# signs in with a subscription unless told otherwise and needs no plan, workspace add takes
+# the current folder and the only Claude account, and both commit to a profile kept on this
+# machine, so sync needs no git command and no profile pull in between.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh GIT_CONFIG_NOSYSTEM=1
+exec sqd init --template --yes
+
+exec sqd account add claude solo --yes
+! stdout plan
+! stdout tier
+stdout '^  auth  = "subscription"$'
+stdout '^Committed [0-9a-f]{7} to the profile, now the trusted commit\.$'
+stdout '^Next: sqd workspace add <name> --claude solo$'
+! stdout 'git -C'
+
+mkdir $WORK/proj/app
+cd $WORK/proj/app
+exec sqd workspace add app --yes
+stdout '^  dir    = "\S+/proj/app"$'
+stdout '^  claude = "solo"$'
+stdout '^Committed [0-9a-f]{7} to the profile, now the trusted commit\.$'
+stdout '^Next: sqd sync$'
+
+exec sqd sync --yes
+stdout '^Plan for workspace app$'
+stdout '^Applied \d+ changes\.$'
+grep '^model: haiku$' $HOME/.local/share/squadrn/accounts/claude/solo/agents/Explore.md
+
+# With two Claude accounts the account is a choice, so the flag is needed again.
+exec sqd account add claude other --plan pro --yes
+mkdir $WORK/proj/two
+cd $WORK/proj/two
+! exec sqd workspace add two --yes
+stderr 'missing --claude or --codex'
+
+# On a profile shared through a remote, --yes answers the commit question too.
+cd $WORK
+exec git -C $HOME/.config/squadrn/profile remote add origin https://example.invalid/profile.git
+exec sqd account add claude third --plan pro --yes
+stdout '^Committed [0-9a-f]{7} to the profile, now the trusted commit\.$'
+stdout '^  1. git -C ~/.config/squadrn/profile push$'

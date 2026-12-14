@@ -152,7 +152,8 @@ func (d *decoder) account(name string, v any) (Account, bool) {
 
 	var planOK bool
 	if a.Agent == AgentClaude {
-		if s, ok := d.required(path, m, "plan"); ok {
+		// plan is optional: Claude Code does not tell which plan an account is on (ADR 0044).
+		if s, ok := d.str(path, m, "plan"); ok {
 			if slices.Contains(plans, s) {
 				a.Plan, planOK = s, true
 			} else {
@@ -170,7 +171,7 @@ func (d *decoder) account(name string, v any) (Account, bool) {
 			d.add(join(path, "auth"), msg.Text("profile.problem.auth_choice", nil))
 		}
 	}
-	if a.Auth == AuthWIF && a.Agent == AgentClaude && planOK && a.Plan != "api" {
+	if a.Auth == AuthWIF && a.Agent == AgentClaude && (planOK || a.Plan == "") && a.Plan != "api" {
 		d.add(join(path, "plan"), msg.Text("profile.problem.wif_plan", nil))
 	}
 

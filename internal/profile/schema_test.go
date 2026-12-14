@@ -171,7 +171,7 @@ func accountRules() []any {
 	claude, apiKey := string(AgentClaude), string(AuthAPIKey)
 	return []any{
 		map[string]any{"if": is(map[string]string{"agent": claude}), "then": map[string]any{
-			"required": []string{"plan"}, "properties": map[string]any{"plan": map[string]any{"enum": plans}},
+			"properties": map[string]any{"plan": map[string]any{"enum": plans}},
 		}},
 		map[string]any{"if": is(map[string]string{"auth": apiKey}), "then": map[string]any{"required": []string{"secret"}}},
 		map[string]any{
@@ -182,7 +182,7 @@ func accountRules() []any {
 			"then": map[string]any{"not": map[string]any{"required": []string{"secret"}}},
 		},
 		map[string]any{"if": is(map[string]string{"agent": claude, "auth": string(AuthWIF)}), "then": map[string]any{
-			"properties": map[string]any{"plan": map[string]any{"const": "api"}},
+			"required": []string{"plan"}, "properties": map[string]any{"plan": map[string]any{"const": "api"}},
 		}},
 	}
 }

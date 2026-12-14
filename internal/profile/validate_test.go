@@ -112,7 +112,7 @@ func ruleCases() []ruleCase {
 
 		{"account.plan", "ultra", with("[account.u-claude]\nagent = \"claude\"\nplan = \"ultra\"\nauth = \"subscription\"", "[tier.claude.ultra]\nfast = \"haiku\"\nbalanced = \"sonnet\"\ndeep = \"fable\""), nil},
 		{"account.plan", "codex plan is free", with(codexAccount + `plan = "plus"`), nil},
-		{"account.plan", "claude without plan", with("[account.x-claude]\nagent = \"claude\"\nauth = \"subscription\""), []Problem{problem("account.x-claude.plan", "profile.problem.required", nil)}},
+		{"account.plan", "claude without plan", with("[account.x-claude]\nagent = \"claude\"\nauth = \"subscription\""), nil},
 		{"account.plan", "claude unknown plan", with("[account.x-claude]\nagent = \"claude\"\nplan = \"gold\"\nauth = \"subscription\""), []Problem{problem("account.x-claude.plan", "profile.problem.plan_choice", nil)}},
 
 		{"account.auth", "subscription", base, nil},
@@ -132,7 +132,7 @@ func ruleCases() []ruleCase {
 		{"account.wif", "codex without plan", with("[account.ci-codex]\nagent = \"codex\"\nauth = \"wif\""), nil},
 		{"account.wif", "codex with any plan", with("[account.ci-codex]\nagent = \"codex\"\nplan = \"business\"\nauth = \"wif\""), nil},
 		{"account.wif", "claude on team", with("[account.ci-claude]\nagent = \"claude\"\nplan = \"team\"\nauth = \"wif\""), []Problem{problem("account.ci-claude.plan", "profile.problem.wif_plan", nil)}},
-		{"account.wif", "claude without plan", with("[account.ci-claude]\nagent = \"claude\"\nauth = \"wif\""), []Problem{problem("account.ci-claude.plan", "profile.problem.required", nil)}},
+		{"account.wif", "claude without plan", with("[account.ci-claude]\nagent = \"claude\"\nauth = \"wif\""), []Problem{problem("account.ci-claude.plan", "profile.problem.wif_plan", nil)}},
 
 		{"account.identity", "email", with(codexAccount + `identity = "dev@acme.com"`), nil},
 		{"account.identity", "no domain", with(codexAccount + `identity = "dev"`), []Problem{problem("account.x-codex.identity", "profile.problem.email", nil)}},

@@ -33,6 +33,9 @@ type Options struct {
 	Retry  string
 	Home   string // paths under it are shown with ~
 	Getenv func(string) string
+	// IsTerminal reports whether a stream is a terminal; nil is the real check. Tests set it
+	// to drive the questions of a guided command.
+	IsTerminal func(*os.File) bool
 }
 
 // Printer writes all user-facing output. Its methods may be called from several goroutines,
@@ -58,6 +61,9 @@ type Printer struct {
 
 // New returns a Printer for the given streams.
 func New(stdout, stderr *os.File, opts Options) *Printer {
+	if opts.IsTerminal != nil {
+		return newPrinter(stdout, stderr, opts, opts.IsTerminal)
+	}
 	return newPrinter(stdout, stderr, opts, isTerminal)
 }
 

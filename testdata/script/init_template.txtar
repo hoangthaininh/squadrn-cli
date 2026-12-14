@@ -9,7 +9,7 @@ exec sqd init --template --yes
 stdout '^Created a profile from the template in ~/.config/squadrn/profile and committed it\.$'
 stdout '^Add this line to your shell.s startup file:$'
 stdout '^  export PATH="\$HOME/.local/share/squadrn/shims:\$PATH"$'
-stdout '^Next: sqd account add claude <name> --auth subscription --plan <plan>$'
+stdout '^Next: sqd account add claude <name>$'
 ! stdout 'sqd sync'
 grep '^#:schema https://raw.githubusercontent.com/\S+/schema/squadrn.schema.json$' $HOME/.config/squadrn/profile/squadrn.toml
 grep '^schema = 1$' $HOME/.config/squadrn/profile/squadrn.toml

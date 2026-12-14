@@ -143,6 +143,7 @@ func findAccount(cmd *cobra.Command, p *profile.Profile, name string) (profile.A
 type accountAddOptions struct {
 	auth, plan, secret string
 	dryRun, commit     bool
+	guided             bool // init's guide asked already: show the table, do not ask again
 }
 
 func (a *app) newAccountAddCmd() *cobra.Command {
@@ -186,6 +187,9 @@ func agentAndName(cmd *cobra.Command, args []string) error {
 // With --commit, or when accepted on a terminal, the change becomes an approved commit
 // (ADR 0037).
 func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o accountAddOptions) error {
+	if o.auth == "" {
+		o.auth = string(profile.AuthSubscription) // what most people sign in with (ADR 0044)
+	}
 	acct, err := accountFromFlags(cmd, ag, name, o)
 	if err != nil {
 		return err
@@ -215,7 +219,7 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 		p.WarnLine(msg.Text("account.console_shared", map[string]string{"name": name, "other": other}))
 	}
 	table := accountTable(acct)
-	if _, ok := m.Profile.Tiers.Claude[acct.Plan]; ag == profile.AgentClaude && !ok {
+	if _, ok := m.Profile.Tiers.Claude[acct.Plan]; ag == profile.AgentClaude && acct.Plan != "" && !ok {
 		table += "\n" + profile.TierTable(acct.Plan) // every plan needs its tier table
 	}
 	if err := profile.CheckAppend(path, table, a.getenv); err != nil {
@@ -225,7 +229,7 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 	if err != nil {
 		return err
 	}
-	job := appendJob{kind: "account", name: name, path: path, table: table, dryRun: o.dryRun}
+	job := appendJob{kind: "account", name: name, path: path, table: table, dryRun: o.dryRun, asked: o.guided}
 	if ok, err := a.confirmAppend(job); err != nil || !ok {
 		return err
 	}
@@ -240,7 +244,7 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 	// The order of the docs: accounts, then the workspaces that use them, sync, login.
 	return a.finishAppend(cmd.Context(), job, repo, o.commit, offer,
 		msg.Text("profile.commit_account", map[string]string{"name": name}),
-		"sqd workspace add <name> --dir <path> --"+string(ag)+" "+name)
+		"sqd workspace add <name> --"+string(ag)+" "+name)
 }
 
 // accountFromFlags checks the flags of account add before anything is read or written, so a
@@ -250,13 +254,9 @@ func accountFromFlags(cmd *cobra.Command, ag profile.Agent, name string, o accou
 	switch {
 	case !profile.ValidName(name):
 		return acct, usageWhy(cmd, msg.Text("usage.invalid_name", map[string]string{"name": name}), msg.Text("usage.why_name", nil))
-	case o.auth == "":
-		return acct, usageWhy(cmd, msg.Text("usage.missing_auth", nil), msg.Text("usage.why_auth", nil))
 	case acct.Auth != profile.AuthSubscription && acct.Auth != profile.AuthAPIKey && acct.Auth != profile.AuthWIF:
 		return acct, unknownValue(cmd, "--auth", o.auth, profile.AuthNames(), msg.Text("usage.why_auth", nil))
-	case ag == profile.AgentClaude && o.plan == "":
-		return acct, usageWhy(cmd, msg.Text("usage.missing_plan", nil), msg.Text("usage.why_plan", nil))
-	case ag == profile.AgentClaude && !profile.ValidPlan(o.plan):
+	case ag == profile.AgentClaude && o.plan != "" && !profile.ValidPlan(o.plan):
 		return acct, unknownValue(cmd, "--plan", o.plan, profile.Plans(), msg.Text("usage.why_plan", nil))
 	case ag == profile.AgentClaude && acct.Auth == profile.AuthWIF && o.plan != "api":
 		return acct, usageWhy(cmd, msg.Text("usage.wif_plan", nil), msg.Text("usage.why_wif_plan", nil))
@@ -328,6 +328,7 @@ func tomlString(s string) string {
 type appendJob struct {
 	kind, name, path, table string // kind: "account" or "workspace"
 	dryRun                  bool
+	asked                   bool // the user agreed already, in init's guide
 }
 
 // appendResult prints the JSON result of an append: what it would append on a dry run,
@@ -359,6 +360,9 @@ func (a *app) confirmAppend(job appendJob) (bool, error) {
 			return false, a.appendResult(job, false, false, nil)
 		}
 		return false, nil
+	}
+	if job.asked {
+		return true, nil
 	}
 	ok, err := p.Confirm(msg.Text("profile.append_confirm", nil), false)
 	if err != nil {

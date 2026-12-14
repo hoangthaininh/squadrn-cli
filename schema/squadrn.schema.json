@@ -31,10 +31,7 @@
                     "api"
                   ]
                 }
-              },
-              "required": [
-                "plan"
-              ]
+              }
             }
           },
           {
@@ -95,7 +92,10 @@
                 "plan": {
                   "const": "api"
                 }
-              }
+              },
+              "required": [
+                "plan"
+              ]
             }
           }
         ],

@@ -17,10 +17,10 @@ func Template(schemaURL string) string {
 # It holds data only. Keep it in Git and share it with the people who use the same accounts.
 schema = 1
 
-# sqd account add and sqd workspace add append their tables to the end of this file. Review
-# them with git -C "$(sqd profile path)" diff, then commit. For example:
-#   sqd account add claude acme-claude --auth subscription --plan max
-#   sqd workspace add acme --dir ~/work/acme --claude acme-claude
+# sqd account add and sqd workspace add append their tables to the end of this file, and
+# commit them while the profile has no remote. For example, from the project's folder:
+#   sqd account add claude acme-claude
+#   sqd workspace add acme
 #
 # To share this profile, create an empty Git repository, then push to it:
 #   git -C "$(sqd profile path)" remote add origin <git-url>
@@ -53,15 +53,24 @@ func SchemaURLFor(version string) string {
 }
 
 // TierTable is the [tier.claude.<plan>] table account add appends when the profile has none
-// for the plan: the models of the spec's sample profile, Sonnet for deep work on Pro and
-// Opus on every other plan. The user edits it like any other table.
+// for the plan: the default models of every tier, which the user edits like any other table.
 func TierTable(plan string) string {
-	deep := "opus"
-	if plan == "pro" {
-		deep = "sonnet"
-	}
 	return "[tier.claude." + plan + "]\n" +
-		"fast     = \"haiku\"\n" +
-		"balanced = \"sonnet\"\n" +
-		"deep     = \"" + deep + "\"\n"
+		"fast     = \"" + defaultTiers[TierFast] + "\"\n" +
+		"balanced = \"" + defaultTiers[TierBalanced] + "\"\n" +
+		"deep     = \"" + defaultTiers[TierDeep] + "\"\n"
+}
+
+// defaultTiers are the model aliases of each tier for a Claude account with no plan, or one
+// whose plan has no tier table. Every subscription plan can use them; a model the
+// organisation blocks is replaced by Claude Code with an allowed one (ADR 0044).
+var defaultTiers = map[Tier]string{TierFast: "haiku", TierBalanced: "sonnet", TierDeep: "opus"}
+
+// TierModel is the model a Claude account runs for tier: its plan's tier table when the
+// profile has one, else the default alias.
+func (p Profile) TierModel(a Account, tier Tier) string {
+	if m, ok := p.Tiers.Claude[a.Plan][tier]; ok && a.Plan != "" {
+		return m
+	}
+	return defaultTiers[tier]
 }

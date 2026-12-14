@@ -25,7 +25,7 @@ pre-release such as `v0.1.0-rc.1` included):
 ```
 
 Editors with Taplo or the Even Better TOML extension read it and check keys and values as
-you type, including the rules between keys: a Claude account needs a plan from the list,
+you type, including the rules between keys: a Claude account's plan, if set, is one from the list,
 `api-key` needs a `secret` and other sign-ins take none, Claude with `wif` needs plan `api`,
 and a tier table needs all three tiers. A build from source names the schema on `main`, which
 may hold rules newer than your release. After an upgrade, change the version in the line to
@@ -125,7 +125,7 @@ or `CODEX_HOME`, so its sign-in, history and settings stay apart from the others
 | --- | --- |
 | `agent` | `claude` or `codex`. Required. |
 | `auth` | `subscription`, `api-key` or `wif`. Required. |
-| `plan` | Claude: required, one of `pro`, `max`, `ultra`, `team`, `enterprise` or `api`; `api` is a Claude Console account. Codex: optional free text, for your own notes. |
+| `plan` | Claude: optional, one of `pro`, `max`, `ultra`, `team`, `enterprise` or `api`; `api` is a Claude Console account. Without it, the tiers run `haiku`, `sonnet` and `opus`. Codex: optional free text, for your own notes. |
 | `secret` | Required with `auth = "api-key"` and not allowed otherwise. A [secret reference](#secret-references). |
 | `identity` | Optional. The email the agent must report after sign-in; `sqd account login` and `sqd doctor` check it. |
 
@@ -196,7 +196,7 @@ Code with `--settings`. Nothing is written into your repositories.
 | `allow` | Extra Claude Code permission rules, such as `"Bash(pnpm db:status *)"`. Rules that allow everything (`Bash`, `Bash(*)`, `Edit(~/**)`, `mcp__server__*`) are refused. |
 | `domains` | Extra host names the sandbox may reach, such as `"github.com"` or `"*.example.com"`. No scheme, path or port. |
 | `model` | The main session's model: `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan`, `default` or a full model name; `[1m]` after `sonnet`, `opus`, `opusplan` or a full name. |
-| `tier` | `fast`, `balanced` or `deep`, when `model` is not set: the model comes from the tier table of the account's plan. For Codex it comes from `[tier.codex]`, which a workspace with a `codex` account and a `tier` needs, and is passed as `-c model="…"`. |
+| `tier` | `fast`, `balanced` or `deep`, when `model` is not set: the model comes from the tier table of the account's plan, or the tier's default alias for an account with no plan. For Codex it comes from `[tier.codex]`, which a workspace with a `codex` account and a `tier` needs, and is passed as `-c model="…"`. |
 | `effort` | `low`, `medium`, `high` or `xhigh`. |
 | `advisor` | A stronger model Claude consults at decision points: `fable`, `opus`, `sonnet` or a full name. Experimental in Claude Code. |
 | `code_mode` | `true` turns on Claude Code's experimental Code Mode. Its JavaScript runs outside the sandbox; leave it off for client work. |
@@ -232,8 +232,8 @@ the gate on:
 
 Tier tables map `fast`, `balanced` and `deep` to model names. They are the only place model
 names appear, so a new model is a one-line change. Every Claude plan an account uses needs its
-table, with all three keys; `sqd account add` appends one with default models when the plan
-has none. `[tier.codex]` is optional, unless a workspace with a `codex` account sets
+table, with all three keys; an account with no plan needs none. `sqd account add` appends one
+with default models when the plan has none. `[tier.codex]` is optional, unless a workspace with a `codex` account sets
 `agent.tier`: then the profile is invalid without it, so the Codex model is never left out
 silently. Its values are Codex model names, passed as given.
 
