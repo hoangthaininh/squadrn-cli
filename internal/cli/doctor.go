@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -81,6 +82,11 @@ func (a *app) runDoctor(cmd *cobra.Command, only string) error {
 
 // doctorTimeout bounds each probe of sqd doctor; tests shorten it.
 var doctorTimeout = doctor.DefaultTimeout
+
+// SetProbeTimeout replaces the deadline of each probe of sqd doctor and of the sign-in check
+// after sync. Only the end-to-end tests call it: their binary runs with coverage on a shared
+// runner, where a probe of the launcher can take longer than a person's machine ever does.
+func SetProbeTimeout(d time.Duration) { doctorTimeout = d }
 
 func (a *app) doctorJSON(checks []doctor.Check) error {
 	var errs []*msg.Error
