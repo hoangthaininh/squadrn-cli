@@ -209,8 +209,9 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// wireCompletion gives each command of the tree its argument and flag completions. A test
-// walks the tree and fails on an argument or a value flag left without one.
+// wireCompletion gives each command of the tree its argument and flag completions, and
+// every other command an empty list that keeps the shell off file names. A test walks the
+// tree and fails on an argument or a value flag left without one.
 func (a *app) wireCompletion(root *cobra.Command) {
 	args := map[string]cobra.CompletionFunc{
 		"account add":    positional(0, agentChoices),
@@ -239,6 +240,18 @@ func (a *app) wireCompletion(root *cobra.Command) {
 			cmd.ValidArgsFunction = f
 		}
 	}
+	// A command that takes no argument completes nothing after its name, only flags: without
+	// this the shell falls back to file names, as after "sqd usage ".
+	var noArgs func(*cobra.Command)
+	noArgs = func(c *cobra.Command) {
+		if c.ValidArgsFunction == nil && len(c.ValidArgs) == 0 {
+			c.ValidArgsFunction = cobra.NoFileCompletions
+		}
+		for _, sub := range c.Commands() {
+			noArgs(sub)
+		}
+	}
+	noArgs(root)
 	for path, set := range flags {
 		cmd := findCommand(root, path)
 		if cmd == nil {

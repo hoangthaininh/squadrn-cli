@@ -2,6 +2,8 @@ package cli
 
 import (
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -79,6 +81,40 @@ func TestHelp_GroupsEveryCommand(t *testing.T) {
 	for _, c := range root.Commands() {
 		if c.IsAvailableCommand() && !ids[c.GroupID] {
 			t.Errorf("%s is in no group", c.Name())
+		}
+	}
+}
+
+// After the name of any command, Tab never offers file names: a command without arguments
+// offers only its subcommands or nothing, and its flags after "-" (ADR 0041). Only flag
+// values that are paths (--dir, --profile) complete files.
+func TestCompletion_NoFilesAfterAnyCommand(t *testing.T) {
+	var paths [][]string
+	var walk func(*cobra.Command, []string)
+	walk = func(c *cobra.Command, path []string) {
+		if c.Hidden || c.Name() == "help" {
+			return
+		}
+		paths = append(paths, path)
+		for _, sub := range c.Commands() {
+			walk(sub, append(slices.Clone(path), sub.Name()))
+		}
+	}
+	walk((&app{getenv: noEnv}).newRootCmd(), nil)
+	for _, path := range paths {
+		stdout := tempFile(t, "stdout")
+		a := &app{stdout: stdout, stderr: tempFile(t, "stderr"), getenv: noEnv, color: "never"}
+		root := a.newRootCmd()
+		root.SetOut(stdout)
+		root.SetArgs(append(append([]string{cobra.ShellCompRequestCmd}, path...), ""))
+		if err := root.Execute(); err != nil {
+			t.Fatalf("%v: %v", path, err)
+		}
+		out := strings.TrimSpace(readFile(t, stdout))
+		last := out[strings.LastIndex(out, "\n")+1:]
+		d, err := strconv.Atoi(strings.TrimPrefix(last, ":"))
+		if err != nil || cobra.ShellCompDirective(d)&cobra.ShellCompDirectiveNoFileComp == 0 {
+			t.Errorf("sqd %s <Tab> may offer file names: %q", strings.Join(path, " "), last)
 		}
 	}
 }
