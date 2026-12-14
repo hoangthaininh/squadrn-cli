@@ -66,6 +66,7 @@ func (r *runner) machine(p *probes) []Check {
 	out = append(out, r.credentialVars(scope, used)...)
 	out = append(out, r.nameConflict(scope)...)
 	out = append(out, r.core(scope)...)
+	out = append(out, r.anchor(scope)...)
 	return append(out, r.completion(scope)...)
 }
 
@@ -354,6 +355,16 @@ func (r *runner) core(scope string) []Check {
 		return coreMissing
 	}
 	return nil
+}
+
+// anchor warns when <data>/dirs.json does not record this home and these folders: a session
+// started with another $HOME would then not find the profile (ADR 0043).
+func (r *runner) anchor(scope string) []Check {
+	path := filepath.Join(r.d.Dirs.Data, xdg.AnchorFile)
+	if a, ok := xdg.ReadAnchor(path); ok && a == xdg.AnchorFor(r.d.Home, r.d.Dirs) {
+		return nil
+	}
+	return []Check{problem(scope, LevelWarn, "state", msg.New("state.anchor_stale", map[string]string{"path": xdg.Abbreviate(path, r.d.Home)}))}
 }
 
 // hooksFile is the hooks.json of this version's core plugin.

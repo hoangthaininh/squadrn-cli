@@ -30,13 +30,14 @@ func guardWorkspace(in Input, getenv func(string) string) Result {
 		}
 		in.Cwd = dir
 	}
-	home, err := xdg.Home(getenv)
+	home, dirs, err := xdg.Session(getenv)
 	if err != nil {
 		return block(msg.New("state.no_home", nil))
 	}
 	// A profile that cannot be read stops the session, as it stops the shim (ADR 0015):
-	// without it no one can tell which workspace the directory belongs to.
-	m, err := workspace.Load(xdg.DirsFor(home, getenv), home, getenv, "")
+	// without it no one can tell which workspace the directory belongs to. It is found
+	// through the session's account, whatever $HOME the session has (ADR 0043).
+	m, err := workspace.Load(dirs, home, getenv, "")
 	if err != nil {
 		return block(err)
 	}

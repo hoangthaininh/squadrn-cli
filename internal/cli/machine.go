@@ -16,6 +16,16 @@ func (a *app) machine() (workspace.Machine, error) {
 	return workspace.Load(xdg.DirsFor(home, a.getenv), home, a.getenv, Version())
 }
 
+// sessionMachine is machine for a command that a session runs, such as apiKeyHelper: the
+// folders come through the session's account, whatever $HOME it has (ADR 0043).
+func (a *app) sessionMachine() (workspace.Machine, error) {
+	home, dirs, err := xdg.Session(a.getenv)
+	if err != nil {
+		return workspace.Machine{}, msg.New("state.no_home", nil)
+	}
+	return workspace.Load(dirs, home, a.getenv, Version())
+}
+
 // profileFolder loads squadrn.toml in the profile folder as it is, for the commands that
 // add to it or list it (ADR 0037).
 func (a *app) profileFolder() (workspace.Machine, error) {

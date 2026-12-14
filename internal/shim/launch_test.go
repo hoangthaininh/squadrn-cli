@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
 func (f *fixture) launcher(dir string) (process, *execCall) {
@@ -110,4 +111,27 @@ func codeOrEmpty(err error) string {
 		return ""
 	}
 	return codeOf(err)
+}
+
+// ADR 0043: a session started with another $HOME, as review runs do, still finds this
+// install's profile through its account, so INV-10 holds and folders outside every
+// workspace are allowed. Without the anchor the launcher still refuses to guess.
+func TestLaunch_INV10_FindsProfileThroughAccountWithOtherHome(t *testing.T) {
+	f := newFixture(t)
+	f.write(filepath.Join(f.dirs.Data, xdg.AnchorFile), string(xdg.AnchorFor(f.home, f.dirs).Marshal()), 0o600)
+	f.env["CLAUDE_CONFIG_DIR"] = agent.AccountDir(f.dirs, accountNamed("acme-claude"))
+	f.env["HOME"] = t.TempDir()
+	for dir, want := range map[string]string{"elsewhere": "", "work/acme/api": "", "code/app": "launch.wrong_workspace"} {
+		pr, _ := f.launcher(dir)
+		if got := codeOrEmpty(pr.launch([]string{"/bin/true"})); got != want {
+			t.Errorf("%s: %q, want %q", dir, got, want)
+		}
+	}
+	if err := os.Remove(filepath.Join(f.dirs.Data, xdg.AnchorFile)); err != nil {
+		t.Fatal(err)
+	}
+	pr, _ := f.launcher("elsewhere")
+	if got := codeOrEmpty(pr.launch([]string{"/bin/true"})); got != "profile.not_found" {
+		t.Errorf("without the anchor: %q, want profile.not_found", got)
+	}
 }

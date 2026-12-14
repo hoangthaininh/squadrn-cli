@@ -44,11 +44,10 @@ func (a *app) newStatuslineCmd() *cobra.Command {
 // fails.
 func (a *app) runStatusline(now time.Time) {
 	input := a.statusInput()
-	home, err := xdg.Home(a.getenv)
+	home, dirs, err := xdg.Session(a.getenv)
 	if err != nil {
 		return
 	}
-	dirs := xdg.DirsFor(home, a.getenv)
 	account, ok := agent.AccountNamed(dirs, a.getenv("CLAUDE_CONFIG_DIR"))
 	if !ok {
 		return

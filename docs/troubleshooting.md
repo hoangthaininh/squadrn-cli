@@ -1214,6 +1214,24 @@ or a full disk under `~/.local/share/squadrn`.
 
 **Check:** `sqd doctor`
 
+### `state.anchor_stale`
+
+```text
+warn  state  ~/.local/share/squadrn/dirs.json is missing or out of date
+             state.anchor_stale  Run: sqd sync
+```
+
+A warning of `sqd doctor`. `sqd sync` records squadrn's folders in `dirs.json`, so a session
+that a tool starts with its own `HOME`, such as a code review or eval run, still finds the
+profile through its account. Without the record such a session stops with
+`profile.not_found` naming a path under that other `HOME`. The record is missing before the
+first sync after an upgrade, and out of date after you change `SQUADRN_HOME` or an
+`XDG_*_HOME` variable.
+
+**Fix:** run `sqd sync`.
+
+**Check:** `sqd doctor`
+
 ## Known limits
 
 Some behavior has no error code, because squadrn does not see it or does it on purpose. The

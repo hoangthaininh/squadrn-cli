@@ -105,7 +105,29 @@ func (in syncInput) desired() (state.Plan, error) {
 	if c, ok := in.cache(); ok {
 		pl = append(pl, c)
 	}
+	if c, ok := in.anchor(); ok {
+		pl = append(pl, c)
+	}
 	return pl, nil
+}
+
+// anchor writes <data>/dirs.json when it does not record this home and these folders, so a
+// session started with another $HOME still finds them through its account (ADR 0043). Only
+// squadrn writes it, so like the help cache it stays out of the manifest.
+func (in syncInput) anchor() (state.Change, bool) {
+	path := filepath.Join(in.m.Dirs.Data, xdg.AnchorFile)
+	content := xdg.AnchorFor(in.home, in.m.Dirs).Marshal()
+	current, err := os.ReadFile(path) //nolint:gosec // squadrn's own data file
+	action := state.ActionCreate
+	switch {
+	case err == nil && bytes.Equal(current, content):
+		return state.Change{}, false
+	case err == nil:
+		action = state.ActionModify
+	}
+	return state.Change{Action: action, Path: path, Do: func() error {
+		return state.WriteAtomic(path, content, 0o600)
+	}}, true
 }
 
 // accounts are the accounts sync writes, sorted by name: all of them, or with --workspace

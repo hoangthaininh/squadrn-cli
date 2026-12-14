@@ -110,6 +110,7 @@ Plan for this machine
   + ~/.agents/skills/squadrn-commit-message/SKILL.md
   + ~/.agents/skills/squadrn-handoff/SKILL.md
   + ~/.local/share/squadrn/core/dev
+  + ~/.local/share/squadrn/dirs.json
   + ~/.local/share/squadrn/shims/claude
   + ~/.local/share/squadrn/shims/codex
   + ~/.local/state/squadrn/agent-commands.json
@@ -138,5 +139,5 @@ Plan for workspace home
 Plan for workspace shared
   + ~/.local/share/squadrn/workspaces/shared/settings.json
 
-22 to create
+23 to create
 Dry run: nothing was changed.

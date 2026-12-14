@@ -86,11 +86,10 @@ func gateTypecheck(ctx context.Context, in Input, getenv func(string) string) Re
 // returns a line to log when it skips the gate.
 func findGate(dir string, getenv func(string) string) (gate, string) {
 	g := gate{timeout: defaultGateTimeout}
-	home, err := xdg.Home(getenv)
+	home, dirs, err := xdg.Session(getenv)
 	if err != nil {
-		home = ""
+		home, dirs = "", xdg.DirsFor("", getenv)
 	}
-	dirs := xdg.DirsFor(home, getenv)
 	if c, err := config.Load(filepath.Join(dirs.Config, config.FileName), home); err == nil && c.GateTimeout > 0 {
 		g.timeout = c.GateTimeout
 	}

@@ -1,0 +1,52 @@
+# A tool that starts Claude Code with its own HOME, as review runs do, keeps the session's
+# account: the launcher and the hooks find this install's profile through that account and
+# the dirs.json sync wrote, so INV-10 still holds (ADR 0043).
+fresh
+exec sqd sync --yes
+grep '"data": "\S+/home/.local/share/squadrn"' $HOME/.local/share/squadrn/dirs.json
+exec sh -c 'ls -l "$HOME/.local/share/squadrn/dirs.json"'
+stdout '^-rw-------'
+
+env REAL=$HOME
+env CLAUDE_CONFIG_DIR=$REAL/.local/share/squadrn/accounts/claude/acme-claude SQUADRN_WORKSPACE=
+mkdir $WORK/eval-home $WORK/repo
+env HOME=$WORK/eval-home
+
+# A folder outside every workspace runs; ~ in the profile still means the real home.
+cd $WORK/repo
+exec sqd internal launch $WORK/fake/claude --version
+cd $REAL/work/acme/api
+exec sqd internal launch $WORK/fake/claude --version
+cd $REAL/code
+! exec sqd internal launch $WORK/fake/claude --version
+stderr 'belongs to workspace "home", this session runs for "acme-claude"'
+
+exec printf '{"hook_event_name":"UserPromptSubmit","cwd":"%s"}' $REAL/code
+cp stdout code.json
+stdin code.json
+! exec squadrn internal hook guard-workspace
+stderr 'this session runs for "acme-claude"'
+exec printf '{"hook_event_name":"UserPromptSubmit","cwd":"%s"}' $WORK/repo
+cp stdout repo.json
+stdin repo.json
+exec squadrn internal hook guard-workspace
+! stderr .
+
+# Without the record, or with one others can write, nothing guesses: the profile is
+# looked for under HOME, as before.
+chmod 0620 $REAL/.local/share/squadrn/dirs.json
+cd $WORK/repo
+! exec sqd internal launch $WORK/fake/claude --version
+stderr 'eval-home/.config/squadrn/profile/squadrn.toml'
+rm $REAL/.local/share/squadrn/dirs.json
+! exec sqd internal launch $WORK/fake/claude --version
+stderr 'eval-home/.config/squadrn/profile/squadrn.toml'
+
+# doctor warns until sync writes it again.
+env HOME=$REAL CLAUDE_CONFIG_DIR=
+! exec sqd doctor
+stdout 'dirs.json is missing or out of date'
+exec sqd sync --yes
+exists $HOME/.local/share/squadrn/dirs.json
+exec sqd doctor
+! stdout 'dirs.json'
