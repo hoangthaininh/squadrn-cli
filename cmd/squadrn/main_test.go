@@ -17,6 +17,7 @@ import (
 
 	"github.com/rogpeppe/go-internal/testscript"
 
+	"github.com/hoangthaininh/squadrn-cli/internal/cli"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
 )
 
@@ -24,14 +25,20 @@ const cliPackage = "github.com/hoangthaininh/squadrn-cli/internal/cli"
 
 func TestMain(m *testing.M) {
 	testscript.Main(m, map[string]func(){
-		"sqd":     func() { isolateCoverage(); os.Exit(run()) },
-		"squadrn": func() { isolateCoverage(); os.Exit(run()) },
+		"sqd":     func() { isolateCoverage(); slowProbes(); os.Exit(run()) },
+		"squadrn": func() { isolateCoverage(); slowProbes(); os.Exit(run()) },
 		"claude":  func() { isolateCoverage(); os.Exit(run()) },
 		"codex":   func() { isolateCoverage(); os.Exit(run()) },
 		// The link sqd ide vscode makes for editors.
 		"claude-ide": func() { isolateCoverage(); os.Exit(run()) },
 	})
 }
+
+// slowProbes gives each probe of sqd doctor 10 s instead of 2. The scripts check what doctor
+// reports, not how fast: on a loaded CI runner, with coverage on, a probe of squadrn
+// internal launch took more than 2.7 s and turned a clean machine into a warning. The
+// budget itself is held by a unit test in internal/doctor.
+func slowProbes() { cli.SetProbeTimeout(10 * time.Second) }
 
 func TestScript(t *testing.T) {
 	if dir := os.Getenv("GOCOVERDIR"); dir != "" {
