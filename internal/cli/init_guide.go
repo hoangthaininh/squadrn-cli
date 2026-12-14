@@ -25,6 +25,12 @@ const defaultAccountName = "personal"
 // command behind it, so the guide never does what a command would not; answering no ends
 // it with the next steps that remain. next is what init would print without the guide.
 func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string) error {
+	// A push of a seeded profile stays the user's to run, whatever the guide does after it.
+	for _, s := range next {
+		if strings.HasPrefix(s, "git -C ") {
+			a.guideSteps = append(a.guideSteps, s)
+		}
+	}
 	p := a.printer()
 	root := cmd.Root()
 	sub := func(path string) *cobra.Command {
@@ -36,7 +42,13 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 		if a.newShell {
 			p.Line(msg.Text("init.new_shell", nil))
 		}
-		p.NextSteps(steps)
+		all := slices.Clone(a.guideSteps)
+		for _, s := range steps {
+			if !slices.Contains(all, s) {
+				all = append(all, s)
+			}
+		}
+		p.NextSteps(all)
 		return nil
 	}
 	if len(prof.Accounts) == 0 {
@@ -58,15 +70,13 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 		return err
 	}
 	if dir, name, acct, ok := a.guideWorkspace(m.Profile); ok {
-		ok, err := p.Confirm(msg.Text("guide.add_workspace", map[string]string{"dir": p.Path(dir), "account": acct, "name": name}), true)
+		ok, err := p.Confirm(msg.Text("guide.add_workspace", map[string]string{"dir": p.Path(dir), "account": acct}), true)
 		if err != nil {
 			return err
 		}
 		if ok {
-			if !profile.ValidName(name) {
-				if name, err = a.askName(msg.Text("guide.workspace_name", nil), ""); err != nil {
-					return err
-				}
+			if name, err = a.askWorkspaceName(m.Profile, name); err != nil {
+				return err
 			}
 			if err := a.runWorkspaceAdd(sub("workspace add"), name,
 				workspaceAddOptions{dir: dir, claude: acct, guided: true}); err != nil {
@@ -134,6 +144,28 @@ func (a *app) askName(question, def string) (string, error) {
 		if answer != "" {
 			p.WarnLine(msg.Text("usage.invalid_name", map[string]string{"name": answer}) + ": " + msg.Text("usage.why_name", nil))
 		}
+	}
+}
+
+// askWorkspaceName asks for the new workspace's name, Enter taking the one made from the
+// folder when it is valid and free; a name the profile has is asked again.
+func (a *app) askWorkspaceName(prof *profile.Profile, suggested string) (string, error) {
+	if _, taken := prof.Workspaces[suggested]; taken || !profile.ValidName(suggested) {
+		suggested = ""
+	}
+	question := msg.Text("guide.workspace_name", nil)
+	if suggested != "" {
+		question = msg.Text("guide.workspace_name_default", map[string]string{"name": suggested})
+	}
+	for {
+		name, err := a.askName(question, suggested)
+		if err != nil {
+			return "", err
+		}
+		if _, taken := prof.Workspaces[name]; !taken {
+			return name, nil
+		}
+		a.printer().WarnLine(msg.Text("guide.workspace_taken", map[string]string{"name": name}))
 	}
 }
 

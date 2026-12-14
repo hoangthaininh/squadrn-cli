@@ -371,7 +371,14 @@ func (a *app) finishAppend(ctx context.Context, job appendJob, r profileRepo, co
 		return a.appendResult(job, true, commit, steps)
 	}
 	if job.asked {
-		return nil // init's guide goes on with the next step itself
+		// init's guide goes on with the next step itself; what only the user can do, such as
+		// a push, it prints at the end.
+		for _, s := range steps[:len(steps)-1] {
+			if !slices.Contains(a.guideSteps, s) {
+				a.guideSteps = append(a.guideSteps, s)
+			}
+		}
+		return nil
 	}
 	p.NextSteps(steps)
 	return nil
