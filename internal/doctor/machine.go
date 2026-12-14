@@ -65,7 +65,21 @@ func (r *runner) machine(p *probes) []Check {
 	}
 	out = append(out, r.credentialVars(scope, used)...)
 	out = append(out, r.nameConflict(scope)...)
-	return append(out, r.core(scope)...)
+	out = append(out, r.core(scope)...)
+	return append(out, r.completion(scope)...)
+}
+
+// completion is an info line when the user's shell does not load the Tab completion of sqd,
+// with the command that adds it (ADR 0041). It is never a problem: sqd works without it.
+func (r *runner) completion(scope string) []Check {
+	if r.d.Completion == nil {
+		return nil
+	}
+	file, on := r.d.Completion()
+	if file == "" || on {
+		return nil
+	}
+	return []Check{line(scope, LevelInfo, "completion", msg.Text("doctor.completion.off", map[string]string{"file": xdg.Abbreviate(file, r.d.Home)}))}
 }
 
 // shims checks that claude and codex on PATH are the shims: one ok line for all, or a

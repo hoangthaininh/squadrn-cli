@@ -35,7 +35,7 @@ func (a *app) newCompletionCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			a.printer().Help(b.String())
+			a.printer().Help(alsoForLongName(args[0], b.String(), root.Name()))
 			return nil
 		},
 	}
@@ -56,4 +56,22 @@ func shellArg(cmd *cobra.Command, args []string) error {
 		return suggest(cmd, detail, args[0], s)
 	}
 	return usageWhy(cmd, detail, msg.Text("usage.why_shell", nil))
+}
+
+// longName is the name of the binary that sqd links to; the script completes it too.
+const longName = "squadrn"
+
+// alsoForLongName makes cobra's script for name register longName as well: the script asks
+// the program it was called as, so squadrn __complete answers for squadrn.
+func alsoForLongName(shell, script, name string) string {
+	switch shell {
+	case "bash":
+		return strings.ReplaceAll(script, " -F __start_"+name+" "+name+"\n", " -F __start_"+name+" "+name+" "+longName+"\n")
+	case "zsh":
+		script = strings.Replace(script, "#compdef "+name+"\n", "#compdef "+name+" "+longName+"\n", 1)
+		return strings.Replace(script, "compdef _"+name+" "+name+"\n", "compdef _"+name+" "+name+" "+longName+"\n", 1)
+	case "fish":
+		return script + "complete -c " + longName + " --wraps " + name + "\n"
+	}
+	return script
 }

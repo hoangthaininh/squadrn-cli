@@ -330,7 +330,42 @@ func (a *app) newRootCmd() *cobra.Command {
 		}
 	}
 	near(root)
+	groupCommands(root)
+	a.wireCompletion(root)
 	return root
+}
+
+// commandGroups sort the top-level commands of sqd --help by what they are for (ADR 0041):
+// what a day of work uses, what sets up the machine and the profile, and the rest.
+var commandGroups = []struct {
+	id, title string
+	names     []string
+}{
+	{"daily", msg.Text("help.group.daily", nil), []string{"run", "use", "which", "doctor", "usage"}},
+	{"setup", msg.Text("help.group.setup", nil), []string{"init", "sync", "profile", "account", "workspace", "ide", "secret"}},
+	{"other", msg.Text("help.group.other", nil), []string{"env", "completion", "version", "self", "help"}},
+}
+
+// groupCommands puts each top-level command in its group; a command no group names stays
+// in "other", so a new command still shows.
+func groupCommands(root *cobra.Command) {
+	for _, g := range commandGroups {
+		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
+	}
+	group := map[string]string{}
+	for _, g := range commandGroups {
+		for _, name := range g.names {
+			group[name] = g.id
+		}
+	}
+	for _, c := range root.Commands() {
+		if id, ok := group[c.Name()]; ok {
+			c.GroupID = id
+		} else {
+			c.GroupID = "other"
+		}
+	}
+	root.SetHelpCommandGroupID("other")
 }
 
 // wantsJSON reports whether --json is among args, before any "--".

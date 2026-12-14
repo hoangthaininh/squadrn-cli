@@ -125,3 +125,15 @@ func (r Ref) command() (command, error) {
 	}
 	return command{}, errNoCommand
 }
+
+// Prefix is the start of a reference to one backend.
+type Prefix struct{ Backend, Prefix string }
+
+// Prefixes lists the prefixes a reference starts with, in the order of the backends.
+func Prefixes() []Prefix {
+	out := make([]Prefix, len(schemes))
+	for i, s := range schemes {
+		out[i] = Prefix{s.backend, s.prefix}
+	}
+	return out
+}

@@ -1,0 +1,51 @@
+# Tab completion offers what each argument and flag accepts, from the approved profile and
+# this machine's folders, with a description; never file names where a file makes no sense
+# (ADR 0041). The trailing :4 is cobra's "no file completion" directive.
+machine
+mkdir $HOME/.local/share/squadrn/accounts/claude/gone-claude
+
+exec sqd __complete account show ''
+stdout '^acme-claude\tclaude · max · acme, shared$'
+stdout '^acme-codex\tcodex · acme$'
+stdout '^home-claude\tclaude · max · home$'
+stdout '^:4$'
+
+exec sqd __complete run claude --account ''
+stdout '^acme-claude\t'
+! stdout 'acme-codex'
+
+exec sqd __complete account purge ''
+stdout '^gone-claude\tclaude folder the profile no longer names$'
+! stdout 'acme-claude'
+
+exec sqd __complete workspace show ''
+stdout '^acme\t~/work/acme$'
+stdout '^home\t~/code$'
+
+exec sqd __complete which ''
+stdout '^claude\tClaude Code$'
+stdout '^codex\tCodex$'
+
+exec sqd __complete account add claude x --plan ''
+stdout '^max$'
+exec sqd __complete --color ''
+stdout '^never$'
+
+# A name the user makes up: nothing offered, and no files.
+exec sqd __complete account add claude ''
+stdout '^:4$'
+! stdout '\t'
+
+# A folder: directories only (16).
+exec sqd __complete workspace add x --dir ''
+stdout '^:16$'
+
+exec sqd __complete help ''
+stdout '^account\tAdd, sign in, sign out, show and purge accounts$'
+
+# Without an approved profile, completion answers nothing and prints no error.
+rm $HOME/.local/state/squadrn/approved
+exec sqd __complete account show ''
+stdout '^:4$'
+! stdout '\t'
+! stderr '(?i)error'

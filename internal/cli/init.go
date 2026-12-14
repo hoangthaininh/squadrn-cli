@@ -393,18 +393,28 @@ func initShims(dirs xdg.Dirs, self, pathEnv string) error {
 // pathMarker precedes the line init adds to a shell's startup file.
 const pathMarker = "# added by squadrn"
 
-// initPathLine adds the shim folder to PATH in the startup file of the user's shell, after
-// showing the line and asking, and records it in the manifest so uninstall removes it.
+// shellOffer is one line init offers to add to the user's shell startup file, with the
+// texts that show it: before asking, when nobody can be asked, and when the user says no.
+type shellOffer struct {
+	line, label, manual, skipped string
+}
+
+// initPathLine adds the shim folder to PATH, and the Tab completion of sqd (ADR 0041), in
+// the startup file of the user's shell. Each line is shown and asked for, marked, and
+// recorded in the manifest so uninstall removes it; a line already there is not offered
+// again, so running init once more adds only what is missing.
 func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 	p := a.printer()
 	line := pathLine(agent.ShimDir(dirs), home)
 	shell := filepath.Base(a.getenv("SHELL"))
 	file := rcFile(shell, home, a.getenv("ZDOTDIR"), runtime.GOOS)
 	if file == "" {
-		// fish is not edited, but its line and file are known; another shell gets the sh line.
+		// fish is not edited, but its lines and file are known; another shell gets the sh line.
 		if shell == "fish" {
 			p.Line(msg.Text("init.path_manual_file", map[string]string{"file": p.Path(fishConfig(home, a.getenv("XDG_CONFIG_HOME")))}))
 			p.Line("  " + fishPathLine(agent.ShimDir(dirs), home))
+			p.Line(msg.Text("init.completion_fish", nil))
+			p.Line("  " + fishCompletionCommand(home, a.getenv("XDG_CONFIG_HOME")))
 		} else {
 			p.Line(msg.Text("init.path_manual", nil))
 			p.Line("  " + line)
@@ -416,39 +426,97 @@ func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return msg.IOError(msg.Text("io.read", nil), file, err)
 	}
-	if strings.Contains(string(data), line) {
+	shown := p.Path(file)
+	var offers []shellOffer
+	if !strings.Contains(string(data), line) {
+		offers = append(offers, shellOffer{line,
+			msg.Text("init.path_line", map[string]string{"file": shown}),
+			msg.Text("init.path_manual_file", map[string]string{"file": shown}),
+			msg.Text("init.path_skipped", nil)})
+	}
+	// A completion line the user wrote, as the getting-started guide shows, counts too.
+	if c := completionLine(shell); c != "" && !strings.Contains(string(data), "sqd completion") {
+		offers = append(offers, shellOffer{c,
+			msg.Text("init.completion_line", map[string]string{"file": shown}),
+			msg.Text("init.completion_manual_file", map[string]string{"file": shown}),
+			msg.Text("init.completion_skipped", nil)})
+	}
+	if len(offers) == 0 {
 		return nil
 	}
 	if !a.yes && !p.Interactive() {
-		// Nobody to ask: the rest of init is done, so leave the line to the user.
-		p.Line(msg.Text("init.path_manual_file", map[string]string{"file": p.Path(file)}))
-		p.Line("  " + line)
+		// Nobody to ask: the rest of init is done, so leave the lines to the user.
+		for _, o := range offers {
+			p.Line(o.manual)
+			p.Line("  " + o.line)
+		}
 		p.Line(msg.Text("init.new_shell", nil))
 		return nil
 	}
-	p.Line(msg.Text("init.path_line", map[string]string{"file": p.Path(file)}))
-	p.Line("  " + line)
-	ok, err := p.Confirm(msg.Text("init.path_confirm", map[string]string{"file": p.Path(file)}), true)
-	if err != nil {
-		return err
+	var m *state.Manifest
+	for _, o := range offers {
+		p.Line(o.label)
+		p.Line("  " + o.line)
+		ok, err := p.Confirm(msg.Text("init.path_confirm", map[string]string{"file": shown}), true)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			p.Line(o.skipped)
+			continue
+		}
+		if m == nil {
+			if m, err = state.LoadManifest(dirs.State); err != nil {
+				return err
+			}
+		}
+		if _, err := state.AppendLine(m, file, pathMarker+"\n"+o.line+"\n"); err != nil {
+			return err
+		}
+		if err := m.Save(); err != nil {
+			return err
+		}
+		p.Line(msg.Text("init.path_added", map[string]string{"file": shown}))
 	}
-	if !ok {
-		p.Line(msg.Text("init.path_skipped", nil))
-		return nil
-	}
-	m, err := state.LoadManifest(dirs.State)
-	if err != nil {
-		return err
-	}
-	if _, err := state.AppendLine(m, file, pathMarker+"\n"+line+"\n"); err != nil {
-		return err
-	}
-	if err := m.Save(); err != nil {
-		return err
-	}
-	p.Line(msg.Text("init.path_added", map[string]string{"file": p.Path(file)}))
 	p.Line(msg.Text("init.new_shell", nil))
 	return nil
+}
+
+// completionLine loads the Tab completion of sqd in a zsh or bash startup file, or is "" for
+// another shell. It does nothing when sqd is not on PATH or the shell's completion system
+// is not loaded (compinit in zsh, the bash-completion package in bash), so a shell without
+// them starts without an error.
+func completionLine(shell string) string {
+	switch shell {
+	case "zsh":
+		return `command -v sqd >/dev/null && (( $+functions[compdef] )) && eval "$(sqd completion zsh)"`
+	case "bash":
+		return `command -v sqd >/dev/null && declare -F _get_comp_words_by_ref >/dev/null && eval "$(sqd completion bash)"`
+	}
+	return ""
+}
+
+// fishCompletionCommand writes the fish completion of sqd where fish loads it on demand.
+func fishCompletionCommand(home, configHome string) string {
+	dir := filepath.Join(filepath.Dir(fishConfig(home, configHome)), "completions")
+	return "sqd completion fish > " + strconv.Quote(homePath(filepath.Join(dir, "sqd.fish"), home))
+}
+
+// completionOn reports the startup file of the user's shell and whether it loads the Tab
+// completion of sqd; file is "" for a shell init does not edit, which sqd doctor skips.
+func (a *app) completionOn() (file string, on bool) {
+	home, err := xdg.Home(a.getenv)
+	if err != nil {
+		return "", false
+	}
+	shell := filepath.Base(a.getenv("SHELL"))
+	c := completionLine(shell)
+	file = rcFile(shell, home, a.getenv("ZDOTDIR"), runtime.GOOS)
+	if c == "" || file == "" {
+		return "", false
+	}
+	data, err := os.ReadFile(file) //nolint:gosec // the user's own shell startup file
+	return file, err == nil && strings.Contains(string(data), "sqd completion")
 }
 
 // pathLine is the export line that puts the shim folder first on PATH, written with $HOME

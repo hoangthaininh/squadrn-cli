@@ -57,7 +57,7 @@ A binary downloaded with a browser carries macOS's quarantine flag; clear it wit
 ## Quick start
 
 ```sh
-sqd init --template                  # folders, a committed template profile, the shims, PATH
+sqd init --template                  # folders, a template profile, the shims, PATH, Tab completion
 sqd account add claude personal-claude --auth subscription --plan max
 sqd workspace add personal --dir ~/code --claude personal-claude
 sqd sync                             # write account and workspace settings
@@ -65,8 +65,9 @@ sqd account login personal-claude    # the agent's own sign-in, in the account's
 sqd doctor                           # check the machine and every workspace
 ```
 
-Open a new shell after `init`. Now `claude` in `~/code` runs with `personal-claude`, and
-`sqd which claude` shows which account a folder uses:
+Open a new shell after `init`. Tab then completes commands, flags and your account and
+workspace names, each with a short description. Now `claude` in `~/code` runs with
+`personal-claude`, and `sqd which claude` shows which account a folder uses:
 
 ```text
 $ cd ~/code && sqd which claude

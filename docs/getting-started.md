@@ -80,13 +80,18 @@ fish_add_path "$HOME/.local/share/squadrn/shims"
 `init` ends with the next steps to run, numbered when there are several. If your team
 already has a profile, see [another machine](#another-machine) instead.
 
-To complete `sqd` commands and flags with Tab, load the completion script
-from your shell's startup file: `source <(sqd completion zsh)` in `~/.zshrc` (after
-`compinit`), `source <(sqd completion bash)` in `~/.bashrc`, or once for fish:
+`init` also offers a line for Tab completion in zsh and bash. Once a new shell is open, Tab
+completes commands, flags, account and workspace names, each with a short description, so
+you do not need to remember them: `sqd account show <Tab>` lists your accounts. zsh needs
+`compinit` before the line, as Oh My Zsh and most setups run; bash needs the
+bash-completion package. For fish, `init` prints the command to run once:
 
 ```sh
 sqd completion fish > ~/.config/fish/completions/sqd.fish
 ```
+
+On a machine set up before this, run `sqd init` again: it adds only the missing line, and
+`sqd doctor` reminds you while it is missing.
 
 ## 3. Add an account
 
