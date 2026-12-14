@@ -200,6 +200,7 @@ https://learn.chatgpt.com/docs/whats-new/devday-2026.md
 https://learn.chatgpt.com/docs/whats-new/dots-october-28-2026.md
 https://learn.chatgpt.com/docs/whats-new/dots-october-9-2026.md
 https://learn.chatgpt.com/docs/whats-new/gpt-62-astra-sol.md
+https://learn.chatgpt.com/docs/whats-new/gpt-63-astra.md
 https://learn.chatgpt.com/docs/whats-new/november-2-6-2026.md
 https://learn.chatgpt.com/docs/whats-new/october-26-30-2026.md
 https://learn.chatgpt.com/docs/whats-new/october-5-9-2026.md

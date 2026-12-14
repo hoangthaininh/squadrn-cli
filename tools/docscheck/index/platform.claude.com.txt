@@ -1004,6 +1004,10 @@ https://platform.claude.com/docs/en/managed-agents/event-deltas.md
 https://platform.claude.com/docs/en/managed-agents/events-and-streaming.md
 https://platform.claude.com/docs/en/managed-agents/files.md
 https://platform.claude.com/docs/en/managed-agents/github.md
+https://platform.claude.com/docs/en/managed-agents/limited-sandbox-api-calls.md
+https://platform.claude.com/docs/en/managed-agents/limited-sandbox-api-calls/migration.md
+https://platform.claude.com/docs/en/managed-agents/limited-sandbox-api-calls/rejected-calls.md
+https://platform.claude.com/docs/en/managed-agents/limited-sandbox-api-calls/troubleshooting.md
 https://platform.claude.com/docs/en/managed-agents/mcp-connector.md
 https://platform.claude.com/docs/en/managed-agents/memory.md
 https://platform.claude.com/docs/en/managed-agents/migration.md

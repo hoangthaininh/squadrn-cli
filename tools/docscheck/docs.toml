@@ -82,8 +82,8 @@ id       = "claude.agents-md"
 behavior = "When Claude Code reads AGENTS.md and the @AGENTS.md import"
 url      = "https://code.claude.com/docs/en/memory.md"
 section  = "AGENTS.md"
-verified = "2026-12-09"
-hash     = "sha256:3db511ef955cb187e4606b92393d89094b398424516c178bcc22368aaef2b58e"
+verified = "2026-12-14"
+hash     = "sha256:078b04972a8d57661caabd905ab53884755fe5ae0fb7310f230425a662c9c0c7"
 used_by  = ["sync", "init"]
 
 [[dep]]
@@ -91,8 +91,8 @@ id       = "claude.defaults"
 behavior = "Permission modes, model and effort defaults"
 url      = "https://code.claude.com/docs/en/best-practices.md"
 section  = "Change a default"
-verified = "2026-12-11"
-hash     = "sha256:8779df3fd9b97d47b76a910fb383f311ca0e5b86473cecd350cc17e5b376064a"
+verified = "2026-12-14"
+hash     = "sha256:4d4962cde4893f9de1a40d8ad9971a7b2a39829df043fced8357a0457276413c"
 used_by  = ["profile", "sync"]
 
 [[dep]]
@@ -136,8 +136,8 @@ id       = "codex.subagents"
 behavior = "The [agents] table and the custom agent file schema"
 url      = "https://learn.chatgpt.com/docs/agent-configuration/subagents.md"
 section  = "Custom agents"
-verified = "2026-12-09"
-hash     = "sha256:4c70a4fd8989b1525e5b185b3fec4af189de075de3eead79c879ab646e2b8bba"
+verified = "2026-12-14"
+hash     = "sha256:580c75755fee9c52ea98f4571b49e7bd177a04e41e2f6de1f3b7c6857bdd8ecf"
 used_by  = ["sync"]
 
 [[dep]]
@@ -289,8 +289,8 @@ id       = "claude.code-mode.sandbox"
 behavior = "What Code Mode runs outside the sandbox"
 url      = "https://code.claude.com/docs/en/code-mode.md"
 section  = "Limit shell commands with the sandbox"
-verified = "2026-12-09"
-hash     = "sha256:6de86abfd2b41350f54effc2c73fa1bcc9021d26cae9018e35c2bceffd77b04f"
+verified = "2026-12-14"
+hash     = "sha256:437c926c204b1e9f68bb94d2ad18bfdbc1ffbb45ffde3a5a9fa3c81a8253c086"
 used_by  = ["profile"]
 
 [[dep]]
@@ -298,36 +298,45 @@ id       = "claude.code-review"
 behavior = "/code-review, --fix, ultra goes to the cloud"
 url      = "https://code.claude.com/docs/en/code-review-local.md"
 section  = "Review locally with /code-review"
-verified = "2026-12-09"
-hash     = "sha256:8ae49d6f85b50084dd61bcf2a249f02ff9bc5f47573a2c3586b04c9d131a499a"
+verified = "2026-12-14"
+hash     = "sha256:0509dd214f6d8ce96a905f6a62a0a4dedab7f9e6aee067b027f035b5c66a44ea"
 used_by  = ["hook", "sync"]
 
 [[dep]]
 id       = "claude.sandbox"
-behavior = "The Linux sandbox"
-url      = "https://code.claude.com/docs/en/sandboxing.md"
-section  = "Set up Linux and WSL2"
-verified = "2026-12-09"
-hash     = "sha256:1a5d2d4f81bd46c05d226f84773d0fe7a81f2c20a7df706c7839ea2fc6d5ce76"
+behavior = "The Linux sandbox needs bubblewrap and socat"
+url      = "https://code.claude.com/docs/en/sandbox-setup.md"
+section  = "Prerequisites"
+verified = "2026-12-14"
+hash     = "sha256:f54151a3ac924012ae3ed2f4f46c9df9bb185702d2c27ef86f0ee5ac1d2fee92"
 used_by  = ["doctor", "profile"]
 
 [[dep]]
 id       = "claude.sandbox.network"
-behavior = "allowedDomains"
-url      = "https://code.claude.com/docs/en/sandboxing.md"
-section  = "Network isolation"
-verified = "2026-12-09"
-hash     = "sha256:283b09e406999b6b7e781a72a7c444f6af88c1b0e39d40296099a934012fa72e"
+behavior = "allowedDomains: exact hosts, *. wildcards, an optional port"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "`sandbox.network.allowedDomains`"
+verified = "2026-12-14"
+hash     = "sha256:b06f2a23dad798da5583b945a14477a47014c6f22a7a0df4216b6580f7a3252b"
 used_by  = ["profile", "sync"]
 
 [[dep]]
 id       = "claude.sandbox.rules"
-behavior = "Glob patterns in Read rules"
-url      = "https://code.claude.com/docs/en/sandboxing.md"
-section  = "Permission rules"
-verified = "2026-12-11"
-hash     = "sha256:e9a9d0bdf938e461df9382d27d0e458e47f9886a92bdb0629e100d966c7af59a"
+behavior = "Read deny rules become sandbox denyRead paths"
+url      = "https://code.claude.com/docs/en/sandbox-reference.md"
+section  = "Permission rules that change sandbox access"
+verified = "2026-12-14"
+hash     = "sha256:5be45b1ff0839942c301f2935a62602b63abe402739c50975112f66d6d550415"
 used_by  = ["profile", "sync"]
+
+[[dep]]
+id       = "claude.sandbox.wildcards"
+behavior = "Glob patterns in sandbox read paths on Linux, why guard-bash blocks secret reads"
+url      = "https://code.claude.com/docs/en/settings-reference.md"
+section  = "Where wildcards work in sandbox paths"
+verified = "2026-12-14"
+hash     = "sha256:ff9ef68b16b06992c14d1b7a3541f7199a907029fb628e3a0a8ccd77637ce797"
+used_by  = ["hook"]
 
 [[dep]]
 id       = "claude.vscode"
@@ -505,8 +514,8 @@ id       = "claude.settings.sandbox"
 behavior = "The sandbox setting squadrn writes"
 url      = "https://code.claude.com/docs/en/settings-reference.md"
 section  = "`sandbox`"
-verified = "2026-12-11"
-hash     = "sha256:09edc40c80f04032359539becfc2a0b35a45998dc96841e7d4704426d2ef9cab"
+verified = "2026-12-14"
+hash     = "sha256:dbfc9f6d4e2c9f0801aee0d2c4d95b9bbc05b3c3716e12020e8939e519cc159d"
 used_by  = ["sync", "profile"]
 
 [[dep]]

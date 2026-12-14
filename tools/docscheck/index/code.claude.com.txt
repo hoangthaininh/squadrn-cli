@@ -111,6 +111,7 @@ https://code.claude.com/docs/en/desktop.md
 https://code.claude.com/docs/en/devcontainer.md
 https://code.claude.com/docs/en/env-vars.md
 https://code.claude.com/docs/en/errors.md
+https://code.claude.com/docs/en/eval-builder.md
 https://code.claude.com/docs/en/fast-mode.md
 https://code.claude.com/docs/en/feature-availability.md
 https://code.claude.com/docs/en/features-overview.md
@@ -193,7 +194,11 @@ https://code.claude.com/docs/en/prompt-library.md
 https://code.claude.com/docs/en/quickstart.md
 https://code.claude.com/docs/en/remote-control.md
 https://code.claude.com/docs/en/routines.md
+https://code.claude.com/docs/en/sandbox-admin-config.md
 https://code.claude.com/docs/en/sandbox-environments.md
+https://code.claude.com/docs/en/sandbox-reference.md
+https://code.claude.com/docs/en/sandbox-setup.md
+https://code.claude.com/docs/en/sandbox-troubleshooting.md
 https://code.claude.com/docs/en/sandboxing.md
 https://code.claude.com/docs/en/scheduled-tasks.md
 https://code.claude.com/docs/en/security-guidance.md

@@ -2346,7 +2346,7 @@ used_by  = ["sync", "env", "doctor"]
 | `claude.advisor` | advisorModel, điều kiện xếp hạng model | Advisor tool |
 | `claude.code-mode` | Biến bật, phiên bản và model tối thiểu, phần chạy ngoài sandbox | Code Mode |
 | `claude.code-review` | /code-review, --fix, mức ultra gửi lên cloud | Review locally |
-| `claude.sandbox` | Sandbox Linux, mẫu glob trong luật Read, allowedDomains | Sandboxing |
+| `claude.sandbox` | Sandbox Linux, luật Read thành đường dẫn denyRead, mẫu glob trên Linux, allowedDomains | Set up Bash sandboxing, Bash sandboxing reference, Settings reference |
 | `claude.vscode` | claudeCode.claudeProcessWrapper, file khóa IDE | VS Code |
 | `claude.plugin-eval` | claude plugin eval, định dạng ca, phần đóng góp Δ | Plugin evals |
 | `claude.skill-practices` | Description của skill, kiểm với Haiku, Sonnet, Opus | Skill best practices |

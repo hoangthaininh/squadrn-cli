@@ -69,7 +69,7 @@ tool surface that matches that job, and instructions that keep it from
 drifting into adjacent work.
 The reviewer and browser debugger examples use Sol in the app or CLI. For a
 custom agent you also run in the IDE extension, choose a `model` available in
-each client, such as `gpt-6.1-sol`.
+each client.
 #### Example 1: PR review
 This pattern splits review across three focused custom agents:
 - `pr_explorer` maps the codebase and gathers evidence.
