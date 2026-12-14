@@ -390,10 +390,19 @@ func (u uninstallPlan) display() state.Plan {
 	for _, path := range u.binary {
 		display = append(display, state.Change{Action: state.ActionDelete, Path: path})
 	}
-	for i := range display {
-		display[i].Account, display[i].Workspace = "", ""
+	// Two lines taken out of one file are one change to it.
+	seen := map[[2]string]bool{}
+	merged := display[:0]
+	for _, c := range display {
+		c.Account, c.Workspace = "", ""
+		key := [2]string{string(c.Action), c.Path}
+		if c.Content == nil && c.Symlink == "" && seen[key] {
+			continue
+		}
+		seen[key] = true
+		merged = append(merged, c)
 	}
-	return display
+	return merged
 }
 
 // showRest prints what follows the plan: the keys and files left as they are.

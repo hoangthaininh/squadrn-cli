@@ -269,6 +269,35 @@ subcommand; codex-cli 0.177.4 refuses `apply` and `cloud`, which stay in `non_se
 older releases in range. Sections 1 to 7 were not repeated; `max_version` moves to 2.1.346 for
 Claude Code and to 0.177.4 for Codex, whose ceiling moves to 0.182.0, on this evidence.
 
+## Trial of v0.1.0-rc.4 as released
+
+On 2026-12-14, on the same macOS 15.8.3 x86_64 machine, the published `v0.1.0-rc.4` went
+through a first run in an empty home, with the real Claude Code 2.1.346 and codex-cli 0.177.4
+on `PATH`, signed out, spending no tokens.
+
+- `install.sh` with `SQUADRN_VERSION=0.1.0-rc.4` verified the cosign signature of
+  `checksums.txt`, then the archive's checksum, and installed `squadrn` and `sqd`.
+- `sqd init`, answered on a pseudo-terminal, went as ADR 0044 describes. It started from the
+  template, added the PATH and completion lines, added account `personal` without a plan
+  and committed it. It named the folder `Acme Web` as workspace `acme-web`, then synced
+  seven changes and offered the sign-in.
+- `claude auth status` through the shim ran in the account's folder and reported signed out.
+  `sqd doctor` found the shim first on `PATH`, Claude Code in the tested range and the core
+  plugin `0.1.0-rc.4` loaded, and failed only on the sign-in.
+- `sqd self uninstall --yes` left `~/.zshrc` byte for byte as before, removed the binary,
+  the links and the state. It kept the profile, `config.toml` and the account folder, as
+  documented.
+- `scripts/verify-assumptions.sh` gave the same verdicts as the 2.1.346 re-check above,
+  with no FAIL.
+
+The trial found three small faults, fixed after this release:
+
+- the installer's last line still said `init --template`;
+- `workspace add` wrote a folder under a symlinked `$HOME` as an absolute path;
+- `self uninstall` listed `~/.zshrc` twice.
+
+Not covered here: anything that needs a signed-in account, and Fedora.
+
 ## Appendix: the report of `scripts/verify-assumptions.sh`
 
 Run with `bash scripts/verify-assumptions.sh`, spending no tokens. Machine-specific paths are

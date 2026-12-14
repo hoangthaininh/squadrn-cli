@@ -36,7 +36,7 @@ the line to add to your shell's startup file (`~/.zshrc`, or `~/.bashrc`):
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Add it and open a new shell. Its last line, `Next: … init --template`, is step 2; until the
+Add it and open a new shell. Its last line, `Next: … init`, is step 2; until the
 new shell, use the full path it shows, `~/.local/bin/sqd`.
 
 Check the install:
