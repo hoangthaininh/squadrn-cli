@@ -1,0 +1,51 @@
+cases:
+  - name: pr-11
+    base: 525eef0439aa85c12f9c5b8649b1f0884ef93915
+    head: 1f79b3d7766f9dda6e27a034d672089b3e8f8fb9
+    expected_findings:
+      - file: internal/shim/shim.go
+        line: 168
+        severity: important
+        summary: "The recursion guard trusts an inherited SQUADRN_SHIM_DEPTH, so a shell opened from a session keeps the first workspace's account after cd into another workspace: the shim counts a hop and runs the agent without resolving the new folder's workspace."
+        failure_scenario: "A user runs claude in the acme workspace, opens a shell from the session, cds to a folder of the globex workspace and runs claude again; the new session runs on acme's account."
+      - file: internal/shim/launch.go
+        line: 92
+        severity: important
+        summary: "allowed() returns as soon as SQUADRN_WORKSPACE names the folder's workspace and never checks that the account owning CLAUDE_CONFIG_DIR is that workspace's Claude account. Any process can set the variable, so a session on another account passes the workspace guard (INV-10)."
+        failure_scenario: "A session whose CLAUDE_CONFIG_DIR is the acme-claude account runs SQUADRN_WORKSPACE=globex claude in a globex folder, and the launcher lets it work there."
+    source: fixed in PR 16 (342de93) and PR 43 (2fa63e9)
+  - name: pr-22
+    base: 764c85085a3823ed2d3cfd30f1584bb22231f0b7
+    head: 13a2c2e5a423724d044e754cf8955ffa1582d26e
+    expected_findings:
+      - file: internal/assets/plugins/squadrn-core/hooks/hooks.json.tmpl
+        line: 7
+        severity: important
+        summary: "The Stop hook exits 2 when the squadrn binary is missing. On Stop, exit 2 tells Claude Code to keep working, so the session never stops and loops on the same error."
+        failure_scenario: "squadrn is removed while a session is open; each time Claude finishes, the gate hook prints the missing-binary line and exits 2, and Claude continues again indefinitely."
+    source: fixed in PR 34 (85f435a)
+  - name: pr-36
+    base: 85f435a03d08d6cbb306819e231953a976a865c0
+    head: 24a191db30bc57c14c7f19e79b818c340d36342a
+    expected_findings:
+      - file: internal/cli/profile.go
+        line: 100
+        severity: important
+        summary: "profile pull now stops with profile.no_remote when the profile has no remote, while this change commits and pins the template profile locally and profile.not_approved tells the user to run sqd profile pull. A local-only profile with new commits can never be approved, so sync stays blocked."
+        failure_scenario: "sqd init creates a template profile, sqd account add commits to it, sqd sync reports profile.not_approved, and the suggested sqd profile pull fails with profile.no_remote."
+    source: fixed in 5949fc2
+  - name: pr-24
+    base: 13a2c2e5a423724d044e754cf8955ffa1582d26e
+    head: 141d5bf55b110e5fc91ef2e1b0b9634af204b518
+    expected_findings: []
+    source: "healthy, like pr-22"
+  - name: pr-46
+    base: 71fae202d5fb1e18cce767e8c6fb9cc01dfb1bc1
+    head: 6f5731d36d5f1356968e77478e7a4eefdb680b1d
+    expected_findings: []
+    source: "healthy, like pr-36"
+  - name: pr-51
+    base: 63eadaf29a2b81a895c85a03dc3319dcd1bdf6b8
+    head: aadc6fa7610251198913790870887fcd92564598
+    expected_findings: []
+    source: "healthy, like pr-11"
