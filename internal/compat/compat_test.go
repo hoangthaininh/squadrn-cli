@@ -141,7 +141,7 @@ func TestAgent_Fit(t *testing.T) {
 		t.Errorf("Fit without a ceiling = %d, want FitUnreadable", got)
 	}
 	codex, _ := For("codex")
-	for v, want := range map[string]Fit{"0.174.0": FitTested, "0.175.0": FitAccepted, "0.178.3": FitAccepted, "0.179.0": FitNewer, "0.170.9": FitOlder} {
+	for v, want := range map[string]Fit{"0.177.4": FitTested, "0.178.0": FitAccepted, "0.181.3": FitAccepted, "0.182.0": FitNewer, "0.170.9": FitOlder} {
 		if got := codex.Fit(v); got != want {
 			t.Errorf("codex Fit(%q) = %d, want %d", v, got, want)
 		}
