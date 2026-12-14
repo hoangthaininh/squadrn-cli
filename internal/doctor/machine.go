@@ -67,6 +67,7 @@ func (r *runner) machine(p *probes) []Check {
 	out = append(out, r.nameConflict(scope)...)
 	out = append(out, r.core(scope)...)
 	out = append(out, r.anchor(scope)...)
+	out = append(out, r.unusedAccounts(scope)...)
 	return append(out, r.completion(scope)...)
 }
 
@@ -375,4 +376,29 @@ func (r *runner) hooksFile() string {
 // missing is dependency.missing for a program doctor looked for.
 func missing(name, purpose, url string) *msg.Error {
 	return msg.New("dependency.missing", map[string]string{"name": name, "purpose": purpose, "install_url": url})
+}
+
+// unusedAccounts is an info line naming the account folders the profile no longer has, as
+// after an account is removed from squadrn.toml: they keep a sign-in and history, and
+// self uninstall stops their background sessions too. account purge deletes them.
+func (r *runner) unusedAccounts(scope string) []Check {
+	var names []string
+	for _, ag := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+		root := filepath.Dir(agent.AccountDir(r.d.Dirs, profile.Account{Name: "x", Agent: ag}))
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			acct, ok := r.d.Machine.Profile.Accounts[e.Name()]
+			if e.IsDir() && (!ok || acct.Agent != ag) && !slices.Contains(names, e.Name()) {
+				names = append(names, e.Name())
+			}
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	slices.Sort(names)
+	return []Check{line(scope, LevelInfo, "account", msg.Text("doctor.unused_accounts", map[string]string{"names": strings.Join(names, ", ")}))}
 }

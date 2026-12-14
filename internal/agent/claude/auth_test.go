@@ -203,3 +203,15 @@ func TestPluginLoaded_FindsTheCorePlugin(t *testing.T) {
 		t.Error("a failing plugin list gave no error")
 	}
 }
+
+// subscriptionType, which claude auth status gives for claude.ai sign-ins on 2.1.346, names
+// the plan; a value outside the profile's list is left out rather than guessed (ADR 0045).
+func TestParseStatus_ReadsThePlan(t *testing.T) {
+	for in, want := range map[string]string{"team": "team", "Max": "max", "pro": "pro", "free": "", "api": "", "": ""} {
+		out := []byte(`{"loggedIn": true, "authMethod": "claude.ai", "subscriptionType": "` + in + `"}`)
+		st, err := parseStatus(out, profile.AuthSubscription)
+		if err != nil || st.Plan != want {
+			t.Errorf("subscriptionType %q: Plan = %q, %v; want %q", in, st.Plan, err, want)
+		}
+	}
+}

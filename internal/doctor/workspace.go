@@ -254,9 +254,19 @@ func (r *runner) signIn(scope string, ws profile.Workspace, acct profile.Account
 	if e := agent.SignInProblem(acct, st); e != nil {
 		return append(out, problem(scope, LevelFail, area, e))
 	}
-	out = append(out, line(scope, LevelOK, area, msg.Text("doctor.account", map[string]string{
-		"account": acct.Name, "method": agent.MethodName(acct.Agent, st.Method),
-	})))
+	okLine := msg.Text("doctor.account", map[string]string{"account": acct.Name, "method": agent.MethodName(acct.Agent, st.Method)})
+	if st.Plan != "" {
+		okLine = msg.Text("doctor.account_plan", map[string]string{
+			"account": acct.Name, "method": agent.MethodName(acct.Agent, st.Method), "plan": st.Plan,
+		})
+	}
+	out = append(out, line(scope, LevelOK, area, okLine))
+	// The plan only picks the tier table; a different one runs the wrong tier models.
+	if acct.Plan != "" && acct.Plan != "api" && st.Plan != "" && acct.Plan != st.Plan {
+		out = append(out, problem(scope, LevelWarn, area, msg.New("auth.plan_mismatch", map[string]string{
+			"account": acct.Name, "actual": st.Plan, "expected": acct.Plan,
+		})))
+	}
 	if !st.Expires.IsZero() && st.Expires.Sub(r.d.Now) < expiringWithin {
 		out = append(out, problem(scope, LevelWarn, area, msg.New("auth.expiring", map[string]string{
 			"account": acct.Name, "date": st.Expires.Format(time.DateOnly),

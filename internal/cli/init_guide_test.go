@@ -244,3 +244,20 @@ func TestInitGuide_SeededProfileEndsWithThePush(t *testing.T) {
 		}
 	}
 }
+
+// With several Claude accounts, workspace add on a terminal asks which one, again after a
+// name that is not one of them (ADR 0045).
+func TestWorkspaceAdd_AsksForTheAccount(t *testing.T) {
+	env := newMachine(t, filepath.Join(t.TempDir(), "app"))
+	onTerminal(t, env, nil, "init", "--template", "--yes")
+	onTerminal(t, env, nil, "account", "add", "claude", "alpha", "--yes")
+	onTerminal(t, env, nil, "account", "add", "claude", "beta", "--yes")
+	out, errOut := onTerminal(t, env, []string{"gamma", "beta", "y"}, "workspace", "add", "app")
+	if !strings.Contains(errOut, "Claude account for the workspace (alpha, beta):") ||
+		!strings.Contains(errOut, "gamma is not a Claude account of the profile.") {
+		t.Errorf("want the question and the warning:\n%s", errOut)
+	}
+	if !strings.Contains(out, `claude = "beta"`) {
+		t.Errorf("want beta in the table:\n%s", out)
+	}
+}

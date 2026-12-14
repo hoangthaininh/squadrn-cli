@@ -48,4 +48,5 @@ and its consequences. A record that changes an earlier decision says so.
 | 0042 | [CLI UX round three: consistent suggestions, readable doctor, neon brand color](0042-cli-ux-round-three.md) |
 | 0043 | [A session finds squadrn's folders through its account](0043-session-finds-dirs-through-account.md) |
 | 0044 | [A short first run and a tidier command surface](0044-short-first-run.md) |
+| 0045 | [The plan and the accounts, as a real machine shows them](0045-plan-and-accounts-from-real-use.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |

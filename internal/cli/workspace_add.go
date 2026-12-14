@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -72,9 +73,19 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	}
 	if o.claude == "" && o.codex == "" {
 		// With one Claude account there is nothing to choose (ADR 0044).
-		if names := accountNames(m.Profile, profile.AgentClaude); len(names) == 1 {
+		names := slices.Sorted(slices.Values(accountNames(m.Profile, profile.AgentClaude)))
+		switch {
+		case len(names) == 1:
 			o.claude = names[0]
-		} else {
+		case len(names) > 1 && !a.yes && a.printer().Interactive():
+			// A choice, so ask it, as the flag would (ADR 0045).
+			if o.claude, err = a.askAccount(cmd, names); err != nil {
+				return err
+			}
+		case len(names) > 1:
+			return usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil),
+				msg.Text("usage.why_workspace_agent_choices", map[string]string{"accounts": strings.Join(names, ", ")}))
+		default:
 			return usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil), msg.Text("usage.why_workspace_agent", nil))
 		}
 	}
@@ -255,4 +266,24 @@ func homeRelative(dir, home string) string {
 		return xdg.Abbreviate(dir, resolved)
 	}
 	return dir
+}
+
+// askAccount asks which Claude account a new workspace uses, until the answer is one of
+// names; Enter gives up with the error the missing flag gives.
+func (a *app) askAccount(cmd *cobra.Command, names []string) (string, error) {
+	p := a.printer()
+	choices := strings.Join(names, ", ")
+	for {
+		answer, err := p.Ask(msg.Text("workspace.ask_account", map[string]string{"accounts": choices}))
+		switch {
+		case err != nil:
+			return "", err
+		case answer == "":
+			return "", usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil),
+				msg.Text("usage.why_workspace_agent_choices", map[string]string{"accounts": choices}))
+		case slices.Contains(names, answer):
+			return answer, nil
+		}
+		p.WarnLine(msg.Text("workspace.unknown_account", map[string]string{"name": answer}))
+	}
 }

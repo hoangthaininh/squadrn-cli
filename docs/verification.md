@@ -298,6 +298,47 @@ The trial found three small faults, fixed after this release:
 
 Not covered here: anything that needs a signed-in account, and Fedora.
 
+## Daily use on a signed-in machine
+
+On 2026-12-14, `0.1.0-rc.4.29d1dab` (main after rc.4) ran on the same macOS 15.8.3 x86_64
+machine with its real setup:
+
+- a local profile with no remote;
+- two claude.ai accounts on a team plan, here `acct-a` and `acct-b`, both in the pool of one
+  workspace that covers `~/Workspace`;
+- Claude Code 2.1.346.
+
+No session was opened, so no tokens were spent. No credential file was read. Every writing
+command ran with `--dry-run`, except one `sqd use` switch, which was switched back.
+
+- `sqd doctor`: every check passed. The shim is first on `PATH`, Claude Code is in range,
+  both accounts are signed in, and the core plugin is loaded with its hooks on this binary.
+- **Two accounts kept apart through the shim.** In the workspace, `claude auth status` gave
+  the `configDirectory` of the account in use. In `~/Downloads`, outside every workspace, it
+  gave `~/.claude`. This settles the item "two Claude accounts, each workspace reports the
+  right one" for macOS.
+- `sqd use acct-a`, then `sqd use acct-b`: `claude auth status` followed each switch at once.
+  `sqd usage` and `sqd use` showed real 5-hour and 7-day readings with reset times.
+- `guard-bash`, fed the PreToolUse JSON a session sends:
+  - it let `ls -la` and `go test ./...` through;
+  - it blocked `cat .env`, `bash -c "cat .env.local"`, `git push --force origin main`,
+    `git push -f` and `curl … | sh`, each with its reason.
+- `guard-workspace` let prompts through in the workspace and outside every workspace.
+  `sqd statusline` printed `work (acct-b) · 5h 12% ↻17:41 · 7d 40%` for sample input.
+- `--dry-run` of `sync`, `init`, `account add`, `ide vscode install` and `self uninstall`
+  printed their plans and changed nothing. Tab completion of `sqd use` offered both accounts.
+
+Findings, handled by ADR 0045:
+
+- `claude auth status` has `"subscriptionType": "team"`, which the CLI reference does not
+  list. `doctor` now shows it and warns when the profile's `plan` differs.
+- `workspace add` with two Claude accounts did not name them.
+- Folders of two removed accounts were left behind, and `doctor` did not mention them.
+
+Not covered: anything inside a live session (the plugin in `/context`, a hook blocking in a
+session, the gate), Codex (no Codex account on this machine), writing the VS Code setting,
+and Fedora.
+
 ## Appendix: the report of `scripts/verify-assumptions.sh`
 
 Run with `bash scripts/verify-assumptions.sh`, spending no tokens. Machine-specific paths are

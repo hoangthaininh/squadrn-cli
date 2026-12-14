@@ -342,6 +342,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0042 | CLI UX vòng ba: gợi ý khi gõ sai cho mọi giá trị (agent, giá trị cờ), lỗi nhóm cờ báo trước lỗi đối số, `--version`/`-v`, cột area của `doctor` theo dữ liệu, xuống dòng có thụt lề, tiêu đề in đậm, dòng tiến độ cho `sync` và `profile pull`, lỗi I/O nói "nothing was changed" khi chưa ghi gì, màu chủ đạo neon cyan |
 | 0043 | Phiên tìm thư mục của squadrn qua account: `sync` ghi `dirs.json` trong thư mục data; launcher, hook, `statusline` và `secret-resolve` đọc nó khi `CLAUDE_CONFIG_DIR` hay `CODEX_HOME` là thư mục account, để phiên mà công cụ khởi động với `HOME` riêng (review, eval) vẫn thấy hồ sơ; `doctor` cảnh báo `state.anchor_stale` khi thiếu hay lệch |
 | 0044 | Lần chạy đầu ngắn gọn: `init` trên terminal dẫn dắt tới phiên đầu (account, thư mục hiện tại làm workspace, `sync`, đăng nhập); `--auth` mặc định `subscription`; `plan` của account Claude là tùy chọn, không có thì mỗi bậc dùng bí danh mặc định; `workspace add` mặc định thư mục hiện tại và account Claude duy nhất; hồ sơ không có remote tự commit bảng `sqd` nối; hồ sơ có remote chỉ commit với `--commit` hay khi trả lời có; `sync` đề nghị commit thay đổi chưa commit của hồ sơ cục bộ; `sqd` không đối số in trạng thái thư mục hiện tại; `env` ẩn khỏi help |
+| 0045 | Gói và account từ máy thật: `doctor` đọc `subscriptionType` của `claude auth status` (chỉ đăng nhập claude.ai), hiện gói trên dòng account và cảnh báo `auth.plan_mismatch` khi khác `plan` trong hồ sơ; `workspace add` thiếu cờ account mà hồ sơ có nhiều account Claude thì hỏi trên terminal, trong script thì liệt kê account; `doctor` báo thư mục account không còn trong hồ sơ |
 | 0041 | Tab completion: `init` đề nghị dòng completion sau dòng PATH (zsh, bash; fish in lệnh), script hoàn thành cả `squadrn`, mọi đối số và cờ nhận giá trị đều có gợi ý (account, workspace, agent, giá trị cố định, thư mục) và không bao giờ rơi về tên file khi không cần; `doctor` in `info` khi chưa bật; `sqd --help` nhóm lệnh theo mục đích |
 
 ### Hợp đồng mã nguồn
@@ -1517,6 +1518,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `auth.signed_out` | 3 | Account chưa đăng nhập (ADR-0023) |
 | `auth.wrong_config_dir` | 3 | `configDirectory` của `claude auth status` khác thư mục account (ADR-0023) |
 | `auth.expiring` | 3 | Đăng nhập hết hạn trong vòng 7 ngày (ADR-0023) |
+| `auth.plan_mismatch` | 3 | Gói của lần đăng nhập (`subscriptionType`) khác `plan` trong hồ sơ; cảnh báo của `doctor` (ADR-0045) |
 | `plugin.not_loaded` | 3 | `claude plugin list --json` không có `squadrn-core@inline` đang bật (ADR-0023) |
 | `hook.binary_invalid` | 3 | `hooks.json` của plugin lõi chạy một binary khác squadrn đang chạy (ADR-0023) |
 | `launch.wrapper_invalid` | 3 | `processWrapper` của account thiếu, trỏ chương trình khác, hoặc launcher chạy thử lỗi (ADR-0023) |
@@ -1582,6 +1584,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `auth.signed_out` | `{account} is not signed in` | Sessions in this workspace would ask to sign in. | `sqd account login {account}` |
 | `auth.wrong_config_dir` | `claude reads {actual} instead of the directory of {account}` | Something overrides CLAUDE\_CONFIG\_DIR, so sessions would use another sign-in. | `sqd which claude` |
 | `auth.expiring` | `the sign-in of {account} ends on {date}` | Sessions will ask to sign in again after that day. | `sqd account login {account}` |
+| `auth.plan_mismatch` | `{account} is on the {actual} plan, profile says {expected}` | The plan picks the tier table, so subagents and gates may run models of another plan. | `sqd profile path` |
 | `plugin.not_loaded` | `squadrn-core is not loaded for {account}` | Its hooks would not guard commands or workspaces; managed settings may block plugin folders. | `sqd sync` |
 | `hook.binary_invalid` | `the hooks of squadrn-core run {path}, which is not this squadrn` | Each hook would fail or run another version of squadrn. | `sqd sync` |
 | `launch.wrapper_invalid` | `the launcher of {account} cannot be used: {reason}` | Background sessions would start without the check that keeps their workspace. | `sqd sync` |
@@ -1671,6 +1674,11 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `guide.login` | `Sign in to {account} now?` | Đề nghị đăng nhập account `sync` thấy chưa đăng nhập (ADR-0044) |
 | `status.outside` | `{dir} is in no workspace, so claude and codex run unchanged.` | `sqd` không đối số, ngoài mọi workspace (ADR-0044) |
 | `status.help` | `Run sqd --help to see every command.` | Dòng cuối của `sqd` không đối số (ADR-0044) |
+| `doctor.account_plan` | `account {account}, signed in with {method}, {plan} plan` | Dòng ok của `doctor` khi `claude auth status` cho biết gói (ADR-0045) |
+| `doctor.unused_accounts` | `folders of accounts no longer in the profile: {names}; sqd account purge <name> deletes one` | Dòng info của `doctor` cho thư mục account không còn trong hồ sơ (ADR-0045) |
+| `usage.why_workspace_agent_choices` | `The profile has several Claude accounts; pick one with --claude: {accounts}.` | `workspace add` thiếu cờ account khi hồ sơ có nhiều account Claude (ADR-0045) |
+| `workspace.ask_account` | `Claude account for the workspace ({accounts}):` | `workspace add` trên terminal hỏi chọn account (ADR-0045) |
+| `workspace.unknown_account` | `{name} is not a Claude account of the profile.` | Trả lời không phải account Claude của hồ sơ, hỏi lại (ADR-0045) |
 | `profile.uncommitted_changes` | `Changes not committed in {dir}:` | Đầu diff `sync` hiện trước khi đề nghị commit hồ sơ cục bộ (ADR-0044) |
 | `profile.commit_changes_confirm` | `Commit these changes and approve them?` | Câu hỏi của `sync` cho thay đổi chưa commit của hồ sơ cục bộ (ADR-0044) |
 | `doctor.scope.machine` | `machine` | Tiêu đề phạm vi máy của `doctor` |

@@ -997,6 +997,23 @@ if the profile is wrong.
 
 **Check:** `sqd doctor`
 
+### `auth.plan_mismatch`
+
+```text
+warn  claude   acme-claude is on the max plan, profile says team
+               auth.plan_mismatch  Run: sqd profile path
+```
+
+Exit code 3 (from `sqd doctor`). `claude auth status` reports the plan the account is signed
+in on, and it differs from `plan` in the profile. The plan picks the `[tier.claude.<plan>]`
+table, so subagents and the gate would run the models of the other plan.
+
+**Fix:** set `plan` in the account's table to the plan it is on, or remove `plan` to use the
+default models of every tier; commit, then `sqd sync`. If the account signed in to the wrong
+organization, sign in again with `sqd account login <name>`.
+
+**Check:** `sqd doctor`
+
 ### `auth.identity_mismatch`
 
 ```text
