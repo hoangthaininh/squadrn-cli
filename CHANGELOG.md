@@ -22,6 +22,15 @@ breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- `sqd doctor` shows the plan each Claude account is signed in on, and warns with
+  `auth.plan_mismatch` when the profile says another plan (ADR 0045).
+- `sqd doctor` names the folders of accounts no longer in the profile, with
+  `sqd account purge <name>`.
+- `sqd workspace add` asks which Claude account to use when the profile has several, and the
+  error in a script lists them.
+
 ### Fixed
 
 - `install.sh` ends with `Next: sqd init`, which asks for a team profile or starts from the

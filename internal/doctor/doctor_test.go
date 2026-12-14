@@ -31,8 +31,8 @@ const fakeClaude = `case "$1 $2" in
   case "$CLAUDE_CONFIG_DIR" in */ci-claude) method=api_key_helper ;; esac
   [ -n "$CLAUDE_SIGNED_OUT" ] && case "$CLAUDE_CONFIG_DIR" in */"$CLAUDE_SIGNED_OUT") method=none ;; esac
   [ "$method" = none ] && { printf '{"loggedIn": false, "authMethod": "none", "configDirectory": "%s"}\n' "$dir"; exit 1; }
-  printf '{"loggedIn": true, "authMethod": "%s", "email": "%s", "orgName": "Acme Inc.", "configDirectory": "%s", "loginExpiresAt": "%s", "apiKeySource": "sk-ant-leak-me"}\n' \
-    "$method" "${CLAUDE_EMAIL:-dev@acme.com}" "$dir" "${CLAUDE_EXPIRES:-2099-01-01T00:00:00Z}" ;;
+  printf '{"loggedIn": true, "authMethod": "%s", "email": "%s", "orgName": "Acme Inc.", "configDirectory": "%s", "loginExpiresAt": "%s", "subscriptionType": "%s", "apiKeySource": "sk-ant-leak-me"}\n' \
+    "$method" "${CLAUDE_EMAIL:-dev@acme.com}" "$dir" "${CLAUDE_EXPIRES:-2099-01-01T00:00:00Z}" "${CLAUDE_PLAN:-team}" ;;
 "plugin list")
   loaded='[{"id": "squadrn-core@inline", "enabled": true}]'
   printf '%s\n' "${CLAUDE_PLUGINS:-$loaded}" ;;
@@ -289,6 +289,7 @@ func TestRun_FindsEachProblem(t *testing.T) {
 		{name: "identity", knobs: []string{"CLAUDE_EMAIL=me@gmail.com"}, code: "auth.identity_mismatch", level: LevelFail, text: "signed in as me@gmail.com"},
 		{name: "config dir", knobs: []string{"CLAUDE_REPORTED_DIR=/home/other/.claude"}, code: "auth.wrong_config_dir", level: LevelFail, text: "claude reads /home/other/.claude"},
 		{name: "expiring", knobs: []string{"CLAUDE_EXPIRES=2026-12-12T00:00:00Z"}, code: "auth.expiring", level: LevelWarn, text: "ends on 2026-12-12"},
+		{name: "plan", knobs: []string{"CLAUDE_PLAN=max"}, code: "auth.plan_mismatch", level: LevelWarn, text: "acme-claude is on the max plan, profile says team"},
 		{name: "plugin", knobs: []string{`CLAUDE_PLUGINS=[{"id": "squadrn-core@inline", "enabled": false}]`}, code: "plugin.not_loaded", level: LevelFail},
 		{name: "untested", knobs: []string{"CODEX_VERSION=0.999.0"}, code: "agent.version_untested", level: LevelWarn, text: "version 0.999.0 (tested range"},
 		{name: "at ceiling", knobs: []string{"CLAUDE_VERSION=2.2.0"}, code: "agent.version_untested", level: LevelWarn, text: "version 2.2.0 (tested range"},
@@ -599,6 +600,37 @@ func TestRun_CompletionOffIsInfo(t *testing.T) {
 		f.d.Completion = c
 		if got := dump(f.run(t)); strings.Contains(got, "completion") {
 			t.Errorf("unexpected completion line in\n%s", got)
+		}
+	}
+}
+
+// The plan of the sign-in shows on the account's line (ADR 0045).
+func TestRun_ShowsThePlanOfTheSignIn(t *testing.T) {
+	f := newFixture(t)
+	checks := f.run(t)
+	if !slices.ContainsFunc(checks, func(c Check) bool {
+		return strings.HasSuffix(c.Message, "signed in with a claude.ai subscription, team plan")
+	}) {
+		t.Errorf("no plan on the account line:\n%s", dump(checks))
+	}
+}
+
+// A folder of an account the profile no longer has is named, with the command that deletes
+// it; an info line, not a problem.
+func TestRun_NamesUnusedAccountFolders(t *testing.T) {
+	f := newFixture(t)
+	old := agent.AccountDir(f.d.Dirs, profile.Account{Name: "old-claude", Agent: profile.AgentClaude})
+	if err := os.MkdirAll(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	checks := f.run(t)
+	i := slices.IndexFunc(checks, func(c Check) bool { return c.Area == "account" })
+	if i < 0 || checks[i].Level != LevelInfo || !strings.Contains(checks[i].Message, "old-claude; sqd account purge <name>") {
+		t.Errorf("want an info line naming old-claude:\n%s", dump(checks))
+	}
+	for _, c := range checks {
+		if c.Area == "account" && strings.Contains(c.Message, "acme-claude") {
+			t.Errorf("named an account the profile has: %s", c.Message)
 		}
 	}
 }

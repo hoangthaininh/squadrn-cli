@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
@@ -42,7 +43,9 @@ func parseStatus(out []byte, declared profile.Auth) (agent.AuthStatus, error) {
 		AuthMethod string `json:"authMethod"`
 		Email      string `json:"email"`
 		OrgName    string `json:"orgName"`
-		ConfigDir  string `json:"configDirectory"` // v2.1.268 and later
+		// Not in the CLI reference; seen on 2.1.346 for claude.ai sign-ins (ADR 0045).
+		Subscription string `json:"subscriptionType"`
+		ConfigDir    string `json:"configDirectory"` // v2.1.268 and later
 		// loginExpiresAt, v2.1.318 and later: a date, or null (CLI reference). Raw, so a
 		// form other than an RFC 3339 string is ignored instead of failing the status.
 		LoginExpiresAt json.RawMessage `json:"loginExpiresAt"`
@@ -55,6 +58,10 @@ func parseStatus(out []byte, declared profile.Auth) (agent.AuthStatus, error) {
 		return st, nil
 	}
 	st.LoggedIn, st.Method, st.Email, st.Org = true, method(s.AuthMethod, declared), s.Email, s.OrgName
+	// Only a claude.ai sign-in is on a subscription plan; an API key bills the Console.
+	if plan := strings.ToLower(s.Subscription); s.AuthMethod == "claude.ai" && profile.ValidPlan(plan) && plan != "api" {
+		st.Plan = plan
+	}
 	var expires string
 	if json.Unmarshal(s.LoginExpiresAt, &expires) == nil {
 		if t, err := time.Parse(time.RFC3339, expires); err == nil {

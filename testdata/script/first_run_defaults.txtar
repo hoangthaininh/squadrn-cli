@@ -35,6 +35,7 @@ mkdir $WORK/proj/two
 cd $WORK/proj/two
 ! exec sqd workspace add two --yes
 stderr 'missing --claude or --codex'
+stderr '^  The profile has several Claude accounts; pick one with --claude: other, solo\.$'
 
 # A profile shared through a remote is committed only on purpose: --yes appends and leaves
 # the commit to the user, --commit commits for others to pull after the push.

@@ -23,8 +23,11 @@ type AuthStatus struct {
 	Method   profile.Auth // empty when not signed in
 	// What claude auth status adds; empty for Codex and when the agent leaves a field out.
 	Email, Org string
-	ConfigDir  string    // the configuration directory the agent actually uses
-	Expires    time.Time // when a stored login ends; zero when unknown
+	// Plan is the Claude subscription the sign-in is on, from subscriptionType: a plan of the
+	// profile's list, such as team; empty when the agent leaves it out (ADR 0045).
+	Plan      string
+	ConfigDir string    // the configuration directory the agent actually uses
+	Expires   time.Time // when a stored login ends; zero when unknown
 }
 
 // EnvVar is one variable the shim sets or unsets for an agent.
