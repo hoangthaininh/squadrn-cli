@@ -1,0 +1,52 @@
+# Every command that writes answers --json, and a dry run changes nothing (ADR 0042).
+machine
+cp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
+
+exec sqd account add claude new-claude --auth subscription --plan max --dry-run --json
+stdout '"command": "account add"'
+stdout '"account": "new-claude"'
+stdout '"appended": false'
+stdout '"dry_run": true'
+stdout '"table": "\[account.new-claude\]'
+cmp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
+
+# --json cannot ask: a command that would ask needs --yes.
+! exec sqd account add claude new-claude --auth subscription --plan max --json
+stdout '"code": "usage.confirmation_required"'
+cmp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
+
+mkdir $HOME/.local/share/squadrn/accounts/claude/gone-claude
+exec sqd account purge gone-claude --dry-run --json
+stdout '"deleted": false'
+stdout '"folders": \[\n\s+"\S+/accounts/claude/gone-claude"'
+exists $HOME/.local/share/squadrn/accounts/claude/gone-claude
+exec sqd account purge gone-claude --yes --json
+stdout '"deleted": true'
+! exists $HOME/.local/share/squadrn/accounts/claude/gone-claude
+
+exec sqd self uninstall --dry-run --json
+stdout '"command": "self uninstall"'
+stdout '"dry_run": true'
+stdout '"action": "delete"'
+exists $HOME/.local/share/squadrn/shims/claude
+
+# A check prints only its failures with -q.
+exec sqd secret check -q
+! stdout .
+
+# init --dry-run plans every folder, the profile, the shims and the startup file, and writes
+# none of them.
+env HOME=$WORK/newhome
+env SHELL=/bin/zsh
+mkdir $WORK/newhome
+exec sqd init --template --dry-run
+stdout '^  \+ ~/\.config/squadrn/profile/squadrn\.toml$'
+stdout '^  \+ ~/\.local/share/squadrn/shims/claude$'
+stdout '^  \+ ~/\.zshrc$'
+stdout '^Dry run: nothing was changed\.$'
+! exists $WORK/newhome/.config
+! exists $WORK/newhome/.zshrc
+exec sqd init --template --dry-run --json
+stdout '"command": "init"'
+stdout '"applied": 0'
+! exists $WORK/newhome/.local

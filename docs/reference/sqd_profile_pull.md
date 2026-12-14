@@ -13,8 +13,10 @@ Examples:
   sqd profile pull --yes  Approve without a question
 
 Flags:
-  -q, --quiet   Print only errors
-  -y, --yes     Answer yes to confirmations
+      --dry-run   Fetch and show the new commits without approving them
+      --json      Print one JSON object for scripts
+  -q, --quiet     Print only errors
+  -y, --yes       Answer yes to confirmations
 
 Global flags:
       --color when   When to use color: auto, always or never (default auto)

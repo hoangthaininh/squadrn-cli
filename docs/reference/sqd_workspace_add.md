@@ -21,6 +21,7 @@ Flags:
       --commit           Commit the change to the profile and approve it
       --dir path         The path of the folder the workspace owns
       --dry-run          Show changes without making them
+      --json             Print one JSON object for scripts
   -q, --quiet            Print only errors
   -y, --yes              Answer yes to confirmations
 

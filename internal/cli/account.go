@@ -164,6 +164,7 @@ func (a *app) newAccountAddCmd() *cobra.Command {
 	f.BoolVar(&o.commit, "commit", false, msg.Text("help.flag.commit", nil))
 	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
 	f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
+	a.jsonFlag(cmd)
 	return cmd
 }
 
@@ -224,7 +225,8 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 	if err != nil {
 		return err
 	}
-	if ok, err := a.confirmAppend(path, table, o.dryRun); err != nil || !ok {
+	job := appendJob{kind: "account", name: name, path: path, table: table, dryRun: o.dryRun}
+	if ok, err := a.confirmAppend(job); err != nil || !ok {
 		return err
 	}
 	if err := profile.AppendTable(path, table, a.getenv); err != nil {
@@ -236,7 +238,7 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 	}
 	p.Line(msg.Text("account.added", map[string]string{"name": name}))
 	// The order of the docs: accounts, then the workspaces that use them, sync, login.
-	return a.finishAppend(cmd.Context(), repo, o.commit, offer,
+	return a.finishAppend(cmd.Context(), job, repo, o.commit, offer,
 		msg.Text("profile.commit_account", map[string]string{"name": name}),
 		"sqd workspace add <name> --dir <path> --"+string(ag)+" "+name)
 }
@@ -321,11 +323,28 @@ func tomlString(s string) string {
 	return `"` + r.Replace(s) + `"`
 }
 
+// appendJob is one table account add or workspace add appends to the profile, for the
+// result --json prints (ADR 0042).
+type appendJob struct {
+	kind, name, path, table string // kind: "account" or "workspace"
+	dryRun                  bool
+}
+
+// appendResult prints the JSON result of an append: what it would append on a dry run,
+// else what it appended, whether it committed it, and the next steps.
+func (a *app) appendResult(job appendJob, appended, committed bool, next []string) error {
+	return a.printer().JSON(a.command, map[string]any{
+		job.kind: job.name, "profile": job.path, "table": job.table,
+		"appended": appended, "committed": committed, "dry_run": job.dryRun, "next": nonNil(next),
+	}, nil)
+}
+
 // confirmAppend shows the table to append to the profile at path and asks; it reports
 // whether to go on. A dry run shows the table and stops; a no leaves the file as it is.
 // Appending changes the user's file, so the default answer is no. The caller has checked
 // the table with profile.CheckAppend.
-func (a *app) confirmAppend(path, table string, dryRun bool) (bool, error) {
+func (a *app) confirmAppend(job appendJob) (bool, error) {
+	path, table, dryRun := job.path, job.table, job.dryRun
 	p := a.printer()
 	p.Line(msg.Text("profile.append", map[string]string{"path": p.Path(path)}))
 	for _, line := range strings.Split(strings.TrimSuffix(table, "\n"), "\n") {
@@ -336,6 +355,9 @@ func (a *app) confirmAppend(path, table string, dryRun bool) (bool, error) {
 	}
 	if dryRun {
 		p.Line(msg.Text("apply.dry_run", nil))
+		if a.json {
+			return false, a.appendResult(job, false, false, nil)
+		}
 		return false, nil
 	}
 	ok, err := p.Confirm(msg.Text("profile.append_confirm", nil), false)

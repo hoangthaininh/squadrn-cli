@@ -37,6 +37,7 @@ func (a *app) newWorkspaceAddCmd() *cobra.Command {
 	f.BoolVar(&o.commit, "commit", false, msg.Text("help.flag.commit", nil))
 	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
 	f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
+	a.jsonFlag(cmd)
 	return cmd
 }
 
@@ -99,14 +100,15 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	if nested {
 		p.Line(msg.Text("workspace.nested", map[string]string{"dir": p.Path(dir), "name": name, "outer": outer.Name}))
 	}
-	if ok, err := a.confirmAppend(path, table, o.dryRun); err != nil || !ok {
+	job := appendJob{kind: "workspace", name: name, path: path, table: table, dryRun: o.dryRun}
+	if ok, err := a.confirmAppend(job); err != nil || !ok {
 		return err
 	}
 	if err := profile.AppendTable(path, table, a.getenv); err != nil {
 		return err
 	}
 	p.Line(msg.Text("workspace.added", map[string]string{"name": name}))
-	return a.finishAppend(cmd.Context(), repo, o.commit, offer,
+	return a.finishAppend(cmd.Context(), job, repo, o.commit, offer,
 		msg.Text("profile.commit_workspace", map[string]string{"name": name}), "sqd sync")
 }
 

@@ -48,6 +48,8 @@ func (a *app) newSelfCmd() *cobra.Command {
 	f.BoolVar(&o.purge, "purge", false, msg.Text("help.flag.purge", nil))
 	f.BoolVar(&o.dryRun, "dry-run", false, msg.Text("help.flag.dry_run", nil))
 	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
+	f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
+	a.jsonFlag(uninstall)
 	cmd.AddCommand(uninstall)
 	return cmd
 }
@@ -114,14 +116,16 @@ func (a *app) runSelfUninstall(ctx context.Context, o uninstallOptions) error {
 	if u.empty() {
 		p.Line(msg.Text("apply.nothing", nil))
 		if !hadState && !o.dryRun {
-			return removeState(dirs.State, false) // the lock file goes while still held
+			if err := removeState(dirs.State, false); err != nil { // the lock file goes while still held
+				return err
+			}
 		}
-		return nil
+		return a.uninstallResult(nil, 0, o.dryRun)
 	}
 	u.show(p, o)
 	if o.dryRun {
 		p.Line(msg.Text("apply.dry_run", nil))
-		return nil
+		return a.uninstallResult(u.display(), 0, true)
 	}
 	ok, err := p.Confirm(msg.Text("uninstall.confirm", nil), false)
 	if err != nil {
@@ -202,7 +206,17 @@ func (a *app) runSelfUninstall(ctx context.Context, o uninstallOptions) error {
 	if kept {
 		a.binaryNext(p)
 	}
-	return nil
+	done := u.display()
+	return a.uninstallResult(done, len(done), false)
+}
+
+// uninstallResult prints the JSON result of self uninstall, in the shape sync uses: the
+// changes, how many it applied, and whether it was a dry run (ADR 0042).
+func (a *app) uninstallResult(pl state.Plan, applied int, dryRun bool) error {
+	if !a.json {
+		return nil
+	}
+	return a.printer().JSON(a.command, syncJSON(pl, applied, nil, dryRun), nil)
 }
 
 // planUninstall works out the whole uninstall from the manifest and the disk. The profile is
@@ -328,10 +342,28 @@ func sameFolder(a, b string) bool {
 
 // show prints the plan: one list of what changes, then what stays and why.
 func (u uninstallPlan) show(p *ui.Printer, o uninstallOptions) {
-	display := slices.Clone(u.changes)
 	for _, l := range u.lines {
 		if !l.Found {
 			p.WarnLine(msg.Text("uninstall.line_gone", map[string]string{"path": p.Path(l.Entry.Path)}))
+		}
+	}
+	display := u.display()
+	for _, path := range u.forget {
+		p.WarnLine(msg.Text("ide.changed", map[string]string{"file": p.Path(path)}))
+	}
+	for _, path := range u.unread {
+		p.WarnLine(msg.Text("ide.unreadable", map[string]string{"file": p.Path(path)}))
+	}
+	p.Plan(display)
+	u.showRest(p, o)
+}
+
+// display is every change uninstall makes, as one plan: the files sync wrote, the lines and
+// editor settings it added, the folders and the binary it removes. --json lists the same.
+func (u uninstallPlan) display() state.Plan {
+	display := slices.Clone(u.changes)
+	for _, l := range u.lines {
+		if !l.Found {
 			continue
 		}
 		action := state.ActionModify
@@ -342,12 +374,6 @@ func (u uninstallPlan) show(p *ui.Printer, o uninstallOptions) {
 	}
 	for _, e := range u.editors {
 		display = append(display, state.Change{Action: state.ActionModify, Path: e.path})
-	}
-	for _, path := range u.forget {
-		p.WarnLine(msg.Text("ide.changed", map[string]string{"file": p.Path(path)}))
-	}
-	for _, path := range u.unread {
-		p.WarnLine(msg.Text("ide.unreadable", map[string]string{"file": p.Path(path)}))
 	}
 	for _, dir := range u.trees {
 		display = append(display, state.Change{Action: state.ActionDelete, Path: dir})
@@ -361,7 +387,11 @@ func (u uninstallPlan) show(p *ui.Printer, o uninstallOptions) {
 	for i := range display {
 		display[i].Account, display[i].Workspace = "", ""
 	}
-	p.Plan(display)
+	return display
+}
+
+// showRest prints what follows the plan: the keys and files left as they are.
+func (u uninstallPlan) showRest(p *ui.Printer, o uninstallOptions) {
 	for _, n := range u.notices {
 		if n.Key != "" {
 			p.WarnLine(msg.Text("apply.kept_key", map[string]string{"key": n.Key, "path": p.Path(n.Path)}))
