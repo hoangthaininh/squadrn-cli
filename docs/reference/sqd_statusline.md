@@ -11,7 +11,7 @@ Usage:
 Examples:
   sqd statusline  Print one line for the Claude Code status line
 
-Flags:
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command
       --no-color     Same as --color never

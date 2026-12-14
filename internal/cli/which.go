@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -69,15 +70,21 @@ func (a *app) runWhich(name string) error {
 	final := envMap(pl.Env)
 	env := map[string]*string{}
 	var lines []string
+	unset := 0
 	for _, v := range pl.Vars {
 		if v.Value == nil {
 			env[v.Name] = nil
-			lines = append(lines, msg.Text("field.unset", nil)+" "+v.Name)
+			unset++
 			continue
 		}
 		value := final[v.Name]
 		env[v.Name] = &value
 		lines = append(lines, v.Name+"="+p.Path(value))
+	}
+	// The variables cleared are the same long list in every folder: one line counts them,
+	// sqd env and --json name each one (ADR 0042).
+	if unset > 0 {
+		lines = append(lines, msg.Text("which.unset", map[string]string{"count": strconv.Itoa(unset)}))
 	}
 	if a.json {
 		var errs []*msg.Error
@@ -108,6 +115,12 @@ func (a *app) runWhich(name string) error {
 		return nil
 	}
 	p.Help(whySentence(name, pl, r.Cwd, p.Path) + "\n")
+	if pl.Workspace.Name == "" && pl.Account == "" {
+		// Outside every workspace the shim changes nothing: rows of "-" would only repeat the
+		// sentence. The binary still answers "which claude runs".
+		p.Table([]string{msg.Text("field.binary", nil), orNone(p.Path(pl.Binary), msg.Text("field.missing", nil))}, nil)
+		return err
+	}
 	none := msg.Text("field.none", nil)
 	rows := [][]string{
 		{msg.Text("field.workspace", nil), orNone(pl.Workspace.Name, none)},

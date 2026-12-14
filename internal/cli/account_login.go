@@ -24,7 +24,7 @@ func (a *app) newAccountLoginCmd() *cobra.Command {
 		Use:     "login <name>",
 		Short:   msg.Text("help.account.login.short", nil),
 		Example: msg.Text("help.account.login.examples", nil),
-		Args:    accountArg,
+		Args:    profileAccountArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.runAccountLogin(cmd, args[0])
 		},
@@ -36,7 +36,7 @@ func (a *app) newAccountLogoutCmd() *cobra.Command {
 		Use:     "logout <name>",
 		Short:   msg.Text("help.account.logout.short", nil),
 		Example: msg.Text("help.account.logout.examples", nil),
-		Args:    accountArg,
+		Args:    profileAccountArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.runAccountLogout(cmd, args[0])
 		},

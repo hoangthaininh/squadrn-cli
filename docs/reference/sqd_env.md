@@ -14,11 +14,13 @@ Examples:
   sqd env --json         Print the variables as JSON
 
 Flags:
-      --color when      When to use color: auto, always or never (default auto)
       --format syntax   Output syntax: sh, fish or json (default sh)
-  -h, --help            Show help for this command
       --json            Print one JSON object for scripts
-      --no-color        Same as --color never
+
+Global flags:
+      --color when   When to use color: auto, always or never (default auto)
+  -h, --help         Show help for this command
+      --no-color     Same as --color never
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```

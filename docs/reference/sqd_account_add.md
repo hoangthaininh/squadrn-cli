@@ -8,21 +8,27 @@ Append an account to the profile and make its folder.
 Usage:
   sqd account add <agent> <name> [flags]
 
+Arguments:
+  <agent>  claude or codex
+  <name>   a new name: lowercase letters, digits, hyphens; 2 to 32
+
 Examples:
   sqd account add claude acme-claude --auth subscription --plan max
   sqd account add codex acme-ci --auth api-key --secret pass:openai/acme-ci
 
 Flags:
       --auth method   Sign-in method: subscription, api-key or wif
-      --color when    When to use color: auto, always or never (default auto)
       --commit        Commit the change to the profile and approve it
       --dry-run       Show changes without making them
-  -h, --help          Show help for this command
-      --no-color      Same as --color never
       --plan plan     Claude plan: pro, max, ultra, team, enterprise or api
   -q, --quiet         Print only errors
       --secret ref    Secret ref of the API key, such as pass:openai/acme-ci
   -y, --yes           Answer yes to confirmations
+
+Global flags:
+      --color when   When to use color: auto, always or never (default auto)
+  -h, --help         Show help for this command
+      --no-color     Same as --color never
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```

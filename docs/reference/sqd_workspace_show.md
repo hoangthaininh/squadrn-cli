@@ -8,14 +8,19 @@ Show one workspace of the profile.
 Usage:
   sqd workspace show <name> [flags]
 
+Arguments:
+  <name>  a workspace of the profile; sqd workspace list shows them
+
 Examples:
   sqd workspace show acme         Show the acme workspace
   sqd workspace show acme --json  The same as JSON
 
 Flags:
+      --json   Print one JSON object for scripts
+
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command
-      --json         Print one JSON object for scripts
       --no-color     Same as --color never
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference

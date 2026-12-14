@@ -15,7 +15,7 @@ Examples:
 Commands:
   vscode  Set the Claude Code process wrapper of VS Code and its forks
 
-Flags:
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command
       --no-color     Same as --color never

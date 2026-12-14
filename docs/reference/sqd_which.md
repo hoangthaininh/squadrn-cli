@@ -8,14 +8,19 @@ Explain what the shim does for an agent in this folder.
 Usage:
   sqd which <agent> [flags]
 
+Arguments:
+  <agent>  claude or codex
+
 Examples:
   sqd which claude        Show workspace, account, binary and variables
   sqd which codex --json  The same as JSON
 
 Flags:
+      --json   Print one JSON object for scripts
+
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command
-      --json         Print one JSON object for scripts
       --no-color     Same as --color never
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference

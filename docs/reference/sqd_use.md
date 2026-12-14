@@ -8,6 +8,9 @@ Pick this workspace's account from its pool, on this machine.
 Usage:
   sqd use [account] [flags]
 
+Arguments:
+  [account]  an account of this workspace's pool; none lists the pool
+
 Examples:
   sqd use                    List the pools and the account in use
   sqd use acme-2             Use another account of the pool here
@@ -16,12 +19,14 @@ Examples:
 
 Flags:
       --agent agent   Limit to one agent: claude or codex
-      --color when    When to use color: auto, always or never (default auto)
       --continue      Resume this folder's last Claude session after switching
-  -h, --help          Show help for this command
       --json          Print one JSON object for scripts
-      --no-color      Same as --color never
       --reset         Go back to the default account of the pool
+
+Global flags:
+      --color when   When to use color: auto, always or never (default auto)
+  -h, --help         Show help for this command
+      --no-color     Same as --color never
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```

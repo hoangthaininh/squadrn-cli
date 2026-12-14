@@ -8,14 +8,19 @@ Show one account of the profile.
 Usage:
   sqd account show <name> [flags]
 
+Arguments:
+  <name>  an account of the profile; sqd account list shows them
+
 Examples:
   sqd account show acme-claude         Show the acme-claude account
   sqd account show acme-claude --json  The same as JSON
 
 Flags:
+      --json   Print one JSON object for scripts
+
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command
-      --json         Print one JSON object for scripts
       --no-color     Same as --color never
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference

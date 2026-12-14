@@ -10,14 +10,15 @@ stdout '^settings +~/.local/share/squadrn/workspaces/acme/settings.json$'
 stdout '^args +--settings \S+ --setting-sources user$'
 stdout '^env +[A-Z_]+'
 stdout '^ +CLAUDE_CONFIG_DIR=~/.local/share/squadrn/accounts/claude/acme-claude$'
-stdout '^ +unset ANTHROPIC_API_KEY$'
+stdout '^ +unset [0-9]+ variables that could pick another account; sqd env lists them$'
+! stdout 'unset ANTHROPIC_API_KEY'
 ! stdout '^real claude'
 
 # In a workspace without codex, claude runs with CODEX_HOME unset, so a nested codex
 # finds no account of another workspace.
 cd $HOME/code
-exec sqd which claude
-stdout '^ +unset CODEX_HOME$'
+exec sqd which claude --json
+stdout '"CODEX_HOME": null'
 cd $HOME/work/acme/api
 
 exec sqd which codex --json

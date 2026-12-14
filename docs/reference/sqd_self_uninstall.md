@@ -14,12 +14,14 @@ Examples:
   sqd self uninstall --purge    Also delete the account folders
 
 Flags:
+      --dry-run   Show changes without making them
+      --purge     Also delete account folders, sign-ins and history
+  -y, --yes       Answer yes to confirmations
+
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
-      --dry-run      Show changes without making them
   -h, --help         Show help for this command
       --no-color     Same as --color never
-      --purge        Also delete account folders, sign-ins and history
-  -y, --yes          Answer yes to confirmations
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```

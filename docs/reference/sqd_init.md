@@ -9,17 +9,20 @@ Usage:
   sqd init [flags]
 
 Examples:
+  sqd init                                            Ask for the profile URL
   sqd init --profile git@github.com:acme/profile.git  Clone a shared profile
   sqd init --template                                 Start from a template
 
 Flags:
-      --color when    When to use color: auto, always or never (default auto)
-  -h, --help          Show help for this command
-      --no-color      Same as --color never
       --profile url   Git url of the profile to clone
   -q, --quiet         Print only errors
       --template      Start from a template profile
   -y, --yes           Answer yes to confirmations
+
+Global flags:
+      --color when   When to use color: auto, always or never (default auto)
+  -h, --help         Show help for this command
+      --no-color     Same as --color never
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```

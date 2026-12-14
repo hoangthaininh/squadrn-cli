@@ -8,10 +8,13 @@ Sign out with the agent's own command, in the account's folder.
 Usage:
   sqd account logout <name> [flags]
 
+Arguments:
+  <name>  an account of the profile; sqd account list shows them
+
 Examples:
   sqd account logout acme-claude  Run claude auth logout for acme-claude
 
-Flags:
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command
       --no-color     Same as --color never

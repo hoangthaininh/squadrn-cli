@@ -9,10 +9,10 @@ Usage:
   sqd <command> [flags]
 
 Examples:
-  sqd init --template  Set up this machine from a template profile
-  sqd sync             Apply the profile to this machine
-  sqd which claude     Show which account claude uses in this folder
-  sqd doctor           Check shims, sign-ins, versions and secrets
+  sqd init          Get started: clone a team profile or start from a template
+  sqd sync          Apply the profile to this machine
+  sqd which claude  Show which account claude uses in this folder
+  sqd doctor        Check shims, sign-ins, versions and secrets
 
 Daily commands:
   doctor      Check shims, sign-ins, versions and secrets; spends no tokens

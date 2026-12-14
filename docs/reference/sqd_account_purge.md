@@ -8,17 +8,22 @@ Delete the folder of an account removed from the profile.
 Usage:
   sqd account purge <name> [flags]
 
+Arguments:
+  <name>  an account folder the profile no longer names
+
 Examples:
   sqd account purge old-claude            Ask for the name, then delete
   sqd account purge old-claude --dry-run  Show the folder it would delete
 
 Flags:
+      --dry-run   Show changes without making them
+  -q, --quiet     Print only errors
+  -y, --yes       Answer yes to confirmations
+
+Global flags:
       --color when   When to use color: auto, always or never (default auto)
-      --dry-run      Show changes without making them
   -h, --help         Show help for this command
       --no-color     Same as --color never
-  -q, --quiet        Print only errors
-  -y, --yes          Answer yes to confirmations
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```

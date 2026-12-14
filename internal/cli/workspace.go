@@ -73,7 +73,7 @@ func (a *app) newWorkspaceShowCmd() *cobra.Command {
 		Use:     "show <name>",
 		Short:   msg.Text("help.workspace.show.short", nil),
 		Example: msg.Text("help.workspace.show.examples", nil),
-		Args:    nameArg,
+		Args:    workspaceArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.runWorkspaceShow(cmd, args[0])
 		},
@@ -85,6 +85,32 @@ func (a *app) newWorkspaceShowCmd() *cobra.Command {
 // nameArg takes exactly one workspace name.
 func nameArg(cmd *cobra.Command, args []string) error {
 	return oneArg(cmd, args, msg.Text("usage.missing_workspace", nil), msg.Text("usage.why_workspace", nil))
+}
+
+// workspaceArg takes the name of a workspace of the profile; a missing one shows the usage
+// line and points at the list of workspaces.
+func workspaceArg(cmd *cobra.Command, args []string) error {
+	return listedArg(cmd, args, msg.Text("usage.missing_workspace", nil), "sqd workspace list")
+}
+
+// profileAccountArg takes the name of an account of the profile; a missing one shows the
+// usage line and points at the list of accounts.
+func profileAccountArg(cmd *cobra.Command, args []string) error {
+	return listedArg(cmd, args, msg.Text("usage.missing_account", nil), "sqd account list")
+}
+
+// listedArg takes exactly one argument, one of the names list prints: without it, the error
+// shows the usage line, as clap does, and runs list instead of the help (ADR 0042).
+func listedArg(cmd *cobra.Command, args []string, missing, list string) error {
+	if len(args) == 0 {
+		return msg.New("usage.invalid", map[string]string{
+			"detail":  missing,
+			"command": commandPath(cmd),
+			"why":     msg.Text("usage.usage_line", map[string]string{"line": cmd.UseLine()}),
+			"fix":     list,
+		})
+	}
+	return oneArg(cmd, args, missing, "")
 }
 
 // accountArg takes exactly one account name.
@@ -176,7 +202,7 @@ func addPools(entry map[string]any, m workspace.Machine, ws profile.Workspace) {
 }
 
 // poolText is the pool of ag in ws, the default first; with more than one account, the one
-// in use on this machine is marked.
+// in use on this machine is marked in words, as sqd use says it, which a screen reader reads.
 func poolText(m workspace.Machine, ws profile.Workspace, ag profile.Agent) string {
 	pool := ws.Pool(ag)
 	if len(pool) < 2 {
@@ -187,7 +213,7 @@ func poolText(m workspace.Machine, ws profile.Workspace, ag profile.Agent) strin
 	for i, name := range pool {
 		names[i] = name
 		if name == acct.Name {
-			names[i] += msg.Text("use.mark", nil)
+			names[i] = msg.Text("use.marked", map[string]string{"name": name})
 		}
 	}
 	return strings.Join(names, ", ")

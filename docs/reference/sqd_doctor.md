@@ -14,12 +14,14 @@ Examples:
   sqd doctor --json            The same as JSON, to attach to a bug report
 
 Flags:
-      --color when       When to use color: auto, always or never (default auto)
-  -h, --help             Show help for this command
       --json             Print one JSON object for scripts
-      --no-color         Same as --color never
   -q, --quiet            Print only errors
   -w, --workspace name   Limit to one workspace
+
+Global flags:
+      --color when   When to use color: auto, always or never (default auto)
+  -h, --help         Show help for this command
+      --no-color     Same as --color never
 
 Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ```
