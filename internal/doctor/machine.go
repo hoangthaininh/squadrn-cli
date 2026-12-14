@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/agent/claude"
 	"github.com/hoangthaininh/squadrn-cli/internal/compat"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
@@ -159,10 +160,13 @@ func (r *runner) version(scope string, a profile.Agent, res *result[agent.Instal
 func (r *runner) claudeMachine(scope string) []Check {
 	var out []Check
 	if r.d.GOOS == "linux" {
-		for _, name := range []string{"bwrap", "socat"} {
-			if _, ok := lookPath(name, r.d.Getenv("PATH")); !ok {
-				out = append(out, problem(scope, LevelFail, "sandbox", missing(name, msg.Text("doctor.purpose.sandbox", nil), msg.Text("doctor.url.sandbox", nil))))
-			}
+		if programs, install := claude.MissingSandbox(func(name string) bool {
+			_, ok := lookPath(name, r.d.Getenv("PATH"))
+			return ok
+		}); len(programs) > 0 {
+			out = append(out, problem(scope, LevelFail, "sandbox", msg.New("dependency.sandbox_missing", map[string]string{
+				"names": strings.Join(programs, " and "), "install": orDocs(install),
+			})))
 		}
 		// claude doctor warns of it on Linux; it is a known limit, not something to fix.
 		out = append(out, line(scope, LevelInfo, "sandbox", msg.Text("doctor.sandbox_glob", nil)))
@@ -401,4 +405,13 @@ func (r *runner) unusedAccounts(scope string) []Check {
 	}
 	slices.Sort(names)
 	return []Check{line(scope, LevelInfo, "account", msg.Text("doctor.unused_accounts", map[string]string{"names": strings.Join(names, ", ")}))}
+}
+
+// orDocs is install, or, with no package manager found, the command that opens the
+// sandbox's prerequisites in a browser.
+func orDocs(install string) string {
+	if install != "" {
+		return install
+	}
+	return "xdg-open " + msg.Text("doctor.url.sandbox", nil)
 }

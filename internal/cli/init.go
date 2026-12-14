@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/agent/claude"
 	"github.com/hoangthaininh/squadrn-cli/internal/compat"
 	"github.com/hoangthaininh/squadrn-cli/internal/config"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
@@ -257,10 +258,14 @@ func (a *app) initDependencies(dirs xdg.Dirs, self string) error {
 		}
 	}
 	if runtime.GOOS == "linux" {
-		for _, name := range []string{"bwrap", "socat"} {
-			if _, err := lookPath(name, a.getenv("PATH")); err != nil {
-				p.WarnLine(msg.Text("init.sandbox_missing", map[string]string{"name": name}))
+		if programs, install := claude.MissingSandbox(func(name string) bool {
+			_, err := lookPath(name, a.getenv("PATH"))
+			return err == nil
+		}); len(programs) > 0 {
+			if install == "" {
+				install = "xdg-open " + msg.Text("doctor.url.sandbox", nil)
 			}
+			p.WarnLine(msg.Text("init.sandbox_missing", map[string]string{"names": strings.Join(programs, " and "), "install": install}))
 		}
 	}
 	return nil

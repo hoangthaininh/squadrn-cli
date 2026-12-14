@@ -319,7 +319,13 @@ if [ "$OS" = Linux ]; then
   section "linux-sandbox-deps" "Packages the Claude Code sandbox needs on Linux."
   { for b in bwrap socat; do printf '%s: %s\n' "$b" "$(command -v $b || echo 'missing')"; done; } | codeblock
   if command -v bwrap >/dev/null && command -v socat >/dev/null; then result linux-sandbox-deps PASS "bubblewrap and socat present"
-  else result linux-sandbox-deps FAIL "missing packages; install with dnf install bubblewrap socat"; fi
+  else
+    install="your package manager"
+    for pm in "apt-get:sudo apt-get install" "dnf:sudo dnf install" "zypper:sudo zypper install" "pacman:sudo pacman -S" "apk:sudo apk add"; do
+      command -v "${pm%%:*}" >/dev/null && { install="${pm#*:}"; break; }
+    done
+    result linux-sandbox-deps FAIL "missing packages; install with $install bubblewrap socat"
+  fi
 fi
 
 # 11. Session tests (spend tokens)

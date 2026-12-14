@@ -139,12 +139,28 @@ error: git is not installed
 ```
 
 Exit code 4. A program squadrn needs is not on `PATH`: `git`, or the real `claude` or
-`codex` binary that the shim starts. On Linux, `sqd doctor` also reports `bwrap` and `socat`,
-which the Claude Code sandbox needs. The shim looks for the real binary on `PATH`, skipping
+`codex` binary that the shim starts. The shim looks for the real binary on `PATH`, skipping
 its own folder, so this error also appears when the only `claude` on `PATH` is the shim.
 
 **Fix:** install the program from the link on the `Run:` line, then open a new shell so
 `PATH` is read again.
+
+**Check:** `sqd doctor`
+
+### `dependency.sandbox_missing`
+
+```text
+fail  sandbox bwrap and socat not installed, which Claude Code's sandbox needs
+              dependency.sandbox_missing  Run: sudo apt-get install bubblewrap socat
+```
+
+Exit code 4 (from `sqd doctor`; `sqd init` prints the same as a warning). On Linux, Claude
+Code's sandbox runs commands through `bwrap` (package `bubblewrap`) and `socat`. Without
+them it does not start, and the commands Claude runs are not sandboxed. The `Run:` line uses
+the package manager found on the machine: `apt-get`, `dnf`, `zypper`, `pacman` or `apk`.
+With none of them, it opens the sandbox's prerequisites page.
+
+**Fix:** run the command on the `Run:` line.
 
 **Check:** `sqd doctor`
 

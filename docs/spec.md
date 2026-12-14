@@ -1473,6 +1473,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `usage.invalid` | 2 | Sai cờ hoặc đối số |
 | `usage.confirmation_required` | 2 | Cần xác nhận nhưng không có terminal và thiếu `--yes` |
 | `dependency.missing` | 4 | Thiếu `git` hoặc binary agent thật |
+| `dependency.sandbox_missing` | 4 | Linux thiếu `bwrap` hay `socat` của sandbox Claude Code; gợi ý lệnh cài theo trình quản lý gói có trên máy (`apt-get`, `dnf`, `zypper`, `pacman`, `apk`), không có thì `xdg-open` trang tài liệu |
 | `profile.not_found` | 1 | Không có hồ sơ |
 | `profile.invalid` | 1 | Hồ sơ vi phạm quy tắc kiểm, kể cả chứa file không phải dữ liệu |
 | `profile.dirty` | 1 | Hồ sơ có thay đổi chưa commit |
@@ -1545,6 +1546,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `usage.invalid` | `{detail}` | Check the flags for this command. | `sqd {command} --help` |
 | `usage.confirmation_required` | `confirmation needed but {reason}` | Changes to your files need an explicit yes. | `sqd {command_line}` |
 | `dependency.missing` | `{name} is not installed` | squadrn needs {name} to {purpose}. | `open {install_url}` |
+| `dependency.sandbox_missing` | `{names} not installed, which Claude Code's sandbox needs` | Without the sandbox, the commands Claude runs reach the whole machine. | `{install}` |
 | `profile.not_found` | `no profile found at {path}` | squadrn needs a profile that maps workspaces to accounts; sqd init clones your team's or starts from a template. | `sqd init` |
 | `profile.invalid` | `profile has {count} problems` | Fix each problem listed above, then run the command again. | *The fix is an edit to squadrn.toml.* |
 | `profile.dirty` | `profile has uncommitted changes` | Pulling now could mix your edits with incoming ones. | `git -C {dir} status` |
