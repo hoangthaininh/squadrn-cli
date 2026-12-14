@@ -203,9 +203,10 @@ main() {
 		ln -s squadrn "$link"
 	fi
 
-	# sqd init --template is the first step in the docs; off PATH, the full path works now.
+	# sqd init is the first step in the docs: it asks for a team profile or starts from a
+	# template. Off PATH, the full path works now.
 	case ":${PATH:-}:" in
-	*":$dir:"*) say "Next: $name init --template" ;;
+	*":$dir:"*) say "Next: $name init" ;;
 	*)
 		# The line goes into a startup file: written with $HOME, like the docs show it.
 		shown=$dir
@@ -214,7 +215,7 @@ main() {
 		esac
 		say "$dir is not on your PATH. Add this line to your shell's startup file:"
 		say "  export PATH=\"$shown:\$PATH\""
-		say "Next: $dir/$name init --template"
+		say "Next: $dir/$name init"
 		;;
 	esac
 }

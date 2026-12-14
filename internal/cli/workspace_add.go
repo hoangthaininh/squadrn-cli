@@ -95,7 +95,7 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 		return err
 	}
 	p := a.printer()
-	table := workspaceTable(name, xdg.Abbreviate(dir, home), o.claude, o.codex, lockfileToolchains(dir))
+	table := workspaceTable(name, homeRelative(dir, home), o.claude, o.codex, lockfileToolchains(dir))
 	if err := profile.CheckAppend(path, table, a.getenv); err != nil {
 		return err
 	}
@@ -242,4 +242,17 @@ func workspaceTable(name, dir, claude, codex string, toolchains []string) string
 		}
 	}
 	return table
+}
+
+// homeRelative writes dir with ~ when it is under home, also when home is reached through a
+// symlink and dir is already resolved, as /var and /private/var on macOS: a profile shared
+// between machines needs ~ to mean each person's own home.
+func homeRelative(dir, home string) string {
+	if short := xdg.Abbreviate(dir, home); short != dir {
+		return short
+	}
+	if resolved, err := filepath.EvalSymlinks(home); err == nil && resolved != home {
+		return xdg.Abbreviate(dir, resolved)
+	}
+	return dir
 }

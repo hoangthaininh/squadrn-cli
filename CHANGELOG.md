@@ -22,6 +22,14 @@ breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- `install.sh` ends with `Next: sqd init`, which asks for a team profile or starts from the
+  template, instead of `sqd init --template`.
+- `workspace add` writes a folder under your home as `~/…` also when `$HOME` goes through a
+  symlink.
+- `self uninstall` lists a startup file it takes two lines out of once.
+
 ## [0.1.0-rc.4] - 2026-12-14
 
 ### Changed

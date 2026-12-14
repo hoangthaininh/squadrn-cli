@@ -290,7 +290,7 @@ func TestInstall_VerifiesAndInstalls(t *testing.T) {
 				"Checksum of " + archiveName(releaseVersion) + ": verified.",
 				"Installed squadrn " + releaseVersion + " to " + bin + "/squadrn.",
 				bin + " is not on your PATH.",
-				"Next: " + bin + "/sqd init --template\n",
+				"Next: " + bin + "/sqd init\n",
 			} {
 				if !strings.Contains(stdout, want) {
 					t.Errorf("stdout has no %q:\n%s", want, stdout)
@@ -544,7 +544,7 @@ func TestInstall_ReplacesAndKeepsOtherSqd(t *testing.T) {
 	if !strings.Contains(stderr, e.bin+"/sqd is another program named sqd; squadrn is installed as squadrn only") {
 		t.Errorf("stderr:\n%s", stderr)
 	}
-	if !strings.Contains(stdout, "Next: squadrn init --template\n") || strings.Contains(stdout, "is not on your PATH") {
+	if !strings.Contains(stdout, "Next: squadrn init\n") || strings.Contains(stdout, "is not on your PATH") {
 		t.Errorf("stdout:\n%s", stdout)
 	}
 }
@@ -559,7 +559,7 @@ func TestInstall_InstallDirWithSlash(t *testing.T) {
 		t.Fatalf("install.sh: %v\n%s\n%s", err, stdout, stderr)
 	}
 	if !strings.Contains(stdout, "Installed squadrn "+releaseVersion+" to "+dir+"/squadrn.") || strings.Contains(stdout, "is not on your PATH") ||
-		!strings.Contains(stdout, "\nNext: sqd init --template\n") {
+		!strings.Contains(stdout, "\nNext: sqd init\n") {
 		t.Errorf("stdout:\n%s", stdout)
 	}
 }
@@ -586,7 +586,7 @@ func TestInstall_PathHintUsesHome(t *testing.T) {
 			t.Fatalf("install.sh into %q: %v\n%s\n%s", tt.dir, err, stdout, stderr)
 		}
 		if !strings.Contains(stdout, dir+" is not on your PATH. Add this line to your shell's startup file:\n"+tt.want) ||
-			!strings.Contains(stdout, "Next: "+dir+"/sqd init --template\n") {
+			!strings.Contains(stdout, "Next: "+dir+"/sqd init\n") {
 			t.Errorf("into %q, stdout:\n%s\nwant the line:\n%s", tt.dir, stdout, tt.want)
 		}
 	}
@@ -710,7 +710,7 @@ func TestInstall_KnowsAnSqdLinkedToSquadrn(t *testing.T) {
 					t.Error("made an sqd link next to another sqd on PATH")
 				}
 			}
-			if !strings.Contains(stdout, "Next: squadrn init --template\n") {
+			if !strings.Contains(stdout, "Next: squadrn init\n") {
 				t.Errorf("stdout:\n%s", stdout)
 			}
 		})
