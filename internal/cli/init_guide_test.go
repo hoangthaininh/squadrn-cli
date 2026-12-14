@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 )
 
 // fakeAgents is a claude and a codex that answer --version with tested versions, claude auth
@@ -81,7 +83,8 @@ func TestInitGuide_TemplateToFirstSession(t *testing.T) {
 	answers := []string{
 		"y", "y", // the PATH and completion lines
 		"y", "", // a Claude account with the default name
-		"y", // this folder as workspace my-app
+		"y", // this folder as a workspace
+		"",  // named my-app, after the folder
 		"y", // apply the sync plan
 		"n", // not signing in now
 	}
@@ -99,7 +102,7 @@ func TestInitGuide_TemplateToFirstSession(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Add a Claude account now?", "Name for the account (Enter for personal):",
-		"as workspace my-app, with account personal?", "Sign in to personal now?",
+		"as a workspace, with account personal?", "Name for the workspace (Enter for my-app):", "Sign in to personal now?",
 	} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, errOut)
@@ -174,5 +177,70 @@ func TestSync_OffersToCommitALocalEdit(t *testing.T) {
 	}
 	if !strings.Contains(errOut, "Commit these changes and approve them?") {
 		t.Errorf("stderr lacks the question:\n%s", errOut)
+	}
+}
+
+// init run again on a machine already set up, as for a missing shell line, asks nothing of
+// the guide: no workspace offer, no second sync.
+func TestInitGuide_SetUpMachineIsLeftAlone(t *testing.T) {
+	env := newMachine(t, filepath.Join(t.TempDir(), "app"))
+	onTerminal(t, env, nil, "init", "--template", "--yes")
+	onTerminal(t, env, nil, "account", "add", "claude", "solo", "--yes")
+	onTerminal(t, env, nil, "workspace", "add", "app", "--yes")
+	other := filepath.Join(t.TempDir(), "other")
+	if err := os.MkdirAll(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(other)
+	_, errOut := onTerminal(t, env, []string{"n", "n"}, "init")
+	if strings.Contains(errOut, "as a workspace") || strings.Contains(errOut, "Apply these changes?") {
+		t.Errorf("init on a set-up machine ran the guide:\n%s", errOut)
+	}
+}
+
+// A folder named like a workspace the profile has gets no default name, and an answer that
+// is taken is asked again.
+func TestAskWorkspaceName_TakenIsAskedAgain(t *testing.T) {
+	in := tempFile(t, "stdin")
+	if _, err := in.WriteString("app\napp-two\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := in.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr := tempFile(t, "stdout"), tempFile(t, "stderr")
+	a := &app{stdin: in, stdout: stdout, stderr: stderr, getenv: noEnv, color: "never",
+		isTerminal: func(*os.File) bool { return true }}
+	prof := &profile.Profile{Workspaces: map[string]profile.Workspace{"app": {Name: "app"}}}
+	name, err := a.askWorkspaceName(prof, "app")
+	if err != nil || name != "app-two" {
+		t.Fatalf("askWorkspaceName = %q, %v; want app-two", name, err)
+	}
+	errOut := readFile(t, stderr)
+	if !strings.Contains(errOut, "Name for the workspace:") || !strings.Contains(errOut, "The profile has a workspace app already.") {
+		t.Errorf("want the plain question and the warning:\n%s", errOut)
+	}
+}
+
+// A profile seeded into an empty team repository keeps the pushes for the end: the guide
+// commits for the user, but only the user shares with the team.
+func TestInitGuide_SeededProfileEndsWithThePush(t *testing.T) {
+	env := newMachine(t, filepath.Join(t.TempDir(), "app"))
+	bare := filepath.Join(t.TempDir(), "team.git")
+	if out, err := exec.Command("git", "init", "-q", "--bare", bare).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	answers := []string{
+		"n", "n", // no shell lines
+		"y", "", "y", // a Claude account, named personal, its commit
+		"y", "", "y", // this folder as workspace app, its commit
+		"y", // apply the sync plan
+		"n", // not signing in now
+	}
+	out, _ := onTerminal(t, env, answers, "init", "--profile", "file://"+bare)
+	for _, want := range []string{"push -u origin HEAD", "git -C ~/.config/squadrn/profile push\n", "sqd account login personal"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, out)
+		}
 	}
 }

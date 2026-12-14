@@ -39,6 +39,7 @@ type app struct {
 	p                     *ui.Printer
 	isTerminal            func(*os.File) bool // nil: the real check; tests answer questions through it
 	newShell              bool                // init added a shell line; its guide says to open a new shell
+	guideSteps            []string            // steps init's guide leaves to the user, such as a push
 }
 
 // colorChoices are the values of --color.

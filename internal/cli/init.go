@@ -119,7 +119,10 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 		data["next"] = next
 		return p.JSON(a.command, data, nil)
 	}
-	if !a.yes && p.Interactive() {
+	// The guide is for a machine still being set up: init run again on a profile with
+	// accounts and workspaces, as for a missing shell line, only says what is left.
+	setUp := source == sourceExisting && len(prof.Accounts) > 0 && len(prof.Workspaces) > 0
+	if !a.yes && p.Interactive() && !setUp {
 		return a.initGuide(cmd, prof, next) // ADR 0044
 	}
 	p.NextSteps(next)

@@ -10,7 +10,7 @@ stdout '^settings +~/.local/share/squadrn/workspaces/acme/settings.json$'
 stdout '^args +--settings \S+ --setting-sources user$'
 stdout '^env +[A-Z_]+'
 stdout '^ +CLAUDE_CONFIG_DIR=~/.local/share/squadrn/accounts/claude/acme-claude$'
-stdout '^ +unset [0-9]+ variables that could pick another account; sqd env lists them$'
+stdout '^ +unset [0-9]+ variables that could pick another account; --json lists them$'
 ! stdout 'unset ANTHROPIC_API_KEY'
 ! stdout '^real claude'
 
