@@ -122,7 +122,9 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 	if !src.local {
 		m.Host.Instructions = src.instructions // AGENTS.md of the approved commit, not of the folder
 	}
+	done := p.Progress(msg.Text("sync.progress_agents", nil))
 	installs, err := checkAgents(ctx, m, o.force)
+	done()
 	if err != nil {
 		return err
 	}

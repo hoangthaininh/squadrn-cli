@@ -106,7 +106,10 @@ func (a *app) runProfilePull(ctx context.Context) error {
 			return msg.New("profile.no_remote", map[string]string{"dir": dir, "url": "<git-url>"})
 		}
 	} else {
-		if err := a.gitTerm(ctx, r.dir, "fetch", "--quiet", "--no-recurse-submodules", "--", remote); err != nil {
+		done := a.printer().Progress(msg.Text("pull.progress", map[string]string{"remote": remote}))
+		err := a.gitTerm(ctx, r.dir, "fetch", "--quiet", "--no-recurse-submodules", "--", remote)
+		done()
+		if err != nil {
 			return err
 		}
 		upstream, err := gitOut(ctx, r.dir, "rev-parse", "--verify", "--quiet", "@{upstream}^{commit}")

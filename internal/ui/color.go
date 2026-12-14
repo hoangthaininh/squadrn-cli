@@ -1,17 +1,40 @@
 package ui
 
-// style is an SGR parameter: only the 8 basic ANSI colors, bold and dim, which follow the
-// user's terminal palette and read on dark and light backgrounds alike.
+import "strings"
+
+// style is an SGR parameter. Status colors are the 8 basic ANSI colors, bold and dim, which
+// follow the user's terminal palette and read on dark and light backgrounds alike; only the
+// brand color is finer where the terminal says it can show it (brandStyle).
 type style string
 
 const (
 	red    style = "31"
 	green  style = "32"
 	yellow style = "33"
-	cyan   style = "36"
+	blue   style = "34"
 	bold   style = "1"
 	dim    style = "2"
 )
+
+// The brand color is neon cyan, #00F0FF (ADR 0042), in the finest form the terminal shows.
+const (
+	brandTrue   style = "38;2;0;240;255" // 24-bit
+	brand256    style = "38;5;51"        // the nearest of the 256-color cube
+	brandBright style = "96"             // bright cyan of the 16-color palette
+)
+
+// brandStyle picks the form of the brand color: 24-bit when COLORTERM is truecolor or 24bit,
+// the 256-color one when TERM names 256 colors, bright cyan otherwise.
+func brandStyle(getenv func(string) string) style {
+	switch getenv("COLORTERM") {
+	case "truecolor", "24bit":
+		return brandTrue
+	}
+	if strings.Contains(getenv("TERM"), "256color") {
+		return brand256
+	}
+	return brandBright
+}
 
 func paint(on bool, s style, text string) string {
 	if !on || text == "" {

@@ -100,6 +100,11 @@ func (a *app) doctorJSON(checks []doctor.Check) error {
 // problems, each once.
 func (a *app) printDoctor(checks []doctor.Check, m *workspace.Machine) {
 	p := a.printer()
+	areas := make([]string, len(checks))
+	for i, c := range checks {
+		areas[i] = c.Area
+	}
+	p.AlignAreas(areas)
 	scope := ""
 	for _, c := range checks {
 		if c.Scope != scope {
@@ -110,7 +115,7 @@ func (a *app) printDoctor(checks []doctor.Check, m *workspace.Machine) {
 			if c.Dir != "" {
 				heading += "  (" + p.Path(c.Dir) + ")"
 			}
-			p.Line(heading)
+			p.Heading(heading)
 			scope = c.Scope
 		}
 		p.Status(c.Level, c.Area, c.Message)
@@ -158,7 +163,7 @@ func (a *app) printManual(used []profile.Agent) {
 	}
 	p := a.printer()
 	p.Line("")
-	p.Line(msg.Text("doctor.manual", nil))
+	p.Heading(msg.Text("doctor.manual", nil))
 	if slices.Contains(used, profile.AgentClaude) {
 		p.Line("  " + msg.Text("doctor.manual.claude", nil))
 	}

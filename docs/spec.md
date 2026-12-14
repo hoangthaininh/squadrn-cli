@@ -339,6 +339,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0038 | UX dòng lệnh vòng hai: dòng `Run:` là lệnh trần, gợi ý sửa là cả dòng lệnh đã sửa, gợi ý cờ gần đúng; `sqd completion bash\|zsh\|fish`; `doctor` in mã và lệnh sửa dưới từng dòng, gộp lệnh ở cuối, `workspace.not_synced` một lần mỗi workspace, cảnh báo `workspace.dir_missing` và `workspace.gate_missing`; trả lời không thoát 1; `sync` in bước tiếp và `dry_run` trong JSON; mã `agent.exec_failed`; bỏ `[ui]`, `[log]` khỏi `config.toml` |
 | 0039 | Dùng account linh hoạt: bỏ phi mục tiêu không xoay account, đổi account luôn do người dùng ra lệnh; `sqd statusline` đọc `rate_limits` và ghi số đo vào `usage/<account>.json` trong thư mục state; lệnh `sqd usage`; `sync` đề nghị khóa `statusLine`, không ghi đè của người dùng (`Preserve` trên khóa JSON); `usage_warn` trong `config.toml`; ký hiệu `·`, `⚠`, `↻`, `→` chỉ trên dòng statusline; workspace nhận danh sách account (pool), `sqd use` với `--continue` (chỉ Claude) và `selected.json`, INV-10 theo pool, statusline gợi ý account ít dùng nhất của pool |
 | 0040 | CI chạy đúng phần thay đổi cần: job `changes` phân loại đường dẫn của pull request (chỉ đường dẫn liệt kê sẵn mới được bỏ qua; Markdown ngoài `internal/` chỉ chạy test; push lên `main`, tag và chạy tay luôn chạy đủ); bench chỉ chạy khi thay đổi chạm tới package được đo, và chỉ build hai package đó; `lint` và `test (ubuntu)` có cache Go riêng, chỉ `main` ghi, tối đa một lần mỗi ngày; mọi step chạy với `pipefail`; không thêm lần chạy đủ nền tảng hằng đêm vì chưa từng có lỗi riêng nền tảng nào |
+| 0042 | CLI UX vòng ba: gợi ý khi gõ sai cho mọi giá trị (agent, giá trị cờ), lỗi nhóm cờ báo trước lỗi đối số, `--version`/`-v`, cột area của `doctor` theo dữ liệu, xuống dòng có thụt lề, tiêu đề in đậm, dòng tiến độ cho `sync` và `profile pull`, lỗi I/O nói "nothing was changed" khi chưa ghi gì, màu chủ đạo neon cyan |
 | 0041 | Tab completion: `init` đề nghị dòng completion sau dòng PATH (zsh, bash; fish in lệnh), script hoàn thành cả `squadrn`, mọi đối số và cờ nhận giá trị đều có gợi ý (account, workspace, agent, giá trị cố định, thư mục) và không bao giờ rơi về tên file khi không cần; `doctor` in `info` khi chưa bật; `sqd --help` nhóm lệnh theo mục đích |
 
 ### Hợp đồng mã nguồn
@@ -1258,14 +1259,15 @@ Kết quả ra stdout; tiến trình, cảnh báo và lỗi dạng chữ ra stde
 
 ### Hệ màu
 
-Màu chủ đạo là **cyan**: hợp chủ đề bầu trời của phi đội, và trung tính về nghĩa, không trùng với màu của `ok`, `warn`, `fail`, nên dùng làm nhận diện mà không gây hiểu nhầm.
+Màu chủ đạo là **neon cyan** `#00F0FF` (ADR-0042): hợp chủ đề bầu trời của phi đội, khác hẳn màu cam của Claude Code, và trung tính về nghĩa, không trùng với màu của `ok`, `info`, `warn`, `fail`, nên dùng làm nhận diện mà không gây hiểu nhầm.
 
 &#91;embedded content: hệ màu · cùng output trên nền tối và sáng\]
 
 | Vai trò | Kiểu ANSI | Dùng cho |
 | --- | --- | --- |
-| Chủ đạo | cyan (màu 6) | Lệnh trong dòng `Run:` và `Next:`, dấu `?` của câu hỏi, tên sản phẩm ở đầu dòng `Usage` của `--help` |
+| Chủ đạo | neon cyan: `38;2;0;240;255` khi `COLORTERM` là `truecolor` hay `24bit`, `38;5;51` khi `TERM` chứa `256color`, còn lại bright cyan (màu 14, SGR 96) | Lệnh trong dòng `Run:` và `Next:`, dấu `?` của câu hỏi, tên sản phẩm ở đầu dòng `Usage` của `--help` |
 | Thành công | green (màu 2) | Nhãn `ok`, ký hiệu `+` trong kế hoạch |
+| Thông tin | blue (màu 4) | Nhãn `info` |
 | Cảnh báo | yellow (màu 3) | Nhãn `warn`, ký hiệu `~` trong kế hoạch |
 | Lỗi | red (màu 1) | Nhãn `fail`, tiền tố `error:`, ký hiệu `-` trong kế hoạch |
 | Phụ | dim (SGR 2) | Nhãn `Run:` và `Next:`, `[y/N]`, mục không đổi, thông tin phụ |
@@ -1273,7 +1275,7 @@ Màu chủ đạo là **cyan**: hợp chủ đề bầu trời của phi đội,
 
 Quy tắc màu:
 
-- **Chỉ 8 màu ANSI cơ bản, bold và dim.** Các màu này hiển thị theo bảng màu terminal của người dùng, nên tự đọc được trên cả nền tối lẫn nền sáng; không dùng màu 256 hay truecolor, không tô nền.
+- **Trạng thái chỉ dùng 8 màu ANSI cơ bản, bold và dim.** Các màu này hiển thị theo bảng màu terminal của người dùng, nên tự đọc được trên cả nền tối lẫn nền sáng; không tô nền. Riêng màu chủ đạo dùng truecolor hay 256 màu khi terminal tự báo có, và lùi về bright cyan của bảng 16 màu.
 - **Màu không bao giờ mang nghĩa một mình:** luôn có nhãn `ok`, `warn`, `fail` hoặc ký hiệu `+ ~ -`, để người mù màu đỏ-xanh và log CI không màu vẫn đọc được.
 - **Thứ tự quyết định bật màu**, xét riêng cho stdout và stderr: cờ `--color always|never` cao nhất; rồi `CLICOLOR_FORCE` khác rỗng và khác `0` thì bật; rồi `NO_COLOR` có mặt và khác rỗng thì tắt, đúng như chuẩn quy định ([no-color.org](https://no-color.org)); rồi `TERM=dumb` thì tắt; rồi luồng không phải terminal thì tắt; còn lại thì bật.
 
@@ -1626,7 +1628,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `usage.reset` | `{percent}% (reset)` | Cửa sổ đã qua `resets_at` trong `sqd usage` |
 | `usage.observed.stale` | `{when}, stale` | Số đo cũ hơn 5 giờ trong `sqd usage` |
 | `config.problem.percent` | `must be a whole number from 1 to 100` | Lý do của `config.invalid` cho `usage_warn` sai |
-| `doctor.statusline.other` | `account {account} runs its own statusLine, so sqd usage has no readings for it` | Dòng `info` của `doctor` khi account có statusLine của người dùng (ADR-0039) |
+| `doctor.statusline.other` | `account {accounts} runs its own statusLine, so sqd usage has no readings for it` (một account), `accounts {accounts} run their own statusLine, so sqd usage has no readings for them` (nhiều account) | Một dòng `info` của `doctor` cho mọi account có statusLine của người dùng (ADR-0039, ADR-0042) |
 | `apply.replaced` | `{path} was changed outside squadrn; it is regenerated and the old file kept in a backup` | Cảnh báo của `sync` khi sinh lại file do squadrn sinh mà người dùng đã sửa (ADR-0021) |
 | `cancelled` | `Cancelled; nothing was changed.` | Ctrl+C, trả lời không hay đóng đầu vào trước khi ghi |
 | `hint.next` | `Next:` | Nhãn của bước tiếp theo khi không có lỗi; lệnh đi sau |
@@ -1638,6 +1640,10 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `secret.check_none` | `The profile has no secret references.` | `secret check` với hồ sơ không có account `api-key` |
 | `doctor.clean` | `All checks passed.` | `doctor` không có cảnh báo hay lỗi |
 | `doctor.progress` | `Checking this machine` | Dòng tiến độ của `doctor` |
+| `sync.progress_agents` | `Checking agent versions` | Dòng tiến độ của `sync` khi đọc phiên bản agent (ADR-0042) |
+| `sync.progress_signin` | `Checking sign-ins` | Dòng tiến độ của `sync` khi hỏi agent về sign-in sau khi apply (ADR-0042) |
+| `pull.progress` | `Fetching the profile from {remote}` | Dòng tiến độ của `profile pull` khi fetch (ADR-0042) |
+| `io.nothing_changed` | `squadrn stopped there; nothing was changed.` | Câu "vì sao" của `state.io_failed` khi lần chạy chưa ghi gì, như với `--dry-run` (ADR-0042) |
 | `doctor.scope.machine` | `machine` | Tiêu đề phạm vi máy của `doctor` |
 | `doctor.scope.workspace` | `workspace {name}` | Tiêu đề phạm vi một workspace, kèm thư mục |
 | `doctor.git.found` | `found {version}` | Dòng `ok` của git |

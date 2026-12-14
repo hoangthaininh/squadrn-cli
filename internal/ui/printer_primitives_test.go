@@ -38,7 +38,7 @@ func TestNext_PrintsTheCommandOnStdout(t *testing.T) {
 
 	h.p.Next("sqd sync\x1b[2J")
 
-	if want := "\x1b[2mNext:\x1b[0m \x1b[36msqd sync\\x1b[2J\x1b[0m\n"; h.stdout(t) != want {
+	if want := "\x1b[2mNext:\x1b[0m \x1b[96msqd sync\\x1b[2J\x1b[0m\n"; h.stdout(t) != want {
 		t.Fatalf("stdout = %q, want %q", h.stdout(t), want)
 	}
 }
@@ -119,7 +119,7 @@ func TestHelpAndBrand(t *testing.T) {
 	plain.p.Help(plain.p.Brand("sqd") + " help\n")
 	colored := newHarness(t, Options{Color: "always"}, false)
 
-	if plain.stdout(t) != "sqd help\n" || colored.p.Brand("sqd") != "\x1b[36msqd\x1b[0m" {
+	if plain.stdout(t) != "sqd help\n" || colored.p.Brand("sqd") != "\x1b[96msqd\x1b[0m" {
 		t.Fatalf("stdout = %q, brand = %q", plain.stdout(t), colored.p.Brand("sqd"))
 	}
 }
@@ -324,5 +324,24 @@ func TestError_ListsProblems(t *testing.T) {
 	k.p.Error(msg.New("state.locked", nil))
 	if strings.Contains(k.stdout(t), "problems") {
 		t.Fatalf("an error without problems has the key: %s", k.stdout(t))
+	}
+}
+
+// The brand color is neon cyan in the finest form the terminal says it shows (ADR 0042).
+func TestBrandStyle_FollowsTerminalDepth(t *testing.T) {
+	for _, tc := range []struct {
+		env  map[string]string
+		want style
+	}{
+		{map[string]string{"COLORTERM": "truecolor", "TERM": "xterm-256color"}, brandTrue},
+		{map[string]string{"COLORTERM": "24bit"}, brandTrue},
+		{map[string]string{"TERM": "xterm-256color"}, brand256},
+		{map[string]string{"TERM": "screen-256color", "COLORTERM": "yes"}, brand256},
+		{map[string]string{"TERM": "xterm"}, brandBright},
+		{map[string]string{}, brandBright},
+	} {
+		if got := brandStyle(func(k string) string { return tc.env[k] }); got != tc.want {
+			t.Errorf("brandStyle(%v) = %q, want %q", tc.env, got, tc.want)
+		}
 	}
 }

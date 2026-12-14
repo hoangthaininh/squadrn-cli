@@ -9,11 +9,11 @@ approve
 rm $HOME/.local/share/squadrn/accounts/codex/acme-codex/config.toml
 rm $HOME/.local/share/squadrn/accounts/claude/acme-claude/ide
 ! exec sqd doctor
-stdout '^  warn  dir     folder ~/work/shared of workspace "shared" does not exist on this machine$'
-stdout '^                workspace.dir_missing  Run: mkdir -p ~/work/shared$'
-stdout '^  warn  gate    gate command no-such-checker of workspace "home" is not on PATH$'
-stdout '^                workspace.gate_missing  Install no-such-checker, or change gate.command of the workspace in squadrn.toml\.$'
-stdout '^                workspace.not_synced  Run: sqd sync$'
+stdout '^  warn +dir +folder ~/work/shared of workspace "shared" does not exist on this machine$'
+stdout '^ +workspace.dir_missing  Run: mkdir -p ~/work/shared$'
+stdout '^  warn +gate +gate command no-such-checker of workspace "home" is not on PATH$'
+stdout '^ +workspace.gate_missing  Install no-such-checker, or change gate.command of the workspace in squadrn.toml\.$'
+stdout '^ +workspace.not_synced  Run: sqd sync$'
 stdout '^0 failures, \d+ warnings$'
 stdout '^Next steps:$'
 stdout '^  \d\. sqd sync$'

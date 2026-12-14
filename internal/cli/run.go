@@ -73,7 +73,8 @@ func checkAgent(cmd *cobra.Command, name string) error {
 	if name == string(profile.AgentClaude) || name == string(profile.AgentCodex) {
 		return nil
 	}
-	return usageWhy(cmd, msg.Text("usage.unknown_agent", map[string]string{"name": name}), msg.Text("usage.why_agent", nil))
+	return unknownName(cmd, msg.Text("usage.unknown_agent", map[string]string{"name": name}), name,
+		[]string{string(profile.AgentClaude), string(profile.AgentCodex)}, msg.Text("usage.why_agent", nil), "")
 }
 
 // checkAccount refuses an account the profile does not have, suggesting the nearest name, or

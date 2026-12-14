@@ -24,8 +24,8 @@ stderr '^  Run: sqd profile pull$'
 ! exec sqd sync --yes
 stderr 'is not the one you approved'
 ! exec sqd doctor
-stdout '^  warn  profile checked-out commit [0-9a-f]{7} is not the one you approved'
-stdout '^                profile.not_approved  Run: sqd profile pull$'
+stdout '^  warn +profile +checked-out commit [0-9a-f]{7} is not the one you approved'
+stdout '^ +profile.not_approved  Run: sqd profile pull$'
 exec sqd account list
 ! stdout globex-claude
 

@@ -45,6 +45,9 @@ func ExitCode(code string) int {
 func Render(e *Error) (what, why, run string) {
 	c, args := lookup(e)
 	why = fill(c.why, args)
+	if e.Code == "state.io_failed" && args["unchanged"] != "" {
+		why = Text("io.nothing_changed", nil) // a dry run, or a failure before the first write
+	}
 	if e.Code == "usage.invalid" {
 		// The reason depends on what was wrong: a suggestion, or a sentence from Text.
 		switch {

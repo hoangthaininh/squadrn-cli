@@ -7,5 +7,5 @@ stdout '^Applied \d+ changes\.$'
 ! stderr .
 
 exec sqd doctor
-stdout '^  info  claude  version 2\.1\.347 \(tested up to 2\.1\.346, accepted below 2\.2\.0\)$'
+stdout '^  info +claude +version 2\.1\.347 \(tested up to 2\.1\.346, accepted below 2\.2\.0\)$'
 stdout '^All checks passed\.$'

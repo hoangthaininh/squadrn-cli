@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -12,18 +13,20 @@ import (
 )
 
 // formatFlag is the value of env --format.
+// formatChoices are the values of sqd env --format.
+var formatChoices = []string{"sh", "fish", "json"}
+
 type formatFlag string
 
 func (f *formatFlag) String() string { return string(*f) }
 func (f *formatFlag) Type() string   { return "syntax" }
 
 func (f *formatFlag) Set(v string) error {
-	switch v {
-	case "sh", "fish", "json":
+	if slices.Contains(formatChoices, v) {
 		*f = formatFlag(v)
 		return nil
 	}
-	return choiceError(msg.Text("usage.format_choices", nil))
+	return choiceError{msg.Text("usage.format_choices", nil), formatChoices}
 }
 
 func (a *app) newEnvCmd() *cobra.Command {
