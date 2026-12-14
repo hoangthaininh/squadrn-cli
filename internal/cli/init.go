@@ -106,9 +106,15 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	if source == sourceSeeded {
 		next = append(next, "git -C "+shellWord(p.Path(dir))+" push -u origin HEAD")
 	}
-	if len(prof.Accounts) == 0 {
+	// init run again on a machine already set up, as for a missing shell line: the guide
+	// and the setup steps are done, so the next step is the check.
+	setUp := source == sourceExisting && len(prof.Accounts) > 0 && len(prof.Workspaces) > 0
+	switch {
+	case setUp:
+		next = append(next, "sqd doctor")
+	case len(prof.Accounts) == 0:
 		next = append(next, "sqd account add claude <name>")
-	} else {
+	default:
 		for _, name := range slices.Sorted(maps.Keys(prof.Accounts)) {
 			next = append(next, "sqd account login "+name)
 		}
@@ -119,9 +125,6 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 		data["next"] = next
 		return p.JSON(a.command, data, nil)
 	}
-	// The guide is for a machine still being set up: init run again on a profile with
-	// accounts and workspaces, as for a missing shell line, only says what is left.
-	setUp := source == sourceExisting && len(prof.Accounts) > 0 && len(prof.Workspaces) > 0
 	if !a.yes && p.Interactive() && !setUp {
 		return a.initGuide(cmd, prof, next) // ADR 0044
 	}

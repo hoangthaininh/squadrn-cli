@@ -45,7 +45,8 @@ The command surface had smaller problems:
 
   Each step runs the ordinary command. Answering no stops the guide and prints the commands
   that remain. The "open a new shell" line moves to just before the final `Next:`.
-  `--yes` keeps init a script.
+  `--yes` keeps init a script. On a machine already set up (an existing profile with
+  accounts and workspaces), init runs no guide and its only next step is `sqd doctor`.
 - **Defaults.**
   - `account add --auth` defaults to `subscription`.
   - `plan` becomes optional for a Claude account, in the profile and in `account add`. The
@@ -63,7 +64,9 @@ The command surface had smaller problems:
 - **Commits.**
   - `account add` and `workspace add` commit their table without asking when the profile
     has no remote.
-  - With a remote, they ask as before, and `--yes` answers yes.
+  - With a remote, they ask as before. `--yes` does not answer that question: a commit
+    to a shared profile, which teammates will pull, is made only on purpose, with
+    `--commit` or a "yes" typed at the terminal.
   - Nothing is committed when the profile has a change nobody committed, or a HEAD nobody
     approved. A commit would approve those unseen.
 - **Sync and hand edits.** On a terminal, without `--yes`, and for a profile with no remote,
@@ -103,13 +106,16 @@ The new flow, alone: `sqd init`, a few Enters, then a new shell and `claude`. A 
   file, is still shown and asked about. Only what `sqd` itself appended after showing it is
   committed without a question.
 - **Making `--yes` commit hand edits in `sync`.** Nobody would see them.
+- **Making `--yes` commit appends to a shared profile.** It was the first version of this
+  decision. A CI job or script with `--yes` would then commit to its clone of the team's
+  profile with nobody reading the change.
 
 ## Consequences
 
 - A new user reaches a first session by answering questions, without learning the
   commit-and-approve model first. Teams keep it unchanged.
-- Scripts that passed `--yes` to `account add` or `workspace add` on a remote profile now
-  get a commit; before, they got the git steps.
+- Scripts that pass `--yes` to `account add` or `workspace add` on a remote profile still
+  get the git steps, as before; they add `--commit` to commit.
 - `missing --auth`, `missing --dir` and `missing --plan` no longer occur.
 - Existing profiles stay valid. A profile written for this release, with an account
   without a plan, is refused by an older `sqd`.

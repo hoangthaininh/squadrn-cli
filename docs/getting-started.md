@@ -116,7 +116,7 @@ a tier table for the plan, which you edit.
 Agents and hooks run only on profile content someone approved. While the profile is only on
 this machine (no Git remote), squadrn commits each table it appends and records it as
 approved: you saw it before it was written. A profile shared through a remote asks first;
-`--yes` and `--commit` answer yes.
+`--commit` answers yes; `--yes` leaves the commit to you.
 
 Other kinds of accounts:
 
