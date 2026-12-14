@@ -33,6 +33,7 @@ func (a *app) newEnvCmd() *cobra.Command {
 	format := formatFlag("sh")
 	cmd := &cobra.Command{
 		Use:     "env",
+		Hidden:  true, // sqd which shows the same variables; env stays for eval "$(sqd env)" (ADR 0044)
 		Short:   msg.Text("help.env.short", nil),
 		Example: msg.Text("help.env.examples", nil),
 		Args:    unknownCommand,

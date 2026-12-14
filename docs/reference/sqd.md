@@ -32,7 +32,6 @@ Setup commands:
 
 Other commands:
   completion  Print the shell completion script for bash, zsh or fish
-  env         Print the environment the shim sets in this folder
   self        Manage the squadrn installation
   version     Print the squadrn version
 
@@ -50,7 +49,6 @@ Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 - [sqd account](sqd_account.md)
 - [sqd completion](sqd_completion.md)
 - [sqd doctor](sqd_doctor.md)
-- [sqd env](sqd_env.md)
 - [sqd ide](sqd_ide.md)
 - [sqd init](sqd_init.md)
 - [sqd profile](sqd_profile.md)

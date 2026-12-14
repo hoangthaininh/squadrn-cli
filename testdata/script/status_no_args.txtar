@@ -1,0 +1,37 @@
+# sqd with no argument says where the current folder stands and the next command (ADR 0044);
+# without a profile it prints the help, as every command there starts with sqd init.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh GIT_CONFIG_NOSYSTEM=1
+exec sqd
+stdout '^Bind project folders to Claude Code and Codex accounts\.$'
+
+exec sqd init --template --yes
+mkdir $WORK/proj/app
+cd $WORK/proj/app
+exec sqd
+stdout 'is in no workspace, so claude and codex run unchanged\.$'
+stdout '^Next: sqd account add claude <name>$'
+stdout '^Run sqd --help to see every command\.$'
+
+# Tables added but not applied wait for sync.
+exec sqd account add claude solo --yes
+exec sqd workspace add app --yes
+exec sqd
+stdout '^Next: sqd sync$'
+
+exec sqd sync --yes
+exec sqd
+stdout '^claude runs with account solo of workspace app\.$'
+stdout '^Next: claude$'
+
+cd $WORK
+exec sqd
+stdout '^Next: sqd workspace add <name>$'
+
+# env still works for eval "$(sqd env)", but the help leaves it out: which shows the same.
+exec sqd --help
+! stdout '^  env '
+exec sqd env
+! stderr .

@@ -764,6 +764,8 @@ var texts = map[string]text{
 	"field.missing":            {kind: kindValue, parts: ps("(missing)")},
 
 	"which.workspace":         {kind: kindSentence, parts: ps("{agent} runs with account {account} of workspace {workspace}.")},
+	"status.outside":          {kind: kindSentence, parts: ps("{dir} is in no workspace, so claude and codex run unchanged.")},
+	"status.help":             {kind: kindSentence, parts: ps("Run sqd --help to see every command.")},
 	"which.outside_workspace": {kind: kindSentence, parts: ps("{dir} is in no workspace, so {agent} runs unchanged.")},
 	"which.disabled":          {kind: kindSentence, parts: ps("SQUADRN_DISABLE=1 is set, so {agent} runs unchanged.")},
 	"which.not_allowed":       {kind: kindSentence, parts: ps("Workspace {workspace} does not allow {agent}, so the shim stops.")},

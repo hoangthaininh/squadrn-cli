@@ -312,7 +312,7 @@ func (a *app) newRootCmd() *cobra.Command {
 			if v, _ := cmd.Flags().GetBool("version"); v {
 				return a.runVersion(cmd)
 			}
-			return cmd.Help()
+			return a.runStatus(cmd)
 		},
 	}
 	// sqd --version and -v print what sqd version prints, as claude -v does (ADR 0042).
