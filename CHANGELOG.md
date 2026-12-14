@@ -38,6 +38,10 @@ breaking changes.
 - `workspace add` writes a folder under your home as `~/…` also when `$HOME` goes through a
   symlink.
 - `self uninstall` lists a startup file it takes two lines out of once.
+- On Linux, `sqd doctor` and `sqd init` report missing `bwrap` and `socat` on one line with
+  the command that installs `bubblewrap` and `socat` through the machine's package manager.
+  The new code is `dependency.sandbox_missing`; before, they suggested `open`, which Linux
+  does not have.
 
 ## [0.1.0-rc.4] - 2026-12-14
 

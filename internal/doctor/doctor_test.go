@@ -363,7 +363,7 @@ func TestRun_FindsEachProblem(t *testing.T) {
 		}, code: "internal.unexpected", level: LevelFail, text: "account checks were skipped"},
 		{name: "sqd", setup: func(t *testing.T, f *fixture) { mustWrite(t, filepath.Join(f.bin, "sqd"), "#!/bin/sh\n") }, code: "install.name_conflict", level: LevelWarn},
 		{name: "git", setup: func(_ *testing.T, f *fixture) { f.env["PATH"] = strings.TrimSuffix(f.env["PATH"], ":"+shared) }, code: "dependency.missing", level: LevelWarn, text: "git is not installed"},
-		{name: "linux sandbox", setup: func(_ *testing.T, f *fixture) { f.d.GOOS = "linux" }, code: "dependency.missing", level: LevelFail, text: "bwrap is not installed"},
+		{name: "linux sandbox", setup: func(_ *testing.T, f *fixture) { f.d.GOOS = "linux" }, code: "dependency.sandbox_missing", level: LevelFail, text: "bwrap and socat not installed, which Claude Code's sandbox needs"},
 		{name: "code mode", setup: func(_ *testing.T, f *fixture) {
 			ws := f.d.Machine.Profile.Workspaces["acme"]
 			ws.Agent.CodeMode = true

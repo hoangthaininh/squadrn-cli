@@ -339,6 +339,31 @@ Not covered: anything inside a live session (the plugin in `/context`, a hook bl
 session, the gate), Codex (no Codex account on this machine), writing the VS Code setting,
 and Fedora.
 
+## A clean Ubuntu 24.04 in a container
+
+On 2026-12-14, a clean `ubuntu:24.04` container (linux/amd64, a normal user, bash) ran
+`install.sh` of v0.1.0-rc.4, then the build of main. Claude Code 2.1.346 was installed with
+its own installer, and Codex 0.177.4 with npm. Nothing was signed in, so no tokens were spent.
+
+- `install.sh` verified the checksum. With no cosign on the machine, it said so: the
+  signature was not checked.
+- Guided `sqd init` on a pty wrote both lines to `~/.bashrc`: the shims on `PATH`, and tab
+  completion for bash. The folder `~/code/Shop API` became workspace `shop-api`. The profile
+  commits, the sync of 7 changes and the sign-in offer all worked.
+- Through the shim, `claude auth status` gave the account's folder in the workspace and
+  `~/.claude` in `~`. `codex` ran.
+- `guard-bash` gave the same results as on macOS.
+- `scripts/verify-assumptions.sh` passed the Linux items: a clean shell,
+  `ANTHROPIC_CONFIG_DIR`, one daemon per config dir, and `codex -c` in both positions. It
+  failed only for the missing sandbox packages.
+- `sqd self uninstall` left `~/.bashrc` exactly as before.
+
+Finding: without `bwrap` and `socat`, `doctor` suggested `open https://…`, which Linux does
+not have. `init` said to install `bwrap`, a program and not a package. The script suggested
+`dnf` on Ubuntu. Now one line, `dependency.sandbox_missing`, names both and gives the install
+command of the machine's package manager: `sudo apt-get install bubblewrap socat` on Ubuntu.
+After running it, `doctor` passed the sandbox check.
+
 ## Appendix: the report of `scripts/verify-assumptions.sh`
 
 Run with `bash scripts/verify-assumptions.sh`, spending no tokens. Machine-specific paths are
