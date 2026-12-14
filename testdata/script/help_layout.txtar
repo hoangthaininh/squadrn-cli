@@ -40,7 +40,6 @@ Setup commands:
 
 Other commands:
   completion  Print the shell completion script for bash, zsh or fish
-  env         Print the environment the shim sets in this folder
   self        Manage the squadrn installation
   version     Print the squadrn version
 

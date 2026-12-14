@@ -81,14 +81,22 @@ The new flow, alone: `sqd init`, a few Enters, then a new shell and `claude`. A 
 ### Phase B: the command surface
 
 - `sqd` with no argument, on a machine with a profile, prints where the current folder
-  stands: its workspace and accounts, or that it belongs to none, then the next command.
-  `sqd --help` still prints the help, and so does `sqd` on a machine without a profile.
-- `usage` becomes `limits`. `usage` stays as a hidden alias, so scripts keep working.
-- `env` is hidden from the help and stays working. `which` already shows the environment the
-  shim sets. `env` remains the form to `eval` in a shell.
+  stands, then one next command:
+  - which account each agent runs with here, or that the folder belongs to no workspace;
+  - `sqd sync` when the profile folder has accounts or workspaces that sync has not applied
+    yet;
+  - otherwise `sqd account add`, `sqd workspace add` or the agent to start.
+
+  `sqd --help` still prints the help, and so does `sqd` on a machine without a profile,
+  where every command starts with `sqd init`.
+- `env` is hidden from the help and keeps working. `which` already shows the variables the
+  shim sets, and `env` remains the form to `eval` in a shell.
 
 ## Rejected
 
+- **Renaming `usage` to `limits`.** The names `usage` and `use` sit close together, but
+  `usage` says what the command shows, and a rename would cost every script and habit for a
+  small gain.
 - **A separate `sqd quickstart` command.** It would be a second way in beside `init`, which a
   new user already runs first. One guided `init` is easier to find.
 - **Dropping approval for local profiles altogether.** A hand edit, or a process editing the
@@ -112,4 +120,4 @@ The new flow, alone: `sqd init`, a few Enters, then a new shell and `claude`. A 
 
 ## Status
 
-Accepted. Phase A is implemented first, phase B after it.
+Accepted. Phase A shipped first, phase B after it.
