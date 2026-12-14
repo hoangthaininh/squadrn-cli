@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -132,7 +133,7 @@ func (a *app) runWhich(name string) error {
 	rows = append(rows, [][]string{
 		{msg.Text("field.binary", nil), orNone(p.Path(pl.Binary), msg.Text("field.missing", nil))},
 		{msg.Text("field.settings", nil), orNone(p.Path(pl.SettingsFile), none)},
-		{msg.Text("field.args", nil), orNone(strings.Join(pl.Inserted, " "), none)},
+		{msg.Text("field.args", nil), orNone(strings.Join(shortPaths(pl.Inserted, p.Path), " "), none)},
 	}...)
 	for i, line := range lines {
 		label := ""
@@ -182,4 +183,17 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// shortPaths writes the absolute paths among args as the other rows do, with ~ for home;
+// the JSON keeps them whole.
+func shortPaths(args []string, path func(string) string) []string {
+	out := make([]string, len(args))
+	for i, arg := range args {
+		if filepath.IsAbs(arg) {
+			arg = path(arg)
+		}
+		out[i] = arg
+	}
+	return out
 }

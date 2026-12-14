@@ -36,9 +36,20 @@ cd $WORK/proj/two
 ! exec sqd workspace add two --yes
 stderr 'missing --claude or --codex'
 
-# On a profile shared through a remote, --yes answers the commit question too.
+# A profile shared through a remote is committed only on purpose: --yes appends and leaves
+# the commit to the user, --commit commits for others to pull after the push.
 cd $WORK
 exec git -C $HOME/.config/squadrn/profile remote add origin https://example.invalid/profile.git
 exec sqd account add claude third --plan pro --yes
+! stdout 'Committed'
+stdout '^  1. git -C ~/.config/squadrn/profile commit -m ''Add account third'' -- squadrn.toml$'
+stdout '^  2. sqd profile pull$'
+exec git -C $HOME/.config/squadrn/profile checkout -- squadrn.toml
+exec sqd account add claude fourth --plan pro --commit --yes
 stdout '^Committed [0-9a-f]{7} to the profile, now the trusted commit\.$'
 stdout '^  1. git -C ~/.config/squadrn/profile push$'
+
+# init run again on this set-up machine points at the check, not at the setup steps.
+exec sqd init
+stdout '^Next: sqd doctor$'
+! stdout 'account login'

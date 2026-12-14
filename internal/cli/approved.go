@@ -346,8 +346,11 @@ func (a *app) finishAppend(ctx context.Context, job appendJob, r profileRepo, co
 		// A profile kept only on this machine holds what sqd itself wrote at the user's
 		// request: approving it again would be ceremony (ADR 0044).
 		commit = true
+	case a.yes:
+		// A shared profile is committed only on purpose: --yes agrees to the append, and a
+		// script that wants the commit, which others will pull, says --commit.
 	default:
-		ok, err := p.Confirm(msg.Text("profile.commit_confirm", nil), true) // --yes answers yes
+		ok, err := p.Confirm(msg.Text("profile.commit_confirm", nil), true)
 		if err != nil {
 			return err
 		}
