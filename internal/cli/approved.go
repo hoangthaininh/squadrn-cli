@@ -249,19 +249,59 @@ func (a *app) canCommit(ctx context.Context, r profileRepo) error {
 	return nil
 }
 
+// offerUncommitted is sync's answer to profile.uncommitted on a profile kept only on this
+// machine: on a terminal it shows the changes and, once the user agrees, commits and
+// approves them, so sync can go on (ADR 0044). It reports whether it did. A shared profile,
+// --yes and scripts keep the error: changes nobody looked at are never approved.
+func (a *app) offerUncommitted(ctx context.Context, r profileRepo) (bool, error) {
+	p := a.printer()
+	if a.yes || !p.Interactive() || hasRemote(ctx, r.dir) {
+		return false, nil
+	}
+	diff, err := gitOut(ctx, r.dir, append([]string{"diff", "--no-color", "--no-ext-diff", "HEAD", "--"}, profileData...)...)
+	if err != nil {
+		return false, err
+	}
+	p.Line(msg.Text("profile.uncommitted_changes", map[string]string{"dir": p.Path(r.dir)}))
+	for _, line := range lines(diff) {
+		p.Line("  " + line)
+	}
+	ok, err := p.Confirm(msg.Text("profile.commit_changes_confirm", nil), false)
+	if err != nil || !ok {
+		return false, err
+	}
+	var tracked []string // a pathspec Git does not track fails the add and the commit
+	for _, path := range profileData {
+		if _, err := gitOut(ctx, r.dir, "ls-files", "--error-unmatch", "--", path); err == nil {
+			tracked = append(tracked, path)
+		}
+	}
+	return true, a.commitPaths(ctx, r, msg.Text("profile.commit_update", nil), tracked, true)
+}
+
 // commitProfile commits squadrn.toml alone with message, with the user's Git identity when
 // one is set, and pins the new commit as trusted: the user just approved the change by
 // answering the append question, so profile pull does not ask about it again (ADR 0037).
 func (a *app) commitProfile(ctx context.Context, r profileRepo, message string) error {
-	if _, err := gitOut(ctx, r.dir, "add", "--", workspace.ProfileFile); err != nil {
+	return a.commitPaths(ctx, r, message, []string{workspace.ProfileFile}, false)
+}
+
+// commitPaths commits paths with message and pins the commit as trusted. tracked limits it
+// to files Git already tracks there, so a stray new file is never approved unseen.
+func (a *app) commitPaths(ctx context.Context, r profileRepo, message string, paths []string, tracked bool) error {
+	add := []string{"add"}
+	if tracked {
+		add = append(add, "--update")
+	}
+	if _, err := gitOut(ctx, r.dir, append(append(add, "--"), paths...)...); err != nil {
 		return err
 	}
 	var args []string
 	if !gitIdentity(ctx, r.dir) {
 		args = append(args, templateIdentity...)
 	}
-	args = append(args, "commit", "--quiet", "--no-verify", "-m", message, "--", workspace.ProfileFile)
-	if _, err := gitOut(ctx, r.dir, args...); err != nil {
+	args = append(args, "commit", "--quiet", "--no-verify", "-m", message, "--")
+	if _, err := gitOut(ctx, r.dir, append(args, paths...)...); err != nil {
 		return err
 	}
 	head := gitHead(ctx, r.dir)
@@ -273,9 +313,9 @@ func (a *app) commitProfile(ctx context.Context, r profileRepo, message string) 
 }
 
 // appendCommit decides, before a table is appended, whether account add or workspace add
-// commits it: --commit asks for it and fails early when the profile cannot take it; on a
-// terminal without --yes, the user is offered it after the append when it can. The second
-// result says whether the offer may be made.
+// commits it: --commit asks for it and fails early when the profile cannot take it;
+// otherwise the commit is offered after the append whenever the profile can take it. The
+// second result says whether the offer may be made.
 func (a *app) appendCommit(ctx context.Context, commit bool) (profileRepo, bool, error) {
 	r, err := a.profileRepo()
 	if err != nil {
@@ -284,10 +324,14 @@ func (a *app) appendCommit(ctx context.Context, commit bool) (profileRepo, bool,
 	if commit {
 		return r, true, a.canCommit(ctx, r)
 	}
-	if a.yes || !a.printer().Interactive() {
-		return r, false, nil
-	}
 	return r, a.canCommit(ctx, r) == nil, nil
+}
+
+// hasRemote reports whether the profile in dir has a remote to fetch from and push to: a
+// profile shared with a team, whose commits are reviewed.
+func hasRemote(ctx context.Context, dir string) bool {
+	_, err := gitOut(ctx, dir, "remote", "get-url", "--", remoteOf(ctx, dir))
+	return err == nil
 }
 
 // finishAppend commits the appended table when asked or accepted, then prints the next
@@ -295,8 +339,15 @@ func (a *app) appendCommit(ctx context.Context, commit bool) (profileRepo, bool,
 // profile, the commit and the approval sync will want; then next.
 func (a *app) finishAppend(ctx context.Context, job appendJob, r profileRepo, commit, offer bool, message, next string) error {
 	p := a.printer()
-	if !commit && offer {
-		ok, err := p.Confirm(msg.Text("profile.commit_confirm", nil), true)
+	remote := hasRemote(ctx, r.dir)
+	switch {
+	case commit || !offer:
+	case !remote:
+		// A profile kept only on this machine holds what sqd itself wrote at the user's
+		// request: approving it again would be ceremony (ADR 0044).
+		commit = true
+	default:
+		ok, err := p.Confirm(msg.Text("profile.commit_confirm", nil), true) // --yes answers yes
 		if err != nil {
 			return err
 		}
@@ -309,7 +360,7 @@ func (a *app) finishAppend(ctx context.Context, job appendJob, r profileRepo, co
 		if err := a.commitProfile(ctx, r, message); err != nil {
 			return err
 		}
-		if _, err := gitOut(ctx, r.dir, "remote", "get-url", "--", remoteOf(ctx, r.dir)); err == nil {
+		if remote {
 			steps = append(steps, "git -C "+dir+" push")
 		}
 	case r.cfg.TrustedCommit != "":
@@ -318,6 +369,9 @@ func (a *app) finishAppend(ctx context.Context, job appendJob, r profileRepo, co
 	steps = append(steps, next)
 	if a.json {
 		return a.appendResult(job, true, commit, steps)
+	}
+	if job.asked {
+		return nil // init's guide goes on with the next step itself
 	}
 	p.NextSteps(steps)
 	return nil

@@ -77,8 +77,12 @@ adds the shims folder:
 fish_add_path "$HOME/.local/share/squadrn/shims"
 ```
 
-`init` ends with the next steps to run, numbered when there are several. If your team
-already has a profile, see [another machine](#another-machine) instead.
+On a terminal, `init` then guides you to a first session, one question at a time, Enter
+taking the default: add a Claude account (its name and plan), use the current folder as a
+workspace, apply the profile with `sqd sync`, and sign in. Each answer runs the command this
+guide describes below, and answering no stops with the commands left to run. With `--yes`
+or in a script, `init` asks nothing and ends with the next steps. If your team already has a
+profile, see [another machine](#another-machine) instead.
 
 `init` also offers a line for Tab completion in zsh and bash. Once a new shell is open, Tab
 completes commands, flags, account and workspace names, each with a short description, so
@@ -95,27 +99,31 @@ On a machine set up before this, run `sqd init` again: it adds only the missing 
 
 ## 3. Add an account
 
-Name accounts after who issues and pays for them. For a Claude Max plan of your own:
+Name accounts after who issues and pays for them. For your own Claude subscription:
 
 ```sh
-sqd account add claude personal-claude --auth subscription --plan max --commit
+sqd account add claude personal-claude
 ```
 
-squadrn shows the tables it will append to `squadrn.toml` and asks first. For a new plan it
-also appends a tier table that maps `fast`, `balanced` and `deep` to models. The account gets
-its own folder under `~/.local/share/squadrn/accounts/claude/`.
+squadrn shows the table it will append to `squadrn.toml` and asks first. The account gets
+its own folder under `~/.local/share/squadrn/accounts/claude/`. `--auth` defaults to
+`subscription`.
 
-`--commit` commits the change in the profile repository and records it as approved. Agents
-and hooks run only on profile content someone approved, so a change that is not committed
-and approved is not applied: `sqd sync` stops and says how to commit it. On a terminal,
-squadrn offers the commit if you leave the flag out.
+You need not know the plan: without `--plan`, the tiers `fast`, `balanced` and `deep` run
+Haiku, Sonnet and Opus. Give `--plan` to choose other models per plan: squadrn then appends
+a tier table for the plan, which you edit.
+
+Agents and hooks run only on profile content someone approved. While the profile is only on
+this machine (no Git remote), squadrn commits each table it appends and records it as
+approved: you saw it before it was written. A profile shared through a remote asks first;
+`--yes` and `--commit` answer yes.
 
 Other kinds of accounts:
 
 ```sh
-sqd account add claude acme-claude --auth subscription --plan team --commit
-sqd account add codex acme-codex --auth subscription --commit
-sqd account add codex acme-codex-ci --auth api-key --secret pass:openai/acme-ci --commit
+sqd account add claude acme-claude --plan team
+sqd account add codex acme-codex
+sqd account add codex acme-codex-ci --auth api-key --secret pass:openai/acme-ci
 ```
 
 An API key is never stored: `--secret` is a reference to where it lives (pass, macOS
@@ -123,12 +131,15 @@ Keychain, 1Password or an environment variable). See [the profile](profile.md#se
 
 ## 4. Add a workspace
 
-A workspace is a folder tree and the accounts its agents use. Name at least one agent's
-account with `--claude` or `--codex`:
+A workspace is a folder tree and the accounts its agents use. From the folder itself:
 
 ```sh
-sqd workspace add personal --dir ~/code --claude personal-claude --commit
+cd ~/code
+sqd workspace add personal
 ```
+
+`--dir` defaults to the current folder, and `--claude` to the profile's Claude account when
+it has only one; otherwise name at least one agent's account with `--claude` or `--codex`.
 
 An agent without an account in the workspace may not run there. squadrn looks for lockfiles
 (`go.mod`, `pnpm-lock.yaml`, …) in the folder and up to two levels below, so a folder of
@@ -149,9 +160,10 @@ sqd sync
 `sync` writes the account settings, the workspace settings and the plugin squadrn loads into
 every Claude Code session, and records the approved profile the shim and the hooks read. It
 shows the plan and asks before it changes anything; answering no changes nothing and exits 1.
-It stops with [`profile.uncommitted`](troubleshooting.md#profileuncommitted) if you added
-something without `--commit`: commit it as the error says, approve it with
-`sqd profile pull`, then sync again. It ends with the next step: `sqd account login <name>`
+If you edited `squadrn.toml` by hand, sync on a terminal shows the change and offers to
+commit and approve it, for a profile kept on this machine; otherwise it stops with
+[`profile.uncommitted`](troubleshooting.md#profileuncommitted): commit it as the error says,
+approve it with `sqd profile pull`, then sync again. It ends with the next step: `sqd account login <name>`
 for each account in use that is not signed in yet, else `sqd doctor`.
 
 Each squadrn release is tested with a range of agent versions and accepts newer ones up to a

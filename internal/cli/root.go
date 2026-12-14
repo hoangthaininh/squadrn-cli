@@ -37,6 +37,8 @@ type app struct {
 	args                  []string
 	helpErr               error // an unknown command named with --help, reported instead of the help
 	p                     *ui.Printer
+	isTerminal            func(*os.File) bool // nil: the real check; tests answer questions through it
+	newShell              bool                // init added a shell line; its guide says to open a new shell
 }
 
 // colorChoices are the values of --color.
@@ -281,6 +283,8 @@ func (a *app) printer() *ui.Printer {
 			Retry:   retryLine(a.args),
 			Home:    a.getenv("HOME"),
 			Getenv:  a.getenv,
+
+			IsTerminal: a.isTerminal,
 		})
 	}
 	return a.p

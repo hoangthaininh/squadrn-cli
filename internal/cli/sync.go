@@ -29,6 +29,9 @@ const lockWait = 10 * time.Second
 type syncOptions struct {
 	dryRun, force bool
 	workspace     string
+	// signedOut, when set, receives the accounts left to sign in instead of the next steps
+	// being printed: init's guide offers to sign them in (ADR 0044).
+	signedOut *[]string
 }
 
 func (a *app) newSyncCmd() *cobra.Command {
@@ -94,6 +97,18 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		return err
 	}
 	src, err := a.approvedContent(ctx, r)
+	if e := (*msg.Error)(nil); errors.As(err, &e) && e.Code == "profile.uncommitted" && !o.dryRun {
+		committed, cerr := a.offerUncommitted(ctx, r)
+		if cerr != nil {
+			return cerr
+		}
+		if committed {
+			r, err = a.profileRepo() // the trusted commit moved
+			if err == nil {
+				src, err = a.approvedContent(ctx, r)
+			}
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -172,7 +187,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 			if err := writeSnapshot(dirs.State, r.dir, src); err != nil {
 				return err
 			}
-			a.syncNext(ctx, m, o.workspace, installs)
+			a.syncNext(ctx, m, o.workspace, installs, o.signedOut)
 		}
 		return result(0)
 	}
@@ -206,7 +221,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 	if err := writeSnapshot(dirs.State, r.dir, src); err != nil {
 		return err
 	}
-	a.syncNext(ctx, m, o.workspace, installs)
+	a.syncNext(ctx, m, o.workspace, installs, o.signedOut)
 	return result(len(pl))
 }
 

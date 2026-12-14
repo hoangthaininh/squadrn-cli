@@ -1,0 +1,192 @@
+package cli
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/ui"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
+)
+
+// defaultAccountName is what the guide offers for a person's first Claude account.
+const defaultAccountName = "personal"
+
+// initGuide takes a person on a terminal from a fresh profile to a first session (ADR
+// 0044): a Claude account when the profile has none, the current folder as a workspace,
+// sync, then the sign-ins sync found missing. Each step is a question with the usual
+// command behind it, so the guide never does what a command would not; answering no ends
+// it with the next steps that remain. next is what init would print without the guide.
+func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string) error {
+	p := a.printer()
+	root := cmd.Root()
+	sub := func(path string) *cobra.Command {
+		c := findCommand(root, path)
+		c.SetContext(cmd.Context())
+		return c
+	}
+	stop := func(steps []string) error {
+		if a.newShell {
+			p.Line(msg.Text("init.new_shell", nil))
+		}
+		p.NextSteps(steps)
+		return nil
+	}
+	if len(prof.Accounts) == 0 {
+		ok, err := p.Confirm(msg.Text("guide.add_account", nil), true)
+		if err != nil || !ok {
+			return orStop(err, stop, next)
+		}
+		name, err := a.askName(msg.Text("guide.account_name", map[string]string{"name": defaultAccountName}), defaultAccountName)
+		if err != nil {
+			return err
+		}
+		if err := a.runAccountAdd(sub("account add"), profile.AgentClaude, name,
+			accountAddOptions{guided: true}); err != nil {
+			return err
+		}
+	}
+	m, err := a.profileFolder()
+	if err != nil {
+		return err
+	}
+	if dir, name, acct, ok := a.guideWorkspace(m.Profile); ok {
+		ok, err := p.Confirm(msg.Text("guide.add_workspace", map[string]string{"dir": p.Path(dir), "account": acct, "name": name}), true)
+		if err != nil {
+			return err
+		}
+		if ok {
+			if !profile.ValidName(name) {
+				if name, err = a.askName(msg.Text("guide.workspace_name", nil), ""); err != nil {
+					return err
+				}
+			}
+			if err := a.runWorkspaceAdd(sub("workspace add"), name,
+				workspaceAddOptions{dir: dir, claude: acct, guided: true}); err != nil {
+				return err
+			}
+		}
+	}
+	if m, err = a.profileFolder(); err != nil {
+		return err
+	}
+	if len(m.Profile.Workspaces) == 0 {
+		return stop([]string{"sqd workspace add <name>", "sqd sync"})
+	}
+	var signedOut []string
+	if err := a.runSync(sub("sync"), syncOptions{signedOut: &signedOut}); err != nil {
+		return orStop(err, stop, []string{"sqd sync"})
+	}
+	for _, name := range signedOut {
+		ok, err := p.Confirm(msg.Text("guide.login", map[string]string{"account": name}), true)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return stop(loginSteps(signedOut[slices.Index(signedOut, name):]))
+		}
+		if err := a.runAccountLogin(sub("account login"), name); err != nil {
+			return err
+		}
+	}
+	return stop([]string{a.firstSession(m.Profile)})
+}
+
+// orStop turns a "no" to one of the guide's questions into its next steps; any other error
+// stops init as it would stop the command.
+func orStop(err error, stop func([]string) error, steps []string) error {
+	if err == nil || errors.Is(err, ui.ErrDeclined) {
+		return stop(steps)
+	}
+	return err
+}
+
+func loginSteps(names []string) []string {
+	steps := make([]string, 0, len(names))
+	for _, name := range names {
+		steps = append(steps, "sqd account login "+name)
+	}
+	return steps
+}
+
+// askName asks for an account or workspace name until it is valid; Enter takes def when
+// there is one.
+func (a *app) askName(question, def string) (string, error) {
+	p := a.printer()
+	for {
+		answer, err := p.Ask(question)
+		if err != nil {
+			return "", err
+		}
+		if answer == "" {
+			answer = def
+		}
+		if profile.ValidName(answer) {
+			return answer, nil
+		}
+		if answer != "" {
+			p.WarnLine(msg.Text("usage.invalid_name", map[string]string{"name": answer}) + ": " + msg.Text("usage.why_name", nil))
+		}
+	}
+}
+
+// guideWorkspace is the workspace the guide offers: the current folder, named after it,
+// for the profile's only Claude account. It offers none from the home folder or the
+// filesystem root, which hold far more than one project, from a folder a workspace has
+// already, or when the account to use would be a choice.
+func (a *app) guideWorkspace(prof *profile.Profile) (dir, name, account string, ok bool) {
+	accounts := accountNames(prof, profile.AgentClaude)
+	if len(accounts) != 1 {
+		return "", "", "", false
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", "", "", false
+	}
+	home, _ := xdg.Home(a.getenv)
+	if cwd == home || filepath.Dir(cwd) == cwd {
+		return "", "", "", false
+	}
+	if _, in := prof.WorkspaceFor(cwd); in {
+		return "", "", "", false
+	}
+	return cwd, folderName(filepath.Base(cwd)), accounts[0], true
+}
+
+var notNameChars = regexp.MustCompile(`[^a-z0-9]+`)
+
+// folderName makes a workspace name from a folder name: lowercase, every run of other
+// characters a hyphen, at most 32 characters. The result may still be invalid, such as a
+// single letter; the guide then asks.
+func folderName(base string) string {
+	name := strings.Trim(notNameChars.ReplaceAllString(strings.ToLower(base), "-"), "-")
+	if len(name) > 32 {
+		name = strings.TrimRight(name[:32], "-")
+	}
+	return name
+}
+
+// firstSession is the command that opens the first session: claude here when the current
+// folder is in a workspace, else in the folder of the first workspace.
+func (a *app) firstSession(prof *profile.Profile) string {
+	if cwd, err := os.Getwd(); err == nil {
+		if _, in := prof.WorkspaceFor(cwd); in {
+			return "claude"
+		}
+	}
+	names := slices.Sorted(func(yield func(string) bool) {
+		for name := range prof.Workspaces {
+			if !yield(name) {
+				return
+			}
+		}
+	})
+	return "cd " + shellWord(a.printer().Path(prof.Workspaces[names[0]].Dir)) + " && claude"
+}

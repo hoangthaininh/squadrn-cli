@@ -6,20 +6,20 @@
 Append a workspace to the profile.
 
 Usage:
-  sqd workspace add <name> --dir <path> [flags]
+  sqd workspace add <name> [flags]
 
 Arguments:
   <name>  a new name: lowercase letters, digits, hyphens; 2 to 32
 
 Examples:
+  sqd workspace add acme
   sqd workspace add acme --dir ~/work/acme --claude acme-claude
-  sqd workspace add acme --dir ~/work/acme --claude acme-claude --dry-run
 
 Flags:
-      --claude account   Claude account of the workspace
+      --claude account   Claude account of the workspace (default: the only one)
       --codex account    Codex account of the workspace
       --commit           Commit the change to the profile and approve it
-      --dir path         The path of the folder the workspace owns
+      --dir path         Folder path of the workspace (default: this folder)
       --dry-run          Show changes without making them
       --json             Print one JSON object for scripts
   -q, --quiet            Print only errors

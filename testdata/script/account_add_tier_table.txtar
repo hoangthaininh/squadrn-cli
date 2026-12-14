@@ -19,9 +19,10 @@ grep '^deep     = "opus"$' $HOME/.config/squadrn/profile/squadrn.toml
 exec sqd account add claude beta-claude --auth subscription --plan max --yes
 ! stdout 'tier\.claude'
 
-# Pro keeps deep work on Sonnet.
+# Pro runs Opus for deep work too, as Claude Code does by default on every plan (ADR 0044).
 exec sqd account add claude solo-claude --auth subscription --plan pro --yes
-stdout '^  deep     = "sonnet"$'
+stdout '^  \[tier.claude.pro\]$'
+stdout '^  deep     = "opus"$'
 
 # A plan outside the list is a mistake in the flags, exit 2, with nothing appended.
 ! exec sqd account add claude odd-claude --auth subscription --plan Max --yes

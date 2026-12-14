@@ -57,7 +57,6 @@ func (a *app) newInitCmd() *cobra.Command {
 // folders, the profile, its validation, the pinned commit, the shims and the next steps.
 // Only a clone uses the network.
 func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
-	ctx := cmd.Context()
 	home, err := xdg.Home(a.getenv)
 	if err != nil {
 		return msg.New("state.no_home", nil)
@@ -98,57 +97,17 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	if err := os.Chmod(dirs.Data, 0o700); err != nil { // it holds every account's sign-in
 		return msg.IOError(msg.Text("io.write", nil), dirs.Data, err)
 	}
-	release, err := state.Lock(dirs.State, lockWait)
+	prof, source, err := a.initLocked(cmd, dirs, home, path, self, o)
 	if err != nil {
 		return err
 	}
-	defer release()
-
 	dir := filepath.Dir(path)
-	source, err := a.initProfile(cmd, dir, path, o)
-	if err != nil {
-		return err
-	}
-	prof, head, err := checkProfileRepo(ctx, dir, path, home)
-	if err != nil {
-		return err // a clone stays, so the user can fix it
-	}
-	configPath := filepath.Join(dirs.Config, config.FileName)
-	cfg, err := config.Load(configPath, home)
-	if err != nil {
-		return err
-	}
-	keys := []config.Key{{Name: "profile_dir", Value: dir}}
-	// The commit is trusted once, when init puts the profile here. A profile that was already
-	// here keeps its trusted commit: commits since then are reviewed by profile pull.
-	if head != "" && (source != sourceExisting || cfg.TrustedCommit == "") {
-		// With require_signed, the first commit trusted needs a signature too, as each one
-		// profile pull brings does (ADR 0029); a template commit init just made is its own.
-		if cfg.RequireSigned && source != sourceTemplate && source != sourceSeeded {
-			if _, err := gitOut(ctx, dir, "verify-commit", head); err != nil {
-				return msg.New("profile.unsigned", map[string]string{"commit": head[:12], "dir": shellWord(dir)})
-			}
-		}
-		keys = append(keys, config.Key{Name: "trusted_commit", Value: head})
-	}
-	if err := config.Set(configPath, keys...); err != nil {
-		return err
-	}
-	if err := a.initSnapshot(ctx, dirs); err != nil {
-		return err
-	}
-	if err := initShims(dirs, self, a.getenv("PATH")); err != nil {
-		return err
-	}
-	if err := a.initPathLine(dirs, home); err != nil {
-		return err
-	}
 	var next []string
 	if source == sourceSeeded {
 		next = append(next, "git -C "+shellWord(p.Path(dir))+" push -u origin HEAD")
 	}
 	if len(prof.Accounts) == 0 {
-		next = append(next, "sqd account add claude <name> --auth subscription --plan <plan>")
+		next = append(next, "sqd account add claude <name>")
 	} else {
 		for _, name := range slices.Sorted(maps.Keys(prof.Accounts)) {
 			next = append(next, "sqd account login "+name)
@@ -160,8 +119,63 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 		data["next"] = next
 		return p.JSON(a.command, data, nil)
 	}
+	if !a.yes && p.Interactive() {
+		return a.initGuide(cmd, prof, next) // ADR 0044
+	}
 	p.NextSteps(next)
 	return nil
+}
+
+// initLocked does init's writes under the state lock, which it releases before init goes
+// on: the guide that follows runs sync, which takes the lock itself.
+func (a *app) initLocked(cmd *cobra.Command, dirs xdg.Dirs, home, path, self string, o initOptions) (*profile.Profile, profileSource, error) {
+	ctx := cmd.Context()
+	release, err := state.Lock(dirs.State, lockWait)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer release()
+
+	dir := filepath.Dir(path)
+	source, err := a.initProfile(cmd, dir, path, o)
+	if err != nil {
+		return nil, 0, err
+	}
+	prof, head, err := checkProfileRepo(ctx, dir, path, home)
+	if err != nil {
+		return nil, 0, err // a clone stays, so the user can fix it
+	}
+	configPath := filepath.Join(dirs.Config, config.FileName)
+	cfg, err := config.Load(configPath, home)
+	if err != nil {
+		return nil, 0, err
+	}
+	keys := []config.Key{{Name: "profile_dir", Value: dir}}
+	// The commit is trusted once, when init puts the profile here. A profile that was already
+	// here keeps its trusted commit: commits since then are reviewed by profile pull.
+	if head != "" && (source != sourceExisting || cfg.TrustedCommit == "") {
+		// With require_signed, the first commit trusted needs a signature too, as each one
+		// profile pull brings does (ADR 0029); a template commit init just made is its own.
+		if cfg.RequireSigned && source != sourceTemplate && source != sourceSeeded {
+			if _, err := gitOut(ctx, dir, "verify-commit", head); err != nil {
+				return nil, 0, msg.New("profile.unsigned", map[string]string{"commit": head[:12], "dir": shellWord(dir)})
+			}
+		}
+		keys = append(keys, config.Key{Name: "trusted_commit", Value: head})
+	}
+	if err := config.Set(configPath, keys...); err != nil {
+		return nil, 0, err
+	}
+	if err := a.initSnapshot(ctx, dirs); err != nil {
+		return nil, 0, err
+	}
+	if err := initShims(dirs, self, a.getenv("PATH")); err != nil {
+		return nil, 0, err
+	}
+	if err := a.initPathLine(dirs, home); err != nil {
+		return nil, 0, err
+	}
+	return prof, source, nil
 }
 
 // initPlan is what init would write: the folders squadrn keeps, the profile (cloned or from
@@ -554,6 +568,10 @@ func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 			return err
 		}
 		p.Line(msg.Text("init.path_added", map[string]string{"file": shown}))
+	}
+	if !a.yes && !a.json {
+		a.newShell = true // init's guide follows: say it last, beside the first command
+		return nil
 	}
 	p.Line(msg.Text("init.new_shell", nil))
 	return nil

@@ -17,7 +17,7 @@ import (
 // else sqd doctor. Each installed agent is asked how its accounts are signed in, in parallel
 // and with the doctor's deadline; an account whose answer cannot be read is not listed. JSON
 // and quiet modes print no hint, so they ask nothing.
-func (a *app) syncNext(ctx context.Context, m workspace.Machine, only string, installs map[string]agent.Install) {
+func (a *app) syncNext(ctx context.Context, m workspace.Machine, only string, installs map[string]agent.Install, signedOutTo *[]string) {
 	if a.json || a.quiet {
 		return
 	}
@@ -43,11 +43,16 @@ func (a *app) syncNext(ctx context.Context, m workspace.Machine, only string, in
 	}
 	wg.Wait()
 	done()
-	var next []string
+	var next, out []string
 	for i, name := range names {
 		if signedOut[i] {
 			next = append(next, "sqd account login "+name)
+			out = append(out, name)
 		}
+	}
+	if signedOutTo != nil {
+		*signedOutTo = out
+		return
 	}
 	if len(next) == 0 {
 		next = []string{"sqd doctor"}

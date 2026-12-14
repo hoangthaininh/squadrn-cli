@@ -701,7 +701,7 @@ Outside workspaces the shim starts the agent with its default account; `sqd run`
 `sqd env` need a workspace.
 
 **Fix:** `cd` into a workspace folder, pass `--workspace <name>` where the command accepts
-it, or add one with `sqd workspace add <name> --dir <path>`.
+it, or add one with `sqd workspace add <name>` from that folder.
 
 **Check:** `sqd which claude`
 

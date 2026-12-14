@@ -13,15 +13,15 @@ Arguments:
   <name>   a new name: lowercase letters, digits, hyphens; 2 to 32
 
 Examples:
-  sqd account add claude acme-claude --auth subscription --plan max
+  sqd account add claude acme-claude --plan max
   sqd account add codex acme-ci --auth api-key --secret pass:openai/acme-ci
 
 Flags:
-      --auth method   Sign-in method: subscription, api-key or wif
+      --auth method   Sign-in method: subscription (default), api-key or wif
       --commit        Commit the change to the profile and approve it
       --dry-run       Show changes without making them
       --json          Print one JSON object for scripts
-      --plan plan     Claude plan: pro, max, ultra, team, enterprise or api
+      --plan plan     Claude plan: pro, max, ultra, team, enterprise, api
   -q, --quiet         Print only errors
       --secret ref    Secret ref of the API key, such as pass:openai/acme-ci
   -y, --yes           Answer yes to confirmations

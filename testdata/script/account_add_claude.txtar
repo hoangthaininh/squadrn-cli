@@ -20,7 +20,7 @@ cmp $HOME/.config/squadrn/profile/squadrn.toml $WORK/before.toml
 
 exec sqd account add claude beta-claude --auth subscription --plan max --yes
 stdout '^Added account beta-claude to the profile\.$'
-stdout '^Next: sqd workspace add <name> --dir <path> --claude beta-claude$'
+stdout '^Next: sqd workspace add <name> --claude beta-claude$'
 ! stdout 'git -C'
 exec sh -c 'head -c "$(wc -c < "$WORK/before.toml")" "$HOME/.config/squadrn/profile/squadrn.toml" > "$WORK/prefix.toml"'
 cmp $WORK/prefix.toml $WORK/before.toml
