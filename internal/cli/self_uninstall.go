@@ -501,7 +501,7 @@ func (a *app) binaryNext(p *ui.Printer) {
 	exe := executable()
 	switch {
 	case installMethod(version, exe) == methodHomebrew:
-		p.Next(msg.Text("uninstall.homebrew", nil))
+		p.Next(msg.Text("uninstall.homebrew", map[string]string{"cask": homebrewCask(exe)}))
 	case exe != "":
 		p.Line(msg.Text("uninstall.keep_binary", map[string]string{"path": p.Path(exe)}))
 	}
