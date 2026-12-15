@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -19,26 +21,32 @@ import (
 
 func (a *app) newDoctorCmd() *cobra.Command {
 	var only string
+	var report bool
 	cmd := &cobra.Command{
 		Use:     "doctor",
 		Short:   msg.Text("help.doctor.short", nil),
 		Example: msg.Text("help.doctor.examples", nil),
 		Args:    unknownCommand,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return a.runDoctor(cmd, only)
+			return a.runDoctor(cmd, only, report)
 		},
 	}
 	f := cmd.Flags()
 	f.VarP((*nameFlag)(&only), "workspace", "w", msg.Text("help.flag.workspace", nil))
 	f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
+	f.BoolVar(&report, "report", false, msg.Text("help.flag.report", nil))
 	a.jsonFlag(cmd)
+	cmd.MarkFlagsMutuallyExclusive("report", "json")
 	return cmd
 }
 
 // runDoctor checks the machine and its workspaces (spec "sqd doctor"). It writes nothing,
 // takes no lock and opens no network connection; a profile that does not load is reported
 // as a failed check, so the rest of the machine is still checked.
-func (a *app) runDoctor(cmd *cobra.Command, only string) error {
+//
+// With report it prints the checks as a Markdown bug report with private values replaced,
+// and exits 0 whatever they found: the report is the output asked for (ADR 0048).
+func (a *app) runDoctor(cmd *cobra.Command, only string, report bool) error {
 	home, err := xdg.Home(a.getenv)
 	if err != nil {
 		return msg.New("state.no_home", nil)
@@ -67,6 +75,26 @@ func (a *app) runDoctor(cmd *cobra.Command, only string) error {
 	done := p.Progress(msg.Text("doctor.progress", nil))
 	checks := doctor.Run(cmd.Context(), d)
 	done()
+	if report {
+		host, _ := os.Hostname()
+		user := a.getenv("USER")
+		if user == "" {
+			user = filepath.Base(home)
+		}
+		terminal := a.getenv("TERM_PROGRAM")
+		if terminal == "" {
+			terminal = a.getenv("TERM")
+		}
+		shell := ""
+		if sh := a.getenv("SHELL"); sh != "" {
+			shell = filepath.Base(sh)
+		}
+		_, err := io.WriteString(a.stdout, doctor.Report(checks, d, doctor.ReportInfo{
+			Version: Version(), GOOS: runtime.GOOS, GOARCH: runtime.GOARCH,
+			Shell: shell, Terminal: terminal, Hostname: host, User: user,
+		}))
+		return err
+	}
 	if a.json {
 		if err := a.doctorJSON(checks); err != nil {
 			return err

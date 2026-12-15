@@ -40,11 +40,12 @@ body:
   - type: textarea
     id: doctor
     attributes:
-      label: sqd doctor --json
+      label: sqd doctor --report
       description: >
-        Run `sqd doctor --json` in the same folder. It holds no secret values, but it does
-        hold folder and account names: read it and replace anything you do not want to share.
-      render: json
+        Run `sqd doctor --report` in the same folder and paste what it prints. It replaces
+        account, workspace and client names, folders and emails, and holds no secret values;
+        read it once and replace anything else you do not want to share.
+      render: markdown
   - type: input
     id: platform
     attributes:
