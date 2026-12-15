@@ -49,4 +49,6 @@ and its consequences. A record that changes an earlier decision says so.
 | 0043 | [A session finds squadrn's folders through its account](0043-session-finds-dirs-through-account.md) |
 | 0044 | [A short first run and a tidier command surface](0044-short-first-run.md) |
 | 0045 | [The plan and the accounts, as a real machine shows them](0045-plan-and-accounts-from-real-use.md) |
+| 0046 | [When an account hits its limit, and picking the least used account](0046-limit-handoff-and-least-used-pick.md) |
+| 0047 | [Tracking sessions, and `sqd ps`](0047-session-tracking-and-sqd-ps.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |
