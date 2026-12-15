@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/agent/claude"
@@ -16,6 +17,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
+	"github.com/hoangthaininh/squadrn-cli/internal/usage"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -46,6 +48,10 @@ type Machine struct {
 	Host    agent.Host // what Detect, Plan, Login and Status need; the shim leaves it empty
 	// Selection is the account sqd use picked per workspace and agent on this machine.
 	Selection state.Selection
+	// Readings and Now are what pick = "least-used" ranks a pool by, read once at load so
+	// every decision of one run agrees (ADR 0046); empty when no workspace uses the key.
+	Readings map[string]usage.Reading
+	Now      time.Time
 }
 
 // Adapters returns every agent's adapter, claude then codex. It stands in for the spec's
@@ -75,20 +81,15 @@ func (m Machine) Resolve(dir string) (profile.Workspace, bool) {
 }
 
 // Account returns the account of agent a in ws; false when ws does not allow a. It is the
-// one place that decides: the account picked with sqd use while it is still in the
-// workspace's pool, else the pool's default (ADR 0039).
+// one place that decides, through Picked: the account picked with sqd use while it is still
+// in the workspace's pool, else by the workspace's pick key, the pool's default unless it is
+// "least-used" (ADR 0039, ADR 0046).
 func (m Machine) Account(ws profile.Workspace, a profile.Agent) (profile.Account, bool) {
-	name := ws.Claude
-	if a == profile.AgentCodex {
-		name = ws.Codex
-	}
-	if picked, ok := m.Selected(ws, a); ok {
-		name = picked
-	}
-	if name == "" {
+	p, ok := m.Picked(ws, a)
+	if !ok {
 		return profile.Account{}, false
 	}
-	acct, ok := m.Profile.Accounts[name]
+	acct, ok := m.Profile.Accounts[p.Account]
 	return acct, ok
 }
 
@@ -202,7 +203,7 @@ func withSelection(m Machine) (Machine, error) {
 		return Machine{}, err
 	}
 	m.Selection = sel
-	return m, nil
+	return withReadings(m), nil
 }
 
 // LoadFolder reads squadrn.toml in the profile folder as it is, approved or not: for the

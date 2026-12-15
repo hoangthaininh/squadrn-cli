@@ -6,7 +6,7 @@ set -euo pipefail
 
 base=${1:?usage: bench-compare.sh <base-ref>}
 benchstat="golang.org/x/perf/cmd/benchstat@v0.0.0-20261117185222-4febdb082b2c"
-pattern='^(BenchmarkShimResolve|BenchmarkGuardBash)$'
+pattern='^(BenchmarkShimResolve|BenchmarkShimResolveLeastUsed|BenchmarkGuardBash)$'
 # The packages that hold them; only their tests are built, twice (base and this checkout). A
 # benchmark moved elsewhere shows up as gone below, so this list cannot go stale unnoticed.
 packages=(./internal/shim ./internal/hook)

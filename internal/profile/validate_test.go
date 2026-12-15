@@ -175,6 +175,13 @@ func ruleCases() []ruleCase {
 		{"workspace.pool", "missing account in the list", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = [\"acme-claude\", \"nobody\"]"), []Problem{problem("workspace.globex.claude[1]", "profile.problem.no_account", map[string]string{"name": "nobody"})}},
 		{"workspace.pool", "wrong agent in the list", with("[workspace.globex]\ndir = \"~/globex\"\ncodex = [\"acme-codex\", \"acme-claude\"]"), []Problem{problem("workspace.globex.codex[1]", "profile.problem.wrong_agent", map[string]string{"name": "acme-claude", "agent": "claude"})}},
 
+		{"workspace.pick", "least-used", with(spareClaude, "[workspace.globex]\ndir = \"~/globex\"\nclaude = [\"acme-claude\", \"spare-claude\"]\npick = \"least-used\""), nil},
+		{"workspace.pick", "manual", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = \"acme-claude\"\npick = \"manual\""), nil},
+		{"workspace.pick", "unknown value", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = \"acme-claude\"\npick = \"random\""), []Problem{problem("workspace.globex.pick", "profile.problem.pick_choice", nil)}},
+		{"workspace.pick", "not a string", with("[workspace.globex]\ndir = \"~/globex\"\nclaude = \"acme-claude\"\npick = true"), []Problem{problem("workspace.globex.pick", "profile.problem.not_string", nil)}},
+		{"workspace.pick", "codex only", with("[workspace.globex]\ndir = \"~/globex\"\ncodex = \"acme-codex\"\npick = \"least-used\""), []Problem{problem("workspace.globex.pick", "profile.problem.pick_claude", nil)}},
+		{"workspace.pick", "manual on codex only", with("[workspace.globex]\ndir = \"~/globex\"\ncodex = \"acme-codex\"\npick = \"manual\""), nil},
+
 		{"workspace.text", "policy and client", with("[workspace.globex]\ndir = \"~/globex\"\npolicy = \"policies/globex.md\"\nclient = \"Globex Corp.\""), nil},
 		{"workspace.policy", "a Markdown file in policies/", with("[workspace.globex]\ndir = \"~/globex\"\npolicy = \"policies/globex terms.md\""), nil},
 		{"workspace.policy", "outside policies/", with("[workspace.globex]\ndir = \"~/globex\"\npolicy = \"globex.md\""), []Problem{problem("workspace.globex.policy", "profile.problem.policy_path", nil)}},

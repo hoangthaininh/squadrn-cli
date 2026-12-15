@@ -133,6 +133,8 @@ type Plan struct {
 	Env          []string
 	Workspace    profile.Workspace
 	Account      string
+	PickedBy     string         // how Account was picked, one of workspace's Picked constants
+	PickScore    float64        // the used percent behind a least-used pick
 	Vars         []agent.EnvVar // the variables set or unset for the workspace
 	Inserted     []string       // the arguments put right after the agent's name
 	SettingsFile string         // the workspace layer of Claude settings, when loaded
@@ -260,6 +262,9 @@ func Resolve(r Request) (Plan, error) {
 		return pl, msg.New("workspace.agent_not_allowed", map[string]string{"agent": r.Agent, "workspace": ws.Name})
 	}
 	pl.Account = acct.Name
+	if picked, ok := m.Picked(ws, a); ok {
+		pl.PickedBy, pl.PickScore = picked.By, picked.Score
+	}
 	pl.Vars = m.Env(ws)
 	pl.Reason = ReasonWorkspace
 	if opensSession(r.Agent, r.Args, dirs.State) {

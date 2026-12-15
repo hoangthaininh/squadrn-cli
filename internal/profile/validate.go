@@ -266,7 +266,7 @@ func (d *decoder) workspace(name string, v any, accounts map[string]Account) (Wo
 	if !ok {
 		return Workspace{}, false
 	}
-	d.known(path, m, "dir", "claude", "codex", "policy", "client", "gate", "agent")
+	d.known(path, m, "dir", "claude", "codex", "pick", "policy", "client", "gate", "agent")
 	ws := Workspace{Name: name}
 	if s, ok := d.required(path, m, "dir"); ok {
 		dir := xdg.Expand(s, d.home)
@@ -288,6 +288,18 @@ func (d *decoder) workspace(name string, v any, accounts map[string]Account) (Wo
 	}
 	if len(ws.CodexPool) > 0 {
 		ws.Codex = ws.CodexPool[0]
+	}
+	if s, ok := d.str(path, m, "pick"); ok {
+		_, hasClaude := m[string(AgentClaude)]
+		switch {
+		case !slices.Contains(picks, s):
+			d.add(join(path, "pick"), msg.Text("profile.problem.pick_choice", nil))
+		case s == PickLeastUsed && !hasClaude:
+			// Only the Claude status line records readings; a Codex pool has none to rank.
+			d.add(join(path, "pick"), msg.Text("profile.problem.pick_claude", nil))
+		default:
+			ws.Pick = s
+		}
 	}
 	if s, ok := d.str(path, m, "policy"); ok {
 		switch {
