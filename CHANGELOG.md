@@ -29,6 +29,10 @@ breaking changes.
   `acme-claude hit its 5-hour limit until 14:30 · sqd use acme-claude-2 --continue`.
   `sqd use`, `sqd usage` (and `--json`) and the status line mark the account
   `limited until 14:30`, and the status line no longer suggests a limited account.
+- A workspace key `pick = "least-used"` starts each new `claude` on the account of the pool
+  with the most room by the status line readings, never a limited one; `sqd use <account>`
+  still wins until `sqd use --reset`. `sqd which` shows how the account was picked
+  (`picked` row, `picked_by` in `--json`). squadrn before 0.2.0 refuses the key.
 
 ## [0.1.0] - 2026-12-15
 

@@ -95,6 +95,8 @@ var fieldRules = map[string]map[string]any{
 	"Workspace.Claude":       accountsRule(),
 	"Workspace.Codex":        accountsRule(),
 	"Workspace.Policy":       {"pattern": policyPattern.String()},
+	"Workspace.Pick": {"enum": picks, "description": "How the shim picks from the Claude pool when sqd use picked none: " +
+		"manual takes the default, least-used the account with the most room by the status line readings."},
 	// Go's duration syntax ("1m30s", ".5m") is wider than a pattern can say well.
 	"Gate.Timeout":           {"description": `A Go duration such as "90s", above 0 and at most 180s.`},
 	"AgentConfig.Toolchains": {"items": map[string]any{"enum": compat.ToolchainNames()}},

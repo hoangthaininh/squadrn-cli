@@ -307,6 +307,11 @@ pool with the lowest 5-hour use, such as `→ sqd use acme-claude-2 --continue (
 `sqd use` changes no file of the profile; other machines keep their own pick. Sessions
 already open keep the account they started with, and may keep working in the workspace.
 
+To let squadrn pick for you, add `pick = "least-used"` to the workspace in the profile:
+each new `claude` then starts on the account of the pool with the most room, by the same
+readings. `sqd which claude` says which account it picked and why. An account you pick with
+`sqd use` still wins until `sqd use --reset`.
+
 When a turn stops because the account hit its limit, your terminal shows a desktop
 notification that names the account to switch to, such as
 `acme-claude hit its 5-hour limit until 14:30 · sqd use acme-claude-2 --continue`.

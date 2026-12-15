@@ -67,8 +67,12 @@ resumes a session by itself. The user runs the command the notification gives.
   starts `claude`, with the rule of section 3.
 - An account picked with `sqd use <account>` on this machine still wins, until
   `sqd use --reset`. With `least-used`, `--reset` goes back to automatic picking.
-- `sqd which claude` adds a line that says why: `picked: least used (12% of 5 hours)`, or
-  `picked: by sqd use`.
+- `sqd which claude` adds a `picked` row that says why: `least used (12%)`, `by sqd use`,
+  `no recent reading, first of the pool not limited`, `every account is limited, so the
+  default`, or `default of the pool`; `--json` adds `picked_by`.
+- The shim reads the readings of the pools that use the key, and the time, once when it
+  loads the profile, so every decision of one run agrees; a profile without the key reads
+  nothing more than before.
 - INV-1 gains this third case. It stays deterministic: the same readings at the same time
   give the same account.
 - The key applies to Claude only. Codex readings are not recorded, so a Codex pool keeps

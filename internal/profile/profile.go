@@ -62,13 +62,24 @@ type Workspace struct {
 	// default first: the key holds one name or a list of them (ADR 0039).
 	ClaudePool []string
 	CodexPool  []string
-	Policy     string
-	Client     string // who owns the code; empty: not compared with the account's organization
-	Gate       Gate
-	Agent      AgentConfig
+	// Pick is how the shim picks from the Claude pool when sqd use picked none: "" or
+	// PickManual for the default, PickLeastUsed by the rate-limit readings (ADR 0046).
+	Pick   string
+	Policy string
+	Client string // who owns the code; empty: not compared with the account's organization
+	Gate   Gate
+	Agent  AgentConfig
 
 	canonicalDir string // Dir with symlinks resolved, computed by Load
 }
+
+// The values of a workspace's pick key (ADR 0046).
+const (
+	PickManual    = "manual"
+	PickLeastUsed = "least-used"
+)
+
+var picks = []string{PickManual, PickLeastUsed}
 
 // Pool returns the accounts ws may use for agent a, the default first; nil when ws does not
 // allow a.

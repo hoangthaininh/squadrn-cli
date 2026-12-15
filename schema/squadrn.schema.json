@@ -347,6 +347,14 @@
             },
             "type": "object"
           },
+          "pick": {
+            "description": "How the shim picks from the Claude pool when sqd use picked none: manual takes the default, least-used the account with the most room by the status line readings.",
+            "enum": [
+              "manual",
+              "least-used"
+            ],
+            "type": "string"
+          },
           "policy": {
             "pattern": "^policies/[^/]+\\.md$",
             "type": "string"

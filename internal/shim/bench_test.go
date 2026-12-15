@@ -2,10 +2,13 @@ package shim
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/usage"
 )
 
 // benchFixture is the sample machine with a PATH of a dozen folders, the real agent last.
@@ -25,6 +28,38 @@ func BenchmarkShimResolve(b *testing.B) {
 	f := benchFixture(b)
 	pr, _ := f.process("claude", "work/acme/api", "-p", "hi")
 	pr.StdoutTTY = false
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := Resolve(pr.Request); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// BenchmarkShimResolveLeastUsed is BenchmarkShimResolve for a workspace with pick =
+// "least-used" and a reading for each account of its pool (ADR 0046).
+func BenchmarkShimResolveLeastUsed(b *testing.B) {
+	f := benchFixture(b)
+	body := strings.Replace(sampleProfile, "claude = \"acme-claude\"\ncodex  = \"acme-codex\"\n",
+		"claude = [\"acme-claude\", \"home-claude\"]\ncodex  = \"acme-codex\"\npick   = \"least-used\"\n", 1)
+	if body == sampleProfile {
+		b.Fatal("the sample profile changed; update the benchmark")
+	}
+	f.write(filepath.Join(f.dirs.Config, "profile", "squadrn.toml"), body, 0o600)
+	f.write(f.snapshot(), body, 0o600)
+	store := usage.NewStore(f.dirs.State)
+	for i, name := range []string{"acme-claude", "home-claude"} {
+		r := usage.Reading{Account: name, Agent: "claude", ObservedAt: time.Now(),
+			FiveHour: &usage.Window{UsedPercent: float64(60 - 40*i), ResetsAt: time.Now().Add(time.Hour)}}
+		if _, err := store.Record(r); err != nil {
+			b.Fatal(err)
+		}
+	}
+	pr, _ := f.process("claude", "work/acme/api", "-p", "hi")
+	pr.StdoutTTY = false
+	if pl, err := Resolve(pr.Request); err != nil || pl.Account != "home-claude" {
+		b.Fatalf("Resolve = %q, %v; want the least used home-claude", pl.Account, err)
+	}
 	b.ReportAllocs()
 	for b.Loop() {
 		if _, err := Resolve(pr.Request); err != nil {

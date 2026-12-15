@@ -12,6 +12,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -96,7 +97,7 @@ func (a *app) runWhich(name string) error {
 			"agent": name, "workspace": nil, "account": nil, "real_binary": nullable(pl.Binary),
 			"binary_found": pl.Binary != "",
 			"env":          env, "args": nonNil(pl.Inserted), "settings_file": nil, "reason": pl.Reason,
-			"pool": nonNil(pool),
+			"pool": nonNil(pool), "picked_by": nullable(pl.PickedBy),
 		}
 		if pl.Workspace.Name != "" {
 			data["workspace"] = pl.Workspace.Name
@@ -128,7 +129,8 @@ func (a *app) runWhich(name string) error {
 		{msg.Text("field.account", nil), orNone(pl.Account, none)},
 	}
 	if len(pool) > 1 {
-		rows = append(rows, []string{msg.Text("field.pool", nil), strings.Join(pool, ", ")})
+		rows = append(rows, []string{msg.Text("field.pool", nil), strings.Join(pool, ", ")},
+			[]string{msg.Text("field.picked", nil), pickedText(pl)})
 	}
 	rows = append(rows, [][]string{
 		{msg.Text("field.binary", nil), orNone(p.Path(pl.Binary), msg.Text("field.missing", nil))},
@@ -152,6 +154,21 @@ func (a *app) runWhich(name string) error {
 		p.Line(msg.Text("which.disable_once", map[string]string{"agent": name}))
 	}
 	return err
+}
+
+// pickedText says how the account of a pool was picked (ADR 0046).
+func pickedText(pl shim.Plan) string {
+	switch pl.PickedBy {
+	case workspace.PickedByUse:
+		return msg.Text("which.picked.use", nil)
+	case workspace.PickedLeastUsed:
+		return msg.Text("which.picked.least_used", map[string]string{"percent": percent(pl.PickScore)})
+	case workspace.PickedNoReading:
+		return msg.Text("which.picked.no_reading", nil)
+	case workspace.PickedAllLimited:
+		return msg.Text("which.picked.all_limited", nil)
+	}
+	return msg.Text("which.picked.default", nil)
 }
 
 // whySentence says in one sentence what the shim does and why.

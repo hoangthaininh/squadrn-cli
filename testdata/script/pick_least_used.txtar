@@ -1,0 +1,93 @@
+# With pick = "least-used", the shim runs claude on the account of the pool with the most
+# room by the status line readings: a limited account never, an account picked with sqd use
+# always, and the default when nothing is known. sqd which says why, sqd use --reset goes
+# back to picking (ADR 0046).
+machine
+cp pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+mkdir $HOME/.local/share/squadrn/accounts/claude/spare-claude
+env TZ=UTC NO_COLOR=1
+cd $HOME/work/acme/api
+
+# Nothing known yet: the default.
+exec claude -p hi
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+exec sqd which claude
+stdout '^account +acme-claude$'
+stdout '^picked +no recent reading, first of the pool not limited$'
+
+# Readings recorded by each account's own status line.
+env SQUADRN_WORKSPACE=acme
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+stdin $WORK/busy.json
+exec sqd statusline
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/spare-claude
+stdin $WORK/quiet.json
+exec sqd statusline
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=
+
+exec claude -p hi
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/spare-claude$'
+exec sqd run claude -- -p hi
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/spare-claude$'
+exec sqd which claude
+stdout '^account +spare-claude$'
+stdout '^picked +least used \(12%\)$'
+exec sqd which claude --json
+stdout '"picked_by": "least_used"'
+exec sqd use
+stdout '^claude +acme-claude +70% +41% +default$'
+stdout '^claude +spare-claude +12% +5% +in use$'
+
+# A session of spare-claude hits a limit: the next one starts on acme-claude.
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/spare-claude
+stdin $WORK/rate_limit.json
+exec squadrn internal hook notify-limit
+stdout 'terminalSequence'
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=
+exec claude -p hi
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+
+# sqd use wins over the readings, until --reset.
+exec sqd use spare-claude
+exec claude -p hi
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/spare-claude$'
+exec sqd which claude
+stdout '^picked +by sqd use$'
+exec sqd use --reset --agent claude
+stdout '^Workspace acme picks the least used account of its pool for claude again, now acme-claude\.$'
+exec claude -p hi
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+
+# Codex keeps its default.
+exec sqd which codex
+stdout '^account +acme-codex$'
+
+-- busy.json --
+{"rate_limits":{"five_hour":{"used_percentage":70,"resets_at":4102444800},"seven_day":{"used_percentage":41,"resets_at":4102444800}}}
+-- quiet.json --
+{"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":4102444800},"seven_day":{"used_percentage":5,"resets_at":4102444800}}}
+-- rate_limit.json --
+{"session_id":"abc123","hook_event_name":"StopFailure","error":"rate_limit"}
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.acme-codex]
+agent = "codex"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "spare-claude"]
+codex  = "acme-codex"
+pick   = "least-used"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"

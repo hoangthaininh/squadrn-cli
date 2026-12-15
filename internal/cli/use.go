@@ -206,10 +206,17 @@ func (a *app) resetUse(m workspace.Machine, ws profile.Workspace, o useOptions) 
 	}
 	p := a.printer()
 	accounts := map[string]any{}
+	m.Selection = state.Selection{} // only this workspace is asked about, and its picks are gone
 	for _, ag := range agents {
-		if dflt := ws.Pool(ag); len(dflt) > 0 {
-			accounts[string(ag)] = dflt[0]
-			p.Line(msg.Text("use.reset", map[string]string{"workspace": ws.Name, "account": dflt[0], "agent": string(ag)}))
+		picked, ok := m.Picked(ws, ag)
+		if !ok {
+			continue
+		}
+		accounts[string(ag)] = picked.Account
+		if picked.By == workspace.PickedDefault {
+			p.Line(msg.Text("use.reset", map[string]string{"workspace": ws.Name, "account": picked.Account, "agent": string(ag)}))
+		} else {
+			p.Line(msg.Text("use.reset_least_used", map[string]string{"workspace": ws.Name, "account": picked.Account, "agent": string(ag)}))
 		}
 	}
 	if a.json {
