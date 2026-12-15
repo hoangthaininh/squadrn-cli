@@ -322,6 +322,21 @@ marked `limited until 14:30` in `sqd use`, `sqd usage` and the status line until
 resets or the account answers again. The session itself keeps its account: exit it, then
 run the command.
 
+With several sessions open in tabs, `sqd ps` lists them with what each one is doing:
+
+```text
+WORKSPACE  ACCOUNT       FOLDER          STATE                                         SINCE
+acme       acme-claude   ~/work/acme/api working                                       2 minutes ago
+acme       acme-claude-2 ~/work/acme/web waiting                                       just now
+home       home-claude   ~/code/app      limited, run: sqd use home-claude-2 --continue 1 hour ago
+```
+
+`waiting` means a permission prompt or a question waits for you; Claude Code reports it
+after about six seconds without typing in that session. A session that shows no sign of
+life for six hours is `stale`: it probably closed without saying so. `sqd ps --all` adds
+sessions that ended in the last day, and `watch -n 2 sqd ps` keeps the list on screen.
+squadrn records only the state, the folder and the account, never what you typed.
+
 To carry on the conversation you were having, add `--continue`:
 
 ```sh

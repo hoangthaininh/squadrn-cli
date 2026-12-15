@@ -32,6 +32,10 @@ type Input struct {
 	Cwd            string         `json:"cwd"`
 	StopHookActive bool           `json:"stop_hook_active"`
 	Error          string         `json:"error"` // the error type of StopFailure
+	SessionID      string         `json:"session_id"`
+	TranscriptPath string         `json:"transcript_path"`
+	// NotificationType is the type of a Notification event, such as permission_prompt.
+	NotificationType string `json:"notification_type"`
 }
 
 // Result is what a hook prints and the code it ends with.
@@ -48,6 +52,7 @@ var deadlines = map[string]time.Duration{
 	GuardWorkspace: 5 * time.Second,
 	GuardBash:      guardDeadline,
 	NotifyLimit:    5 * time.Second,
+	TrackSession:   5 * time.Second,
 }
 
 // onPanic is what a hook does if it panics: the guards of risky actions fail open, the guard
@@ -57,6 +62,7 @@ var onPanic = map[string]int{
 	GuardBash:      ExitAllow,
 	GateTypecheck:  ExitAllow,
 	NotifyLimit:    ExitAllow,
+	TrackSession:   ExitAllow,
 }
 
 // Run runs the hook called name. getenv is the environment of the Claude Code session, which
@@ -72,6 +78,8 @@ func Run(ctx context.Context, name string, in Input, getenv func(string) string)
 		return gateTypecheck(ctx, in, getenv)
 	case NotifyLimit:
 		return notifyLimit(in, getenv)
+	case TrackSession:
+		return trackSession(in, getenv)
 	default:
 		// The core plugin and the binary come from the same version, so a name this binary
 		// does not know means a broken install; refusing keeps a guard from going silent.
@@ -176,6 +184,7 @@ func decode(data []byte) (Input, bool) {
 	for key, dst := range map[string]any{
 		"hook_event_name": &in.HookEventName, "tool_name": &in.ToolName, "tool_input": &in.ToolInput,
 		"cwd": &in.Cwd, "stop_hook_active": &in.StopHookActive, "error": &in.Error,
+		"session_id": &in.SessionID, "transcript_path": &in.TranscriptPath, "notification_type": &in.NotificationType,
 	} {
 		if raw, ok := fields[key]; ok {
 			_ = json.Unmarshal(raw, dst) // a mismatched field stays at its zero value

@@ -16,6 +16,7 @@ Examples:
 
 Daily commands:
   doctor      Check shims, sign-ins, versions and secrets; spends no tokens
+  ps          List your Claude Code sessions and what each one is doing
   run         Run an agent with the account of this workspace
   usage       Show the latest rate-limit usage of each account
   use         Pick this workspace's account from its pool, on this machine
@@ -52,6 +53,7 @@ Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 - [sqd ide](sqd_ide.md)
 - [sqd init](sqd_init.md)
 - [sqd profile](sqd_profile.md)
+- [sqd ps](sqd_ps.md)
 - [sqd run](sqd_run.md)
 - [sqd secret](sqd_secret.md)
 - [sqd self](sqd_self.md)

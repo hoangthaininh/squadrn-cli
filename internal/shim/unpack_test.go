@@ -105,20 +105,29 @@ func TestUnpack_RendersHooksWithTheQuotedBinary(t *testing.T) {
 			Hooks   []struct {
 				Type, Command string
 				Timeout       int
+				Async         bool
 			}
 		}
 	}
 	if err := json.Unmarshal(data, &doc); err != nil {
 		t.Fatalf("hooks.json is not JSON: %v\n%s", err, data)
 	}
-	events := map[string]struct {
+	type want struct {
 		hook, matcher string
 		timeout       int
-	}{
-		"PreToolUse":       {"guard-bash", "Bash", 0},
-		"Stop":             {"gate-typecheck", "", 180},
-		"StopFailure":      {"notify-limit", "rate_limit", 10},
-		"UserPromptSubmit": {"guard-workspace", "", 0},
+		async         bool
+		missingCode   int // the exit code once the binary is gone
+	}
+	track := want{"track-session", "", 10, true, 0}
+	events := map[string][]want{
+		"PreToolUse":       {{"guard-bash", "Bash", 0, false, 2}},
+		"PostToolUse":      {track},
+		"Notification":     {{"track-session", "permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog", 10, true, 0}},
+		"SessionStart":     {track},
+		"SessionEnd":       {{"track-session", "", 5, false, 0}}, // not in the background: the session is ending
+		"Stop":             {{"gate-typecheck", "", 180, false, 0}, track},
+		"StopFailure":      {{"notify-limit", "rate_limit", 10, false, 0}, track},
+		"UserPromptSubmit": {{"guard-workspace", "", 0, false, 2}, track},
 	}
 	if len(doc.Hooks) != len(events) {
 		t.Fatalf("events = %v", doc.Hooks)
@@ -137,34 +146,41 @@ func TestUnpack_RendersHooksWithTheQuotedBinary(t *testing.T) {
 		}
 		return stdout.String(), stderr.String(), code
 	}
-	for event, want := range events {
+	for event, wants := range events {
 		groups := doc.Hooks[event]
-		if len(groups) != 1 || len(groups[0].Hooks) != 1 || groups[0].Matcher != want.matcher {
+		if len(groups) != len(wants) {
 			t.Fatalf("%s = %+v", event, groups)
 		}
-		hook := groups[0].Hooks[0]
-		if hook.Type != "command" || hook.Timeout != want.timeout {
-			t.Fatalf("%s hook = %+v", event, hook)
-		}
-		if out, _, code := run(hook.Command); code != 0 || out != "ran internal hook "+want.hook+"\n" {
-			t.Fatalf("%s: the shell runs %q (exit %d)", event, out, code)
+		for i, w := range wants {
+			if len(groups[i].Hooks) != 1 || groups[i].Matcher != w.matcher {
+				t.Fatalf("%s[%d] = %+v", event, i, groups[i])
+			}
+			hook := groups[i].Hooks[0]
+			if hook.Type != "command" || hook.Timeout != w.timeout || hook.Async != w.async {
+				t.Fatalf("%s[%d] hook = %+v", event, i, hook)
+			}
+			if out, _, code := run(hook.Command); code != 0 || out != "ran internal hook "+w.hook+"\n" {
+				t.Fatalf("%s[%d]: the shell runs %q (exit %d)", event, i, out, code)
+			}
 		}
 	}
 	// A binary gone after unpacking blocks with squadrn's reason, not the shell's: Claude Code
 	// lets the prompt through on exit 2 with "No such file" from the shell. Stop exits 0
 	// with the same reason: exit 2 there would keep Claude working forever. StopFailure
-	// exits 0 too: Claude Code ignores its exit code.
+	// exits 0 too: Claude Code ignores its exit code. track-session exits 0 in silence: it
+	// runs on every event, and the other hooks already say what is wrong.
 	if err := os.Remove(binary); err != nil {
 		t.Fatal(err)
 	}
-	for event := range events {
-		_, stderr, code := run(doc.Hooks[event][0].Hooks[0].Command)
-		wantCode := 2
-		if event == "Stop" || event == "StopFailure" {
-			wantCode = 0
-		}
-		if code != wantCode || !strings.Contains(stderr, "squadrn hook cannot run, "+binary+" is missing") || strings.Contains(stderr, "No such file") {
-			t.Fatalf("%s, missing binary: exit %d, stderr %q", event, code, stderr)
+	for event, wants := range events {
+		for i, w := range wants {
+			_, stderr, code := run(doc.Hooks[event][i].Hooks[0].Command)
+			if code != w.missingCode || strings.Contains(stderr, "No such file") {
+				t.Fatalf("%s[%d], missing binary: exit %d, stderr %q", event, i, code, stderr)
+			}
+			if said := strings.Contains(stderr, "squadrn hook cannot run, "+binary+" is missing"); said == (w.hook == "track-session") {
+				t.Fatalf("%s[%d], missing binary: stderr %q", event, i, stderr)
+			}
 		}
 	}
 }

@@ -1,0 +1,94 @@
+# The track-session hook records what each session of a squadrn account is doing, without
+# its prompt, and sqd ps lists the sessions that are open, newest first; a limited one names
+# the account to switch to. --all adds those that ended in the last day, a session silent
+# for six hours shows as stale, and sync deletes records older than a week (ADR 0047).
+fresh
+cp $WORK/pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes
+env TZ=UTC NO_COLOR=1
+
+exec sqd ps
+stdout '^No open sessions\.'
+exec sqd ps --json
+stdout '"sessions": \[\]'
+
+env SQUADRN_WORKSPACE=acme
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+stdin $WORK/start-a.json
+exec squadrn internal hook track-session
+! stdout .
+! stderr .
+stdin $WORK/prompt-a.json
+exec squadrn internal hook track-session
+! grep 'secret plans' $HOME/.local/state/squadrn/sessions/0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9.json
+
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/spare-claude
+stdin $WORK/start-b.json
+exec squadrn internal hook track-session
+stdin $WORK/limit-b.json
+exec squadrn internal hook track-session
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=
+
+exec sqd ps
+stdout '^WORKSPACE +ACCOUNT +FOLDER +STATE +SINCE$'
+stdout '^acme +acme-claude +/nonexistent/work/acme/api +working +just now$'
+stdout '^acme +spare-claude +/nonexistent/work/acme +limited, run: sqd use acme-claude --continue +just now$'
+exec sqd ps --json
+stdout '"command": "ps"'
+stdout '"session_id": "0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9"'
+stdout '"state": "working"'
+stdout '"state": "limited"'
+stdout '"stale": false'
+
+# One ends: gone from the list, back with --all.
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+stdin $WORK/end-a.json
+exec squadrn internal hook track-session
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=
+exec sqd ps
+! stdout '^acme +acme-claude'
+exec sqd ps --all
+stdout '^acme +acme-claude +/nonexistent/work/acme/api +ended +just now$'
+
+# A session silent for six hours is stale; records older than a week go at the next sync.
+cp $WORK/stale.json $HOME/.local/state/squadrn/sessions/11111111-2222-4333-8444-555555555555.json
+cp $WORK/old.json $HOME/.local/state/squadrn/sessions/99999999-2222-4333-8444-555555555555.json
+exec sqd ps
+stdout '^acme +acme-claude +/nonexistent/work/acme/old +stale +\d+ days ago$'
+exec sqd ps --json
+stdout '"stale": true'
+exec sqd sync --yes
+! exists $HOME/.local/state/squadrn/sessions/99999999-2222-4333-8444-555555555555.json
+exists $HOME/.local/state/squadrn/sessions/0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9.json
+
+-- start-a.json --
+{"hook_event_name":"SessionStart","source":"startup","session_id":"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","cwd":"/nonexistent/work/acme/api","transcript_path":"/nonexistent/a.jsonl"}
+-- prompt-a.json --
+{"hook_event_name":"UserPromptSubmit","prompt":"secret plans","session_id":"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","cwd":"/nonexistent/work/acme/api"}
+-- end-a.json --
+{"hook_event_name":"SessionEnd","reason":"prompt_input_exit","session_id":"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","cwd":"/nonexistent/work/acme/api"}
+-- start-b.json --
+{"hook_event_name":"SessionStart","source":"startup","session_id":"6f1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","cwd":"/nonexistent/work/acme"}
+-- limit-b.json --
+{"hook_event_name":"StopFailure","error":"rate_limit","session_id":"6f1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","cwd":"/nonexistent/work/acme"}
+-- stale.json --
+{"session_id":"11111111-2222-4333-8444-555555555555","agent":"claude","workspace":"acme","account":"acme-claude","cwd":"/nonexistent/work/acme/old","transcript_path":"","state":"working","started":"2026-01-01T00:00:00Z","since":"2026-01-01T00:00:00Z","updated":"2026-01-01T00:00:00Z"}
+-- old.json --
+{"session_id":"99999999-2222-4333-8444-555555555555","agent":"claude","workspace":"acme","account":"acme-claude","cwd":"/nonexistent/work/acme/old","transcript_path":"","state":"ended","started":"2020-01-01T00:00:00Z","since":"2020-01-01T00:00:00Z","updated":"2020-01-01T00:00:00Z"}
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "spare-claude"]
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
