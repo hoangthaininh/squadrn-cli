@@ -209,14 +209,6 @@ func (f *fixture) run(t *testing.T, knobs ...string) []Check {
 	return Run(context.Background(), f.d)
 }
 
-func find(checks []Check, code string) (Check, bool) {
-	i := slices.IndexFunc(checks, func(c Check) bool { return c.Code == code })
-	if i < 0 {
-		return Check{}, false
-	}
-	return checks[i], true
-}
-
 func dump(checks []Check) string {
 	var b strings.Builder
 	for _, c := range checks {
@@ -389,8 +381,10 @@ func TestRun_FindsEachProblem(t *testing.T) {
 				tc.setup(t, f)
 			}
 			checks := f.run(t, tc.knobs...)
-			c, ok := find(checks, tc.code)
-			if !ok || c.Level != tc.level || !strings.Contains(c.Message, tc.text) || c.Problem == nil {
+			// The check with the code and the text: on a slow machine more than one command can
+			// time out, and the first agent.timeout is then claude --version.
+			i := slices.IndexFunc(checks, func(c Check) bool { return c.Code == tc.code && strings.Contains(c.Message, tc.text) })
+			if i < 0 || checks[i].Level != tc.level || checks[i].Problem == nil {
 				t.Errorf("want %s %s %q in\n%s", tc.level, tc.code, tc.text, dump(checks))
 			}
 			if n := strings.Count(dump(checks), "| workspace.not_synced"); n > 1 {
