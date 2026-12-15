@@ -5,6 +5,8 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
 
 ## Commands
 - make check   # gofmt, vet, golangci-lint, govulncheck, tests; must pass before any task is done
+  A test that fails only under heavy load (a timeout, `context deadline exceeded`) is rerun
+  alone; if it passes alone, rerun `make check` before calling it a flake.
 - make test    # go test -race -parallel 16 ./..., including testscript
 - make build   # goreleaser snapshot for four targets
 
@@ -22,7 +24,11 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
 - Commit subject: `type(scope): summary`, imperative, at most 72 characters, no trailing period.
 - No milestone ids (`m1`, `(M0)`) in branch names, commit messages or PR titles and bodies.
 - No AI attribution: no `Co-Authored-By` trailer for an assistant, no "Generated with" line, and no
-  mention of the coding assistant or its files. `.claude/settings.json` turns Claude Code's attribution off.
+  mention of the coding assistant in commit messages or PR text about other changes.
+  `.claude/settings.json` turns Claude Code's attribution off.
+- The project's agent setup in `.claude/` (`settings.json`, the skills in `.claude/skills/`) is
+  tracked like any tooling: a PR that changes it says so plainly, as `chore(agent): ...`.
+  Personal files (`settings.local.json`, worktrees) stay untracked.
 - One branch and one PR per milestone; never push to main.
 - A PR with a change users can see adds a line under `## [Unreleased]` in CHANGELOG.md.
 - Releases (rc or stable) take two steps, and the tag never goes on a feature commit:
