@@ -273,7 +273,9 @@ func (r *runner) signIn(scope string, ws profile.Workspace, acct profile.Account
 		})))
 	}
 	if ws.Client != "" && st.Org != "" && !strings.EqualFold(st.Org, ws.Client) {
-		out = append(out, line(scope, LevelInfo, area, msg.Text("doctor.org", map[string]string{"workspace": ws.Name, "org": st.Org})))
+		org := line(scope, LevelInfo, area, msg.Text("doctor.org", map[string]string{"workspace": ws.Name, "org": st.Org}))
+		org.Private = []string{st.Org}
+		out = append(out, org)
 	}
 	return out
 }

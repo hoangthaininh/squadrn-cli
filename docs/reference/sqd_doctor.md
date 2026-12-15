@@ -11,11 +11,13 @@ Usage:
 Examples:
   sqd doctor                   Check this machine and every workspace
   sqd doctor --workspace acme  Check one workspace
-  sqd doctor --json            The same as JSON, to attach to a bug report
+  sqd doctor --json            The same as JSON
+  sqd doctor --report          A bug report for an issue, names replaced
 
 Flags:
       --json             Print one JSON object for scripts
   -q, --quiet            Print only errors
+      --report           Print a Markdown bug report with names replaced
   -w, --workspace name   Limit to one workspace
 
 Global flags:

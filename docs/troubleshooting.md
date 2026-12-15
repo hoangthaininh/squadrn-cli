@@ -1306,9 +1306,9 @@ Some behavior has no error code, because squadrn does not see it or does it on p
 
 When an entry does not help, or for `internal.unexpected`:
 
-1. Run `sqd doctor --json > doctor.json`. The output has no secret values; read it before you
-   share it, since it contains folder names and account names.
+1. Run `sqd doctor --report > report.md`. It replaces account, workspace and client names,
+   folders and emails, and has no secret values; read it once before you share it.
 2. Open an issue at <https://github.com/hoangthaininh/squadrn-cli/issues> with the command
-   you ran, its output, `sqd version`, and `doctor.json`.
+   you ran, its output, and `report.md`.
 
 Report security problems privately instead; see [SECURITY.md](../SECURITY.md).

@@ -38,6 +38,9 @@ breaking changes.
   switch to), `failed` or `stale`. `--all` adds sessions that ended in the last day, and
   `--json` prints them for scripts. Only the state, folder and account are recorded, never
   a prompt; `sqd sync` deletes records older than a week.
+- `sqd doctor --report` prints a Markdown bug report with account, workspace and client
+  names, folders, emails and anything shaped like a token replaced, ready to paste into an
+  issue. The bug report template asks for it instead of `sqd doctor --json`.
 
 ## [0.1.0] - 2026-12-15
 

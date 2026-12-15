@@ -1,0 +1,25 @@
+# sqd doctor --report prints the checks as a Markdown bug report with account, workspace and
+# client names, folders and emails replaced, and exits 0 whatever the checks found; it cannot
+# be combined with --json (ADR 0048).
+fresh
+exec sqd sync --yes
+env USER=reporter
+
+exec sqd doctor --report
+! stderr .
+stdout '^## squadrn doctor report$'
+stdout '^- squadrn: \S+$'
+stdout '^- workspaces: \d+ in all, '
+stdout '^\| scope \| level \| area \| code \| message \|$'
+stdout '^\| workspace workspace-1 \| '
+stdout 'account-1'
+! stdout 'acme'
+! stdout 'globex'
+! stdout 'home-claude'
+! stdout $HOME
+! stdout 'reporter'
+
+! stdout '@'
+
+! exec sqd doctor --report --json
+stdout '"code": "usage.invalid"'

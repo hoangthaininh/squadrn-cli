@@ -43,6 +43,9 @@ type Check struct {
 	Code    string     `json:"code"`
 	Dir     string     `json:"-"` // the workspace's folder, for the heading of its scope
 	Problem *msg.Error `json:"-"` // set for warn and fail
+	// Private holds values in Message that sqd doctor --report must mask and cannot tell
+	// from the profile, such as an organization name a sign-in reported.
+	Private []string `json:"-"`
 }
 
 // Deps is everything Run reads from the machine, so that tests can fake each part.
