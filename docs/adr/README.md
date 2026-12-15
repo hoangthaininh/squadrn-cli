@@ -53,4 +53,5 @@ and its consequences. A record that changes an earlier decision says so.
 | 0047 | [Tracking sessions, and `sqd ps`](0047-session-tracking-and-sqd-ps.md) |
 | 0048 | [A bug report from `sqd doctor --report`](0048-doctor-report.md) |
 | 0049 | [`sqd use --continue --pick`, and `sqd help --json`](0049-continue-pick-and-help-json.md) |
+| 0050 | [`sqd doctor` notes a company LLM gateway sign-in](0050-doctor-notes-gateway-sign-in.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |

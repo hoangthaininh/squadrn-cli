@@ -196,7 +196,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f.d = Deps{Machine: &m, Dirs: dirs, Home: home, Getenv: getenv, GOOS: "darwin", Version: "1.0.0", Self: self,
-		Timeout: 10 * time.Second, Now: time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)}
+		ManagedDir: filepath.Join(home, "managed"), Timeout: 10 * time.Second, Now: time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)}
 	return f
 }
 

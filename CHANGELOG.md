@@ -22,6 +22,12 @@ breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- `sqd doctor` notes, as info, when Claude Code's managed settings sign you in to your
+  company's LLM gateway: every account then goes through it, and squadrn cannot keep them
+  apart.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
