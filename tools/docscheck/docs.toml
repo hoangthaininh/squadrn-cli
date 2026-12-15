@@ -28,8 +28,8 @@ id       = "claude.auth-precedence"
 behavior = "Order of credential sources; an empty variable still takes its place"
 url      = "https://code.claude.com/docs/en/authentication.md"
 section  = "Authentication precedence"
-verified = "2026-12-11"
-hash     = "sha256:6876045d441e9b3c85fc0e257cca9fded188d817baa53967ac52fc44d779aedb"
+verified = "2026-12-15"
+hash     = "sha256:fea30d0fea3012771abf1f68eab8200dc45acd9bdd3cdc29b22afaee05049ebe"
 used_by  = ["shim", "account", "doctor"]
 
 [[dep]]
@@ -298,8 +298,8 @@ id       = "claude.code-review"
 behavior = "/code-review, --fix, ultra goes to the cloud"
 url      = "https://code.claude.com/docs/en/code-review-local.md"
 section  = "Review locally with /code-review"
-verified = "2026-12-14"
-hash     = "sha256:0509dd214f6d8ce96a905f6a62a0a4dedab7f9e6aee067b027f035b5c66a44ea"
+verified = "2026-12-15"
+hash     = "sha256:23428ff3014fa944a580f7f83c6ab7248ef33dcae9b8b2d00fa25edbae9b4796"
 used_by  = ["hook", "sync"]
 
 [[dep]]
