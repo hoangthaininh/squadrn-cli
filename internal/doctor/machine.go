@@ -174,6 +174,7 @@ func (r *runner) claudeMachine(scope string) []Check {
 	if dir := r.anthropicDir(); activeProfile(dir) {
 		out = append(out, problem(scope, LevelWarn, "anthropic", msg.New("auth.shared_profile", map[string]string{"dir": xdg.Abbreviate(dir, r.d.Home)})))
 	}
+	out = append(out, r.gatewaySignIn(scope)...)
 	out = append(out, r.instructions(scope)...)
 	return append(out, r.statusLines(scope)...)
 }

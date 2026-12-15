@@ -571,3 +571,21 @@ section  = "Notification"
 verified = "2026-12-15"
 hash     = "sha256:6a79e7ce0026cfc501ef33fbe8e369b341ecea27f02740d17f9f19f4f87af582"
 used_by  = ["track-session"]
+
+[[dep]]
+id       = "claude.managed-settings.files"
+behavior = "Managed settings files: managed-settings.json and managed-settings.d/*.json in a fixed system folder per OS"
+url      = "https://code.claude.com/docs/en/managed-settings.md"
+section  = "Where each mechanism stores the policy"
+verified = "2026-12-15"
+hash     = "sha256:f98e13f90caa6c90ff3f8d0c726883101ded150690d990d35226ea45248bf698"
+used_by  = ["doctor"]
+
+[[dep]]
+id       = "claude.gateway-sign-in"
+behavior = "inferenceIdpOidc, managed only, from v2.1.347, signs users in to the company's LLM gateway"
+url      = "https://code.claude.com/docs/en/llm-gateway-rollout.md"
+section  = "Set up sign-in with company accounts"
+verified = "2026-12-15"
+hash     = "sha256:c019195c16f9aef2f2e101208c86ccb3ccdd2f46b94947f4cf3378194d74dd51"
+used_by  = ["doctor"]

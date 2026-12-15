@@ -64,8 +64,11 @@ type Deps struct {
 	Version string // squadrn's own
 	Self    string // the running squadrn binary
 	Only    string // check only this workspace; "" checks all
-	Timeout time.Duration
-	Now     time.Time
+	// ManagedDir is the folder of Claude Code's managed settings files; "" is the system
+	// folder of GOOS.
+	ManagedDir string
+	Timeout    time.Duration
+	Now        time.Time
 	// Approval compares the profile HEAD with trusted_commit: profile.not_approved when the
 	// HEAD is not a commit the user approved, else nil. Nil skips the check.
 	Approval func(ctx context.Context) *msg.Error

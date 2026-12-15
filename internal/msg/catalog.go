@@ -299,6 +299,7 @@ var texts = map[string]text{
 	"doctor.plugin.ok":        {kind: kindDetail, parts: ps("squadrn-core {version} loaded, hooks point to {path}")},
 	"doctor.plugin.unknown":   {kind: kindDetail, parts: ps("the output of claude plugin list could not be read")},
 	"doctor.org":              {kind: kindDetail, parts: ps("workspace {workspace} runs on an account of {org}")},
+	"doctor.gateway_sign_in":  {kind: kindDetail, parts: ps("managed settings sign you in to your company's LLM gateway, so every account goes through it")},
 	"doctor.sandbox_glob":     {kind: kindDetail, parts: ps("sandbox Read rules do not cover shell commands on Linux; guard-bash blocks the usual readers")},
 	"doctor.secret.missing":   {kind: kindDetail, parts: ps("{ref} not found")},
 	"doctor.secret.unchecked": {kind: kindDetail, parts: ps("{ref} is not opened here; sqd secret check resolves it")},
