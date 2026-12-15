@@ -2,7 +2,7 @@ GOVULNCHECK_VERSION := v1.10.0
 ACTIONLINT_VERSION := v1.7.12
 ZIZMOR_VERSION := 1.33.1
 
-.PHONY: check lint lint-workflows test cover bench latency eval build snapshot install-local verify schema docscheck docs release-notes
+.PHONY: check lint lint-workflows test cover bench latency eval build snapshot install-local verify schema docscheck docs release-notes release
 
 check: lint test
 
@@ -55,6 +55,11 @@ latency:
 release-notes:
 	@test -n "$(TAG)" || { echo "usage: make release-notes TAG=v0.1.0"; exit 2; }
 	@go run ./tools/releasenotes -tag $(TAG) && echo
+
+# The pull request of the next release, computed from CHANGELOG.md; VERSION=v0.3.0-rc.1 picks
+# one. Merging it tags the merge commit and starts the release (release-tag.yml).
+release:
+	VERSION=$(VERSION) bash scripts/release.sh
 
 # The docs sections squadrn depends on, compared with the live docs (tools/docscheck).
 docscheck:
