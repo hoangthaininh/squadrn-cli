@@ -4,7 +4,8 @@
 // "Bảo mật và chuỗi cung ứng"). With -previous it prints that previous tag instead, for
 // GORELEASER_PREVIOUS_TAG, so the commit list starts from the same tag; with no previous
 // release, the root commit. The maintainer's tool, run by release.yml from the repository
-// root; it is not part of the squadrn binary.
+// root; it is not part of the squadrn binary. With -cut it rewrites CHANGELOG.md for the next
+// release instead and prints that release's tag, for make release.
 package main
 
 import (
@@ -13,6 +14,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/compat"
@@ -23,8 +26,17 @@ const docsTOML = "tools/docscheck/docs.toml"
 func main() {
 	tagName := flag.String("tag", "", "the release tag, such as v0.1.0-rc.1")
 	onlyPrevious := flag.Bool("previous", false, "print the previous tag only")
+	doCut := flag.Bool("cut", false, "turn [Unreleased] in CHANGELOG.md into the next release and print its tag")
+	version := flag.String("version", "", "with -cut, this tag instead of the computed one, such as v0.3.0-rc.1")
+	date := flag.String("date", "", "with -cut, the release date as YYYY-MM-DD")
 	flag.Parse()
-	if err := run(*tagName, *onlyPrevious); err != nil {
+	var err error
+	if *doCut {
+		err = runCut(*version, *date)
+	} else {
+		err = run(*tagName, *onlyPrevious)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "releasenotes:", err)
 		os.Exit(1)
 	}
@@ -70,6 +82,49 @@ func run(tagName string, onlyPrevious bool) error {
 		n.changes = diffDeps(old, now)
 	}
 	fmt.Print(n.render())
+	return nil
+}
+
+// runCut rewrites CHANGELOG.md for the next release, computed from [Unreleased] unless
+// version names it, and prints its tag.
+func runCut(version, date string) error {
+	if !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`).MatchString(date) {
+		return fmt.Errorf("-date %q is not YYYY-MM-DD", date)
+	}
+	data, err := os.ReadFile("CHANGELOG.md")
+	if err != nil {
+		return err
+	}
+	list, err := git("tag", "--list", "v*")
+	if err != nil {
+		return err
+	}
+	tags := strings.Fields(list)
+	if version == "" {
+		body, _, _, err := unreleasedSection(string(data))
+		if err != nil {
+			return err
+		}
+		version = nextVersion(body, tags)
+	}
+	if _, ok := parseTag(version); !ok {
+		return fmt.Errorf("%q is not a release tag such as v0.1.0 or v0.1.0-rc.1", version)
+	}
+	if slices.Contains(tags, version) {
+		return fmt.Errorf("tag %s exists already", version)
+	}
+	prev, err := previous(version, tags)
+	if err != nil {
+		return err
+	}
+	out, err := cut(string(data), version, prev, date)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile("CHANGELOG.md", []byte(out), 0o644); err != nil { //nolint:gosec // a tracked file, world-readable like the rest of the repository
+		return err
+	}
+	fmt.Println(version)
 	return nil
 }
 
