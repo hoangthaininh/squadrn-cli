@@ -22,6 +22,8 @@ breaking changes.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
 ### Fixed
 
 - `sqd account purge` tells you to sign the account out first only while its agent reports
@@ -109,7 +111,8 @@ First pre-release.
 - Secret references for API keys (pass, Keychain, 1Password, environment), never stored.
 - `self uninstall`, `install.sh`, signed releases with checksums and an SBOM.
 
-[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.1.0-rc.5...HEAD
+[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.1.0-rc.5...v0.1.0
 [0.1.0-rc.5]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.1.0-rc.4...v0.1.0-rc.5
 [0.1.0-rc.4]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.1.0-rc.3...v0.1.0-rc.4
 [0.1.0-rc.3]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.1.0-rc.2...v0.1.0-rc.3
