@@ -12,15 +12,17 @@ Arguments:
   [account]  an account of this workspace's pool; none lists the pool
 
 Examples:
-  sqd use                    List the pools and the account in use
-  sqd use acme-2             Use another account of the pool here
-  sqd use acme-2 --continue  Switch, then resume this folder's last session
-  sqd use --reset            Go back to the default accounts
+  sqd use                           List the pools and the account in use
+  sqd use acme-2                    Use another account of the pool here
+  sqd use acme-2 --continue         Switch, then resume the last session
+  sqd use acme-2 --continue --pick  Switch, then choose the session
+  sqd use --reset                   Go back to the default accounts
 
 Flags:
       --agent agent   Limit to one agent: claude or codex
       --continue      Resume this folder's last Claude session after switching
       --json          Print one JSON object for scripts
+      --pick          With --continue, choose the session to resume
       --reset         Go back to the default account of the pool
 
 Global flags:

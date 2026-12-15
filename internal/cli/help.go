@@ -6,14 +6,15 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
 // newHelpCmd replaces cobra's help command, which prints the root help and exits 0 for an
 // unknown topic; here an unknown topic is a usage error, like an unknown command.
-func newHelpCmd() *cobra.Command {
-	return &cobra.Command{
+func (a *app) newHelpCmd() *cobra.Command {
+	cmd := &cobra.Command{
 		Use:     "help [command]",
 		Short:   msg.Text("help.help.short", nil),
 		Example: msg.Text("help.help.examples", nil),
@@ -27,11 +28,73 @@ func newHelpCmd() *cobra.Command {
 			if len(rest) > 0 {
 				return unknownCommand(target, rest)
 			}
+			if a.json {
+				return a.printer().JSON(a.command, helpJSON(target), nil)
+			}
 			// Flags of a command that has not run yet lack -h until initialized, as cobra's own help does.
 			target.InitDefaultHelpFlag()
 			return target.Help()
 		},
 	}
+	a.jsonFlag(cmd)
+	return cmd
+}
+
+// commandJSON is one command in sqd help --json: what --help shows, for scripts and agents
+// that build a command line (ADR 0049).
+type commandJSON struct {
+	Path     string        `json:"path"`
+	Short    string        `json:"short"`
+	Usage    string        `json:"usage"`
+	Group    string        `json:"group,omitempty"`
+	Aliases  []string      `json:"aliases"`
+	Examples []string      `json:"examples"`
+	Flags    []flagJSON    `json:"flags"`
+	Commands []commandJSON `json:"commands"`
+}
+
+type flagJSON struct {
+	Name      string `json:"name"`
+	Shorthand string `json:"shorthand,omitempty"`
+	Type      string `json:"type"`
+	Default   string `json:"default"`
+	Usage     string `json:"usage"`
+}
+
+// helpJSON is cmd and every command under it that --help lists, with the flags each takes
+// itself; the global flags are those of the root.
+func helpJSON(cmd *cobra.Command) map[string]any {
+	return map[string]any{"command": describe(cmd)}
+}
+
+func describe(cmd *cobra.Command) commandJSON {
+	cmd.InitDefaultHelpFlag()
+	c := commandJSON{
+		Path: commandPath(cmd), Short: cmd.Short, Usage: cmd.UseLine(), Group: cmd.GroupID,
+		Aliases: append([]string{}, cmd.Aliases...), Examples: []string{}, Flags: []flagJSON{}, Commands: []commandJSON{},
+	}
+	for _, line := range strings.Split(cmd.Example, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			c.Examples = append(c.Examples, line)
+		}
+	}
+	flags := cmd.LocalFlags()
+	if !cmd.HasParent() {
+		flags = cmd.Flags()
+	}
+	flags.VisitAll(func(f *pflag.Flag) {
+		if f.Hidden || f.Name == "help" && cmd.HasParent() {
+			return
+		}
+		_, usage := pflag.UnquoteUsage(f) // the usage without the backquotes that name its value
+		c.Flags = append(c.Flags, flagJSON{Name: f.Name, Shorthand: f.Shorthand, Type: f.Value.Type(), Default: f.DefValue, Usage: usage})
+	})
+	for _, sub := range cmd.Commands() {
+		if sub.IsAvailableCommand() || sub.Name() == "help" {
+			c.Commands = append(c.Commands, describe(sub))
+		}
+	}
+	return c
 }
 
 // renderHelp prints every --help in one layout: description, Usage, Arguments, Examples,
