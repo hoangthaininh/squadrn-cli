@@ -28,6 +28,10 @@ breaking changes.
   company's LLM gateway: every account then goes through it, and squadrn cannot keep them
   apart.
 
+### Compatibility
+
+- Tested with Claude Code 2.1.347.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
