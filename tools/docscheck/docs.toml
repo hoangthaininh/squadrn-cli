@@ -535,3 +535,21 @@ section  = "Rate limit usage"
 verified = "2026-12-11"
 hash     = "sha256:38045f8bc6a7070ada58e582d4d476a0a4707239f19ceba1a2f19191a0b3fdca"
 used_by  = ["statusline", "usage"]
+
+[[dep]]
+id       = "claude.hooks.stop-failure"
+behavior = "StopFailure runs instead of Stop when a turn ends on an API error; its error field is rate_limit for a rate limit and is what a matcher filters on"
+url      = "https://code.claude.com/docs/en/hooks.md"
+section  = "StopFailure input"
+verified = "2026-12-15"
+hash     = "sha256:7fc6dca2cc588adc289ff622cd0b797c9739763a0557c0f8c94d75a25af304ae"
+used_by  = ["notify-limit"]
+
+[[dep]]
+id       = "claude.hooks.terminal-sequence"
+behavior = "A hook that is not async returns terminalSequence, and Claude Code writes the allowlisted OSC 9, 99, 777 or BEL sequence itself, also for StopFailure"
+url      = "https://code.claude.com/docs/en/hooks.md"
+section  = "Emit terminal notifications"
+verified = "2026-12-15"
+hash     = "sha256:bea1fd683ec50daa4da7cf7da6d9d024926e4e853ad4932ad853a00598b0fb3e"
+used_by  = ["notify-limit"]

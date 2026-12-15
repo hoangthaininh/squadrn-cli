@@ -27,7 +27,7 @@ Orca solves the same problem by reading the account's OAuth token and calling
 
 ## Decision
 
-### 1. `limit-handoff`, a new hook of squadrn-core
+### 1. `notify-limit`, a new hook of squadrn-core
 
 - It is registered for `StopFailure` with the matcher `rate_limit`, and not as `async`,
   since `terminalSequence` needs that. It runs only on that error, so it costs nothing on a
@@ -35,8 +35,12 @@ Orca solves the same problem by reading the account's OAuth token and calling
 - It finds the account from `CLAUDE_CONFIG_DIR` and the workspace from
   `SQUADRN_WORKSPACE`. It acts only on the approved snapshot of the profile (INV-11).
 - It marks the account **limited** in the usage store:
-  - until the reset time of the fullest window in its latest reading;
-  - with no reading, until a later reading shows room or a window resets.
+  - until the latest reset of the windows at 100% in its latest reading, or with none at
+    100% (the reading may be a little behind), the reset of the fullest window;
+  - with no reading or no reset time, for at most 5 hours, a whole 5-hour window.
+- A status line reading taken later, with other values and every window below 100%, ends
+  the mark early: the account answered again. The same values again do not, since the
+  status line shows the last answer again after the failure.
 - It picks the next account of the pool with the rule of section 3, never the limited one.
 - It returns a `terminalSequence`. The sequence is a desktop notification for the terminal
   in use:
@@ -45,11 +49,13 @@ Orca solves the same problem by reading the account's OAuth token and calling
   - OSC 99 for Kitty.
   The terminal is told by `TERM_PROGRAM`, or by `KITTY_WINDOW_ID` for Kitty. For any other
   terminal it falls back to BEL. The text is, for example:
-  `acct-a hit its 5-hour limit · sqd use acct-b --continue`. The text lives in `msg`.
+  `acct-a hit its 5-hour limit until 17:40 · sqd use acct-b --continue`. The text lives in `msg`.
 - It exits 0 in every case. A failure to mark the account is logged to stderr, which Claude
   Code ignores for this event, and never affects the session.
 - `sqd use`, `sqd usage` and `sqd statusline` show a limited account as
-  `limited until 17:40`, or `limited` when the end is not known.
+  `limited until 17:40`, or `limited` when the end is not known. The `--json` outputs of
+  `use` and `usage` gain `limited` and `limited_until`. The status line's suggestion skips
+  a limited account.
 
 The hook never switches the running session's account, which is fixed at start, and never
 resumes a session by itself. The user runs the command the notification gives.
@@ -109,4 +115,5 @@ stay within 20% of main.
 
 ## Status
 
-Accepted.
+Accepted. The hook was first named `limit-handoff`; it is `notify-limit`, to follow the
+`<role>-<object>` names of the other hooks, with `notify` as a new role.

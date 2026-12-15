@@ -38,7 +38,95 @@ type Reading struct {
 	Agent      string    `json:"agent"`
 	FiveHour   *Window   `json:"five_hour,omitempty"`
 	SevenDay   *Window   `json:"seven_day,omitempty"`
-	ObservedAt time.Time `json:"observed_at"`
+	ObservedAt time.Time `json:"observed_at"` // zero when the account was marked limited before any reading
+
+	// LimitedSince is when a session of the account stopped on a rate limit (ADR 0046), and
+	// LimitedUntil the reset that ends it, zero when no reading told. A file written before
+	// these fields reads as not limited.
+	LimitedSince time.Time `json:"limited_since,omitzero"`
+	LimitedUntil time.Time `json:"limited_until,omitzero"`
+}
+
+// Limited reports whether the account is limited at now, and until when; until is zero when
+// the end is not known. A limit with no known end lasts at most StaleAfter, by which time
+// the 5-hour window has started over, unless a later reading ends it sooner (Store.Record).
+func (r Reading) Limited(now time.Time) (until time.Time, limited bool) {
+	switch {
+	case r.LimitedSince.IsZero():
+		return time.Time{}, false
+	case !r.LimitedUntil.IsZero():
+		return r.LimitedUntil, now.Before(r.LimitedUntil)
+	}
+	return time.Time{}, now.Sub(r.LimitedSince) < StaleAfter
+}
+
+// Which windows a limit is blamed on, for the notification.
+const (
+	FiveHour = "five_hour"
+	SevenDay = "seven_day"
+)
+
+// limitEnd is the reset that ends a limit hit at now, and the window it belongs to: the
+// latest reset of the windows that are full, or with none full, the reset of the fullest
+// window, as the reading may be a little behind. Both are empty when no window that has not
+// started over says.
+func (r Reading) limitEnd(now time.Time) (until time.Time, window string) {
+	type named struct {
+		name string
+		w    *Window
+	}
+	var full, open []named
+	for _, n := range []named{{FiveHour, r.FiveHour}, {SevenDay, r.SevenDay}} {
+		if n.w == nil || n.w.Reset(now) {
+			continue
+		}
+		open = append(open, n)
+		if n.w.UsedPercent >= 100 {
+			full = append(full, n)
+		}
+	}
+	pick := full
+	if len(pick) == 0 {
+		for _, n := range open { // the fullest; the 5-hour window wins a tie, as it is listed first
+			if len(pick) == 0 || n.w.UsedPercent > pick[0].w.UsedPercent {
+				pick = []named{n}
+			}
+		}
+	}
+	for _, n := range pick {
+		if window == "" || n.w.ResetsAt.After(until) {
+			until, window = n.w.ResetsAt, n.name
+		}
+	}
+	return until, window
+}
+
+// maxUsed is the highest percent used of r's windows at its own time.
+func (r Reading) maxUsed() float64 {
+	used := 0.0
+	for _, w := range []*Window{r.FiveHour, r.SevenDay} {
+		if w != nil {
+			used = math.Max(used, w.UsedAt(r.ObservedAt))
+		}
+	}
+	return used
+}
+
+// carryLimit is r with the limit old holds, unless r ends it: a later reading with other
+// values and room in every window means the account was used again since. A reading with
+// the same values is only the status line showing the last answer again after the failure.
+func carryLimit(old, r Reading) Reading {
+	if old.LimitedSince.IsZero() {
+		return r
+	}
+	if _, limited := old.Limited(r.ObservedAt); !limited {
+		return r
+	}
+	if r.ObservedAt.After(old.LimitedSince) && !old.sameWindows(r) && r.maxUsed() < 100 {
+		return r
+	}
+	r.LimitedSince, r.LimitedUntil = old.LimitedSince, old.LimitedUntil
+	return r
 }
 
 // Fresh reports whether the reading is recent enough to count at now.

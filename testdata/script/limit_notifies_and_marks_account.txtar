@@ -1,0 +1,83 @@
+# When a turn stops on a rate limit, notify-limit marks the session's account limited until
+# the reset of its full window, and returns a desktop notification that names the account
+# of the pool to switch to. sqd use, sqd usage and the status line show the mark, and the
+# status line no longer suggests a limited account (ADR 0046).
+machine
+cp $WORK/pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+env TZ=UTC NO_COLOR=1 TERM_PROGRAM=ghostty
+env SQUADRN_WORKSPACE=acme
+
+# Readings recorded by each account's status line.
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/spare-claude
+stdin $WORK/low.json
+exec sqd statusline
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+stdin $WORK/full.json
+exec sqd statusline
+
+# Another error does nothing.
+stdin $WORK/server_error.json
+exec squadrn internal hook notify-limit
+! stdout .
+! stderr .
+
+stdin $WORK/rate_limit.json
+exec squadrn internal hook notify-limit
+! stderr .
+stdout '^\{"terminalSequence":"\\u001b\]777;notify;squadrn;acme-claude hit its 5-hour limit until Jan 1 00:00 · sqd use spare-claude --continue\\u0007"\}$'
+
+exec sqd usage
+stdout '^acme-claude +claude +100% +41% +limited until Jan 1 00:00 +just now$'
+exec sqd usage --json
+stdout '"limited": true'
+stdout '"limited_until": "2100-01-01T00:00:00Z"'
+
+cd $HOME/work/acme/api
+exec sqd use
+stdout '^claude +acme-claude +100% +41% +in use, default, limited until Jan 1 00:00$'
+stdout '^claude +spare-claude +12% +5% +-$'
+exec sqd use --json
+stdout '"limited_until": "2100-01-01T00:00:00Z"'
+
+# The status line shows the same answer again: the account stays limited.
+stdin $WORK/full.json
+exec sqd statusline
+stdout '^acme \(acme-claude\) · ⚠ 5h 100% ↻00:00 · 7d 41% · limited until Jan 1 00:00 · → sqd use spare-claude --continue \(12%\)\n$'
+
+# Once spare-claude is limited too, nothing is suggested.
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/spare-claude
+stdin $WORK/rate_limit.json
+exec squadrn internal hook notify-limit
+stdout 'spare-claude hit its 5-hour limit until Jan 1 00:00\\u0007'
+! stdout 'sqd use'
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+stdin $WORK/full.json
+exec sqd statusline
+! stdout '→'
+
+-- full.json --
+{"rate_limits":{"five_hour":{"used_percentage":100,"resets_at":4102444800},"seven_day":{"used_percentage":41,"resets_at":4102444800}}}
+-- low.json --
+{"rate_limits":{"five_hour":{"used_percentage":12,"resets_at":4102444800},"seven_day":{"used_percentage":5,"resets_at":4102444800}}}
+-- rate_limit.json --
+{"session_id":"abc123","hook_event_name":"StopFailure","error":"rate_limit","error_details":"429 Too Many Requests","last_assistant_message":"API Error: Rate limit reached"}
+-- server_error.json --
+{"session_id":"abc123","hook_event_name":"StopFailure","error":"server_error"}
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "spare-claude"]
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"

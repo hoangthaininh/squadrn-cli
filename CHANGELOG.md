@@ -22,6 +22,14 @@ breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- When a turn stops because an account hit its limit, the terminal shows a desktop
+  notification that names the account of the workspace's pool to switch to, such as
+  `acme-claude hit its 5-hour limit until 14:30 · sqd use acme-claude-2 --continue`.
+  `sqd use`, `sqd usage` (and `--json`) and the status line mark the account
+  `limited until 14:30`, and the status line no longer suggests a limited account.
+
 ## [0.1.0] - 2026-12-15
 
 ### Fixed

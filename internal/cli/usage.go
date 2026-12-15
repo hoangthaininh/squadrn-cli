@@ -57,12 +57,15 @@ func (a *app) runUsage(now time.Time) error {
 		for _, name := range names {
 			acct := m.Profile.Accounts[name]
 			entry := map[string]any{"name": name, "agent": acct.Agent, "observed_at": nil, "fresh": false,
-				"five_hour": nil, "seven_day": nil}
+				"five_hour": nil, "seven_day": nil, "limited": false, "limited_until": nil}
 			if r, ok := readings[name]; ok && acct.Agent == profile.AgentClaude {
-				entry["observed_at"] = r.ObservedAt.UTC().Format(time.RFC3339)
+				if !r.ObservedAt.IsZero() {
+					entry["observed_at"] = r.ObservedAt.UTC().Format(time.RFC3339)
+				}
 				entry["fresh"] = r.Fresh(now)
 				entry["five_hour"] = windowJSON(r.FiveHour, now)
 				entry["seven_day"] = windowJSON(r.SevenDay, now)
+				entry["limited"], entry["limited_until"] = limitJSON(r, now)
 			}
 			list = append(list, entry)
 		}
@@ -81,9 +84,15 @@ func (a *app) runUsage(now time.Time) error {
 		if w := r.FiveHour; w != nil && !w.ResetsAt.IsZero() && !w.Reset(now) {
 			resets = clock(w.ResetsAt, now)
 		}
-		observed := ago(now.Sub(r.ObservedAt))
-		if !r.Fresh(now) {
-			observed = msg.Text("usage.observed.stale", map[string]string{"when": observed})
+		if text, limited := limitCell(r, now); limited {
+			resets = text
+		}
+		observed := msg.Text("usage.no_reading", nil)
+		if !r.ObservedAt.IsZero() {
+			observed = ago(now.Sub(r.ObservedAt))
+			if !r.Fresh(now) {
+				observed = msg.Text("usage.observed.stale", map[string]string{"when": observed})
+			}
 		}
 		rows = append(rows, []string{name, string(acct.Agent), windowCell(r.FiveHour, now, none), windowCell(r.SevenDay, now, none), resets, observed})
 	}
@@ -104,6 +113,29 @@ func windowJSON(w *ratelimit.Window, now time.Time) any {
 		resets = w.ResetsAt.UTC().Format(time.RFC3339)
 	}
 	return map[string]any{"used_percent": w.UsedAt(now), "resets_at": resets, "reset": w.Reset(now)}
+}
+
+// limitJSON is whether r's account is limited at now, and until when as RFC 3339 UTC, nil
+// when not limited or the end is not known (ADR 0046).
+func limitJSON(r ratelimit.Reading, now time.Time) (bool, any) {
+	until, limited := r.Limited(now)
+	if !limited || until.IsZero() {
+		return limited, nil
+	}
+	return true, until.UTC().Format(time.RFC3339)
+}
+
+// limitCell is "limited until 17:40", or "limited" when the end is not known; ok is false
+// when r's account is not limited at now.
+func limitCell(r ratelimit.Reading, now time.Time) (string, bool) {
+	until, limited := r.Limited(now)
+	switch {
+	case !limited:
+		return "", false
+	case until.IsZero():
+		return msg.Text("usage.limited", nil), true
+	}
+	return msg.Text("usage.limited_until", map[string]string{"time": clock(until, now)}), true
 }
 
 // windowCell is a window's column of the table: "87%", "0% (reset)" once it started over.
