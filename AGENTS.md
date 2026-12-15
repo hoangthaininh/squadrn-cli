@@ -32,7 +32,8 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
 - One branch and one PR per milestone; never push to main.
 - A PR with a change users can see adds a line under `## [Unreleased]` in CHANGELOG.md.
 - Release often: whenever `[Unreleased]` holds something users should have, as a patch for
-  fixes alone and a minor for anything new or changed. The tag never goes on a feature commit:
+  fixes or `### Compatibility` alone and a minor for anything new or changed. The tag never
+  goes on a feature commit:
   1. `make release` on a clean, current main opens `chore/release-vX.Y.Z` with the PR
      `chore(release): vX.Y.Z`. It picks the version from `[Unreleased]` (`VERSION=` overrides,
      such as an rc), renames that section to `## [X.Y.Z] - <date>`, adds an empty

@@ -1,0 +1,124 @@
+# Keeps the tested agent range current, as Claude Code and Codex ship several releases a week
+# (ADR 0051). Each day it installs the newest release of both, runs scripts/compat-check.sh
+# with them (sync, doctor and plugin validate on a throwaway home, without signing in), and
+# when a newer release passes, opens or updates the pull request that raises max_version in
+# internal/compat/agents.toml and notes it in CHANGELOG.md. A release at the ceiling or a
+# failed check opens no pull request: the run fails, for a person to look at.
+name: agent-compat
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-compat
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      claude: ${{ steps.versions.outputs.claude }}
+      codex: ${{ steps.versions.outputs.codex }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build squadrn
+        run: go build -o "$RUNNER_TEMP/squadrn" ./cmd/squadrn
+
+      # Unpinned on purpose, as in docs-check.yml: the point is the newest release. This job
+      # holds no secret and only reads the repository.
+      - name: Install the newest agents
+        run: | # zizmor: ignore[adhoc-packages]
+          npm install -g --prefix "$RUNNER_TEMP/agents" @anthropic-ai/claude-code@latest @openai/codex@latest
+          echo "$RUNNER_TEMP/agents/bin" >>"$GITHUB_PATH"
+
+      - name: Check squadrn with them
+        run: bash scripts/compat-check.sh "$RUNNER_TEMP/squadrn"
+
+      - name: Read their versions
+        id: versions
+        run: |
+          claude=$(claude --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          codex=$(codex --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          echo "claude=$claude" >>"$GITHUB_OUTPUT"
+          echo "codex=$codex" >>"$GITHUB_OUTPUT"
+
+  # Runs only the repository's own code, after the agents passed; the job that ran npm code
+  # never holds a token that can write.
+  pull-request:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the branch
+      pull-requests: write # the pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Raise the tested range
+        id: bump
+        env:
+          CLAUDE: ${{ needs.check.outputs.claude }}
+          CODEX: ${{ needs.check.outputs.codex }}
+        run: |
+          go build -o "$RUNNER_TEMP/compatbump" ./tools/compatbump
+          title=()
+          for pair in "claude:$CLAUDE:Claude Code" "codex:$CODEX:Codex"; do
+            IFS=: read -r agent version name <<<"$pair"
+            old=$("$RUNNER_TEMP/compatbump" -agent "$agent" -version "$version")
+            if [ -n "$old" ]; then title+=("$name $version"); echo "$name: $old -> $version"; fi
+          done
+          if [ ${#title[@]} -eq 0 ]; then echo "nothing newer"; echo "changed=false" >>"$GITHUB_OUTPUT"; exit 0; fi
+          joined=$(printf '%s and ' "${title[@]}"); joined=${joined% and }
+          echo "changed=true" >>"$GITHUB_OUTPUT"
+          echo "title=chore(compat): test with $joined" >>"$GITHUB_OUTPUT"
+
+      # COMPAT_PR_TOKEN, a fine-grained token with Contents and Pull requests write on this
+      # repository, lets ci.yml run on the pull request: GitHub starts no workflow for a pull
+      # request opened with GITHUB_TOKEN. Without it, close and reopen the pull request to
+      # start the checks.
+      - name: Open or update the pull request
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.COMPAT_PR_TOKEN || github.token }}
+          TITLE: ${{ steps.bump.outputs.title }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          branch=chore/agent-compat
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The same change as the open pull request already holds: nothing to push, so the
+          # checks do not run again every day.
+          if git fetch --quiet origin "$branch" 2>/dev/null &&
+            git diff --quiet FETCH_HEAD -- internal/compat/agents.toml CHANGELOG.md; then
+            echo "the pull request already has this change"; exit 0
+          fi
+          git switch --create "$branch"
+          git commit --quiet --all --message "$TITLE"
+          git push --force --quiet "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$branch"
+          body="scripts/compat-check.sh passed with these releases, without signing in: sqd sync, sqd doctor (no agent, plugin or launcher problem) and claude plugin validate. A live session was not run; see ADR 0051. Run: $RUN_URL"
+          number=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --repo "$REPO" --title "$TITLE" --body "$body"
+          else
+            gh pr create --repo "$REPO" --head "$branch" --base main --title "$TITLE" --body "$body"
+          fi
