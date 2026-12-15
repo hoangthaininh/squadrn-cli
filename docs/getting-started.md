@@ -315,8 +315,10 @@ sqd use acme-claude-2 --continue
 
 It switches, then starts `claude --resume` on the new account with the newest transcript of
 this folder from the account used before. Claude Code then says the session belongs to
-another account and offers to copy it to the new one: choose that option to keep the
-conversation. The copy shares its history, including files Claude read, with the new
+another account and offers three choices. Pick **Copy to … and continue** to keep the
+conversation on the new account. Do not pick **Change login**: it signs the new account's
+folder in again, possibly as someone else (see
+[Known limits](troubleshooting.md#known-limits)). The copy shares its history, including files Claude read, with the new
 account's organization, and the original stays with the old account. When `--continue`
 finds no transcript, it says so and the switch stays; `claude --resume` then lists the new
 account's sessions. Codex cannot resume a
