@@ -93,7 +93,6 @@ https://code.claude.com/docs/en/code-review-troubleshooting.md
 https://code.claude.com/docs/en/code-review.md
 https://code.claude.com/docs/en/commands.md
 https://code.claude.com/docs/en/common-workflows.md
-https://code.claude.com/docs/en/communications-kit.md
 https://code.claude.com/docs/en/computer-use.md
 https://code.claude.com/docs/en/context-window.md
 https://code.claude.com/docs/en/corporate-launcher.md

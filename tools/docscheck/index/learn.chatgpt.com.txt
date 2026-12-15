@@ -110,8 +110,9 @@ https://learn.chatgpt.com/docs/feature-maturity.md
 https://learn.chatgpt.com/docs/features.md
 https://learn.chatgpt.com/docs/features/codex-micro.md
 https://learn.chatgpt.com/docs/features/composer-predictions.md
+https://learn.chatgpt.com/docs/features/skydive.md
 https://learn.chatgpt.com/docs/features/voice.md
-https://learn.chatgpt.com/docs/get-started-with-work.md
+https://learn.chatgpt.com/docs/get-started-with-chatgpt.md
 https://learn.chatgpt.com/docs/github-action.md
 https://learn.chatgpt.com/docs/glossary.md
 https://learn.chatgpt.com/docs/hooks.md
@@ -190,12 +191,13 @@ https://learn.chatgpt.com/docs/third-party/github.md
 https://learn.chatgpt.com/docs/third-party/gitlab.md
 https://learn.chatgpt.com/docs/third-party/linear.md
 https://learn.chatgpt.com/docs/third-party/slack.md
-https://learn.chatgpt.com/docs/use-chatgpt.md
+https://learn.chatgpt.com/docs/use-chatgpt-for-work.md
 https://learn.chatgpt.com/docs/visualizations.md
 https://learn.chatgpt.com/docs/web-search.md
 https://learn.chatgpt.com/docs/web.md
 https://learn.chatgpt.com/docs/webmcp.md
 https://learn.chatgpt.com/docs/whats-new.md
+https://learn.chatgpt.com/docs/whats-new/chat-and-work.md
 https://learn.chatgpt.com/docs/whats-new/devday-2026.md
 https://learn.chatgpt.com/docs/whats-new/dots-october-28-2026.md
 https://learn.chatgpt.com/docs/whats-new/dots-october-9-2026.md
