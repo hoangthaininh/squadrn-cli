@@ -1,11 +1,11 @@
 # A release newer than the tested range but below the ceiling, as an agent that updated
 # itself after install, syncs without --force, and doctor reports it as info with exit 0.
 fresh
-env FAKE_CLAUDE_VERSION=2.1.347
+env FAKE_CLAUDE_VERSION=$CLAUDE_NEWER
 exec sqd sync --yes
 stdout '^Applied \d+ changes\.$'
 ! stderr .
 
 exec sqd doctor
-stdout '^  info +claude +version 2\.1\.347 \(tested up to 2\.1\.346, accepted below 2\.2\.0\)$'
+stdout '^  info +claude +version '${CLAUDE_NEWER@R}' \(tested up to '${CLAUDE_MAX@R}', accepted below '${CLAUDE_CEILING@R}'\)$'
 stdout '^All checks passed\.$'

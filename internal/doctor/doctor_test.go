@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/compat"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
@@ -251,7 +253,10 @@ func TestRun_HealthyMachinePasses(t *testing.T) {
 // A newer release below the ceiling is an info line, not a problem (ADR 0032).
 func TestRun_AcceptedVersionIsInfo(t *testing.T) {
 	f := newFixture(t)
-	checks := f.run(t, "CLAUDE_VERSION=2.1.347")
+	claude, _ := compat.For("claude")
+	hi, _ := compat.ParseVersion(claude.MaxVersion)
+	newer := fmt.Sprintf("%d.%d.%d", hi.Major, hi.Minor, hi.Patch+1)
+	checks := f.run(t, "CLAUDE_VERSION="+newer)
 	if Failed(checks) {
 		t.Fatalf("an accepted version is a problem:\n%s", dump(checks))
 	}
@@ -260,7 +265,7 @@ func TestRun_AcceptedVersionIsInfo(t *testing.T) {
 			t.Errorf("unexpected problem %s: %s", c.Code, c.Message)
 		}
 	}
-	want := "machine | info | claude | version 2.1.347 (tested up to 2.1.346, accepted below 2.2.0)"
+	want := fmt.Sprintf("machine | info | claude | version %s (tested up to %s, accepted below %s)", newer, claude.MaxVersion, claude.Ceiling)
 	if got := dump(checks); !strings.Contains(got, want) {
 		t.Errorf("missing %q in\n%s", want, got)
 	}
