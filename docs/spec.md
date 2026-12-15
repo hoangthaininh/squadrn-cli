@@ -1705,7 +1705,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `init.template_created` | `Created a profile from the template in {dir} and committed it.` | Sau khi `init` ghi và commit hồ sơ mẫu (ADR-0030) |
 | `init.seeded` | `{url} is empty, so the template profile was committed in {dir}; push it to share it.` | `init --profile` với repo rỗng (ADR-0030) |
 | `account.console_shared` | `{other} and {name} sign in to the Claude Console without an API key; they share one login` | Cảnh báo của `account add` cho account Claude Console thứ hai không dùng API key |
-| `purge.logout_first` | `The folder holds the sign-in of {account}; to sign it out first, run:` | Trước câu hỏi của `account purge`, kèm lệnh đăng xuất của agent với đúng thư mục account, vì account không còn trong hồ sơ nên `sqd account logout` không dùng được (ADR-0031) |
+| `purge.logout_first` | `The folder holds the sign-in of {account}; to sign it out first, run:` | Trước câu hỏi của `account purge`, kèm lệnh đăng xuất của agent với đúng thư mục account, vì account không còn trong hồ sơ nên `sqd account logout` không dùng được (ADR-0031). Bỏ dòng này khi agent trả lời là thư mục đã đăng xuất; thiếu agent, lỗi hay hết giờ chờ thì vẫn in |
 | `workspace.nested` | `{dir} is inside workspace {outer}; from now on it belongs to {name}.` | `workspace add` với thư mục nằm trong workspace khác |
 | `login.done` | `{account} is signed in with {method}.` | Sau `account login` |
 | `logout.done` | `{account} is signed out.` | Sau `account logout` thành công (ADR-0038) |

@@ -22,6 +22,12 @@ breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- `sqd account purge` tells you to sign the account out first only while its agent reports
+  it signed in; after `claude auth logout` or `codex logout` it goes straight to the
+  deletion.
+
 ## [0.1.0-rc.5] - 2026-12-14
 
 ### Added
