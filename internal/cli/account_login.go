@@ -240,8 +240,10 @@ func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) err
 		dir := agent.AccountDir(m.Dirs, acct)
 		shown = append(shown, p.Path(dir))
 		folders = append(folders, dir)
-		p.Line(msg.Text("purge.logout_first", map[string]string{"account": name}))
-		p.Line("  " + logoutCommand(p, acct.Agent, dir))
+		if a.maySignIn(ctx, &m, acct) {
+			p.Line(msg.Text("purge.logout_first", map[string]string{"account": name}))
+			p.Line("  " + logoutCommand(p, acct.Agent, dir))
+		}
 	}
 	if dryRun {
 		for _, dir := range shown {
@@ -281,4 +283,28 @@ func logoutCommand(p *ui.Printer, ag profile.Agent, dir string) string {
 		return msg.Text("purge.logout.codex", map[string]string{"dir": shown})
 	}
 	return msg.Text("purge.logout.claude", map[string]string{"dir": shown})
+}
+
+// maySignIn reports whether the folder of acct may still hold a sign-in, so that purge
+// says how to sign it out first: on macOS Claude Code keeps it in the Keychain, which
+// deleting the folder leaves behind. Only an answer of the agent that it is signed out
+// skips the hint; a missing agent, an error or no answer in time keeps it.
+func (a *app) maySignIn(ctx context.Context, m *workspace.Machine, acct profile.Account) bool {
+	if m.Host.Binary == "" {
+		home, err := xdg.Home(a.getenv)
+		if err != nil {
+			return true
+		}
+		if m.Host, err = a.host(home, m.Dirs); err != nil {
+			return true
+		}
+	}
+	ad := m.Adapters()[0]
+	if acct.Agent == profile.AgentCodex {
+		ad = m.Adapters()[1]
+	}
+	ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
+	defer cancel()
+	st, err := ad.Status(ctx, acct)
+	return err != nil || st.LoggedIn
 }

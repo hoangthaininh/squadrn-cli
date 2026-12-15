@@ -173,16 +173,18 @@ HELP
 		echo "CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR-unset} CODEX_HOME=${CODEX_HOME-unset} ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY-unset}"
 		exit "${FAKE_LOGIN_EXIT:-0}" ;;
 	"claude auth status")
-		# Signed in to the account folder it was started for; FAKE_AUTH_METHOD overrides how.
-		printf '{"loggedIn": true, "authMethod": "%s", "email": "%s", "configDirectory": "%s", "apiKeySource": "sk-ant-fake-key-from-status"}\n' \
-			"${FAKE_AUTH_METHOD:-claude.ai}" "${FAKE_EMAIL:-dev@acme.com}" "$CLAUDE_CONFIG_DIR"
+		# Signed in to the account folder it was started for; FAKE_AUTH_METHOD overrides how,
+		# FAKE_LOGGED_IN=false signs it out.
+		printf '{"loggedIn": %s, "authMethod": "%s", "email": "%s", "configDirectory": "%s", "apiKeySource": "sk-ant-fake-key-from-status"}\n' \
+			"${FAKE_LOGGED_IN:-true}" "${FAKE_AUTH_METHOD:-claude.ai}" "${FAKE_EMAIL:-dev@acme.com}" "$CLAUDE_CONFIG_DIR"
 		exit 0 ;;
 	"claude plugin list")
 		echo '[{"id": "squadrn-core@inline", "enabled": true}]'
 		exit 0 ;;
 	"codex login status")
+		# Signed out, codex exits 1: FAKE_CODEX_STATUS_EXIT=1 with FAKE_CODEX_STATUS.
 		echo "${FAKE_CODEX_STATUS:-Logged in using ChatGPT}" >&2
-		exit 0 ;;
+		exit "${FAKE_CODEX_STATUS_EXIT:-0}" ;;
 	"claude daemon stop")
 		# The supervisor of one config folder: FAKE_DAEMON_LOG records each stop.
 		[ -n "${FAKE_DAEMON_LOG:-}" ] && echo "$* CLAUDE_CONFIG_DIR=$CLAUDE_CONFIG_DIR" >> "$FAKE_DAEMON_LOG"
