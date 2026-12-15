@@ -553,3 +553,21 @@ section  = "Emit terminal notifications"
 verified = "2026-12-15"
 hash     = "sha256:bea1fd683ec50daa4da7cf7da6d9d024926e4e853ad4932ad853a00598b0fb3e"
 used_by  = ["notify-limit"]
+
+[[dep]]
+id       = "claude.hooks.async"
+behavior = "A command hook with async true runs in the background without blocking the turn, and can no longer block or return terminalSequence"
+url      = "https://code.claude.com/docs/en/hooks.md"
+section  = "Run hooks in the background"
+verified = "2026-12-15"
+hash     = "sha256:7040bc31116f4d8ac99153e968e9f72aa8500ab675a1bdaa73a69696a57dedbb"
+used_by  = ["track-session"]
+
+[[dep]]
+id       = "claude.hooks.notification"
+behavior = "Notification carries notification_type; permission_prompt and elicitation_dialog fire after about six seconds without typing, idle_prompt about 60 seconds after a response"
+url      = "https://code.claude.com/docs/en/hooks.md"
+section  = "Notification"
+verified = "2026-12-15"
+hash     = "sha256:6a79e7ce0026cfc501ef33fbe8e369b341ecea27f02740d17f9f19f4f87af582"
+used_by  = ["track-session"]

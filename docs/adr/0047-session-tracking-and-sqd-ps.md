@@ -19,15 +19,25 @@ Claude Code documents the hooks this needs (Hooks):
 
 ### The hook
 
-- `track-session`, a new hook of squadrn-core, is registered `async` for the six events.
+- `track-session`, a new hook of squadrn-core, is registered for the six events and
+  `PostToolUse`. It runs `async` on every event but `SessionEnd`, which runs in the
+  foreground with a 5-second timeout: the session is exiting, and the docs do not say a
+  background hook outlives it.
 - It writes one file per session: `~/.local/state/squadrn/sessions/<session_id>.json`, with
   `WriteAtomic`. The file holds these fields:
   - `session_id`, `agent` (`claude`), `workspace`, `account`, `cwd` and `transcript_path`;
   - `state`;
   - `since`, when the state began, and `updated`.
 - `state` is one of:
-  - `working`: after `SessionStart`'s first prompt, or `UserPromptSubmit`;
-  - `waiting`: after `Notification` `permission_prompt` or `elicitation_dialog`;
+  - `idle` right after `SessionStart`;
+  - `working`: after `UserPromptSubmit`, or `PostToolUse` while `waiting`, since a tool
+    ran once the prompt was answered (`PostToolUse` changes nothing else, and only
+    refreshes `updated` once a minute);
+  - `waiting`: after `Notification` `permission_prompt`, `elicitation_dialog` or
+    `elicitation_url_dialog`. Claude Code sends these after about six seconds without
+    typing in that session (Hooks reference, "Notification"), so a session in another tab
+    shows `waiting` six seconds late. `PermissionRequest` fires at once, but also when
+    nobody is asked, as in auto mode, so it is not used;
   - `idle`: after `Stop`, or `Notification` `idle_prompt`;
   - `limited`: after `StopFailure` `rate_limit`;
   - `failed`: after any other `StopFailure`;
@@ -46,12 +56,12 @@ sqd ps [--all] [--json]
 
 - It lists sessions that are not `ended`, newest first, with the columns WORKSPACE,
   ACCOUNT, FOLDER, STATE and SINCE. Folders use `~`.
-- A `limited` row adds the command of ADR 0046: `limited → sqd use acct-b --continue`.
+- A `limited` row adds the command of ADR 0046: `limited, run: sqd use acct-b --continue`.
 - `--all` adds sessions that ended in the last 24 hours.
 - A session that is not `ended`, with no hook event and no change to its transcript for 6
   hours, shows as `stale`: it probably exited without `SessionEnd`.
-- `--json` prints one object per session with the stored fields plus `stale`. Its shape
-  goes in `schema/` like the other JSON outputs.
+- `--json` prints `{"sessions": [...]}`, one object per session with the stored fields plus
+  `stale`; its shape is in the spec's table of JSON outputs, like the others.
 - The exit code is 0, also when no session is listed.
 
 ### Upkeep
@@ -81,4 +91,5 @@ sqd ps [--all] [--json]
 
 ## Status
 
-Accepted.
+Accepted. The implementation added `PostToolUse` to leave `waiting`, runs `SessionEnd`
+in the foreground, and starts a session `idle`; the text above says so.

@@ -1,0 +1,147 @@
+// Package session keeps the state of each Claude Code session squadrn started, one file per
+// session, from the hooks of the core plugin, so sqd ps can list them (ADR 0047). It stores
+// no prompt, message or tool input.
+package session
+
+import (
+	"time"
+)
+
+// State is what a session is doing, as its last hook event tells.
+type State string
+
+// The states of a session (ADR 0047).
+const (
+	Working State = "working" // a prompt is being answered
+	Waiting State = "waiting" // a permission prompt or a form waits for the user
+	Idle    State = "idle"    // the turn ended; the session waits for a prompt
+	Limited State = "limited" // the turn stopped on a rate limit
+	Failed  State = "failed"  // the turn stopped on another API error
+	Ended   State = "ended"   // the session exited
+)
+
+// StaleAfter is how long a session that has not ended may go without a hook event or a
+// change to its transcript before sqd ps calls it stale: it probably exited without
+// SessionEnd, as after kill -9.
+const StaleAfter = 6 * time.Hour
+
+// ShownAfterEnd is how long sqd ps --all lists a session that ended.
+const ShownAfterEnd = 24 * time.Hour
+
+// PruneAfter is how long the file of a session that ended or went stale is kept; sync
+// deletes it after that.
+const PruneAfter = 7 * 24 * time.Hour
+
+// touchAfter is how long the same state may stand before an event writes the file again,
+// so the stale check sees the session is alive without a write on every tool call.
+const touchAfter = time.Minute
+
+// Session is the stored state of one session.
+type Session struct {
+	ID         string    `json:"session_id"`
+	Agent      string    `json:"agent"`
+	Workspace  string    `json:"workspace"` // "" for sqd run --account outside a workspace
+	Account    string    `json:"account"`
+	Cwd        string    `json:"cwd"`
+	Transcript string    `json:"transcript_path"`
+	State      State     `json:"state"`
+	Started    time.Time `json:"started"`
+	Since      time.Time `json:"since"` // when State began
+	Updated    time.Time `json:"updated"`
+}
+
+// Event is the part of a hook input that moves a session from one state to another.
+type Event struct {
+	Name             string // hook_event_name
+	NotificationType string // notification_type, for Notification
+	Error            string // error, for StopFailure
+}
+
+// next is the state ev leads to from old; ok is false when ev does not change the state.
+func next(old State, ev Event) (State, bool) {
+	switch ev.Name {
+	case "SessionStart":
+		return Idle, true
+	case "UserPromptSubmit":
+		return Working, true
+	case "PostToolUse":
+		// A tool ran, so a permission prompt was answered; otherwise nothing changes, and
+		// the event only shows the session is alive.
+		if old == Waiting {
+			return Working, true
+		}
+	case "Notification":
+		switch ev.NotificationType {
+		case "permission_prompt", "elicitation_dialog", "elicitation_url_dialog":
+			return Waiting, true
+		case "idle_prompt":
+			return Idle, true
+		}
+	case "Stop":
+		return Idle, true
+	case "StopFailure":
+		if ev.Error == "rate_limit" {
+			return Limited, true
+		}
+		return Failed, true
+	case "SessionEnd":
+		return Ended, true
+	}
+	return old, false
+}
+
+// Apply is s after ev at now, and whether the file needs writing. s is the zero Session when
+// none is stored; base holds the fields the hook knows from its environment and input. An
+// ended session changes only with SessionStart, so a late event of a background hook does
+// not bring it back.
+func Apply(s Session, stored bool, base Session, ev Event, now time.Time) (Session, bool) {
+	now = now.UTC().Truncate(time.Second)
+	state, changes := next(s.State, ev)
+	if !stored {
+		if !changes {
+			state = Working // a session seen first in the middle of a turn
+		}
+		s = base
+		s.State, s.Started, s.Since, s.Updated = state, now, now, now
+		return s, true
+	}
+	if s.State == Ended && ev.Name != "SessionStart" {
+		return s, false
+	}
+	if base.Cwd != "" {
+		s.Cwd = base.Cwd
+	}
+	if base.Transcript != "" {
+		s.Transcript = base.Transcript
+	}
+	if changes && state != s.State {
+		if s.State == Ended {
+			s.Started = now // resumed with the same id
+		}
+		s.State, s.Since, s.Updated = state, now, now
+		return s, true
+	}
+	if now.Sub(s.Updated) >= touchAfter {
+		s.Updated = now
+		return s, true
+	}
+	return s, false
+}
+
+// LastSign is the last time the session showed it was alive: its last write, or a later
+// change to its transcript. mtime returns a file's modification time, false when it cannot.
+func (s Session) LastSign(mtime func(string) (time.Time, bool)) time.Time {
+	last := s.Updated
+	if s.Transcript != "" {
+		if t, ok := mtime(s.Transcript); ok && t.After(last) {
+			last = t
+		}
+	}
+	return last
+}
+
+// Stale reports whether a session that has not ended has shown no sign of life for
+// StaleAfter at now.
+func (s Session) Stale(now time.Time, mtime func(string) (time.Time, bool)) bool {
+	return s.State != Ended && now.Sub(s.LastSign(mtime)) >= StaleAfter
+}

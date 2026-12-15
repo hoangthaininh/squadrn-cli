@@ -341,7 +341,7 @@ func (a *app) newRootCmd() *cobra.Command {
 	root.AddCommand(a.newVersionCmd(), a.newDoctorCmd(), a.newSyncCmd(), a.newEnvCmd(), a.newRunCmd(), a.newUseCmd(), a.newWhichCmd(), a.newStatuslineCmd(),
 		a.newInitCmd(), a.newProfileCmd(), a.newWorkspaceCmd(), a.newAccountCmd(), a.newIDECmd(), a.newSecretCmd(), a.newSelfCmd(), a.newInternalCmd(),
 		a.newCompletionCmd())
-	root.AddCommand(a.newUsageCmd())
+	root.AddCommand(a.newUsageCmd(), a.newPsCmd())
 	// Every level suggests the same way: "account lst" finds list as "lst" finds nothing else.
 	var near func(*cobra.Command)
 	near = func(c *cobra.Command) {
@@ -382,7 +382,7 @@ var commandGroups = []struct {
 	id, title string
 	names     []string
 }{
-	{"daily", msg.Text("help.group.daily", nil), []string{"run", "use", "which", "doctor", "usage"}},
+	{"daily", msg.Text("help.group.daily", nil), []string{"run", "use", "which", "doctor", "usage", "ps"}},
 	{"setup", msg.Text("help.group.setup", nil), []string{"init", "sync", "profile", "account", "workspace", "ide", "secret"}},
 	{"other", msg.Text("help.group.other", nil), []string{"env", "completion", "version", "self", "help"}},
 }
@@ -593,8 +593,9 @@ func suggestion(cmd *cobra.Command, name string) string {
 		if s == name {
 			continue
 		}
-		// help wins a tie: "helo" is as near to "self" as to "help", and meant help.
-		if nearHelp && levenshtein(lower, help) <= levenshtein(lower, s) {
+		// help wins a tie, "helo" being as near to "self" as to "help", and a prefix of it:
+		// "h" is nearer to "ps", and meant help.
+		if nearHelp && (strings.HasPrefix(help, lower) || levenshtein(lower, help) <= levenshtein(lower, s)) {
 			return help
 		}
 		return s

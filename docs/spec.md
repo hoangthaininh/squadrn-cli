@@ -209,9 +209,10 @@ squadrn-cli/
       codex/                    # adapter Codex
     secret/                     # Ref, Value, Resolver; bốn backend là file trong package (ADR-0019)
     state/                      # manifest, sao lưu, ghi nguyên tử, khóa tiến trình
-    hook/                       # guard-workspace, guard-bash, gate-typecheck, notify-limit
+    hook/                       # guard-workspace, guard-bash, gate-typecheck, notify-limit, track-session
     doctor/                     # kiểm tra offline
     usage/                      # số đo hạn mức statusline ghi lại cho từng account (ADR-0039)
+    session/                    # trạng thái từng phiên Claude Code do hook track-session ghi, cho sqd ps (ADR-0047)
     compat/                     # nhúng agents.toml: khoảng phiên bản agent đã kiểm thử
       compat.go  agents.toml  toolchains.toml
     assets/                     # nhúng plugin lõi
@@ -1161,10 +1162,10 @@ Nhiều người cài Claude Code hay Codex qua trình quản lý phiên bản n
 
 Đầu vào của hook do agent tạo ra, và lệnh bên trong chịu ảnh hưởng trực tiếp của model, kể cả qua prompt injection từ nội dung repo hay trang web. Hook coi đầu vào là không tin cậy:
 
-- stdin đọc tối đa 1 MiB; input không phải JSON được xử lý như khi hook panic: `guard-bash`, `gate-typecheck` và `notify-limit` thoát 0, vì chặn nhầm mọi lệnh khi Claude Code đổi định dạng là lỗi nặng hơn, còn `guard-workspace`, vốn đóng khi lỗi, chặn kèm lý do `hook.bad_input` (ADR-0029). Input quá cỡ cũng vậy, trừ với `guard-bash`: nó chặn với lý do không kiểm được, như lệnh quá dài, để một lệnh độn thêm hơn 1 MiB không lọt qua (ADR-0036);
+- stdin đọc tối đa 1 MiB; input không phải JSON được xử lý như khi hook panic: `guard-bash`, `gate-typecheck`, `notify-limit` và `track-session` thoát 0, vì chặn nhầm mọi lệnh khi Claude Code đổi định dạng là lỗi nặng hơn, còn `guard-workspace`, vốn đóng khi lỗi, chặn kèm lý do `hook.bad_input` (ADR-0029). Input quá cỡ cũng vậy, trừ với `guard-bash`: nó chặn với lý do không kiểm được, như lệnh quá dài, để một lệnh độn thêm hơn 1 MiB không lọt qua (ADR-0036);
 - `guard-workspace` nhận event không có `cwd` thì kiểm thư mục hook đang chạy, là thư mục của phiên; không biết được thư mục nào thì chặn (ADR-0036);
 - lệnh dài quá 64 KiB bị chặn với lý do không kiểm được, vì chi phí phân tích phải có giới hạn và lệnh hợp lệ hiếm khi dài như vậy;
-- mỗi hook có thời hạn cứng qua `context`, độc lập với timeout của Claude Code: 3 giây cho `guard-bash`, 5 giây cho `guard-workspace` và `notify-limit`, thời hạn của lệnh gate cho `gate-typecheck`; `guard-bash` hết hạn thì chặn với lý do không kiểm được, như lệnh quá dài;
+- mỗi hook có thời hạn cứng qua `context`, độc lập với timeout của Claude Code: 3 giây cho `guard-bash`, 5 giây cho `guard-workspace`, `notify-limit` và `track-session`, thời hạn của lệnh gate cho `gate-typecheck`; `guard-bash` hết hạn thì chặn với lý do không kiểm được, như lệnh quá dài;
 - điều hook cho qua nhưng đáng ghi lại (phần lệnh không phân tích được, gate hết hạn hay không chạy được) in ra stderr thành dòng `info:` khi `SQUADRN_LOG_LEVEL` là `info` hoặc `debug`; hook không ghi file nào (ADR-0022).
 
 Giá trị đến từ người dùng, hồ sơ kéo về từ remote hay hệ thống file (tên account, đường dẫn, tham chiếu bí mật, đối số dòng lệnh) không bao giờ được in thô ra terminal: `msg` thay ký tự điều khiển C0 và C1, DEL, UTF-8 hỏng và ký tự đổi chiều văn bản (U+202A đến U+202E, U+2066 đến U+2069) bằng dạng thoát nhìn thấy được (`\n`, `\x1b`, `\u202e`), để một giá trị không thể xóa màn hình, đổi tiêu đề cửa sổ hay giả thêm một dòng `error:` (ADR-0011).
@@ -1216,6 +1217,7 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd which <agent>` | Giải thích shim sẽ làm gì ở thư mục hiện tại: workspace, account (account đang chọn trong pool; dòng `pool` khi pool có hơn một account, ADR-0039), binary thật, biến môi trường, và lý do. Lệnh đầu tiên cần chạy khi agent dùng nhầm account. In một câu lý do rồi bảng hai cột `workspace`, `account`, `binary`, `settings`, `args`, `env`; mã lý do (`reason`) chỉ có trong JSON (ADR-0038); workspace không cho agent là câu trả lời, thoát 0, kèm hai dòng cách sửa: thêm khóa agent vào bảng workspace, hoặc chạy một lần với `SQUADRN_DISABLE=1` (ADR-0015, ADR-0038); thiếu binary agent thì vẫn giải thích, dòng `binary` ghi `(missing)`, rồi báo `dependency.missing`, thoát 4 (ADR-0031) | Không |
 | `sqd statusline` | In một dòng cho statusline của Claude Code: workspace và account đang dùng, đọc từ biến shim đặt; không gọi mạng, không đọc credentials. Dạng `{workspace} ({account})`; thiếu biến thì không in gì; luôn thoát 0, vì Claude Code ẩn dòng của lệnh lỗi (ADR-0015); ẩn khỏi `--help` vì Claude Code gọi nó, vẫn có trang trong `docs/reference` (ADR-0031). Khi JSON phiên trên stdin (tối đa 1 MiB) có `rate_limits`, dòng thêm từng cửa sổ có mặt, như `acme (acme-claude) · 5h 87% ↻14:30 · 7d 41%` (phần trăm làm tròn xuống, giờ reset 5h theo giờ máy); cửa sổ từ `usage_warn` trở lên có dấu `⚠` và màu vàng khi được phép màu, theo `--color`, `NO_COLOR` như với terminal vì Claude Code vẽ màu ANSI; và ghi số đo vào `usage/<account>.json` trong thư mục state, chỉ khi giá trị đổi hay bản cũ đã quá 60 giây; khi một cửa sổ từ `usage_warn` trở lên và pool Claude của workspace (đọc từ bản chụp đã duyệt) có account khác với số đo còn tính (mới, hoặc cửa sổ 5h đã reset), dòng thêm `→ sqd use <account> --continue (12%)` cho account có mức dùng 5h thấp nhất; lỗi nào cũng chỉ bỏ gợi ý (ADR-0039) | Ghi số đo hạn mức trong thư mục state |
 | `sqd usage` | Liệt kê mọi account của hồ sơ đã duyệt với số đo hạn mức gần nhất: cột `ACCOUNT`, `AGENT`, `5H`, `7D`, `RESETS` (giờ reset 5h; account đang bị đánh dấu thì `limited until <giờ>` hay `limited`, ADR-0046), `OBSERVED` (bao lâu trước, kèm `stale` khi cũ hơn 5 giờ); cửa sổ đã qua `resets_at` hiện `0% (reset)`; account Codex và account chưa có số đo hiện `no reading`. Không gọi mạng, không đọc credentials; số đo chỉ mới bằng phiên gần nhất của account (ADR-0039) | Không |
+| `sqd ps [--all]` | Liệt kê phiên Claude Code trên account của squadrn mà `track-session` ghi lại, mới nhất trước: cột `WORKSPACE`, `ACCOUNT`, `FOLDER`, `STATE`, `SINCE`. Mặc định là phiên chưa `ended`; `--all` thêm phiên kết thúc trong 24 giờ. Phiên chưa kết thúc mà 6 giờ không có sự kiện hook hay thay đổi transcript hiện `stale`; phiên `limited` kèm `sqd use <account> --continue` theo quy tắc xếp hạng của ADR-0046. Không có phiên thì in `ps.none` và thoát 0 (ADR-0047) | Không |
 | `sqd ide vscode install \| status \| uninstall` | Tùy chọn: trỏ setting claudeCode.claudeProcessWrapper của VS Code, Insiders, VSCodium, Cursor và Windsurf tới liên kết `claude-ide` trong thư mục shim, để agent do extension khởi động dùng đúng account; chỉ sửa file settings đã có, giữ chú thích, không ghi đè giá trị người dùng tự đặt, ghi manifest theo khóa; `uninstall` chỉ gỡ giá trị còn đúng như squadrn đã ghi (ADR-0024) | Có, khi install hoặc uninstall |
 
 Không có lệnh xóa workspace hay account khỏi hồ sơ: hồ sơ là khai báo, người dùng sửa `squadrn.toml` rồi chạy `sync` để máy hội tụ theo (ADR-0008). Không có lệnh tự cập nhật: cập nhật bằng Homebrew hoặc chạy lại trình cài, cả hai đều kiểm chữ ký.
@@ -1464,6 +1466,7 @@ Mọi khóa JSON dùng snake\_case, thống nhất với khóa TOML.
 | `ide vscode status` | `editors`: mảng `{editor, file, value, squadrn, readable}`; `value` là giá trị setting hoặc `null`; `readable` là `false` khi file không đọc được, để phân biệt với setting chưa đặt (ADR-0031) |
 | `secret check` | `secrets`: mảng `{ref, account, ok}` |
 | `usage` | `usage_warn`; `accounts`: mảng `{name, agent, observed_at, fresh, five_hour, seven_day, limited, limited_until}` theo tên account; `limited` là `true` khi account đang bị `notify-limit` đánh dấu, `limited_until` là thời điểm RFC 3339 UTC hết đánh dấu hoặc `null` khi không bị đánh dấu hay không rõ (ADR-0046); `observed_at` là thời điểm RFC 3339 UTC hoặc `null` khi chưa có số đo (luôn `null` với Codex); `fresh` là `false` khi số đo cũ hơn 5 giờ; mỗi cửa sổ là `null` hoặc `{used_percent, resets_at, reset}`, `used_percent` là 0 khi `reset` là `true` vì `resets_at` đã qua (ADR-0039) |
+| `ps` | `sessions`: mảng `{session_id, agent, workspace, account, cwd, transcript_path, state, stale, started, since, updated}` mới nhất trước; `workspace` và `transcript_path` là `null` khi không có; `state` là `working`, `waiting`, `idle`, `limited`, `failed` hoặc `ended`; `stale` là `true` khi phiên chưa kết thúc mà 6 giờ không có dấu hiệu; thời điểm theo RFC 3339 UTC (ADR-0047) |
 | `use` | Liệt kê: `workspace`, `accounts`: mảng `{agent, account, in_use, default, five_hour, seven_day, limited, limited_until}`, cửa sổ, `limited` và `limited_until` như của `usage`. Đổi: `workspace`, `agent`, `account`, `previous`. `--reset`: `workspace`, `accounts` ánh xạ agent sang account mặc định (ADR-0039) |
 | `which` | agent, workspace, account, pool, picked\_by, real\_binary, env, args, settings\_file, reason; reason là workspace, outside\_workspace, disabled hoặc not\_allowed; real\_binary là `null` và binary\_found là `false` khi thiếu binary (ADR-0031); workspace, account, settings\_file là `null` khi không có; args là đối số shim chèn (ADR-0015); picked\_by là `default`, `use`, `least_used`, `no_reading` hoặc `all_limited`, `null` khi không có account (ADR-0046); bảng chữ có hàng `picked` khi pool có hơn một account |
 
@@ -1655,6 +1658,8 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `usage.observed.stale` | `{when}, stale` | Số đo cũ hơn 5 giờ trong `sqd usage` |
 | `usage.limited_until` | `limited until {time}` | Account bị `notify-limit` đánh dấu, trong `sqd usage`, `sqd use` và statusline; `usage.limited` (`limited`) khi không rõ giờ hết (ADR-0046) |
 | `hook.limit.five_hour` | `{account} hit its 5-hour limit` | Đầu thông báo của `notify-limit`; `hook.limit.seven_day` và `hook.limit.unknown` (`{account} hit a usage limit`) cho cửa sổ 7 ngày và khi không rõ; theo sau là ` until {time}` khi biết giờ reset và ` · sqd use {account} --continue` khi pool còn account khác (ADR-0046) |
+| `ps.none` | `No open sessions. A session shows here once it runs on a squadrn account.` | `sqd ps` khi không có phiên nào để liệt kê (ADR-0047) |
+| `ps.limited_switch` | `limited, run: sqd use {account} --continue` | Cột `STATE` của phiên `limited` trong `sqd ps` khi pool còn account khác (ADR-0047) |
 | `config.problem.percent` | `must be a whole number from 1 to 100` | Lý do của `config.invalid` cho `usage_warn` sai |
 | `doctor.statusline.other` | `account {accounts} runs its own statusLine, so sqd usage has no readings for it` (một account), `accounts {accounts} run their own statusLine, so sqd usage has no readings for them` (nhiều account) | Một dòng `info` của `doctor` cho mọi account có statusLine của người dùng (ADR-0039, ADR-0042) |
 | `apply.replaced` | `{path} was changed outside squadrn; it is regenerated and the old file kept in a backup` | Cảnh báo của `sync` khi sinh lại file do squadrn sinh mà người dùng đã sửa (ADR-0021) |
@@ -1881,13 +1886,14 @@ Mặc định của Claude Code an toàn nhưng viết cho người dùng bất 
 | MCP | Không có | Chỉ khai báo trong subagent cần nó | Không đưa mô tả công cụ vào context chính |
 | Code intelligence, statusline | Không có | Code intelligence khuyến nghị trong README; `sync` đề nghị khóa `statusLine` chạy `sqd statusline` (workspace, account, hạn mức 5h và 7d), không ghi đè statusLine của người dùng (ADR-0039) | Số đo hạn mức chỉ có từ statusline |
 
-**Hook trong plugin lõi.** Bốn hook, đều là lệnh `squadrn internal hook <tên>` viết bằng Go, đọc JSON từ stdin. Tên theo mẫu `<vai-trò>-<đối-tượng>`: `guard` chặn một hành động, `gate` chặn việc kết thúc, `notify` báo cho người dùng mà không đổi gì của phiên. Định dạng mã và quy tắc riêng của từng framework, như bảo vệ thư mục migration, thuộc settings của từng dự án, không thuộc plugin lõi.
+**Hook trong plugin lõi.** Năm hook, đều là lệnh `squadrn internal hook <tên>` viết bằng Go, đọc JSON từ stdin. Tên theo mẫu `<vai-trò>-<đối-tượng>`: `guard` chặn một hành động, `gate` chặn việc kết thúc, `notify` báo cho người dùng mà không đổi gì của phiên, `track` ghi lại phiên đang làm gì. Định dạng mã và quy tắc riêng của từng framework, như bảo vệ thư mục migration, thuộc settings của từng dự án, không thuộc plugin lõi.
 
 | Sự kiện | Hook | Việc làm |
 | --- | --- | --- |
 | `PreToolUse` trên `Bash` | `guard-bash` | Chặn lệnh phá hủy (xóa đệ quy `/` hoặc `~`, force push, tải về rồi đưa thẳng vào shell) bằng mã thoát 2, kèm lý do |
 | `Stop` | `gate-typecheck` | Không cho kết thúc khi lệnh gate của workspace còn lỗi; kiểm `stop_hook_active` để tránh vòng lặp |
 | `StopFailure` với matcher `rate_limit` | `notify-limit` | Đánh dấu account của phiên `limited` trong kho số đo tới giờ reset của cửa sổ đầy (không rõ thì tối đa 5 giờ), trả `terminalSequence` là thông báo desktop theo terminal (OSC 99 Kitty, OSC 777 Ghostty và Warp, OSC 9 iTerm2, WezTerm và Windows Terminal, BEL nơi khác) nêu account tiếp theo của pool theo quy tắc xếp hạng; không chạy `async` vì `terminalSequence` cần thế; luôn thoát 0, không đổi account hay mở lại phiên (ADR-0046) |
+| `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Notification` (`permission_prompt`, `idle_prompt`, `elicitation_dialog`, `elicitation_url_dialog`), `Stop`, `StopFailure`, `SessionEnd` | `track-session` | Ghi trạng thái phiên (`working`, `waiting`, `idle`, `limited`, `failed`, `ended`) vào `~/.local/state/squadrn/sessions/<session_id>.json`, chỉ khi `session_id` là UUID và phiên chạy trên account của squadrn; không lưu prompt, tin nhắn hay đầu vào công cụ; chạy `async`, trừ `SessionEnd` chạy thường với timeout 5 giây; không in gì, luôn thoát 0; thiếu binary thì thoát 0 im lặng (ADR-0047) |
 | `UserPromptSubmit` | `guard-workspace` | Chặn mọi prompt của phiên chạy trong thư mục thuộc workspace khác workspace của phiên, bằng mã thoát 2 với lý do `launch.wrong_workspace` (INV-10, ADR-0016) |
 
 Hook là lưới an toàn chống thao tác nhầm, không phải ranh giới bảo mật: một lệnh cố tình né mẫu (qua biến, `bash -c`, script trung gian) vẫn có thể lọt. Ranh giới thật là sandbox, quy tắc chặn của Claude Code và bảo vệ nhánh phía server. `gate-typecheck` chỉ chạy `[workspace.<tên>.gate].command`, không có thì không chạy gì (ADR-0029); với monorepo lớn, nên chỉ định lệnh typecheck theo package thay vì toàn repo, vì cổng chạy ở mọi lượt. Toàn bộ test để CI lo.
@@ -1978,14 +1984,29 @@ internal/assets/plugins/squadrn-core/
     "PreToolUse": [
       { "matcher": "Bash", "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 2; }; exec {{.Binary}} internal hook guard-bash" }] }
     ],
+    "PostToolUse": [
+      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || exit 0; exec {{.Binary}} internal hook track-session", "async": true, "timeout": 10 }] }
+    ],
+    "Notification": [
+      { "matcher": "permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog", "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || exit 0; exec {{.Binary}} internal hook track-session", "async": true, "timeout": 10 }] }
+    ],
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || exit 0; exec {{.Binary}} internal hook track-session", "async": true, "timeout": 10 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || exit 0; exec {{.Binary}} internal hook track-session", "timeout": 5 }] }
+    ],
     "StopFailure": [
-      { "matcher": "rate_limit", "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 0; }; exec {{.Binary}} internal hook notify-limit", "timeout": 10 }] }
+      { "matcher": "rate_limit", "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 0; }; exec {{.Binary}} internal hook notify-limit", "timeout": 10 }] },
+      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || exit 0; exec {{.Binary}} internal hook track-session", "async": true, "timeout": 10 }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 0; }; exec {{.Binary}} internal hook gate-typecheck", "timeout": 180 }] }
+      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 0; }; exec {{.Binary}} internal hook gate-typecheck", "timeout": 180 }] },
+      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || exit 0; exec {{.Binary}} internal hook track-session", "async": true, "timeout": 10 }] }
     ],
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 2; }; exec {{.Binary}} internal hook guard-workspace" }] }
+      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 2; }; exec {{.Binary}} internal hook guard-workspace" }] },
+      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || exit 0; exec {{.Binary}} internal hook track-session", "async": true, "timeout": 10 }] }
     ]
   }
 }
@@ -2401,6 +2422,8 @@ used_by  = ["sync", "env", "doctor"]
 | `claude.statusline.rate-limits` | `rate_limits.five_hour` và `seven_day` trên stdin của statusline: `used_percentage` từ 0 đến 100, `resets_at` theo giây epoch, chỉ có với gói claude.ai và sau phản hồi đầu tiên (ADR-0039) | Customize your status line |
 | `claude.hooks.stop-failure` | `StopFailure` chạy thay `Stop` khi lượt kết thúc vì lỗi API; trường `error` là `rate_limit` khi hết hạn mức và là thứ matcher lọc (ADR-0046) | Hooks reference |
 | `claude.hooks.terminal-sequence` | Hook không `async` trả `terminalSequence`; Claude Code tự ghi chuỗi OSC 9, 99, 777 hay BEL trong danh sách cho phép, cả với `StopFailure` (ADR-0046) | Hooks reference |
+| `claude.hooks.async` | Hook command có `async: true` chạy nền, không chặn lượt; khi đó không chặn được và không trả `terminalSequence` (ADR-0047) | Hooks reference |
+| `claude.hooks.notification` | `Notification` có `notification_type`; `permission_prompt` và `elicitation_dialog` đến sau khoảng sáu giây không gõ, `idle_prompt` khoảng 60 giây sau phản hồi (ADR-0047) | Hooks reference |
 | `claude.process-wrapper` | Hợp đồng launcher, những tiến trình được bọc, phiên bản tối thiểu | Corporate launcher |
 | `claude.agent-view` | Supervisor theo thư mục cấu hình, daemon stop --any | Agent view |
 | `claude.cross-session` | SendMessage, ListAgents, crossSessionInbound | Cross-session messaging |

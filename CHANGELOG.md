@@ -33,6 +33,11 @@ breaking changes.
   with the most room by the status line readings, never a limited one; `sqd use <account>`
   still wins until `sqd use --reset`. `sqd which` shows how the account was picked
   (`picked` row, `picked_by` in `--json`). squadrn before 0.2.0 refuses the key.
+- `sqd ps` lists the Claude Code sessions of your accounts and what each one is doing:
+  `working`, `waiting` for a permission answer, `idle`, `limited` (with the account to
+  switch to), `failed` or `stale`. `--all` adds sessions that ended in the last day, and
+  `--json` prints them for scripts. Only the state, folder and account are recorded, never
+  a prompt; `sqd sync` deletes records older than a week.
 
 ## [0.1.0] - 2026-12-15
 
