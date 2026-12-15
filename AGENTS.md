@@ -31,12 +31,15 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
   Personal files (`settings.local.json`, worktrees) stay untracked.
 - One branch and one PR per milestone; never push to main.
 - A PR with a change users can see adds a line under `## [Unreleased]` in CHANGELOG.md.
-- Releases (rc or stable) take two steps, and the tag never goes on a feature commit:
-  1. A branch `chore/release-vX.Y.Z` with a PR titled `chore(release): vX.Y.Z`. It renames
-     `[Unreleased]` to `## [X.Y.Z] - <date>`, adds an empty `[Unreleased]` and updates the
-     compare links. Merge it.
-  2. An annotated tag `vX.Y.Z` on that merge commit, pushed to start `release.yml`. Its
-     preflight refuses any other commit and any changelog without the section.
+- Release often: whenever `[Unreleased]` holds something users should have, as a patch for
+  fixes alone and a minor for anything new or changed. The tag never goes on a feature commit:
+  1. `make release` on a clean, current main opens `chore/release-vX.Y.Z` with the PR
+     `chore(release): vX.Y.Z`. It picks the version from `[Unreleased]` (`VERSION=` overrides,
+     such as an rc), renames that section to `## [X.Y.Z] - <date>`, adds an empty
+     `[Unreleased]` and updates the compare links.
+  2. Merging the PR is the only manual step. `release-tag.yml` puts the annotated tag on the
+     merge commit and runs `release.yml`, whose preflight refuses any other commit and any
+     changelog without the section.
 
 ## When the spec is wrong, incomplete or outdated
 Prefer the better solution, and classify every departure from the spec:

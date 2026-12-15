@@ -45,6 +45,7 @@ make check
 | `make build` | Snapshot builds for darwin and linux, amd64 and arm64. |
 | `make snapshot` | The whole release into `dist/` (archives, checksums, SBOMs, the Homebrew cask), unsigned and published nowhere. |
 | `make release-notes TAG=v0.1.0` | Prints the top of the release notes `release.yml` builds for the tag. |
+| `make release` | Maintainers: opens the pull request of the next release from `[Unreleased]` (`VERSION=` picks one). Merging it tags the merge commit and starts the release. |
 | `make docscheck` | Compares the Claude Code and Codex docs sections squadrn depends on with the live docs. Needs the network. |
 | `make install-local` | Installs your build and an `sqd` link next to it. |
 | `make eval` | The core plugin's eval suite. It runs real model sessions and is billed. |

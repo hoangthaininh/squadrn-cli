@@ -9,6 +9,8 @@ name: release
 on:
   push:
     tags: ["v*"]
+  # release-tag.yml runs it on the tag it creates, since that push starts no workflow.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,7 +31,9 @@ jobs:
         id: tag
         env:
           TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
         run: |
+          [ "$REF_TYPE" = tag ] || { echo "::error::run release.yml on a tag, not the branch $TAG"; exit 1; }
           case "$TAG" in
           *[!0-9A-Za-z.+-]*) echo "::error::$TAG is not a release version"; exit 1 ;;
           v[0-9]*.[0-9]*.[0-9]*) ;;
