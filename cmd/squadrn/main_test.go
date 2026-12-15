@@ -18,6 +18,7 @@ import (
 	"github.com/rogpeppe/go-internal/testscript"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/cli"
+	"github.com/hoangthaininh/squadrn-cli/internal/compat"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
 )
 
@@ -46,12 +47,35 @@ func TestScript(t *testing.T) {
 		t.Cleanup(func() { gatherCoverage(t, dir) })
 	}
 	testscript.Run(t, testscript.Params{
-		Dir: filepath.Join("..", "..", "testdata", "script"),
+		Dir:   filepath.Join("..", "..", "testdata", "script"),
+		Setup: setupRanges,
 		Cmds: map[string]func(*testscript.TestScript, bool, []string){
 			"machine": cmdMachine, "fresh": cmdFresh, "holdlock": cmdHoldLock, "snapshot": cmdSnapshot,
 			"approve": cmdApprove,
 		},
 	})
+}
+
+// setupRanges gives scripts the tested range of each agent from agents.toml, so raising
+// max_version (agent-compat.yml, ADR 0051) changes no script: $CLAUDE_MIN, $CLAUDE_MAX,
+// $CLAUDE_CEILING, the same for CODEX, and $CLAUDE_NEWER, a release past the range and below
+// the ceiling.
+func setupRanges(env *testscript.Env) error {
+	for _, name := range []string{"claude", "codex"} {
+		a, _ := compat.For(name)
+		prefix := strings.ToUpper(name)
+		env.Setenv(prefix+"_MIN", a.MinVersion)
+		env.Setenv(prefix+"_MAX", a.MaxVersion)
+		env.Setenv(prefix+"_CEILING", a.Ceiling)
+		env.Setenv(prefix+"_NEWER", nextPatch(a.MaxVersion))
+	}
+	return nil
+}
+
+// nextPatch is v with its patch number raised by one.
+func nextPatch(v string) string {
+	p, _ := compat.ParseVersion(v)
+	return fmt.Sprintf("%d.%d.%d", p.Major, p.Minor, p.Patch+1)
 }
 
 // machineProfile is the profile of the machine scripts get from the machine command.
@@ -350,8 +374,10 @@ func TestVersion_PrintsLdflagsValues(t *testing.T) {
 	}
 
 	// A release build outside Homebrew's Cellar came from the install script.
-	tested := "Tested with Claude Code 2.1.293 to 2.1.346 and Codex 0.171.0 to 0.177.4\n" +
-		"Accepts Claude Code below 2.2.0 and Codex below 0.182.0\n"
+	claude, _ := compat.For("claude")
+	codex, _ := compat.For("codex")
+	tested := fmt.Sprintf("Tested with Claude Code %s to %s and Codex %s to %s\n", claude.MinVersion, claude.MaxVersion, codex.MinVersion, codex.MaxVersion) +
+		fmt.Sprintf("Accepts Claude Code below %s and Codex below %s\n", claude.Ceiling, codex.Ceiling)
 	want := "squadrn 1.2.3 (abc1234, built 2026-12-04T10:00:00Z)\n" + tested +
 		"Update with: curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh\n"
 	if string(out) != want {

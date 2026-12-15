@@ -1,6 +1,7 @@
 package compat
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -141,7 +142,9 @@ func TestAgent_Fit(t *testing.T) {
 		t.Errorf("Fit without a ceiling = %d, want FitUnreadable", got)
 	}
 	codex, _ := For("codex")
-	for v, want := range map[string]Fit{"0.177.4": FitTested, "0.178.0": FitAccepted, "0.181.3": FitAccepted, "0.182.0": FitNewer, "0.170.9": FitOlder} {
+	hi, _ := ParseVersion(codex.MaxVersion)
+	newer := fmt.Sprintf("%d.%d.%d", hi.Major, hi.Minor, hi.Patch+1)
+	for v, want := range map[string]Fit{codex.MaxVersion: FitTested, newer: FitAccepted, codex.Ceiling: FitNewer, "0.170.9": FitOlder} {
 		if got := codex.Fit(v); got != want {
 			t.Errorf("codex Fit(%q) = %d, want %d", v, got, want)
 		}
