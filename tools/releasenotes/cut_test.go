@@ -15,6 +15,7 @@ func TestNextVersion(t *testing.T) {
 	}{
 		{"fixes only", "### Fixed\n\n- a bug\n", tags, "v0.2.1"},
 		{"security only", "### Security\n\n- a hole\n", tags, "v0.2.1"},
+		{"compatibility only", "### Compatibility\n\n- Tested with Claude Code 2.1.350.\n", tags, "v0.2.1"},
 		{"added", "### Added\n\n- a flag\n", tags, "v0.3.0"},
 		{"changed", "### Fixed\n- x\n### Changed\n- y\n", tags, "v0.3.0"},
 		{"breaking before 1.0", "### Fixed\n- `--foo` renamed (breaking)\n", tags, "v0.3.0"},

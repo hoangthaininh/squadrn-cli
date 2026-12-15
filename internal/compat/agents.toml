@@ -12,7 +12,8 @@
 [claude]
 install_url = "https://code.claude.com/docs/en/setup"
 # 2.1.293 is the first release that supports the three models the haiku, sonnet and opus
-# aliases point to; 2.1.346 is the newest release checked on a real machine.
+# aliases point to. max_version is the newest release that passed scripts/compat-check.sh,
+# which agent-compat.yml raises each day, or a check on a real machine (ADR 0051).
 min_version = "2.1.293"
 max_version = "2.1.346"
 ceiling = "2.2.0"
@@ -45,7 +46,8 @@ advisor = ["fable", "opus", "sonnet"]                # what advisorModel takes
 
 [codex]
 install_url = "https://learn.chatgpt.com/docs/codex/cli"
-# The releases checked on a real machine: 0.171.0, 0.173.0 and 0.177.4 on macOS, 0.174.0 in Docker.
+# Checked on a real machine: 0.171.0, 0.173.0 and 0.177.4 on macOS, 0.174.0 in Docker.
+# max_version moves with agent-compat.yml as for claude (ADR 0051).
 min_version = "0.171.0"
 max_version = "0.177.4"
 # Codex 0.x gives most releases a new minor number, so the ceiling sits five minors ahead.
