@@ -364,6 +364,20 @@ not have. `init` said to install `bwrap`, a program and not a package. The scrip
 command of the machine's package manager: `sudo apt-get install bubblewrap socat` on Ubuntu.
 After running it, `doctor` passed the sandbox check.
 
+## Not yet checked at v0.1.0
+
+The spec asks for every item of "Việc cần xác minh" to run on Fedora and a Mac mini before
+v0.1.0. The maintainer chose to release v0.1.0 without these, which are still open:
+
+- **Fedora on a real machine.** A clean Ubuntu 24.04 container passed (above); Fedora,
+  SELinux and `dnf` installs were not run.
+- **Inside a live session.** The core plugin in `/context`, a hook blocking inside a session,
+  and the gate running were checked by feeding hook input by hand, not in a session.
+- **Codex with a signed-in account.** `codex` ran through the shim, but no Codex account was
+  signed in, so `codex login status` through squadrn and Codex's keyring were not checked.
+
+Report anything these turn up as a bug; a patch release will carry the fixes.
+
 ## Appendix: the report of `scripts/verify-assumptions.sh`
 
 Run with `bash scripts/verify-assumptions.sh`, spending no tokens. Machine-specific paths are
