@@ -106,17 +106,18 @@ jobs:
           branch=chore/agent-compat
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # The same change as the open pull request already holds: nothing to push, so the
-          # checks do not run again every day.
-          if git fetch --quiet origin "$branch" 2>/dev/null &&
+          number=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')
+          # An open pull request that already holds this change: nothing to push, so its checks
+          # do not run again every day. Without an open one, the branch is pushed and the pull
+          # request opened even when the branch is already there, as after a failed run.
+          if [ -n "$number" ] && git fetch --quiet origin "$branch" 2>/dev/null &&
             git diff --quiet FETCH_HEAD -- internal/compat/agents.toml CHANGELOG.md; then
-            echo "the pull request already has this change"; exit 0
+            echo "pull request #$number already has this change"; exit 0
           fi
           git switch --create "$branch"
           git commit --quiet --all --message "$TITLE"
           git push --force --quiet "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$branch"
           body="scripts/compat-check.sh passed with these releases, without signing in: sqd sync, sqd doctor (no agent, plugin or launcher problem) and claude plugin validate. A live session was not run; see ADR 0051. Run: $RUN_URL"
-          number=$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')
           if [ -n "$number" ]; then
             gh pr edit "$number" --repo "$REPO" --title "$TITLE" --body "$body"
           else
