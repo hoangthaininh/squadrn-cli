@@ -18,16 +18,23 @@ never reads, copies or brokers their credentials and never calls a model API.
 
 ## Install
 
-The latest stable release, with the install script or with Homebrew on macOS:
+The stable channel, with the install script or with Homebrew on macOS:
 
 ```sh
 curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh
 brew install hoangthaininh/tap/squadrn
 ```
 
-Both work once 0.1.0 is out. Until then squadrn has only pre-releases: `curl` gets a 404 for
-the first command, `sh` exits without an error, and nothing is installed; the tap has no cask
-yet. Pick a pre-release on the
+Stable is a release that has been out for about a week without a known regression. To get
+every release as soon as it ships, use the latest channel instead:
+
+```sh
+curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh -s latest
+brew install hoangthaininh/tap/squadrn@latest
+```
+
+The two casks conflict: to switch, `brew uninstall` one and `brew install` the other.
+Pre-releases are in neither channel. Pick one on the
 [releases page](https://github.com/hoangthaininh/squadrn-cli/releases); its notes show the
 exact command, which has this form:
 
@@ -43,12 +50,12 @@ it, then run `sh install.sh`.
 
 When `cosign` is installed, the script checks that `checksums.txt` was signed by this
 repository's release workflow at the release's tag; it always checks the archive against
-`checksums.txt`, and installs nothing when either check fails. `SQUADRN_VERSION` picks a
-version, `SQUADRN_INSTALL_DIR` another folder. [SECURITY.md](SECURITY.md#verify-a-release)
+`checksums.txt`, and installs nothing when either check fails. `SQUADRN_CHANNEL` picks the
+channel like the argument, `SQUADRN_VERSION` a version, `SQUADRN_INSTALL_DIR` another folder. [SECURITY.md](SECURITY.md#verify-a-release)
 shows how to verify a release by hand.
 
 To update, run the install command again (with the new `SQUADRN_VERSION` for a
-pre-release), or `brew upgrade squadrn`. To remove squadrn and restore every file it changed,
+pre-release), or `brew upgrade squadrn` (`squadrn@latest` for the latest channel). To remove squadrn and restore every file it changed,
 run `sqd self uninstall` (`--purge` also deletes the account folders).
 
 A binary downloaded with a browser carries macOS's quarantine flag; clear it with

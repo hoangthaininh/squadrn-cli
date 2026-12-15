@@ -161,6 +161,17 @@ jobs:
         with:
           subject-path: dist/*.tar.gz
 
+      # The cask GoReleaser wrote goes with the release, for channel-stable.yml to promote a
+      # week later (ADR 0052); its archive hashes are those of this release.
+      - name: Attach the Homebrew cask
+        if: needs.preflight.outputs.stable == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cp dist/homebrew/Casks/squadrn.rb "$RUNNER_TEMP/homebrew-cask.rb"
+          gh release upload "$TAG" "$RUNNER_TEMP/homebrew-cask.rb" --repo "$GITHUB_REPOSITORY"
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -191,7 +202,9 @@ jobs:
           name: homebrew-cask
           path: ${{ runner.temp }}/cask
 
-      - name: Push the cask to the tap
+      # Every release goes to the latest channel at once: the cask squadrn@latest. The cask
+      # squadrn is the stable channel, which channel-stable.yml moves a week later (ADR 0052).
+      - name: Push the latest channel's cask to the tap
         env:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           OWNER: ${{ github.repository_owner }}
@@ -200,13 +213,16 @@ jobs:
           tap="$RUNNER_TEMP/tap"
           git clone --quiet --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${OWNER}/homebrew-tap.git" "$tap"
           mkdir -p "$tap/Casks"
-          cp "$RUNNER_TEMP/cask/squadrn.rb" "$tap/Casks/squadrn.rb"
+          grep -q '^cask "squadrn" do$' "$RUNNER_TEMP/cask/squadrn.rb" ||
+            { echo "::error::the cask GoReleaser wrote has no cask \"squadrn\" line"; exit 1; }
+          sed 's/^cask "squadrn" do$/cask "squadrn@latest" do\n  conflicts_with cask: "squadrn"\n/' \
+            "$RUNNER_TEMP/cask/squadrn.rb" >"$tap/Casks/squadrn@latest.rb"
           cd "$tap"
-          git add Casks/squadrn.rb
+          git add Casks/squadrn@latest.rb
           if git diff --cached --quiet; then
             echo "The tap already has this cask."
             exit 0
           fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet -m "squadrn ${TAG#v}"
+            commit --quiet -m "squadrn@latest ${TAG#v}"
           git push --quiet origin HEAD

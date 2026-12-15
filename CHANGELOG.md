@@ -13,8 +13,9 @@ the release workflow generates:
 - every commit since the previous release, grouped by kind.
 
 Tags with a pre-release part, such as `v0.1.0-rc.1`, are pre-releases for testing. GitHub
-does not mark them as the latest release, so the install script and Homebrew install only
-stable releases. To try one, set `SQUADRN_VERSION`, as its notes show.
+does not mark them as the latest release, so neither release channel gets them: `latest`
+(the cask `squadrn@latest`, `install.sh` with `sh -s latest`) gets every other release at
+once, and `stable` (the cask `squadrn`, `install.sh` by default) a week later. To try one, set `SQUADRN_VERSION`, as its notes show.
 
 Releases follow [semantic versioning](https://semver.org). Before 1.0, a minor version may
 change commands, flags, output or file formats; its notes list each such change under
@@ -23,6 +24,12 @@ breaking changes.
 ## [Unreleased]
 
 ### Added
+
+- Two release channels, like Claude Code's. `latest` gets every release as it ships:
+  `brew install hoangthaininh/tap/squadrn@latest`, or the install script with `sh -s latest`.
+  `stable`, the default of `brew install hoangthaininh/tap/squadrn` and of the install script,
+  moves to a release once it has been out for a week without an open regression issue.
+  `sqd version` names the cask to upgrade.
 
 - `sqd doctor` notes, as info, when Claude Code's managed settings sign you in to your
   company's LLM gateway: every account then goes through it, and squadrn cannot keep them

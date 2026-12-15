@@ -9,16 +9,16 @@ working on their own (`claude --version`, `codex --version`). squadrn does not i
 
 ## 1. Install squadrn
 
-Install the latest stable release with the script, or with Homebrew on macOS:
+Install the stable channel with the script, or with Homebrew on macOS:
 
 ```sh
 curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh
 brew install hoangthaininh/tap/squadrn
 ```
 
-Both work once 0.1.0 is out. Until then squadrn has only pre-releases, and there is no latest
-release to download: `curl` fails with a 404, `sh` gets an empty script and exits without an
-error, and nothing is installed. The tap has no cask yet either. Pick a pre-release on the
+Stable is a release about a week old without a known regression. For every release as it
+ships, add `-s latest` after `sh`, or install the cask `hoangthaininh/tap/squadrn@latest`.
+A pre-release is in neither channel. Pick one on the
 [releases page](https://github.com/hoangthaininh/squadrn-cli/releases); its notes show the
 exact command, which has this form:
 

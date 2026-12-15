@@ -55,4 +55,5 @@ and its consequences. A record that changes an earlier decision says so.
 | 0049 | [`sqd use --continue --pick`, and `sqd help --json`](0049-continue-pick-and-help-json.md) |
 | 0050 | [`sqd doctor` notes a company LLM gateway sign-in](0050-doctor-notes-gateway-sign-in.md) |
 | 0051 | [Raise the tested agent range daily with automated checks](0051-daily-agent-compat-check.md) |
+| 0052 | [Two release channels: latest and stable](0052-latest-and-stable-channels.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |

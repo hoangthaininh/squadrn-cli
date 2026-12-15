@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -36,6 +37,7 @@ const (
 type release struct {
 	files    map[string][]byte // by file name under releases/download/v<version>/
 	noStable bool              // only pre-releases: releases/latest redirects to the list
+	cask     string            // the stable cask in the tap; "" serves none
 	requests []string
 	mu       sync.Mutex
 }
@@ -101,6 +103,7 @@ func goodRelease(t *testing.T) *release {
 	fmt.Fprintf(&checksums, "%s  install.sh\n", strings.Repeat("b", 64))
 	r.files["checksums.txt"] = []byte(checksums.String())
 	r.files["checksums.txt.sigstore.json"] = []byte(`{"mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json"}`)
+	r.cask = "cask \"squadrn\" do\n  conflicts_with cask: \"squadrn@latest\"\n  version \"" + releaseVersion + "\"\nend\n"
 	return r
 }
 
@@ -118,6 +121,14 @@ func (r *release) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	if req.URL.Path == releasePath {
 		_, _ = w.Write([]byte("<html>releases</html>"))
+		return
+	}
+	if req.URL.Path == "/hoangthaininh/homebrew-tap/raw/main/Casks/squadrn.rb" {
+		if r.cask == "" {
+			http.NotFound(w, req)
+			return
+		}
+		_, _ = w.Write([]byte(r.cask))
 		return
 	}
 	if strings.HasPrefix(req.URL.Path, releasePath+"/tag/") {
@@ -384,10 +395,26 @@ func TestInstall_RefusesWithoutChangingAnything(t *testing.T) {
 		},
 		{
 			name:   "no stable release",
+			env:    []string{"SQUADRN_CHANNEL=latest"},
 			change: func(e *installEnv) { e.release.noStable = true },
 			stderr: "error: squadrn has no stable release yet, only pre-releases for testing.\n" +
 				"To install a pre-release, pick its version at https://github.com/hoangthaininh/squadrn-cli/releases and run:\n" +
 				"  curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/download/v<version>/install.sh | SQUADRN_VERSION=<version> sh\n",
+		},
+		{
+			name:   "no stable cask",
+			change: func(e *installEnv) { e.release.cask = "" },
+			stderr: "could not read the stable version from https://github.com/hoangthaininh/homebrew-tap/raw/main/Casks/squadrn.rb; to install the newest release instead, run the installer with: sh -s latest\n",
+		},
+		{
+			name:   "cask without a version",
+			change: func(e *installEnv) { e.release.cask = "cask \"squadrn\" do\nend\n" },
+			stderr: "has no version line",
+		},
+		{
+			name:   "unknown channel",
+			env:    []string{"SQUADRN_CHANNEL=beta"},
+			stderr: `"beta" is not a channel; use stable or latest`,
 		},
 		{
 			name:   "version with a path",
@@ -712,6 +739,34 @@ func TestInstall_KnowsAnSqdLinkedToSquadrn(t *testing.T) {
 			}
 			if !strings.Contains(stdout, "Next: squadrn init\n") {
 				t.Errorf("stdout:\n%s", stdout)
+			}
+		})
+	}
+}
+
+// The stable channel reads its version from the cask and never asks releases/latest; the
+// latest channel asks releases/latest and never reads the cask (ADR 0052).
+func TestInstall_Channels(t *testing.T) {
+	for _, tt := range []struct {
+		name, env    string
+		want, unwant string
+	}{
+		{"stable by default", "", "/hoangthaininh/homebrew-tap/raw/main/Casks/squadrn.rb", releasePath + "/latest"},
+		{"latest", "SQUADRN_CHANNEL=latest", releasePath + "/latest", "/hoangthaininh/homebrew-tap/raw/main/Casks/squadrn.rb"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newInstallEnv(t, "/bin/sh", goodRelease(t))
+			var env []string
+			if tt.env != "" {
+				env = append(env, tt.env)
+			}
+			if stdout, stderr, err := e.run(env...); err != nil {
+				t.Fatalf("install.sh: %v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
+			}
+			e.release.mu.Lock()
+			defer e.release.mu.Unlock()
+			if !slices.Contains(e.release.requests, tt.want) || slices.Contains(e.release.requests, tt.unwant) {
+				t.Errorf("requests = %v; want %s and not %s", e.release.requests, tt.want, tt.unwant)
 			}
 		})
 	}

@@ -99,16 +99,17 @@ func TestBuild_LineUsesCatalogFormat(t *testing.T) {
 // release, which it would downgrade to; other installs keep their command.
 func TestUpdateLine(t *testing.T) {
 	cases := []struct {
-		method, version, want string
-		ok                    bool
+		method, version, cask, want string
+		ok                          bool
 	}{
-		{methodInstaller, "0.1.0-rc.1", "Update with: the install script with SQUADRN_VERSION set to a version listed at https://github.com/hoangthaininh/squadrn-cli/releases", true},
-		{methodInstaller, "1.2.0", "Update with: curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh", true},
-		{methodHomebrew, "1.2.0", "Update with: brew upgrade squadrn", true},
-		{methodSource, "0.1.0-rc.1", "", false},
+		{methodInstaller, "0.1.0-rc.1", "squadrn", "Update with: the install script with SQUADRN_VERSION set to a version listed at https://github.com/hoangthaininh/squadrn-cli/releases", true},
+		{methodInstaller, "1.2.0", "squadrn", "Update with: curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh", true},
+		{methodHomebrew, "1.2.0", "squadrn", "Update with: brew upgrade squadrn", true},
+		{methodHomebrew, "1.2.0", "squadrn@latest", "Update with: brew upgrade squadrn@latest", true},
+		{methodSource, "0.1.0-rc.1", "squadrn", "", false},
 	}
 	for _, c := range cases {
-		got, ok := updateLine(c.method, c.version)
+		got, ok := updateLine(c.method, c.version, c.cask)
 		if got != c.want || ok != c.ok {
 			t.Errorf("updateLine(%s, %s) = %q, %v; want %q, %v", c.method, c.version, got, ok, c.want, c.ok)
 		}
@@ -129,6 +130,7 @@ func TestInstallMethod(t *testing.T) {
 		{"homebrew on Linux", "1.2.0", "/home/linuxbrew/.linuxbrew/Cellar/squadrn/1.2.0/bin/squadrn", "homebrew", true},
 		{"homebrew cask on Apple silicon", "1.2.0", "/opt/homebrew/Caskroom/squadrn/1.2.0/squadrn", "homebrew", true},
 		{"homebrew cask on Linux", "1.2.0", "/home/linuxbrew/.linuxbrew/Caskroom/squadrn/1.2.0/squadrn", "homebrew", true},
+		{"latest channel cask", "1.2.0", "/opt/homebrew/Caskroom/squadrn@latest/1.2.0/squadrn", "homebrew", true},
 		{"a Caskroom folder of another cask", "1.2.0", "/opt/homebrew/Caskroom/squadrn-tools/1/squadrn", "installer", true},
 		{"install script", "1.2.0", "/home/you/.local/bin/squadrn", "installer", true},
 		{"go install", "", "/home/you/go/bin/squadrn", "source", false},
@@ -141,8 +143,20 @@ func TestInstallMethod(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: installMethod = %q, want %q", c.name, got, c.want)
 		}
-		if _, ok := updateCommand(got); ok != c.hasUpdate {
+		if _, ok := updateCommand(got, homebrewCask(c.exe)); ok != c.hasUpdate {
 			t.Errorf("%s: update command present = %v, want %v", c.name, ok, c.hasUpdate)
+		}
+	}
+}
+
+func TestHomebrewCask(t *testing.T) {
+	for exe, want := range map[string]string{
+		"/opt/homebrew/Caskroom/squadrn@latest/1.2.0/squadrn": "squadrn@latest",
+		"/opt/homebrew/Caskroom/squadrn/1.2.0/squadrn":        "squadrn",
+		"/opt/homebrew/Cellar/squadrn/1.2.0/bin/squadrn":      "squadrn",
+	} {
+		if got := homebrewCask(exe); got != want {
+			t.Errorf("homebrewCask(%s) = %s, want %s", exe, got, want)
 		}
 	}
 }

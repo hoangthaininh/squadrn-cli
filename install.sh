@@ -2,18 +2,26 @@
 # Installs squadrn from a GitHub release of hoangthaininh/squadrn-cli.
 #
 #   curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh -s latest
+#
+# The first installs the stable channel: the release the Homebrew cask squadrn has, about a
+# week old and without a known regression. latest installs the newest release, as the cask
+# squadrn@latest does (ADR 0052).
 #
 # It checks the signature of checksums.txt with cosign when cosign is installed, then the
 # SHA-256 of the archive against checksums.txt, and installs nothing when either is wrong.
 # The binary goes to ~/.local/bin/squadrn, with an sqd link next to it; no sudo.
 #
-#   SQUADRN_VERSION      install this version instead of the latest, such as 1.2.0
+#   SQUADRN_CHANNEL      stable (the default) or latest, as the argument does
+#   SQUADRN_VERSION      install this version instead of a channel's, such as 1.2.0
 #   SQUADRN_INSTALL_DIR  install into this folder instead of ~/.local/bin
 
 set -eu
 
 repo="hoangthaininh/squadrn-cli"
 releases="https://github.com/$repo/releases"
+# The stable channel's version is the one in this cask; github.com redirects to the raw file.
+stable_cask="https://github.com/hoangthaininh/homebrew-tap/raw/main/Casks/squadrn.rb"
 # The identity cosign checks: the release workflow of this repository at the release's tag.
 # The file name release.yml is part of that contract.
 workflow="https://github.com/$repo/.github/workflows/release.yml@refs/tags/"
@@ -50,6 +58,15 @@ latest() {
 		;;
 	*) die "could not find the latest release at $releases/latest" ;;
 	esac
+}
+
+# stable prints the version of the stable channel, read from the version line of its cask.
+stable() {
+	cask=$(curl --proto '=https' --tlsv1.2 -fsSL --retry 3 "$stable_cask") ||
+		die "could not read the stable version from $stable_cask; to install the newest release instead, run the installer with: sh -s latest"
+	v=$(printf '%s\n' "$cask" | awk -F'"' '/^[ \t]*version "/ { print $2; exit }')
+	[ -n "$v" ] || die "the stable cask at $stable_cask has no version line"
+	printf '%s\n' "$v"
 }
 
 # is_squadrn says whether an sqd found before this install is a link to a squadrn binary, as
@@ -104,9 +121,16 @@ main() {
 		arch=arm64
 	fi
 
+	channel=${1:-${SQUADRN_CHANNEL:-stable}}
+	case "$channel" in
+	stable | latest) ;;
+	*) die "\"$channel\" is not a channel; use stable or latest" ;;
+	esac
 	version=${SQUADRN_VERSION:-}
-	if [ -z "$version" ]; then
+	if [ -z "$version" ] && [ "$channel" = latest ]; then
 		version=$(latest)
+	elif [ -z "$version" ]; then
+		version=$(stable)
 	fi
 	version=${version#v}
 	# The version goes into URLs and into the identity cosign checks: digits, dots, and a

@@ -23,10 +23,10 @@ const (
 // updateCommand is what a user runs to update, by install method (spec "Homebrew và cập
 // nhật"). There is no self-update: the install script checks checksums and signatures. A
 // build from source is updated the way it was built, so it has none.
-func updateCommand(method string) (string, bool) {
+func updateCommand(method, cask string) (string, bool) {
 	switch method {
 	case methodHomebrew:
-		return msg.Text("update.homebrew", nil), true
+		return msg.Text("update.homebrew", map[string]string{"cask": cask}), true
 	case methodInstaller:
 		return msg.Text("update.installer", nil), true
 	}
@@ -36,11 +36,11 @@ func updateCommand(method string) (string, bool) {
 // updateLine is the update hint for this install method and version, false for a build from
 // source. A pre-release from the install script gets the releases page instead of the
 // latest-release command, which fails while no release exists and would later downgrade it.
-func updateLine(method, v string) (string, bool) {
+func updateLine(method, v, cask string) (string, bool) {
 	if method == methodInstaller && strings.Contains(v, "-") {
 		return msg.Text("version.update_prerelease", map[string]string{"url": msg.Text("url.releases", nil)}), true
 	}
-	c, ok := updateCommand(method)
+	c, ok := updateCommand(method, cask)
 	if !ok {
 		return "", false
 	}
@@ -54,12 +54,22 @@ func updateLine(method, v string) (string, bool) {
 // source. exe is the binary with links resolved.
 func installMethod(ldflagsVersion, exe string) string {
 	switch {
-	case strings.Contains(filepath.ToSlash(exe), "/Cellar/squadrn/"), strings.Contains(filepath.ToSlash(exe), "/Caskroom/squadrn/"):
+	case strings.Contains(filepath.ToSlash(exe), "/Cellar/squadrn/"), strings.Contains(filepath.ToSlash(exe), "/Caskroom/squadrn/"),
+		strings.Contains(filepath.ToSlash(exe), "/Caskroom/squadrn@latest/"):
 		return methodHomebrew
 	case ldflagsVersion == "":
 		return methodSource
 	}
 	return methodInstaller
+}
+
+// homebrewCask is the cask of a Homebrew install: squadrn@latest for the latest channel's,
+// squadrn for the stable one's and anything else (ADR 0052).
+func homebrewCask(exe string) string {
+	if strings.Contains(filepath.ToSlash(exe), "/Caskroom/squadrn@latest/") {
+		return "squadrn@latest"
+	}
+	return "squadrn"
 }
 
 // executable is the running binary with links resolved; "" when unknown.
@@ -171,7 +181,8 @@ func (a *app) runVersion(cmd *cobra.Command) error {
 	b := resolveBuild(build{version: version, commit: commit, builtAt: builtAt}, info, ok)
 	claude, _ := compat.For("claude")
 	codex, _ := compat.For("codex")
-	method := installMethod(version, executable())
+	exe := executable()
+	method := installMethod(version, exe)
 	if a.json {
 		return a.printer().JSON("version", versionData{
 			Version: b.version, Commit: b.commit, BuiltAt: b.builtAt, InstallMethod: method,
@@ -187,7 +198,7 @@ func (a *app) runVersion(cmd *cobra.Command) error {
 	}), msg.Text("version.accepted", map[string]string{
 		"claude_ceiling": claude.Ceiling, "codex_ceiling": codex.Ceiling,
 	})}
-	if line, ok := updateLine(method, b.version); ok {
+	if line, ok := updateLine(method, b.version, homebrewCask(exe)); ok {
 		lines = append(lines, line)
 	}
 	_, err := fmt.Fprintln(cmd.OutOrStdout(), strings.Join(lines, "\n"))
