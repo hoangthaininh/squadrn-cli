@@ -1,0 +1,139 @@
+package hook
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/usage"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
+)
+
+// NotifyLimit runs when a turn ends on a rate limit (StopFailure, error rate_limit). It marks
+// the session's account limited until its reset, and asks Claude Code to show a desktop
+// notification that names the account of the workspace's pool to switch to (ADR 0046). It
+// never changes the session: Claude Code ignores what a StopFailure hook does apart from
+// terminalSequence, and the hook always exits 0.
+const NotifyLimit = "notify-limit"
+
+// rateLimit is the error of a StopFailure input for a rate limit (Hooks, "StopFailure input").
+const rateLimit = "rate_limit"
+
+// now is the time the hook marks the account at; tests replace it.
+var now = time.Now
+
+func notifyLimit(in Input, getenv func(string) string) Result {
+	if in.Error != rateLimit {
+		return Result{Exit: ExitAllow}
+	}
+	home, dirs, err := xdg.Session(getenv)
+	if err != nil {
+		return Result{Exit: ExitAllow}
+	}
+	account, ok := agent.AccountNamed(dirs, getenv("CLAUDE_CONFIG_DIR"))
+	if !ok {
+		return Result{Exit: ExitAllow} // a session squadrn did not start
+	}
+	at := now()
+	store := usage.NewStore(dirs.State)
+	r, window, err := store.MarkLimited(account, at)
+	if err != nil {
+		return Result{Exit: ExitAllow, Stderr: msg.Text("hook.log.limit_failed", map[string]string{"account": account}) + "\n"}
+	}
+	parts := []string{limitText(r, window, account, at)}
+	if next, ok := nextAccount(dirs, home, account, store, getenv, at); ok {
+		parts = append(parts, msg.Text("hook.limit.switch", map[string]string{"account": next}))
+	}
+	body := strings.Join(parts, " "+msg.Text("statusline.separator", nil)+" ")
+	out, err := json.Marshal(map[string]string{"terminalSequence": notification(getenv, msg.Text("hook.limit.title", nil), body)})
+	if err != nil {
+		return Result{Exit: ExitAllow}
+	}
+	return Result{Exit: ExitAllow, Stdout: string(out) + "\n", event: body}
+}
+
+// limitText says which limit the account hit and, when known, until when.
+func limitText(r usage.Reading, window, account string, at time.Time) string {
+	var text string
+	switch window {
+	case usage.FiveHour:
+		text = msg.Text("hook.limit.five_hour", map[string]string{"account": account})
+	case usage.SevenDay:
+		text = msg.Text("hook.limit.seven_day", map[string]string{"account": account})
+	default:
+		text = msg.Text("hook.limit.unknown", map[string]string{"account": account})
+	}
+	if until, _ := r.Limited(at); !until.IsZero() {
+		text = msg.Text("hook.limit.until", map[string]string{"limit": text, "time": clock(until, at)})
+	}
+	return text
+}
+
+// nextAccount is the account of the session's workspace pool to switch to, by the rule of
+// usage.Rank, never the limited one. The pool comes from the approved snapshot (INV-11);
+// outside a workspace, or with a profile that cannot be read, there is none.
+func nextAccount(dirs xdg.Dirs, home, current string, store usage.Store, getenv func(string) string, at time.Time) (string, bool) {
+	name := getenv("SQUADRN_WORKSPACE")
+	if name == "" {
+		return "", false
+	}
+	m, err := workspace.Load(dirs, home, getenv, "")
+	if err != nil {
+		return "", false
+	}
+	ws, ok := m.Profile.Workspaces[name]
+	if !ok {
+		return "", false
+	}
+	load := func(account string) (usage.Reading, bool) {
+		r, ok, err := store.Load(account)
+		return r, ok && err == nil
+	}
+	for _, c := range usage.Rank(ws.Pool(profile.AgentClaude), load, at) {
+		if c.Account != current {
+			return c.Account, true
+		}
+	}
+	return "", false
+}
+
+// notification is a desktop notification in the form the terminal reads, from the escape
+// sequences Claude Code lets a hook emit (Hooks, "Emit terminal notifications"): OSC 99 for
+// Kitty, OSC 777 for Ghostty and Warp, OSC 9 for iTerm2, WezTerm and Windows Terminal, and a
+// bare BEL elsewhere, as a terminal that does not read one may print it.
+func notification(getenv func(string) string, title, body string) string {
+	title, body = plain(title), plain(body)
+	switch program := getenv("TERM_PROGRAM"); {
+	case getenv("KITTY_WINDOW_ID") != "":
+		return "\x1b]99;;" + body + "\x1b\\"
+	case program == "ghostty" || program == "WarpTerminal":
+		return "\x1b]777;notify;" + title + ";" + body + "\x07"
+	case program == "iTerm.app" || program == "WezTerm" || getenv("WT_SESSION") != "":
+		return "\x1b]9;" + body + "\x07"
+	}
+	return "\x07"
+}
+
+// plain drops control characters, so a value can never end the sequence early.
+func plain(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || (r >= 0x7f && r <= 0x9f) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// clock shows t in local time: the time of day when it is within a day of at, else the date
+// too.
+func clock(t, at time.Time) string {
+	t = t.Local()
+	if t.Sub(at) < 24*time.Hour {
+		return t.Format("15:04")
+	}
+	return t.Format("Jan 2 15:04")
+}

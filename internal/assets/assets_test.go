@@ -23,7 +23,7 @@ func TestAssets_IncludesHooksTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"guard-workspace", "guard-bash", "gate-typecheck"} {
+	for _, name := range []string{"guard-workspace", "guard-bash", "gate-typecheck", "notify-limit"} {
 		if !strings.Contains(string(data), "{{.Binary}} internal hook "+name+`"`) {
 			t.Fatalf("hooks.json.tmpl does not run %s:\n%s", name, data)
 		}

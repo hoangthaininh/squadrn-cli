@@ -68,6 +68,11 @@ func (a *app) runStatusline(now time.Time) {
 	parts := []string{msg.Text("statusline.line", map[string]string{"workspace": ws, "account": account})}
 	if seen {
 		parts = append(parts, windowParts(reading, warn, now, p.Alert)...)
+		if stored, ok, err := ratelimit.NewStore(dirs.State).Load(account); err == nil && ok {
+			if text, limited := limitCell(stored, now); limited {
+				parts = append(parts, p.Alert(text))
+			}
+		}
 		if atWarn(reading, warn, now) {
 			if part, ok := a.switchSuggestion(dirs, home, ws, account, now); ok {
 				parts = append(parts, part)

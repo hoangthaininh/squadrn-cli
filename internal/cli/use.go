@@ -111,14 +111,22 @@ func (a *app) runUse(o useOptions) error {
 		inUse, _ := m.Account(ws, ag)
 		for i, name := range ws.Pool(ag) {
 			entry := map[string]any{"agent": ag, "account": name, "in_use": name == inUse.Name, "default": i == 0,
-				"five_hour": nil, "seven_day": nil}
+				"five_hour": nil, "seven_day": nil, "limited": false, "limited_until": nil}
 			five, seven := none, none
+			st := useState(name == inUse.Name, i == 0)
 			if r, ok := readings[name]; ok && ag == profile.AgentClaude {
 				entry["five_hour"], entry["seven_day"] = windowJSON(r.FiveHour, now), windowJSON(r.SevenDay, now)
+				entry["limited"], entry["limited_until"] = limitJSON(r, now)
 				five, seven = windowCell(r.FiveHour, now, none), windowCell(r.SevenDay, now, none)
+				if limit, limited := limitCell(r, now); limited {
+					st = limit
+					if name == inUse.Name || i == 0 {
+						st = msg.Text("use.state.with_limit", map[string]string{"state": useState(name == inUse.Name, i == 0), "limit": limit})
+					}
+				}
 			}
 			list = append(list, entry)
-			table = append(table, []string{string(ag), name, five, seven, useState(name == inUse.Name, i == 0)})
+			table = append(table, []string{string(ag), name, five, seven, st})
 		}
 	}
 	if a.json {
@@ -143,6 +151,9 @@ func spareAccount(pool []string, current string, reading func(string) (ratelimit
 		}
 		r, ok := reading(name)
 		if !ok || r.FiveHour == nil || (!r.Fresh(now) && !r.FiveHour.Reset(now)) {
+			continue
+		}
+		if _, limited := r.Limited(now); limited {
 			continue
 		}
 		used := r.FiveHour.UsedAt(now)

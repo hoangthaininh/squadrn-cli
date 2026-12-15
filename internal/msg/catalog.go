@@ -763,6 +763,7 @@ var texts = map[string]text{
 	"use.state.in_use":         {kind: kindDetail, parts: ps("in use")},
 	"use.state.default":        {kind: kindDetail, parts: ps("default")},
 	"use.state.both":           {kind: kindDetail, parts: ps("in use, default")},
+	"use.state.with_limit":     {kind: kindDetail, parts: ps("{state}, {limit}")},
 	"use.marked":               {kind: kindDetail, parts: ps("{name} (in use)")},
 	"use.switched":             {kind: kindSentence, parts: ps("Workspace {workspace} now uses {account} for {agent} on this machine.")},
 	"use.reset":                {kind: kindSentence, parts: ps("Workspace {workspace} uses its default {account} for {agent} again.")},
@@ -809,6 +810,13 @@ var texts = map[string]text{
 	"hook.gate.truncated":     {kind: kindSentence, parts: ps("Only the last 8 KiB of its output is shown.")},
 	"hook.gate.signaled":      {kind: kindSentence, parts: ps("The gate {command} was stopped by signal {signal} in {dir}. Fix what it reports first.")},
 	"hook.log.line":           {kind: kindDetail, parts: ps("info: {line}")},
+	"hook.log.limit_failed":   {kind: kindDetail, parts: ps("notify-limit could not mark {account} limited")},
+	"hook.limit.title":        {kind: kindDetail, parts: ps("squadrn")},
+	"hook.limit.five_hour":    {kind: kindDetail, parts: ps("{account} hit its 5-hour limit")},
+	"hook.limit.seven_day":    {kind: kindDetail, parts: ps("{account} hit its 7-day limit")},
+	"hook.limit.unknown":      {kind: kindDetail, parts: ps("{account} hit a usage limit")},
+	"hook.limit.until":        {kind: kindDetail, parts: ps("{limit} until {time}")},
+	"hook.limit.switch":       {kind: kindDetail, parts: ps("sqd use {account} --continue")},
 	"hook.too_slow":           {kind: kindDetail, parts: ps("{name} took too long to check")},
 	"hook.panic":              {kind: kindDetail, parts: ps("{name} failed unexpectedly")},
 	"hook.bad_input":          {kind: kindDetail, parts: ps("{name} could not read its input from Claude Code")},
@@ -833,6 +841,8 @@ var texts = map[string]text{
 	"usage.no_reading":        {kind: kindDetail, parts: ps("no reading")},
 	"usage.percent":           {kind: kindDetail, parts: ps("{percent}%")},
 	"usage.reset":             {kind: kindDetail, parts: ps("{percent}% (reset)")},
+	"usage.limited":           {kind: kindDetail, parts: ps("limited")},
+	"usage.limited_until":     {kind: kindDetail, parts: ps("limited until {time}")},
 }
 
 func p(s string) phrase { return phrase{other: s} }

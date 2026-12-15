@@ -117,6 +117,7 @@ func TestUnpack_RendersHooksWithTheQuotedBinary(t *testing.T) {
 	}{
 		"PreToolUse":       {"guard-bash", "Bash", 0},
 		"Stop":             {"gate-typecheck", "", 180},
+		"StopFailure":      {"notify-limit", "rate_limit", 10},
 		"UserPromptSubmit": {"guard-workspace", "", 0},
 	}
 	if len(doc.Hooks) != len(events) {
@@ -151,14 +152,15 @@ func TestUnpack_RendersHooksWithTheQuotedBinary(t *testing.T) {
 	}
 	// A binary gone after unpacking blocks with squadrn's reason, not the shell's: Claude Code
 	// lets the prompt through on exit 2 with "No such file" from the shell. Stop exits 0
-	// with the same reason: exit 2 there would keep Claude working forever.
+	// with the same reason: exit 2 there would keep Claude working forever. StopFailure
+	// exits 0 too: Claude Code ignores its exit code.
 	if err := os.Remove(binary); err != nil {
 		t.Fatal(err)
 	}
 	for event := range events {
 		_, stderr, code := run(doc.Hooks[event][0].Hooks[0].Command)
 		wantCode := 2
-		if event == "Stop" {
+		if event == "Stop" || event == "StopFailure" {
 			wantCode = 0
 		}
 		if code != wantCode || !strings.Contains(stderr, "squadrn hook cannot run, "+binary+" is missing") || strings.Contains(stderr, "No such file") {

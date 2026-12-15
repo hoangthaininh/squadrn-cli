@@ -42,21 +42,52 @@ func (s Store) Record(r Reading) (bool, error) {
 	if !profile.ValidName(r.Account) || r.Empty() {
 		return false, nil
 	}
-	if old, ok, err := s.Load(r.Account); err == nil && ok && old.sameWindows(r) &&
-		r.ObservedAt.Sub(old.ObservedAt) < rewriteAfter && !r.ObservedAt.Before(old.ObservedAt) {
-		return false, nil
+	if old, ok, err := s.Load(r.Account); err == nil && ok {
+		r = carryLimit(old, r)
+		if old.sameWindows(r) && sameLimit(old, r) &&
+			r.ObservedAt.Sub(old.ObservedAt) < rewriteAfter && !r.ObservedAt.Before(old.ObservedAt) {
+			return false, nil
+		}
 	}
-	data, err := json.MarshalIndent(r, "", "  ")
-	if err != nil {
-		return false, err
-	}
-	if err := state.MkdirAll(s.dir, dirMode); err != nil {
-		return false, err
-	}
-	if err := state.WriteAtomic(s.path(r.Account), append(data, '\n'), fileMode); err != nil {
+	if err := s.write(r); err != nil {
 		return false, err
 	}
 	return true, nil
+}
+
+// MarkLimited records that a session of account stopped on a rate limit at now, and
+// returns the reading as written, with the window it blames, "" when no reading tells
+// (ADR 0046). An account with no reading yet gets one with no window.
+func (s Store) MarkLimited(account string, now time.Time) (Reading, string, error) {
+	if !profile.ValidName(account) {
+		return Reading{}, "", nil
+	}
+	r, ok, err := s.Load(account)
+	if err != nil {
+		return Reading{}, "", err
+	}
+	if !ok {
+		r = Reading{Account: account, Agent: "claude"}
+	}
+	until, window := r.limitEnd(now)
+	r.LimitedSince, r.LimitedUntil = now.UTC().Truncate(time.Second), until
+	return r, window, s.write(r)
+}
+
+func sameLimit(a, b Reading) bool {
+	return a.LimitedSince.Equal(b.LimitedSince) && a.LimitedUntil.Equal(b.LimitedUntil)
+}
+
+// write stores r as the account's file.
+func (s Store) write(r Reading) error {
+	data, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := state.MkdirAll(s.dir, dirMode); err != nil {
+		return err
+	}
+	return state.WriteAtomic(s.path(r.Account), append(data, '\n'), fileMode)
 }
 
 // Load returns the latest reading of account; ok is false when there is none. A file that

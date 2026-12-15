@@ -307,6 +307,16 @@ pool with the lowest 5-hour use, such as `→ sqd use acme-claude-2 --continue (
 `sqd use` changes no file of the profile; other machines keep their own pick. Sessions
 already open keep the account they started with, and may keep working in the workspace.
 
+When a turn stops because the account hit its limit, your terminal shows a desktop
+notification that names the account to switch to, such as
+`acme-claude hit its 5-hour limit until 14:30 · sqd use acme-claude-2 --continue`.
+iTerm2, WezTerm, Windows Terminal, Ghostty, Warp and Kitty show it as a notification;
+other terminals ring the bell. Inside tmux, turn on `allow-passthrough` first (Claude Code
+docs, Hooks, "Get terminal notifications inside tmux or GNU screen"). The account stays
+marked `limited until 14:30` in `sqd use`, `sqd usage` and the status line until the window
+resets or the account answers again. The session itself keeps its account: exit it, then
+run the command.
+
 To carry on the conversation you were having, add `--continue`:
 
 ```sh
