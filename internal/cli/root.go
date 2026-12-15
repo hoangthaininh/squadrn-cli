@@ -329,7 +329,7 @@ func (a *app) newRootCmd() *cobra.Command {
 	root.SuggestionsMinimumDistance = 2
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.SetHelpFunc(a.renderHelp)
-	root.SetHelpCommand(newHelpCmd())
+	root.SetHelpCommand(a.newHelpCmd())
 	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		a.command = commandPath(cmd)
 		// --json after the flag that failed was never parsed; the error still honors it.

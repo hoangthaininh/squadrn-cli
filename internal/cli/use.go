@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -20,9 +22,12 @@ import (
 )
 
 type useOptions struct {
-	reset, resume bool
-	agent         string
+	reset, resume, pick bool
+	agent               string
 }
+
+// pickLimit is how many of a folder's sessions --pick offers, last written first.
+const pickLimit = 10
 
 // newUseCmd is sqd use: the account of the current folder's workspace, picked from its pool
 // on this machine only; the profile does not change (ADR 0039).
@@ -44,6 +49,9 @@ func (a *app) newUseCmd() *cobra.Command {
 			if o.resume && len(args) == 0 {
 				return usageWhy(cmd, msg.Text("usage.continue_needs_account", nil), msg.Text("usage.why_continue", nil))
 			}
+			if o.pick && !o.resume {
+				return usageWhy(cmd, msg.Text("usage.pick_needs_continue", nil), msg.Text("usage.why_pick", nil))
+			}
 			if o.reset && len(args) == 1 {
 				return usageWhy(cmd, msg.Text("usage.unexpected_argument", map[string]string{"name": args[0]}), msg.Text("usage.why_reset", nil))
 			}
@@ -60,6 +68,7 @@ func (a *app) newUseCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&o.reset, "reset", false, msg.Text("help.flag.reset", nil))
 	cmd.Flags().StringVar(&o.agent, "agent", "", msg.Text("help.flag.use_agent", nil))
 	cmd.Flags().BoolVar(&o.resume, "continue", false, msg.Text("help.flag.continue", nil))
+	cmd.Flags().BoolVar(&o.pick, "pick", false, msg.Text("help.flag.pick", nil))
 	a.jsonFlag(cmd)
 	cmd.MarkFlagsMutuallyExclusive("reset", "continue")
 	cmd.MarkFlagsMutuallyExclusive("json", "continue")
@@ -247,6 +256,14 @@ func (a *app) runUseSwitch(cmd *cobra.Command, name string, o useOptions) error 
 		return msg.New("session.resume_unsupported", map[string]string{"agent": string(ag)})
 	}
 	before, _ := m.Account(ws, ag)
+	chosen := ""
+	if o.pick {
+		// Asked before switching: with nothing to pick, or no terminal to ask in, the
+		// account in use stays.
+		if chosen, err = a.pickTranscript(cmd, before); err != nil {
+			return err
+		}
+	}
 	err = changeSelection(m, func(sel state.Selection) {
 		if sel[ws.Name] == nil {
 			sel[ws.Name] = map[string]string{}
@@ -263,6 +280,9 @@ func (a *app) runUseSwitch(cmd *cobra.Command, name string, o useOptions) error 
 	p.Line(msg.Text("use.switched", map[string]string{"workspace": ws.Name, "account": name, "agent": string(ag)}))
 	if !o.resume {
 		return nil
+	}
+	if chosen != "" {
+		return a.resumePath(chosen)
 	}
 	return a.resume(before)
 }
@@ -321,10 +341,72 @@ func (a *app) resume(before profile.Account) error {
 			"dir": xdg.Abbreviate(cwd, a.getenv("HOME")), "account": before.Name,
 		})
 	}
+	return a.resumePath(path)
+}
+
+// resumePath runs claude here on the account now in use with --resume path.
+func (a *app) resumePath(path string) error {
 	a.printer().Line(msg.Text("use.resuming", map[string]string{"path": xdg.Abbreviate(path, a.getenv("HOME"))}))
 	r := a.request(string(profile.AgentClaude), []string{"--resume", path})
 	r.Explicit = true
 	return shim.Exec(r)
+}
+
+// pickTranscript lists the sessions of this folder in the folder of before, last written
+// first, and asks which one to resume; Enter takes the first. Only the file names, times and
+// sizes are shown: a transcript's content is never read (ADR 0049).
+func (a *app) pickTranscript(cmd *cobra.Command, before profile.Account) (string, error) {
+	p := a.printer()
+	if !p.Interactive() {
+		return "", usageWhy(cmd, msg.Text("usage.pick_no_terminal", nil), msg.Text("usage.why_pick_terminal", nil))
+	}
+	cwd, _ := os.Getwd()
+	home, err := xdg.Home(a.getenv)
+	if err != nil {
+		return "", msg.New("state.no_home", nil)
+	}
+	dir := agent.AccountDir(xdg.DirsFor(home, a.getenv), before)
+	project := a.getenv("CLAUDE_CODE_PROJECT_DIR_NAME")
+	list, err := claude.Transcripts(dir, cwd, project, pickLimit)
+	if len(list) == 0 && err == nil {
+		if physical, rerr := filepath.EvalSymlinks(cwd); rerr == nil && physical != cwd {
+			list, err = claude.Transcripts(dir, physical, project, pickLimit)
+		}
+	}
+	if err != nil {
+		return "", msg.IOError(msg.Text("io.read", nil), filepath.Join(dir, "projects"), err)
+	}
+	if len(list) == 0 {
+		return "", msg.New("session.no_transcript", map[string]string{"dir": xdg.Abbreviate(cwd, a.getenv("HOME")), "account": before.Name})
+	}
+	now := time.Now()
+	rows := make([][]string, len(list))
+	for i, t := range list {
+		rows[i] = []string{strconv.Itoa(i + 1), ago(now.Sub(t.ModTime)), sizeText(t.Size), strings.TrimSuffix(filepath.Base(t.Path), ".jsonl")}
+	}
+	p.Line(msg.Text("use.pick_heading", map[string]string{"account": before.Name}))
+	p.Table([]string{"#", msg.Text("field.written", nil), msg.Text("field.size", nil), msg.Text("field.session", nil)}, rows)
+	for {
+		answer, err := p.Ask(msg.Text("use.pick_question", map[string]string{"count": strconv.Itoa(len(list))}))
+		if err != nil {
+			return "", err
+		}
+		if answer == "" {
+			return list[0].Path, nil
+		}
+		if n, err := strconv.Atoi(answer); err == nil && n >= 1 && n <= len(list) {
+			return list[n-1].Path, nil
+		}
+		p.WarnLine(msg.Text("use.pick_invalid", map[string]string{"answer": answer, "count": strconv.Itoa(len(list))}))
+	}
+}
+
+// sizeText shows a file size in KB below a megabyte, else in MB with one decimal.
+func sizeText(n int64) string {
+	if n < 1<<20 {
+		return msg.Text("use.size_kb", map[string]string{"size": strconv.FormatInt(max(1, (n+1023)/1024), 10)})
+	}
+	return msg.Text("use.size_mb", map[string]string{"size": strconv.FormatFloat(float64(n)/(1<<20), 'f', 1, 64)})
 }
 
 // completeUse offers the accounts of the current folder's workspace.

@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -89,4 +91,58 @@ func TestFlags_Contract(t *testing.T) {
 		}
 	}
 	walk(root)
+}
+
+// sqd help --json gives every command --help lists, with its own flags, and one command's
+// subtree when named (ADR 0049).
+func TestHelpJSON_DescribesTheTree(t *testing.T) {
+	out := runJSONHelp(t, "help", "--json")
+	var env struct {
+		Data struct {
+			Command commandJSON `json:"command"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(out), &env); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	root := env.Data.Command
+	var names []string
+	var use *commandJSON
+	for i, c := range root.Commands {
+		names = append(names, c.Path)
+		if c.Path == "use" {
+			use = &root.Commands[i]
+		}
+		if strings.HasPrefix(c.Path, "internal") || c.Path == "__complete" {
+			t.Errorf("a hidden command is listed: %s", c.Path)
+		}
+	}
+	if use == nil {
+		t.Fatalf("no use command in %v", names)
+	}
+	var flags []string
+	for _, f := range use.Flags {
+		flags = append(flags, f.Name)
+		if strings.Contains(f.Usage, "`") {
+			t.Errorf("usage of --%s keeps backquotes: %q", f.Name, f.Usage)
+		}
+	}
+	if !slices.Contains(flags, "pick") || slices.Contains(flags, "help") || slices.Contains(flags, "color") {
+		t.Errorf("use flags = %v", flags)
+	}
+	if use.Usage != "sqd use [account] [flags]" || use.Group == "" || len(use.Examples) == 0 {
+		t.Errorf("use = %+v", *use)
+	}
+}
+
+func runJSONHelp(t *testing.T, args ...string) string {
+	t.Helper()
+	stdout, stderr := tempFile(t, "stdout"), tempFile(t, "stderr")
+	a := &app{stdout: stdout, stderr: stderr, getenv: func(string) string { return "" }, color: "never"}
+	cmd := a.newRootCmd()
+	cmd.SetArgs(args)
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("%v\n%s", err, readFile(t, stderr))
+	}
+	return readFile(t, stdout)
 }

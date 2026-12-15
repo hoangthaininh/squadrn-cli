@@ -41,6 +41,10 @@ breaking changes.
 - `sqd doctor --report` prints a Markdown bug report with account, workspace and client
   names, folders, emails and anything shaped like a token replaced, ready to paste into an
   issue. The bug report template asks for it instead of `sqd doctor --json`.
+- `sqd use <account> --continue --pick` lists this folder's last sessions of the account used
+  before, with their time and size, and asks which one to resume. Transcripts are never read.
+- `sqd help [command] --json` describes every command, its flags and examples as JSON, for
+  scripts and agents.
 
 ## [0.1.0] - 2026-12-15
 

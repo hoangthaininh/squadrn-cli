@@ -52,4 +52,5 @@ and its consequences. A record that changes an earlier decision says so.
 | 0046 | [When an account hits its limit, and picking the least used account](0046-limit-handoff-and-least-used-pick.md) |
 | 0047 | [Tracking sessions, and `sqd ps`](0047-session-tracking-and-sqd-ps.md) |
 | 0048 | [A bug report from `sqd doctor --report`](0048-doctor-report.md) |
+| 0049 | [`sqd use --continue --pick`, and `sqd help --json`](0049-continue-pick-and-help-json.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |
