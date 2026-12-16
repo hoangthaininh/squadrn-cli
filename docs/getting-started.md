@@ -344,13 +344,11 @@ To carry on the conversation you were having, add `--continue`:
 sqd use acme-claude-2 --continue
 ```
 
-It switches, then starts `claude --resume` on the new account with the newest transcript of
-this folder from the account used before. Claude Code then says the session belongs to
-another account and offers three choices. Pick **Copy to … and continue** to keep the
-conversation on the new account. Do not pick **Change login**: it signs the new account's
-folder in again, possibly as someone else (see
-[Known limits](troubleshooting.md#known-limits)). The copy shares its history, including files Claude read, with the new
-account's organization, and the original stays with the old account. When `--continue`
+It switches, then starts `claude --resume <transcript> --fork-session` on the new account with
+the newest transcript of this folder from the account used before. The conversation goes on as
+a copy with a new session id in the new account's folder, so `/resume` and `claude --continue`
+there find it; the original stays with the old account. The copy shares its history, including
+files Claude read, with the new account's organization. When `--continue`
 finds no transcript, it says so and the switch stays; `claude --resume` then lists the new
 account's sessions. Codex cannot resume a
 session of another account yet, so `--continue` is Claude only. As a fallback in any case,

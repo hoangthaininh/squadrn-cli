@@ -145,11 +145,6 @@ repository root and keeps it out of commits through `.git/info/exclude`.
   carry the first one's `SQUADRN_WORKSPACE`, so the workspace guard checks it against the
   wrong workspace. This is not verified yet; until it is, give each workspace that uses
   background sessions its own account.
-- **Resuming on another account.** `sqd use <account> --continue` resumes the session with
-  `claude --resume`, and Claude Code asks whose session it is. Its docs do not describe that
-  dialog, and the flag that answers it (`--allow-account-switch`) is for `claude -p` only.
-  Pick **Copy to … and continue**, not **Change login**, which signs the new account's
-  folder in again.
 - **Scripts.** Without a terminal on stdout, as in `claude -p … | jq`, the shim adds
   `--setting-sources user`, so the project's `.claude/settings.json` and
   `.claude/settings.local.json` are not loaded: a repository you did not write cannot run its

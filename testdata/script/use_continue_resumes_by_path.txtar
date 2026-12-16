@@ -1,6 +1,7 @@
 # sqd use <account> --continue switches, then runs claude on the new account with --resume and
 # the newest transcript of this folder from the account used before: Claude Code resumes a
-# session from the absolute path of its .jsonl (Claude Code docs, Sessions).
+# session from the absolute path of its .jsonl (Claude Code docs, Sessions), and --fork-session
+# makes it a copy in the new account's folder instead of writing on in the old one (ADR 0053).
 machine
 cp pool.toml $HOME/.config/squadrn/profile/squadrn.toml
 approve
@@ -11,7 +12,7 @@ exec sh -c 'p=$HOME/.local/share/squadrn/accounts/claude/acme-claude/projects/$(
 exec sqd use spare-claude --continue
 stdout '^Workspace acme now uses spare-claude for claude on this machine\.$'
 stdout '^Resuming ~/.local/share/squadrn/accounts/claude/acme-claude/projects/\S+/new\.jsonl\.$'
-stdout '^real claude args: --settings \S+/workspaces/acme/settings.json --setting-sources user --resume \S+/accounts/claude/acme-claude/projects/\S+/new\.jsonl$'
+stdout '^real claude args: --settings \S+/workspaces/acme/settings.json --setting-sources user --resume \S+/accounts/claude/acme-claude/projects/\S+/new\.jsonl --fork-session$'
 stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/spare-claude$'
 stdout '^SQUADRN_WORKSPACE=acme$'
 
