@@ -1289,14 +1289,14 @@ Some behavior has no error code, because squadrn does not see it or does it on p
   For Git over SSH, the host also has to be allowed with no port; Claude Code's
   [Troubleshoot Bash sandboxing](https://code.claude.com/docs/en/sandbox-troubleshooting.md)
   lists the other fixes.
-- **`sqd use --continue` asks whose session it is.** Claude Code shows "This session belongs
-  to another account" with three choices. Its docs do not describe this dialog, so squadrn
-  cannot pick a choice for you. Pick **Copy to … and continue**. **Change login** signs the
-  folder of the account you switched to in again. If you sign in there as the old account,
-  both folders hold the same sign-in. `sqd doctor` catches that only when the account has an
-  `identity` key (`auth.identity_mismatch`), or a `plan` that differs from the new sign-in
-  (`auth.plan_mismatch`). To undo it, run `sqd account login <account>` with the right
-  account.
+- **A session resumed by hand on another account.** `sqd use --continue` resumes as a copy in
+  the new account (`--fork-session`, ADR 0053). Running `claude --resume` yourself on a
+  session of another account makes Claude Code ask whose session it is. Pick **Copy to … and
+  continue**. **Change login** signs the folder of the account you switched to in again. If
+  you sign in there as the old account, both folders hold the same sign-in. `sqd doctor`
+  catches that only when the account has an `identity` key (`auth.identity_mismatch`), or a
+  `plan` that differs from the new sign-in (`auth.plan_mismatch`). To undo it, run
+  `sqd account login <account>` with the right account.
 - **A background session in one workspace is refused or checked as another.** Two
   workspaces that share one Claude account share its background service, and a session it
   starts may carry the first workspace's `SQUADRN_WORKSPACE`. This is not verified yet; give

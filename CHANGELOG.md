@@ -23,6 +23,13 @@ breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- `sqd use <account> --continue` now carries the conversation over to the new account. It
+  passes `--fork-session`, so Claude Code continues as a copy in the new account's folder,
+  where `/resume` and `claude --continue` find it, instead of asking whose session it is or
+  writing on into the old account's folder.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

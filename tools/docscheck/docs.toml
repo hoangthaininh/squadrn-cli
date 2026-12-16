@@ -589,3 +589,12 @@ section  = "Set up sign-in with company accounts"
 verified = "2026-12-15"
 hash     = "sha256:c019195c16f9aef2f2e101208c86ccb3ccdd2f46b94947f4cf3378194d74dd51"
 used_by  = ["doctor"]
+
+[[dep]]
+id       = "claude.fork-session"
+behavior = "--resume with --fork-session continues a session as a copy with a new id"
+url      = "https://code.claude.com/docs/en/sessions.md"
+section  = "Branch a session"
+verified = "2026-12-16"
+hash     = "sha256:f467a887814771dc7d18ec459b0dbadce658f4f64d1c9dde86a553e52f0b4479"
+used_by  = ["use"]

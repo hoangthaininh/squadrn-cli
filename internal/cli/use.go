@@ -344,10 +344,14 @@ func (a *app) resume(before profile.Account) error {
 	return a.resumePath(path)
 }
 
-// resumePath runs claude here on the account now in use with --resume path.
+// resumePath runs claude here on the account now in use with --resume path --fork-session.
+// Without --fork-session Claude Code either refuses a session started with another account or
+// keeps writing it into the old account's folder; with it, the conversation continues as a
+// copy with a new id in the folder of the account now in use, and the old one stays where it
+// was (Claude Code docs, Sessions, "Branch a session"; ADR 0053).
 func (a *app) resumePath(path string) error {
 	a.printer().Line(msg.Text("use.resuming", map[string]string{"path": xdg.Abbreviate(path, a.getenv("HOME"))}))
-	r := a.request(string(profile.AgentClaude), []string{"--resume", path})
+	r := a.request(string(profile.AgentClaude), []string{"--resume", path, "--fork-session"})
 	r.Explicit = true
 	return shim.Exec(r)
 }
