@@ -365,8 +365,10 @@ sqd ide vscode install
 ```
 
 sets the extension's `claudeCode.claudeProcessWrapper` so its sessions start through squadrn
-and use the account of the folder you open. This was not yet checked against every editor:
-see [Known limits](../README.md#known-limits).
+and use the account of the folder you open. With a process wrapper set, Claude in the chat
+panel cannot see your terminal commands or open tabs, and a conversation can start in another
+permission mode (Claude Code docs, VS Code settings, "Run your own Claude Code binary"). This
+was not yet checked against every editor: see [Known limits](../README.md#known-limits).
 
 ## Remove squadrn
 

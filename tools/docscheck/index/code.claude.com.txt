@@ -105,6 +105,9 @@ https://code.claude.com/docs/en/desktop-ios-simulator.md
 https://code.claude.com/docs/en/desktop-linux.md
 https://code.claude.com/docs/en/desktop-quickstart.md
 https://code.claude.com/docs/en/desktop-scheduled-tasks.md
+https://code.claude.com/docs/en/desktop-ssh-admin.md
+https://code.claude.com/docs/en/desktop-ssh-troubleshooting.md
+https://code.claude.com/docs/en/desktop-ssh.md
 https://code.claude.com/docs/en/desktop-wsl.md
 https://code.claude.com/docs/en/desktop.md
 https://code.claude.com/docs/en/devcontainer.md
