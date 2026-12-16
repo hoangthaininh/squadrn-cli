@@ -1,0 +1,6 @@
+## Claude can't see your terminal commands or open tabs
+If Claude can't [see your terminal commands or open tabs](https://code.claude.com/docs/en/vs-code-guide.md#let-claude-read-your-terminal-commands-and-open-tabs) from the chat panel, check for these common causes:
+* **No shell integration**: Claude looks up commands through VS Code's [shell integration](https://code.visualstudio.com/docs/terminal/shell-integration), which isn't available in Command Prompt or in Windows PowerShell under its default execution policy. For terminals without it, [include the output with `@terminal`](https://code.claude.com/docs/en/vs-code-guide#add-context-to-a-prompt).
+* **Attach Open File is off**: Claude can't list your tabs while the [Attach Open File setting](https://code.claude.com/docs/en/vs-code-guide.md#keep-your-selection-and-open-file-out-of-your-messages) is off
+* **You use a third-party provider or turned off telemetry**: terminal and tab access is unavailable on Amazon Bedrock and in [other sessions that skip feature flags](https://code.claude.com/docs/en/env-vars.md#features-that-need-feature-flag-fetching)
+* **A process wrapper is set**: terminal and tab access is unavailable when you set the [`claudeProcessWrapper` extension setting](https://code.claude.com/docs/en/vs-code-settings#startup-settings)

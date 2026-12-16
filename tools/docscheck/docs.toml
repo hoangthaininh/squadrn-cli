@@ -190,8 +190,8 @@ id       = "claude.agent-view"
 behavior = "One supervisor per config folder"
 url      = "https://code.claude.com/docs/en/agent-view.md"
 section  = "How background sessions are hosted"
-verified = "2026-12-09"
-hash     = "sha256:e3571165568e1545fa8f7cc6e9f643c9ead855a6e6f8fb06a69c70b5dfb1fb0c"
+verified = "2026-12-16"
+hash     = "sha256:d2eefaeca7dfdabf3ab71b5b8d3b303c034695f61daa2637981a63fad608eb32"
 used_by  = ["self uninstall", "doctor"]
 
 [[dep]]
@@ -298,8 +298,8 @@ id       = "claude.code-review"
 behavior = "/code-review, --fix, ultra goes to the cloud"
 url      = "https://code.claude.com/docs/en/code-review-local.md"
 section  = "Review locally with /code-review"
-verified = "2026-12-15"
-hash     = "sha256:23428ff3014fa944a580f7f83c6ab7248ef33dcae9b8b2d00fa25edbae9b4796"
+verified = "2026-12-16"
+hash     = "sha256:5777467cc9c7b52bb73b4af5c91f5333db5ee7bd8d6d391b98ae465114b4b340"
 used_by  = ["hook", "sync"]
 
 [[dep]]
@@ -343,8 +343,8 @@ id       = "claude.vscode"
 behavior = "claudeCode.claudeProcessWrapper"
 url      = "https://code.claude.com/docs/en/vs-code-settings.md"
 section  = "Startup settings"
-verified = "2026-12-11"
-hash     = "sha256:eadaa869a5786073f5214b4db1209c6a1cf7524a94a56b91c13920f61192f639"
+verified = "2026-12-16"
+hash     = "sha256:ff9713f47fde652caa4205cfe3193c8907e5f657416523572e3916b48035882c"
 used_by  = ["ide"]
 
 [[dep]]
@@ -598,3 +598,12 @@ section  = "Branch a session"
 verified = "2026-12-16"
 hash     = "sha256:f467a887814771dc7d18ec459b0dbadce658f4f64d1c9dde86a553e52f0b4479"
 used_by  = ["use"]
+
+[[dep]]
+id       = "claude.vscode.terminal-tabs"
+behavior = "With claudeProcessWrapper set, no terminal and tab access"
+url      = "https://code.claude.com/docs/en/vs-code-troubleshooting.md"
+section  = "Claude can't see your terminal commands or open tabs"
+verified = "2026-12-16"
+hash     = "sha256:bcf6ce1b869fed809d99d522d72cb23efb26c25b3afa617e47e4ba97f030c83e"
+used_by  = ["ide"]

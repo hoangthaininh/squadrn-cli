@@ -132,7 +132,8 @@ repository root and keeps it out of commits through `.git/info/exclude`.
   Claude Code, not the `claude` on `PATH`. `sqd ide vscode install` routes it through squadrn
   with `claudeCode.claudeProcessWrapper`. Which folder each editor starts the wrapper in, and
   how it passes the binary, has not yet been checked on a real machine for VS Code, Cursor
-  and Windsurf. Other IDEs are not covered.
+  and Windsurf. Other IDEs are not covered. With any process wrapper set, Claude cannot see
+  the editor's terminal commands or open tabs.
 - **Deep links.** Sessions opened from `claude-cli://` links go around squadrn. squadrn stops
   new registrations of the handler, but one registered earlier still works.
 - **Sessions started outside squadrn.** Your default `~/.claude` has no launcher and no core
