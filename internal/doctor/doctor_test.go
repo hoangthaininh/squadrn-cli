@@ -402,6 +402,39 @@ func TestRun_FindsEachProblem(t *testing.T) {
 	}
 }
 
+// Inside a session the shim started, the shim has taken its folder off PATH, so claude found
+// elsewhere is not a failure: one info line says to check from a new shell (ADR 0055). A
+// shell inside the session that puts the folder back is checked as usual.
+func TestRun_ShimInsideSession(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.env["SQUADRN_SHIM_DEPTH"] = "1"
+	f.env["PATH"] = f.bin + ":" + f.env["PATH"]
+	mustWrite(t, filepath.Join(f.bin, "claude"), "#!/bin/sh\n")
+	checks := f.run(t)
+	out := dump(checks)
+	if strings.Contains(out, "shim.not_first") || strings.Contains(out, "shim.missing") {
+		t.Errorf("a shim failure inside a session:\n%s", out)
+	}
+	i := slices.IndexFunc(checks, func(c Check) bool { return c.Area == "shim" && c.Level == LevelInfo })
+	if i < 0 || !strings.Contains(checks[i].Message, "claude not checked: this session's PATH leaves out") ||
+		!strings.Contains(checks[i].Message, "run sqd doctor in a new shell") || checks[i].Problem != nil {
+		t.Errorf("want the info line in\n%s", out)
+	}
+	if slices.ContainsFunc(checks, func(c Check) bool {
+		return c.Area == "shim" && c.Level == LevelOK && strings.Contains(c.Message, "claude")
+	}) {
+		t.Errorf("claude counted as resolving to the shim:\n%s", out)
+	}
+
+	g := newFixture(t)
+	g.env["SQUADRN_SHIM_DEPTH"] = "1"
+	out = dump(g.run(t))
+	if !strings.Contains(out, "resolve to") || strings.Contains(out, "not checked") {
+		t.Errorf("want the ok line when the shims are on PATH:\n%s", out)
+	}
+}
+
 // In a pool, the account in use fails as before; another account of the pool that is
 // signed out only warns, as sqd use would switch to it; a pick no longer in the pool warns
 // (ADR 0039).

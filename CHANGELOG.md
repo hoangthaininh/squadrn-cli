@@ -23,6 +23,13 @@ breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- `sqd doctor` run inside a session the shim started (by the agent, or in a shell the session
+  opened) no longer fails with `shim.not_first`. The shim takes its folder off `PATH` for the
+  agent, so that check could only fail there; doctor now prints an info line saying to run it
+  in a new shell instead (ADR 0055).
+
 ## [0.4.0] - 2026-12-21
 
 ### Changed

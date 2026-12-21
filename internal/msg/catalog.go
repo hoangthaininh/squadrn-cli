@@ -286,6 +286,7 @@ var texts = map[string]text{
 	"doctor.completion.off":   {kind: kindDetail, parts: ps("tab completion is off; sqd init adds it to {file}")},
 	"doctor.git.found":        {kind: kindDetail, parts: ps("found {version}")},
 	"doctor.shim.ok":          {kind: kindDetail, parts: []phrase{plural("count", "{agents} resolves to {dir}", "{agents} resolve to {dir}")}},
+	"doctor.shim.in_session":  {kind: kindDetail, parts: ps("{agents} not checked: this session's PATH leaves out {dir}; run sqd doctor in a new shell")},
 	"doctor.version":          {kind: kindDetail, parts: ps("version {version} (tested range {min} to {max})")},
 	"doctor.version_accepted": {kind: kindDetail, parts: ps("version {version} (tested up to {max}, accepted below {ceiling})")},
 	"doctor.account":          {kind: kindDetail, parts: ps("account {account}, signed in with {method}")},
