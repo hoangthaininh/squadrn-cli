@@ -36,20 +36,13 @@ type approvedProfile struct {
 }
 
 // approvedContent finds what sync may apply. With a trusted commit, HEAD must be that commit
-// or one before it, and the profile's files must have no uncommitted change; the content is
-// then read from the commit, not from the folder. Without one, the folder's squadrn.toml is
-// the content, and sync asks before it is used.
+// or one before it. A clean folder's content is then read from the commit, not from the
+// folder. Uncommitted changes stop a profile shared through a remote; a profile kept only on
+// this machine uses its folder as it is, as one without a trusted commit does, and sync shows
+// what changed and asks before it is used (ADR 0054).
 func (a *app) approvedContent(ctx context.Context, r profileRepo) (approvedProfile, error) {
 	if r.cfg.TrustedCommit == "" {
-		data, err := os.ReadFile(r.path)
-		if errors.Is(err, fs.ErrNotExist) {
-			return approvedProfile{}, msg.New("profile.not_found", map[string]string{"path": r.path})
-		}
-		if err != nil {
-			return approvedProfile{}, msg.IOError(msg.Text("io.read", nil), r.path, err)
-		}
-		prof, err := profile.Parse(data, r.home, nil)
-		return approvedProfile{data: data, prof: prof, local: true}, err
+		return folderContent(r)
 	}
 	if _, err := exec.LookPath("git"); err != nil {
 		return approvedProfile{}, gitMissing()
@@ -61,7 +54,10 @@ func (a *app) approvedContent(ctx context.Context, r profileRepo) (approvedProfi
 	if dirty, err := profileDirty(ctx, r.dir); err != nil {
 		return approvedProfile{}, err
 	} else if dirty {
-		return approvedProfile{}, msg.New("profile.uncommitted", map[string]string{"dir": shellWord(a.printer().Path(r.dir))})
+		if hasRemote(ctx, r.dir) {
+			return approvedProfile{}, msg.New("profile.uncommitted", map[string]string{"dir": shellWord(a.printer().Path(r.dir))})
+		}
+		return folderContent(r)
 	}
 	files, err := gitTree(ctx, r.dir, head)
 	if err != nil {
@@ -86,6 +82,19 @@ func (a *app) approvedContent(ctx context.Context, r profileRepo) (approvedProfi
 	return src, err
 }
 
+// folderContent is the folder's squadrn.toml as it is, for sync to show and ask about.
+func folderContent(r profileRepo) (approvedProfile, error) {
+	data, err := os.ReadFile(r.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return approvedProfile{}, msg.New("profile.not_found", map[string]string{"path": r.path})
+	}
+	if err != nil {
+		return approvedProfile{}, msg.IOError(msg.Text("io.read", nil), r.path, err)
+	}
+	prof, err := profile.Parse(data, r.home, nil)
+	return approvedProfile{data: data, prof: prof, local: true}, err
+}
+
 func hasFile(files []profile.TreeEntry, path string) bool {
 	return slices.ContainsFunc(files, func(f profile.TreeEntry) bool { return f.Path == path })
 }
@@ -104,9 +113,10 @@ func (a *app) notApprovedErr(head, trusted string) *msg.Error {
 }
 
 // notApproved is the first profile problem sqd doctor warns about, else nil: HEAD is not a
-// commit the user approved (profile.not_approved), the profile's files have uncommitted
-// changes (profile.uncommitted), or agents still run on a snapshot older than what is
-// approved (profile.not_synced). Without a profile folder or a snapshot there is nothing to
+// commit the user approved (profile.not_approved), a profile shared through a remote has
+// uncommitted changes (profile.uncommitted), or agents still run on a snapshot older than
+// what is approved, or than the folder of a profile kept only on this machine
+// (profile.not_synced). Without a profile folder or a snapshot there is nothing to
 // compare; doctor reports those through the profile it loads.
 func (a *app) notApproved(ctx context.Context) *msg.Error {
 	r, err := a.profileRepo()
@@ -132,7 +142,14 @@ func (a *app) notApproved(ctx context.Context) *msg.Error {
 		return a.notApprovedErr(head, r.cfg.TrustedCommit)
 	}
 	if dirty, err := profileDirty(ctx, r.dir); err == nil && dirty {
-		return msg.New("profile.uncommitted", map[string]string{"dir": shellWord(a.printer().Path(r.dir))})
+		if hasRemote(ctx, r.dir) {
+			return msg.New("profile.uncommitted", map[string]string{"dir": shellWord(a.printer().Path(r.dir))})
+		}
+		data, err := os.ReadFile(r.path)
+		if err == nil && synced && !bytes.Equal(data, snap.Data) {
+			return msg.New("profile.not_synced", nil)
+		}
+		return nil
 	}
 	if synced && snap.Commit != head {
 		return msg.New("profile.not_synced", nil)
@@ -249,59 +266,19 @@ func (a *app) canCommit(ctx context.Context, r profileRepo) error {
 	return nil
 }
 
-// offerUncommitted is sync's answer to profile.uncommitted on a profile kept only on this
-// machine: on a terminal it shows the changes and, once the user agrees, commits and
-// approves them, so sync can go on (ADR 0044). It reports whether it did. A shared profile,
-// --yes and scripts keep the error: changes nobody looked at are never approved.
-func (a *app) offerUncommitted(ctx context.Context, r profileRepo) (bool, error) {
-	p := a.printer()
-	if a.yes || !p.Interactive() || hasRemote(ctx, r.dir) {
-		return false, nil
-	}
-	diff, err := gitOut(ctx, r.dir, append([]string{"diff", "--no-color", "--no-ext-diff", "HEAD", "--"}, profileData...)...)
-	if err != nil {
-		return false, err
-	}
-	p.Line(msg.Text("profile.uncommitted_changes", map[string]string{"dir": p.Path(r.dir)}))
-	for _, line := range lines(diff) {
-		p.Line("  " + line)
-	}
-	ok, err := p.Confirm(msg.Text("profile.commit_changes_confirm", nil), false)
-	if err != nil || !ok {
-		return false, err
-	}
-	var tracked []string // a pathspec Git does not track fails the add and the commit
-	for _, path := range profileData {
-		if _, err := gitOut(ctx, r.dir, "ls-files", "--error-unmatch", "--", path); err == nil {
-			tracked = append(tracked, path)
-		}
-	}
-	return true, a.commitPaths(ctx, r, msg.Text("profile.commit_update", nil), tracked, true)
-}
-
 // commitProfile commits squadrn.toml alone with message, with the user's Git identity when
 // one is set, and pins the new commit as trusted: the user just approved the change by
 // answering the append question, so profile pull does not ask about it again (ADR 0037).
 func (a *app) commitProfile(ctx context.Context, r profileRepo, message string) error {
-	return a.commitPaths(ctx, r, message, []string{workspace.ProfileFile}, false)
-}
-
-// commitPaths commits paths with message and pins the commit as trusted. tracked limits it
-// to files Git already tracks there, so a stray new file is never approved unseen.
-func (a *app) commitPaths(ctx context.Context, r profileRepo, message string, paths []string, tracked bool) error {
-	add := []string{"add"}
-	if tracked {
-		add = append(add, "--update")
-	}
-	if _, err := gitOut(ctx, r.dir, append(append(add, "--"), paths...)...); err != nil {
+	if _, err := gitOut(ctx, r.dir, "add", "--", workspace.ProfileFile); err != nil {
 		return err
 	}
 	var args []string
 	if !gitIdentity(ctx, r.dir) {
 		args = append(args, templateIdentity...)
 	}
-	args = append(args, "commit", "--quiet", "--no-verify", "-m", message, "--")
-	if _, err := gitOut(ctx, r.dir, append(args, paths...)...); err != nil {
+	args = append(args, "commit", "--quiet", "--no-verify", "-m", message, "--", workspace.ProfileFile)
+	if _, err := gitOut(ctx, r.dir, args...); err != nil {
 		return err
 	}
 	head := gitHead(ctx, r.dir)
@@ -343,9 +320,9 @@ func (a *app) finishAppend(ctx context.Context, job appendJob, r profileRepo, co
 	switch {
 	case commit || !offer:
 	case !remote:
-		// A profile kept only on this machine holds what sqd itself wrote at the user's
-		// request: approving it again would be ceremony (ADR 0044).
-		commit = true
+		// A profile kept only on this machine needs no commit: sync shows the change and
+		// applies it once approved, so sqd never needs a Git identity or signing key in the
+		// profile folder (ADR 0054).
 	case a.yes:
 		// A shared profile is committed only on purpose: --yes agrees to the append, and a
 		// script that wants the commit, which others will pull, says --commit.
@@ -366,7 +343,7 @@ func (a *app) finishAppend(ctx context.Context, job appendJob, r profileRepo, co
 		if remote {
 			steps = append(steps, "git -C "+dir+" push")
 		}
-	case r.cfg.TrustedCommit != "":
+	case remote && r.cfg.TrustedCommit != "":
 		steps = append(steps, "git -C "+dir+" commit -m "+shellWord(message)+" -- "+workspace.ProfileFile, "sqd profile pull")
 	}
 	steps = append(steps, next)

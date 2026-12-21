@@ -312,10 +312,15 @@ func (a *app) initProfile(cmd *cobra.Command, dir, path string, o initOptions) (
 		url = answer
 	}
 	if url == "" {
-		if err := writeTemplate(ctx, dir, path); err != nil {
+		committed, err := writeTemplate(ctx, dir, path)
+		if err != nil {
 			return sourceTemplate, err
 		}
-		p.Line(msg.Text("init.template_created", map[string]string{"dir": p.Path(dir)}))
+		if committed {
+			p.Line(msg.Text("init.template_created", map[string]string{"dir": p.Path(dir)}))
+		} else {
+			p.Line(msg.Text("init.template_uncommitted", map[string]string{"dir": p.Path(dir)}))
+		}
 		return sourceTemplate, nil
 	}
 	p.Line(msg.Text("init.cloning", map[string]string{"url": redactURL(url), "dir": p.Path(dir)}))
@@ -396,18 +401,21 @@ func removeClone(dir string, dirExisted bool) error {
 }
 
 // writeTemplate writes the template profile into a new Git repository and commits it, so
-// init pins a commit and profile status has one to compare with.
-func writeTemplate(ctx context.Context, dir, path string) error {
+// init pins a commit and profile status has one to compare with. When git cannot commit, as
+// when it requires a signing key the profile folder has none of, the template stays
+// uncommitted: a profile kept on this machine needs no commit (ADR 0054). committed says
+// which.
+func writeTemplate(ctx context.Context, dir, path string) (committed bool, err error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return msg.IOError(msg.Text("io.create", nil), dir, err)
+		return false, msg.IOError(msg.Text("io.create", nil), dir, err)
 	}
 	if err := writeProfileTemplate(path); err != nil {
-		return err
+		return false, err
 	}
 	if _, err := gitOut(ctx, dir, "init", "--quiet"); err != nil {
-		return err
+		return false, err
 	}
-	return commitTemplate(ctx, dir)
+	return commitTemplate(ctx, dir) == nil, nil
 }
 
 func writeProfileTemplate(path string) error {

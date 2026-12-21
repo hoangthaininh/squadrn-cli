@@ -57,7 +57,9 @@ sqd init --template
 ```
 
 `init` creates squadrn's folders; a profile at `~/.config/squadrn/profile/squadrn.toml` in a
-new Git repository, with the template committed and that commit recorded as trusted; and
+new Git repository, with the template committed and that commit recorded as trusted (left
+uncommitted when git cannot commit there, which a profile kept on this machine does not
+need); and
 the shims `claude` and `codex`. It then offers to add one line to your shell's startup file
 (`~/.zshrc`, or `~/.bashrc`; `~/.bash_profile` on macOS):
 
@@ -160,10 +162,10 @@ sqd sync
 `sync` writes the account settings, the workspace settings and the plugin squadrn loads into
 every Claude Code session, and records the approved profile the shim and the hooks read. It
 shows the plan and asks before it changes anything; answering no changes nothing and exits 1.
-If you edited `squadrn.toml` by hand, sync on a terminal shows the change and offers to
-commit and approve it, for a profile kept on this machine; otherwise it stops with
-[`profile.uncommitted`](troubleshooting.md#profileuncommitted): commit it as the error says,
-approve it with `sqd profile pull`, then sync again. It ends with the next step: `sqd account login <name>`
+If you edited `squadrn.toml` by hand, sync shows the change and asks before it applies it,
+for a profile kept on this machine: no commit needed. A profile shared through a remote stops
+with [`profile.uncommitted`](troubleshooting.md#profileuncommitted) instead: commit it as the
+error says, approve it with `sqd profile pull`, then sync again. It ends with the next step: `sqd account login <name>`
 for each account in use that is not signed in yet, else `sqd doctor`.
 
 Each squadrn release is tested with a range of agent versions and accepts newer ones up to a

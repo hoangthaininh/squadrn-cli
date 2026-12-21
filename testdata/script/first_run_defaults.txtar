@@ -1,7 +1,7 @@
 # A person alone goes from init to sync with three short commands (ADR 0044): account add
 # signs in with a subscription unless told otherwise and needs no plan, workspace add takes
-# the current folder and the only Claude account, and both commit to a profile kept on this
-# machine, so sync needs no git command and no profile pull in between.
+# the current folder and the only Claude account, and a profile kept on this machine needs
+# no commit, so sync needs no git command and no profile pull in between (ADR 0054).
 fresh
 rm $HOME/.config/squadrn
 rm $WORK/fake/git
@@ -12,7 +12,7 @@ exec sqd account add claude solo --yes
 ! stdout plan
 ! stdout tier
 stdout '^  auth  = "subscription"$'
-stdout '^Committed [0-9a-f]{7} to the profile, now the trusted commit\.$'
+! stdout 'Committed'
 stdout '^Next: sqd workspace add <name> --claude solo$'
 ! stdout 'git -C'
 
@@ -21,10 +21,12 @@ cd $WORK/proj/app
 exec sqd workspace add app --yes
 stdout '^  dir    = "\S+/proj/app"$'
 stdout '^  claude = "solo"$'
-stdout '^Committed [0-9a-f]{7} to the profile, now the trusted commit\.$'
+! stdout 'Committed'
 stdout '^Next: sqd sync$'
 
 exec sqd sync --yes
+stdout '^Changes to approve in ~/.config/squadrn/profile/squadrn.toml:$'
+stdout '^  \+ \[workspace.app\]$'
 stdout '^Plan for workspace app$'
 stdout '^Applied \d+ changes\.$'
 grep '^model: haiku$' $HOME/.local/share/squadrn/accounts/claude/solo/agents/Explore.md
@@ -36,6 +38,11 @@ cd $WORK/proj/two
 ! exec sqd workspace add two --yes
 stderr 'missing --claude or --codex'
 stderr '^  The profile has several Claude accounts; pick one with --claude: other, solo\.$'
+
+# A commit made by hand still needs its approval.
+exec git -C $HOME/.config/squadrn/profile -c user.name=Solo -c user.email=solo@example.com -c commit.gpgsign=false commit -qam 'Add the accounts'
+exec sqd profile pull --yes
+stdout 'now the trusted commit'
 
 # A profile shared through a remote is committed only on purpose: --yes appends and leaves
 # the commit to the user, --commit commits for others to pull after the push.

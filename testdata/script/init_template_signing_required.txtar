@@ -1,0 +1,39 @@
+# Git that requires a signing key the profile folder has none of, as with an identity and a
+# key set per project folder, cannot commit the template. init leaves it uncommitted and goes
+# on, and account add, workspace add and sync never need a commit (ADR 0054).
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh GIT_CONFIG_NOSYSTEM=1
+cp gitconfig $HOME/.gitconfig
+exec sqd init --template --yes
+stdout '^Created a profile from the template in ~/.config/squadrn/profile; git could not commit it, nor need it\.$'
+! stdout 'committed it'
+! grep 'trusted_commit' $HOME/.config/squadrn/config.toml
+
+exec sqd account add claude solo --yes
+! stdout 'Committed'
+! stdout 'git -C'
+mkdir $WORK/proj/app
+cd $WORK/proj/app
+exec sqd workspace add app --yes
+! stdout 'Committed'
+stdout '^Next: sqd sync$'
+exec sqd sync --yes
+stdout '^Changes to approve in ~/.config/squadrn/profile/squadrn.toml:$'
+stdout '^Applied \d+ changes\.$'
+! stderr .
+
+# A hand edit is applied the same way.
+exec sh -c 'echo "# edited by hand" >> "$HOME/.config/squadrn/profile/squadrn.toml"'
+exec sqd sync --yes
+stdout '^  \+ # edited by hand$'
+! stderr .
+
+-- gitconfig --
+[user]
+	useConfigOnly = true
+[commit]
+	gpgsign = true
+[gpg]
+	format = ssh

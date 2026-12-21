@@ -73,7 +73,7 @@ func TestWriteTemplate_Fails(t *testing.T) {
 	root := t.TempDir()
 	file := filepath.Join(root, "file")
 	writeFile(t, file, "x")
-	if err := writeTemplate(ctx, filepath.Join(file, "profile"), filepath.Join(file, "profile", "squadrn.toml")); errorCode(err) != "state.io_failed" {
+	if _, err := writeTemplate(ctx, filepath.Join(file, "profile"), filepath.Join(file, "profile", "squadrn.toml")); errorCode(err) != "state.io_failed" {
 		t.Errorf("folder under a file: %v, want state.io_failed", err)
 	}
 
@@ -82,7 +82,7 @@ func TestWriteTemplate_Fails(t *testing.T) {
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeTemplate(ctx, dir, path); errorCode(err) != "state.io_failed" {
+	if _, err := writeTemplate(ctx, dir, path); errorCode(err) != "state.io_failed" {
 		t.Errorf("squadrn.toml is a folder: %v, want state.io_failed", err)
 	}
 
@@ -91,7 +91,7 @@ func TestWriteTemplate_Fails(t *testing.T) {
 	}
 	broken := filepath.Join(root, "broken")
 	writeFile(t, filepath.Join(broken, ".git"), "not a gitdir\n")
-	if err := writeTemplate(ctx, broken, filepath.Join(broken, "squadrn.toml")); errorCode(err) != "state.io_failed" {
+	if _, err := writeTemplate(ctx, broken, filepath.Join(broken, "squadrn.toml")); errorCode(err) != "state.io_failed" {
 		t.Errorf("git init in a broken repository: %v, want state.io_failed", err)
 	}
 }
