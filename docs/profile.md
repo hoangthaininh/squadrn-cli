@@ -263,8 +263,10 @@ This keeps a pulled profile from running code on your machine.
 
 ## Sharing a profile
 
-- `sqd init --template` commits the template and records that commit as trusted. To share
-  the profile, create an empty repository and push to it:
+- `sqd init --template` commits the template and records that commit as trusted. When git
+  cannot commit there (no identity, or a signing key it requires), the template stays
+  uncommitted and works as it is; commit it before you share it. To share the profile,
+  create an empty repository and push to it:
   `git -C "$(sqd profile path)" remote add origin <git-url>`, then
   `git -C "$(sqd profile path)" push -u origin HEAD`.
 - `sqd init --profile <git-url>` clones a shared profile on a new machine and records the
@@ -291,15 +293,18 @@ nothing in it takes effect until a person approves it:
   a terminal they offer the commit when you leave the flag out. With a remote, push afterwards.
 - `sqd sync` applies only approved content: it stops with
   [`profile.not_approved`](troubleshooting.md#profilenot_approved) when HEAD is not the trusted
-  commit or one before it, and with
-  [`profile.uncommitted`](troubleshooting.md#profileuncommitted) when `squadrn.toml`,
-  `AGENTS.md` or `policies/` have uncommitted changes. It reads the content from the commit,
+  commit or one before it. When the folder is clean, it reads the content from the commit,
   then records it as the copy agents and hooks run on.
-- A profile folder that is not a Git repository has no trusted commit. `sqd sync` shows the
-  lines of `squadrn.toml` changed since its last sync and asks before it uses them; `--yes`
-  approves.
-- `sqd doctor` warns about uncommitted changes and about an approved commit not synced yet
-  ([`profile.not_synced`](troubleshooting.md#profilenot_synced)).
+- Uncommitted changes to `squadrn.toml`, `AGENTS.md` or `policies/` depend on the remote. A
+  profile kept only on this machine (no remote) needs no commit: `sqd sync` shows the lines
+  of `squadrn.toml` changed since its last sync and asks before it uses the folder as it is;
+  `--yes` approves. A profile shared through a remote stops with
+  [`profile.uncommitted`](troubleshooting.md#profileuncommitted) until the change is committed
+  and approved, so nothing a teammate has not reviewed reaches agents.
+- A profile folder that is not a Git repository, or one with no commit yet, has no trusted
+  commit and works like a profile kept only on this machine.
+- `sqd doctor` warns about uncommitted changes of a shared profile, and about approved content
+  not synced yet ([`profile.not_synced`](troubleshooting.md#profilenot_synced)).
 
 ## Machine settings: `config.toml`
 

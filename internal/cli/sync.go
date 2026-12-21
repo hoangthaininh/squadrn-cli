@@ -101,18 +101,6 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		return err
 	}
 	src, err := a.approvedContent(ctx, r)
-	if e := (*msg.Error)(nil); errors.As(err, &e) && e.Code == "profile.uncommitted" && !o.dryRun {
-		committed, cerr := a.offerUncommitted(ctx, r)
-		if cerr != nil {
-			return cerr
-		}
-		if committed {
-			r, err = a.profileRepo() // the trusted commit moved
-			if err == nil {
-				src, err = a.approvedContent(ctx, r)
-			}
-		}
-	}
 	if err != nil {
 		return err
 	}

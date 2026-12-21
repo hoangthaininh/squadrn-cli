@@ -639,8 +639,10 @@ error: profile has changes that are not committed
 
 Exit code 1 (from `sqd sync` and the `--commit` flag; `sqd doctor` reports it as a warning).
 `squadrn.toml`, `AGENTS.md` or a file in `policies/` has changes that are not committed, for
-example after `account add` without `--commit` or an edit by hand. sync applies only committed
-content you approved, and `--commit` would approve those changes without showing them.
+example after `account add` without `--commit` or an edit by hand. sync stops on them only
+for a profile shared through a remote, which applies only committed content you approved; a
+profile kept only on this machine needs no commit. `--commit` stops on them in both cases,
+since it would approve those changes without showing them.
 
 **Fix:** review the change with `git -C ~/.config/squadrn/profile diff`, commit it, run
 `sqd profile pull` to approve the commit, then `sqd sync`. To drop the change instead:

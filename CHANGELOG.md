@@ -23,6 +23,16 @@ breaking changes.
 
 ## [Unreleased]
 
+### Changed
+
+- A profile kept only on this machine (no remote) no longer needs a commit. `sqd sync` shows
+  the lines of `squadrn.toml` changed since the last sync and asks before it applies the
+  folder as it is; `--yes` approves. `sqd account add` and `sqd workspace add` no longer
+  commit to such a profile unless you pass `--commit`, so sqd never needs a Git identity or
+  signing key in the profile folder; when git cannot commit there, `sqd init --template`
+  leaves the template uncommitted instead of failing. A profile shared through a remote still
+  stops with `profile.uncommitted` until the change is committed and approved (ADR 0054).
+
 ### Compatibility
 
 - Tested with Codex 0.179.0.

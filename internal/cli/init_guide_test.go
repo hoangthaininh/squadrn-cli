@@ -50,6 +50,10 @@ func newMachine(t *testing.T, dir string) map[string]string {
 		}
 	}
 	t.Chdir(dir)
+	// sqd runs git in this process's environment, not in the map below: keep the machine's
+	// own Git configuration (a signing requirement, an identity) out of the test.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	return map[string]string{
 		"HOME": home, "PATH": bin + ":/usr/bin:/bin", "SHELL": "/bin/zsh", "GIT_CONFIG_NOSYSTEM": "1", "NO_COLOR": "1",
 	}
@@ -108,8 +112,8 @@ func TestInitGuide_TemplateToFirstSession(t *testing.T) {
 			t.Errorf("stderr lacks %q:\n%s", want, errOut)
 		}
 	}
-	if strings.Count(out, "Committed ") != 2 {
-		t.Errorf("want both tables committed:\n%s", out)
+	if strings.Contains(out, "Committed ") {
+		t.Errorf("a profile kept on this machine needs no commit (ADR 0054):\n%s", out)
 	}
 	if strings.Contains(out, "git -C") || strings.Contains(out, "profile pull") {
 		t.Errorf("the guide left a git step:\n%s", out)
@@ -153,13 +157,14 @@ func TestFolderName(t *testing.T) {
 	}
 }
 
-// On a terminal, sync shows a hand edit of a profile kept on this machine and commits and
-// approves it once the user agrees, instead of sending them to git (ADR 0044).
-func TestSync_OffersToCommitALocalEdit(t *testing.T) {
+// On a terminal, sync shows a hand edit of a profile kept on this machine and applies it
+// once the user approves it, with no commit and no git command (ADR 0054).
+func TestSync_ApprovesALocalEditWithoutCommit(t *testing.T) {
 	env := newMachine(t, filepath.Join(t.TempDir(), "app"))
 	onTerminal(t, env, nil, "init", "--template", "--yes")
 	onTerminal(t, env, nil, "account", "add", "claude", "solo", "--plan", "max", "--yes")
 	onTerminal(t, env, nil, "workspace", "add", "app", "--yes")
+	onTerminal(t, env, nil, "sync", "--yes")
 	path := filepath.Join(env["HOME"], ".config", "squadrn", "profile", "squadrn.toml")
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
@@ -169,14 +174,22 @@ func TestSync_OffersToCommitALocalEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = f.Close()
-	out, errOut := onTerminal(t, env, []string{"y", "y"}, "sync")
-	for _, want := range []string{"Changes not committed in ~/.config/squadrn/profile:", "+# noted by hand", "Committed "} {
+	out, errOut := onTerminal(t, env, []string{"y"}, "sync")
+	for _, want := range []string{"Changes to approve in ~/.config/squadrn/profile/squadrn.toml:", "+ # noted by hand"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stdout lacks %q:\n%s", want, out)
 		}
 	}
-	if !strings.Contains(errOut, "Commit these changes and approve them?") {
+	if strings.Contains(out, "Committed ") || strings.Contains(out, "git -C") {
+		t.Errorf("sync committed or sent the user to git:\n%s", out)
+	}
+	if !strings.Contains(errOut, "Approve these profile changes?") {
 		t.Errorf("stderr lacks the question:\n%s", errOut)
+	}
+	// Approved, the edit is what agents run on: a second sync has nothing to ask.
+	out, errOut = onTerminal(t, env, nil, "sync")
+	if strings.Contains(out, "Changes to approve") || strings.Contains(errOut, "Approve these profile changes?") {
+		t.Errorf("sync asked again about an approved edit:\nstdout:\n%s\nstderr:\n%s", out, errOut)
 	}
 }
 
