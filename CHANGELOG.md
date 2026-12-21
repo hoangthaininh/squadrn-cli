@@ -23,6 +23,11 @@ breaking changes.
 
 ## [Unreleased]
 
+### Compatibility
+
+- Tested with Codex 0.179.0.
+- Tested with Claude Code 2.1.353.
+
 ## [0.3.1] - 2026-12-16
 
 ### Fixed
