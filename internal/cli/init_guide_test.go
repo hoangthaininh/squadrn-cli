@@ -50,6 +50,10 @@ func newMachine(t *testing.T, dir string) map[string]string {
 		}
 	}
 	t.Chdir(dir)
+	// sqd runs git in this process's environment, not in the map below: keep the machine's
+	// own Git configuration (a signing requirement, an identity) out of the test.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	return map[string]string{
 		"HOME": home, "PATH": bin + ":/usr/bin:/bin", "SHELL": "/bin/zsh", "GIT_CONFIG_NOSYSTEM": "1", "NO_COLOR": "1",
 	}
