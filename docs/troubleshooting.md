@@ -232,6 +232,12 @@ uses its default account in every folder. Usually the shell was opened before `s
 added the `PATH` line, or a line added later (by an agent installer or a version manager)
 puts its folder in front.
 
+Inside a session the shim started, this check is not made: the shim takes its own folder off
+`PATH` for the agent it runs, so a `sqd doctor` run from there (by the agent, or in a shell
+the session opened) would always find another `claude`. `doctor` prints an info line instead,
+`claude not checked: this session's PATH leaves out ...`; run `sqd doctor` in a new shell
+to check `PATH`.
+
 **Fix:** open a new shell. If the problem stays, make sure this line is the last `PATH`
 change in `~/.zshrc` or `~/.bashrc` (`~/.bash_profile` on macOS):
 

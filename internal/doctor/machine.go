@@ -86,15 +86,23 @@ func (r *runner) completion(scope string) []Check {
 }
 
 // shims checks that claude and codex on PATH are the shims: one ok line for all, or a
-// failure for each agent found elsewhere.
+// failure for each agent found elsewhere. Inside a session the shim started
+// (SQUADRN_SHIM_DEPTH is set) the shim has taken its own folder off PATH (INV-8), so an agent
+// found elsewhere says nothing about the user's shell: one info line says to check from a
+// new shell instead (ADR 0055).
 func (r *runner) shims(scope string, used []profile.Agent) []Check {
 	dir := agent.ShimDir(r.d.Dirs)
-	var ok []string
+	inSession := r.d.Getenv("SQUADRN_SHIM_DEPTH") != ""
+	var ok, unchecked []string
 	var out []Check
 	for _, a := range used {
 		path, found := lookPath(string(a), r.d.Getenv("PATH"))
 		if found && samePath(filepath.Dir(path), dir) {
 			ok = append(ok, string(a))
+			continue
+		}
+		if inSession {
+			unchecked = append(unchecked, string(a))
 			continue
 		}
 		if !found {
@@ -107,16 +115,25 @@ func (r *runner) shims(scope string, used []profile.Agent) []Check {
 			"agent": string(a), "path": xdg.Abbreviate(path, r.d.Home), "dir": xdg.Abbreviate(dir, r.d.Home),
 		})))
 	}
-	if len(out) > 0 || len(ok) == 0 {
-		return out
+	if len(out) == 0 && len(ok) > 0 {
+		out = append(out, line(scope, LevelOK, "shim", msg.Text("doctor.shim.ok", map[string]string{
+			"agents": joinAgents(ok), "count": strconv.Itoa(len(ok)), "dir": xdg.Abbreviate(dir, r.d.Home),
+		})))
 	}
-	agents := ok[0]
-	if len(ok) == 2 {
-		agents = msg.Text("doctor.and", map[string]string{"first": ok[0], "second": ok[1]})
+	if len(unchecked) > 0 {
+		out = append(out, line(scope, LevelInfo, "shim", msg.Text("doctor.shim.in_session", map[string]string{
+			"agents": joinAgents(unchecked), "dir": xdg.Abbreviate(dir, r.d.Home),
+		})))
 	}
-	return []Check{line(scope, LevelOK, "shim", msg.Text("doctor.shim.ok", map[string]string{
-		"agents": agents, "count": strconv.Itoa(len(ok)), "dir": xdg.Abbreviate(dir, r.d.Home),
-	}))}
+	return out
+}
+
+// joinAgents is one agent's name, or two joined with "and".
+func joinAgents(names []string) string {
+	if len(names) == 2 {
+		return msg.Text("doctor.and", map[string]string{"first": names[0], "second": names[1]})
+	}
+	return names[0]
 }
 
 // version reports the agent's version against the range this release was tested with and

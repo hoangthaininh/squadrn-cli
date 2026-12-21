@@ -344,6 +344,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0043 | Phiên tìm thư mục của squadrn qua account: `sync` ghi `dirs.json` trong thư mục data; launcher, hook, `statusline` và `secret-resolve` đọc nó khi `CLAUDE_CONFIG_DIR` hay `CODEX_HOME` là thư mục account, để phiên mà công cụ khởi động với `HOME` riêng (review, eval) vẫn thấy hồ sơ; `doctor` cảnh báo `state.anchor_stale` khi thiếu hay lệch |
 | 0044 | Lần chạy đầu ngắn gọn: `init` trên terminal dẫn dắt tới phiên đầu (account, thư mục hiện tại làm workspace, `sync`, đăng nhập); `--auth` mặc định `subscription`; `plan` của account Claude là tùy chọn, không có thì mỗi bậc dùng bí danh mặc định; `workspace add` mặc định thư mục hiện tại và account Claude duy nhất; hồ sơ không có remote tự commit bảng `sqd` nối; hồ sơ có remote chỉ commit với `--commit` hay khi trả lời có; `sync` đề nghị commit thay đổi chưa commit của hồ sơ cục bộ; `sqd` không đối số in trạng thái thư mục hiện tại; `env` ẩn khỏi help |
 | 0054 | Hồ sơ không có remote không cần commit: `sync` dùng thư mục như hồ sơ không có `trusted_commit`, hiện các dòng đổi so với bản chụp và hỏi; `account add` và `workspace add` không tự commit nữa (chỉ khi `--commit`); bỏ `profile.uncommitted_changes`, `profile.commit_changes_confirm`, `profile.commit_update`; hồ sơ có remote giữ nguyên `profile.uncommitted` |
+| 0055 | `doctor` trong phiên do shim khởi động (`SQUADRN_SHIM_DEPTH` có giá trị) không báo `shim.not_first` hay `shim.missing` cho agent không trỏ tới shim, vì shim đã bỏ thư mục của nó khỏi PATH (INV-8); thay bằng một dòng `info` `doctor.shim.in_session` gợi ý chạy `sqd doctor` trong shell mới |
 | 0045 | Gói và account từ máy thật: `doctor` đọc `subscriptionType` của `claude auth status` (chỉ đăng nhập claude.ai), hiện gói trên dòng account và cảnh báo `auth.plan_mismatch` khi khác `plan` trong hồ sơ; `workspace add` thiếu cờ account mà hồ sơ có nhiều account Claude thì hỏi trên terminal, trong script thì liệt kê account; `doctor` báo thư mục account không còn trong hồ sơ |
 | 0046 | Hết hạn mức và chọn account: hook `notify-limit` cho `StopFailure` `rate_limit` đánh dấu account `limited` tới giờ reset và phát thông báo terminal (`terminalSequence`) gợi ý `sqd use <account> --continue`; khóa workspace `pick = "manual" \| "least-used"` để shim chọn account ít dùng nhất theo số liệu statusLine còn mới; INV-1 thêm trường hợp này; không đọc token, không gọi endpoint |
 | 0047 | Theo dõi phiên: hook `track-session` chạy `async` cho `SessionStart`, `UserPromptSubmit`, `Stop`, `StopFailure`, `Notification` và `SessionEnd`, ghi mỗi phiên một file trong `~/.local/state/squadrn/sessions/` (không có prompt); lệnh `sqd ps [--all] [--json]` liệt kê phiên với trạng thái `working`, `waiting`, `idle`, `limited`, `failed`, `stale` |
@@ -1524,7 +1525,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `auth.identity_mismatch` | 3 | Email đăng nhập khác identity trong hồ sơ |
 | `launch.wrong_workspace` | 1 | Launcher từ chối một tiến trình Claude Code khởi động trong thư mục của workspace khác, hoặc hook `guard-workspace` chặn prompt của một phiên như vậy (INV-10, ADR-0016) |
 | `state.pending` | 3 | Journal còn thay đổi của một lần chạy bị ngắt (ADR-0023) |
-| `shim.not_first` | 3 | `claude` hay `codex` trên PATH không phải shim (ADR-0023) |
+| `shim.not_first` | 3 | `claude` hay `codex` trên PATH không phải shim (ADR-0023); không báo trong phiên do shim khởi động, vì shim đã bỏ thư mục của nó khỏi PATH (ADR-0055) |
 | `shim.missing` | 3 | Không có `claude` hay `codex` nào trên PATH, kể cả shim (ADR-0031) |
 | `env.credential_override` | 3 | Shell có biến chọn nguồn xác thực mà shim bỏ đặt cho mọi account của agent (ADR-0023) |
 | `auth.shared_profile` | 3 | Thư mục cấu hình Anthropic dùng chung có profile đang active (ADR-0023) |
@@ -1703,6 +1704,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `doctor.scope.workspace` | `workspace {name}` | Tiêu đề phạm vi một workspace, kèm thư mục |
 | `doctor.git.found` | `found {version}` | Dòng `ok` của git |
 | `doctor.shim.ok` | `{agents} resolves to {dir}` (một agent), `{agents} resolve to {dir}` (hai agent) | Dòng `ok` của shim |
+| `doctor.shim.in_session` | `{agents} not checked: this session's PATH leaves out {dir}; run sqd doctor in a new shell` | Dòng `info` của shim khi `doctor` chạy trong phiên do shim khởi động (`SQUADRN_SHIM_DEPTH` có giá trị), thay cho `shim.not_first` và `shim.missing` (ADR-0055) |
 | `doctor.version` | `version {version} (tested range {min} to {max})` | Dòng phiên bản của từng agent |
 | `doctor.version_accepted` | `version {version} (tested up to {max}, accepted below {ceiling})` | Dòng `info` khi phiên bản mới hơn khoảng kiểm thử nhưng dưới `ceiling` (ADR-0032) |
 | `doctor.account` | `account {account}, signed in with {method}` | Dòng `ok` của account |
