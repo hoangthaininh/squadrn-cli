@@ -23,6 +23,8 @@ breaking changes.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-21
+
 ### Fixed
 
 - `sqd doctor` run inside a session the shim started (by the agent, or in a shell the session
@@ -189,7 +191,8 @@ First pre-release.
 - Secret references for API keys (pass, Keychain, 1Password, environment), never stored.
 - `self uninstall`, `install.sh`, signed releases with checksums and an SBOM.
 
-[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.2.0...v0.3.0
