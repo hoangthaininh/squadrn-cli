@@ -54,6 +54,36 @@ make check
 Tests never touch your real home folder, accounts or the network: testscript scenarios run in
 a temporary `HOME` with fake `claude`, `codex` and `git` programs.
 
+## Coding agents
+
+Any agent can work here. `AGENTS.md` holds the instructions and `.claude/skills/` the skills;
+the other files only point to them:
+
+| Agent | Instructions | Skills | codegraph MCP server |
+| --- | --- | --- | --- |
+| Claude Code | `CLAUDE.md`, which imports `AGENTS.md` | `.claude/skills/` | `.mcp.json` |
+| Codex | `AGENTS.md` | `.agents/skills/` | `.codex/config.toml`, once you trust the project |
+| Gemini CLI | `AGENTS.md`, named in `.gemini/settings.json` | `.agents/skills/` | `.gemini/settings.json`, once you trust the folder |
+| Cursor | `AGENTS.md` | `.agents/skills/` | `.cursor/mcp.json` |
+| GitHub Copilot | `AGENTS.md` | `.agents/skills/` | `.mcp.json` |
+
+`.agents/skills/` holds links to `.claude/skills/`. A new skill needs a `name` equal to its
+folder and a link: `ln -s ../../.claude/skills/<name> .agents/skills/<name>`. A skill only a
+person may start sets `disable-model-invocation: true` for Claude Code and
+`allow_implicit_invocation: false` in its `agents/openai.yaml` for Codex. Agents other than
+Claude Code may leave `$ARGUMENTS` in a skill as it is; it stands for the text of the request.
+
+[codegraph](https://github.com/colbymchenry/codegraph) is optional. It gives agents a local
+index of the code: who calls what, and what a change affects.
+
+```sh
+npm install -g @colbymchenry/codegraph   # not the unrelated package named codegraph
+codegraph telemetry off                  # optional; the shared configs already turn it off
+codegraph init --local-only              # builds .codegraph/, which stays out of git
+```
+
+The MCP server keeps the index current while an agent runs; elsewhere, run `codegraph sync`.
+
 ## Rules for code
 
 - **Messages.** Every string a user sees lives in `internal/msg`. Every error has a code in

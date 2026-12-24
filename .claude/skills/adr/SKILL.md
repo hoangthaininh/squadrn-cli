@@ -1,4 +1,5 @@
 ---
+name: adr
 description: Write the next architecture decision record for squadrn and keep its three places in step (the ADR file, docs/adr/README.md, the ADR table in docs/spec.md). Use when a change users or scripts can observe has been approved, or the maintainer asks for an ADR.
 argument-hint: "<short title of the decision>"
 ---

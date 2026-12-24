@@ -573,6 +573,24 @@ hash     = "sha256:6a79e7ce0026cfc501ef33fbe8e369b341ecea27f02740d17f9f19f4f87af
 used_by  = ["track-session"]
 
 [[dep]]
+id       = "claude.hooks.session-start"
+behavior = "SessionStart carries source: startup, resume, clear, compact (auto or manual compaction, also in the middle of a turn) or fork"
+url      = "https://code.claude.com/docs/en/hooks.md"
+section  = "SessionStart input"
+verified = "2026-12-24"
+hash     = "sha256:f5aefbfc8000e7bb9786b65219f7cc6f99ce5eab2c3b48f8ab4bcd7f13935b79"
+used_by  = ["track-session"]
+
+[[dep]]
+id       = "claude.hooks.common-input"
+behavior = "Hook input carries session_id, transcript_path and cwd, and agent_id when the event fires in a subagent"
+url      = "https://code.claude.com/docs/en/hooks.md"
+section  = "Common input fields"
+verified = "2026-12-24"
+hash     = "sha256:6b77bcc332ea7bb66eb5d46a712d7ec99f672ddb1a4d0eedd532918c28aac1db"
+used_by  = ["track-session"]
+
+[[dep]]
 id       = "claude.managed-settings.files"
 behavior = "Managed settings files: managed-settings.json and managed-settings.d/*.json in a fixed system folder per OS"
 url      = "https://code.claude.com/docs/en/managed-settings.md"

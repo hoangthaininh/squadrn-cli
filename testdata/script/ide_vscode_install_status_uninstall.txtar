@@ -55,7 +55,9 @@ stdout '^real claude args: .*--output-format stream-json$'
 stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
 # The bundled binary is enough: no claude on PATH is needed.
 env SAVED_PATH=$PATH
-env PATH=$HOME/.local/share/squadrn/shims:/usr/bin:/bin
+mkdir $WORK/tools
+exec sh -c 'ln -s "$(command -v sh)" "$(command -v env)" "$(command -v sort)" "$(command -v basename)" "$WORK/tools/"'
+env PATH=$HOME/.local/share/squadrn/shims:$WORK/tools
 exec $HOME/.local/share/squadrn/shims/claude-ide $WORK/bundled/claude --output-format stream-json
 stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
 env PATH=$SAVED_PATH

@@ -54,6 +54,8 @@ type Session struct {
 type Event struct {
 	Name             string // hook_event_name
 	NotificationType string // notification_type, for Notification
+	Source           string // source, for SessionStart
+	Subagent         bool   // the event comes from a subagent (agent_id is set)
 	Error            string // error, for StopFailure
 }
 
@@ -61,13 +63,17 @@ type Event struct {
 func next(old State, ev Event) (State, bool) {
 	switch ev.Name {
 	case "SessionStart":
-		return Idle, true
+		// Compaction reports a start too, often in the middle of a turn: nothing changes.
+		if ev.Source != "compact" {
+			return Idle, true
+		}
 	case "UserPromptSubmit":
 		return Working, true
 	case "PostToolUse":
-		// A tool ran, so a permission prompt was answered; otherwise nothing changes, and
-		// the event only shows the session is alive.
-		if old == Waiting {
+		// A tool ran, so a permission prompt was answered, or the turn goes on after a Stop
+		// hook such as the gate blocked its end. A subagent may run tools in the background
+		// after the turn ended. Otherwise the event only shows the session is alive.
+		if old == Waiting || old == Idle && !ev.Subagent {
 			return Working, true
 		}
 	case "Notification":
