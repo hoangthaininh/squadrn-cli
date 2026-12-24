@@ -32,6 +32,10 @@ breaking changes.
 - `sqd version` prints the update command of both channels for a squadrn from the install script. It
   gave only the stable one, which took users of the latest channel back.
 
+### Compatibility
+
+- Tested with Claude Code 2.1.358.
+
 ## [0.5.0] - 2026-12-24
 
 ### Changed
