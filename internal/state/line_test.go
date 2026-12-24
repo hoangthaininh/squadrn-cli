@@ -72,15 +72,18 @@ func TestAppendLine_RecordsBeforeWriting(t *testing.T) {
 		}
 	})
 
-	t.Run("a failed write leaves no record", func(t *testing.T) {
+	t.Run("a failed write keeps the record", func(t *testing.T) {
 		dir := t.TempDir()
 		m := &Manifest{dir: filepath.Join(dir, "state")}
 		if _, err := AppendLine(m, filepath.Join(dir, "missing", ".zshrc"), text); err == nil {
 			t.Fatal("AppendLine wrote into a folder that does not exist")
 		}
 		saved, err := LoadManifest(m.dir)
-		if err != nil || len(m.Entries) != 0 || len(saved.Entries) != 0 {
-			t.Errorf("entries %+v, saved %+v, %v; want none", m.Entries, saved, err)
+		if err != nil || len(m.Entries) != 1 || len(saved.Entries) != 1 {
+			t.Fatalf("entries %+v, saved %+v, %v; want one", m.Entries, saved, err)
+		}
+		if u, err := planLineRemoval(saved.Entries[0]); err != nil || u.Found {
+			t.Errorf("uninstall would take out a line that is not there: %+v, %v", u, err)
 		}
 	})
 

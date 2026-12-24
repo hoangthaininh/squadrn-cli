@@ -19,7 +19,8 @@ import (
 //
 // It saves m before it writes the file: after a crash in between, the manifest names a line
 // that is not there, which uninstall passes over and the next call adds, never a line in the
-// file that uninstall does not know (INV-5).
+// file that uninstall does not know (INV-5). A failed write leaves the same entry: the line
+// may have landed, as when only syncing the folder failed.
 func AppendLine(m *Manifest, path, text string) (bool, error) {
 	target := path
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
@@ -58,8 +59,6 @@ func AppendLine(m *Manifest, path, text string) (bool, error) {
 		return false, err
 	}
 	if err := writeUnchanged(path, target, old, data, mode); err != nil {
-		m.Entries = recorded
-		_ = m.Save() // the entry left when this fails too names a line that is not there
 		return false, err
 	}
 	return true, nil
