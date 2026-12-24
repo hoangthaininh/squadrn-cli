@@ -1,0 +1,4 @@
+# Codex reads this file only in a project you trust. Instructions are in AGENTS.md.
+[mcp_servers.codegraph]
+command = "codegraph"
+args = ["serve", "--mcp", "--no-telemetry"]
