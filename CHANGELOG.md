@@ -25,6 +25,9 @@ breaking changes.
 
 ### Fixed
 
+- `sqd ide vscode install` no longer overwrites a `claudeCode.claudeProcessWrapper` value you
+  changed after squadrn set it: it warns and leaves the file as it is. Interrupted while it
+  writes, it no longer leaves a value `uninstall` does not remove.
 - `sqd sync` no longer overwrites a file saved while it was working out the plan, such as an
   account's `settings.json` that Claude Code writes at the same moment. It stops with
   `state.file_changed`, as it already did for a save after the plan was made.

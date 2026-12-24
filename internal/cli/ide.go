@@ -166,10 +166,32 @@ func writeSettings(path, before, data string) error {
 	return state.WriteAtomic(target, []byte(data), mode)
 }
 
+// setWrapper writes e, which sets the wrapper to value, and records it in m. A setting that was
+// not there is recorded first: a crash in between leaves a record of a value that is not in
+// the file, which install and uninstall see by its hash, never a value uninstall does not know
+// (INV-5). Over a value squadrn wrote before, the file goes first: until it is written, the
+// record must keep matching the old value.
+func setWrapper(m *state.Manifest, e editorEdit, value string) error {
+	record := func() error {
+		m.RecordKey(e.path, vscodeWrapperKey, []byte(value))
+		return m.Save()
+	}
+	if _, replaces, _ := jsoncGet(e.before, vscodeWrapperKey); replaces {
+		if err := writeSettings(e.path, e.before, e.data); err != nil {
+			return err
+		}
+		return record()
+	}
+	if err := record(); err != nil {
+		return err
+	}
+	return writeSettings(e.path, e.before, e.data)
+}
+
 // runIDEInstall points every installed editor at the claude-ide link, so a session the
 // extension starts gets the account of the folder's workspace. It edits only settings files
-// that exist, sets a value only where none is set or where squadrn set it, and records
-// each key in the manifest.
+// that exist, sets a value only where none is set or where the one squadrn wrote is still
+// there, and records each key in the manifest.
 func (a *app) runIDEInstall(dryRun bool) error {
 	s, err := a.ideSetup()
 	if err != nil {
@@ -195,11 +217,19 @@ func (a *app) runIDEInstall(dryRun bool) error {
 			continue
 		}
 		found++
+		entry, recorded := m.RecordedKey(e.path, vscodeWrapperKey)
 		if set && value == s.value {
+			if recorded { // after a crash, the record may still hold the value this one replaced
+				m.RecordKey(e.path, vscodeWrapperKey, []byte(value))
+			}
 			continue
 		}
-		if _, ours := m.RecordedKey(e.path, vscodeWrapperKey); set && !ours {
+		if set && !recorded {
 			p.WarnLine(msg.Text("ide.other_value", map[string]string{"file": p.Path(e.path)}))
+			continue
+		}
+		if set && state.ValueHash([]byte(value)) != entry.After {
+			p.WarnLine(msg.Text("ide.changed", map[string]string{"file": p.Path(e.path)}))
 			continue
 		}
 		out, err := jsoncSet(data, vscodeWrapperKey, s.value)
@@ -217,6 +247,9 @@ func (a *app) runIDEInstall(dryRun bool) error {
 		// The settings are in place; the link may still point at a binary an upgrade removed.
 		if !dryRun {
 			if err := ideLink(s, a.getenv("PATH")); err != nil {
+				return err
+			}
+			if err := m.Save(); err != nil {
 				return err
 			}
 		}
@@ -242,11 +275,7 @@ func (a *app) runIDEInstall(dryRun bool) error {
 		return err
 	}
 	for _, e := range edits {
-		if err := writeSettings(e.path, e.before, e.data); err != nil {
-			return err
-		}
-		m.RecordKey(e.path, vscodeWrapperKey, []byte(s.value))
-		if err := m.Save(); err != nil {
+		if err := setWrapper(m, e, s.value); err != nil {
 			return err
 		}
 	}

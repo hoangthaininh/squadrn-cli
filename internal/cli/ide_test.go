@@ -115,3 +115,76 @@ func TestUninstallEditor_KeepsAFileSavedSinceThePlan(t *testing.T) {
 		t.Fatalf("settings = %q, want the editor's save", got)
 	}
 }
+
+// TestSetWrapper_RecordsBeforeWriting: a crash between the manifest and the settings file
+// leaves a record of a value that is not there, never a value uninstall does not know (INV-5).
+func TestSetWrapper_RecordsBeforeWriting(t *testing.T) {
+	const value = `"/shims/claude-ide"`
+	plan := func(t *testing.T, path string) editorEdit {
+		t.Helper()
+		data, _, _, _, err := readEditorSettings(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := jsoncSet(data, vscodeWrapperKey, value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return editorEdit{path, data, out}
+	}
+	load := func(t *testing.T, dir string) *state.Manifest {
+		t.Helper()
+		m, err := state.LoadManifest(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+
+	t.Run("no record, no value", func(t *testing.T) {
+		dir := t.TempDir()
+		path, stateDir := filepath.Join(dir, "settings.json"), filepath.Join(dir, "state")
+		writeFile(t, path, "{}\n")
+		m := load(t, stateDir)
+		writeFile(t, stateDir, "") // a file where the state folder should be: the save fails
+		if err := setWrapper(m, plan(t, path), value); err == nil {
+			t.Fatal("setWrapper succeeded without a manifest")
+		}
+		if got, _ := os.ReadFile(path); string(got) != "{}\n" {
+			t.Errorf("the settings changed without a record: %s", got)
+		}
+	})
+
+	t.Run("a write that fails keeps the record", func(t *testing.T) {
+		dir := t.TempDir()
+		path, stateDir := filepath.Join(dir, "settings.json"), filepath.Join(dir, "state")
+		writeFile(t, path, "{}\n")
+		e := plan(t, path)
+		writeFile(t, path, "{ }\n") // the editor saves meanwhile
+		wantFileChanged(t, setWrapper(load(t, stateDir), e, value), path)
+		entry, ok := load(t, stateDir).RecordedKey(path, vscodeWrapperKey)
+		if !ok || entry.After != state.ValueHash([]byte(value)) {
+			t.Errorf("record = %+v, %v", entry, ok)
+		}
+	})
+
+	t.Run("a value replaced is recorded once it is there", func(t *testing.T) {
+		dir := t.TempDir()
+		path, stateDir := filepath.Join(dir, "settings.json"), filepath.Join(dir, "state")
+		old := `"/old/claude-ide"`
+		writeFile(t, path, `{"`+vscodeWrapperKey+`": `+old+"}\n")
+		m := load(t, stateDir)
+		m.RecordKey(path, vscodeWrapperKey, []byte(old))
+		if err := m.Save(); err != nil {
+			t.Fatal(err)
+		}
+		e := plan(t, path)
+		writeFile(t, path, `{"`+vscodeWrapperKey+`": `+old+" }\n")
+		wantFileChanged(t, setWrapper(m, e, value), path)
+		// The file still holds the old value, so the record must still know it.
+		entry, _ := load(t, stateDir).RecordedKey(path, vscodeWrapperKey)
+		if entry.After != state.ValueHash([]byte(old)) {
+			t.Error("the record lost the value the file still holds")
+		}
+	})
+}
