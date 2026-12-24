@@ -23,6 +23,14 @@ breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- `sqd sync` no longer overwrites a file saved while it was working out the plan, such as an
+  account's `settings.json` that Claude Code writes at the same moment. It stops with
+  `state.file_changed`, as it already did for a save after the plan was made.
+- `sqd init` interrupted while it adds the `PATH` or completion line to the shell's startup file
+  no longer leaves a line `sqd self uninstall` does not remove.
+
 ## [0.4.1] - 2026-12-21
 
 ### Fixed

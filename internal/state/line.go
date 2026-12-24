@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"path/filepath"
 	"slices"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
 // AppendLine appends text to the file at path, creating it when missing, and records it in
@@ -14,6 +16,10 @@ import (
 // through, as dotfile managers link these files. Text already in the file is not added
 // again, and the call reports whether it wrote. Each text has its own entry, so a second
 // line in the same file, as after init with another shim folder, is removed too.
+//
+// It saves m before it writes the file: after a crash in between, the manifest names a line
+// that is not there, which uninstall passes over and the next call adds, never a line in the
+// file that uninstall does not know (INV-5).
 func AppendLine(m *Manifest, path, text string) (bool, error) {
 	target := path
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
@@ -37,19 +43,39 @@ func AppendLine(m *Manifest, path, text string) (bool, error) {
 		data = append(data, '\n')
 	}
 	data = append(data, text...)
-	if err := WriteAtomic(target, data, mode); err != nil {
-		return false, err
-	}
 	e := Entry{Path: filepath.Clean(path), Action: EntryCreated, After: hashOf(data), Line: text}
 	if old != nil {
 		e.Action, e.Before = EntryModified, hashOf(old)
 	}
+	recorded := slices.Clone(m.Entries)
 	if i := m.lineIndex(e.Path, text); i >= 0 {
 		m.Entries[i] = e
 	} else {
 		m.Entries = append(m.Entries, e)
 	}
+	if err := m.Save(); err != nil {
+		m.Entries = recorded
+		return false, err
+	}
+	if err := writeUnchanged(path, target, old, data, mode); err != nil {
+		m.Entries = recorded
+		_ = m.Save() // the entry left when this fails too names a line that is not there
+		return false, err
+	}
 	return true, nil
+}
+
+// writeUnchanged writes data to target, the file path leads to, unless it no longer holds
+// old (nil: absent), as when an editor saved it meanwhile.
+func writeUnchanged(path, target string, old, data []byte, mode fs.FileMode) error {
+	cur, _, err := readWithMode(target)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return readErr(path, err)
+	}
+	if (err == nil) != (old != nil) || !bytes.Equal(cur, old) {
+		return msg.New("state.file_changed", map[string]string{"path": path})
+	}
+	return WriteAtomic(target, data, mode)
 }
 
 // lineIndex is the entry of text appended to the file at path, or -1.
