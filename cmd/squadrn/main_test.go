@@ -139,7 +139,7 @@ func cmdMachine(ts *testscript.TestScript, neg bool, args []string) {
 		ts.Check(os.WriteFile(path, []byte(content), mode))
 	}
 	write(filepath.Join(home, ".config", "squadrn", "profile", "squadrn.toml"), machineProfile, 0o600)
-	ts.Check(state.WriteSnapshot(filepath.Join(home, ".local", "state", "squadrn"), filepath.Join(home, ".config", "squadrn", "profile"), []byte(machineProfile), ""))
+	ts.Check(state.WriteSnapshot(filepath.Join(home, ".local", "state", "squadrn"), filepath.Join(home, ".config", "squadrn", "profile"), state.Snapshot{Data: []byte(machineProfile)}))
 	for _, acct := range []string{"claude/acme-claude", "claude/globex-claude", "claude/home-claude", "codex/acme-codex"} {
 		ts.Check(os.MkdirAll(filepath.Join(data, "accounts", acct), 0o700))
 	}
@@ -293,7 +293,7 @@ func cmdApprove(ts *testscript.TestScript, neg bool, args []string) {
 	dir := filepath.Join(home, ".config", "squadrn", "profile")
 	data, err := os.ReadFile(filepath.Join(dir, "squadrn.toml"))
 	ts.Check(err)
-	ts.Check(state.WriteSnapshot(filepath.Join(home, ".local", "state", "squadrn"), dir, data, ""))
+	ts.Check(state.WriteSnapshot(filepath.Join(home, ".local", "state", "squadrn"), dir, state.Snapshot{Data: data}))
 }
 
 // cmdHoldLock takes squadrn's process lock in $HOME/.local/state/squadrn until the script

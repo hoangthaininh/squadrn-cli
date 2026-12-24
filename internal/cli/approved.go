@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -19,7 +20,10 @@ import (
 
 // profileData are the paths of the profile folder whose uncommitted changes sync refuses: what
 // a profile holds besides README.md (ADR 0007).
-var profileData = []string{workspace.ProfileFile, "AGENTS.md", "policies"}
+var profileData = []string{workspace.ProfileFile, instructionsFile, "policies"}
+
+// instructionsFile is the profile's file that sync copies to every Codex account.
+const instructionsFile = "AGENTS.md"
 
 // approvedProfile is the profile content a person approved, which sync records as the
 // snapshot agents and hooks run on (ADR 0037).
@@ -27,8 +31,7 @@ type approvedProfile struct {
 	data   []byte
 	prof   *profile.Profile
 	commit string // the approved commit it comes from; "" without a trusted commit
-	// instructions is AGENTS.md at that commit, nil when the commit has none; unused when
-	// local, where the folder's own AGENTS.md is read.
+	// instructions is AGENTS.md as approved with data, nil when the profile has none.
 	instructions []byte
 	// local is a profile without a trusted commit (not a Git repository, or one init found
 	// with no commit): sync shows what changed since its last snapshot and asks.
@@ -71,8 +74,8 @@ func (a *app) approvedContent(ctx context.Context, r profileRepo) (approvedProfi
 		}
 		src.data = []byte(out)
 	}
-	if hasFile(files, "AGENTS.md") {
-		out, err := gitOut(ctx, r.dir, "cat-file", "blob", head+":AGENTS.md")
+	if hasFile(files, instructionsFile) {
+		out, err := gitOut(ctx, r.dir, "cat-file", "blob", head+":"+instructionsFile)
 		if err != nil {
 			return approvedProfile{}, err
 		}
@@ -82,7 +85,13 @@ func (a *app) approvedContent(ctx context.Context, r profileRepo) (approvedProfi
 	return src, err
 }
 
-// folderContent is the folder's squadrn.toml as it is, for sync to show and ask about.
+// snapshot is src as the snapshot records it.
+func (src approvedProfile) snapshot() state.Snapshot {
+	return state.Snapshot{Data: src.data, Instructions: src.instructions, Commit: src.commit}
+}
+
+// folderContent is the folder's squadrn.toml and AGENTS.md as they are, for sync to show and
+// ask about.
 func folderContent(r profileRepo) (approvedProfile, error) {
 	data, err := os.ReadFile(r.path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -91,8 +100,13 @@ func folderContent(r profileRepo) (approvedProfile, error) {
 	if err != nil {
 		return approvedProfile{}, msg.IOError(msg.Text("io.read", nil), r.path, err)
 	}
+	agentsMD := filepath.Join(r.dir, instructionsFile)
+	instructions, err := os.ReadFile(agentsMD) //nolint:gosec // the profile's own file
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return approvedProfile{}, msg.IOError(msg.Text("io.read", nil), agentsMD, err)
+	}
 	prof, err := profile.Parse(data, r.home, nil)
-	return approvedProfile{data: data, prof: prof, local: true}, err
+	return approvedProfile{data: data, instructions: instructions, prof: prof, local: true}, err
 }
 
 func hasFile(files []profile.TreeEntry, path string) bool {
@@ -164,24 +178,34 @@ func writeSnapshot(stateDir, profileDir string, src approvedProfile) error {
 	if err != nil {
 		return err
 	}
-	if ok && snap.Commit == src.commit && bytes.Equal(snap.Data, src.data) {
+	if ok && snap.Commit == src.commit && snap.Holds(src.snapshot()) {
 		return nil
 	}
-	return state.WriteSnapshot(stateDir, profileDir, src.data, src.commit)
+	return state.WriteSnapshot(stateDir, profileDir, src.snapshot())
 }
 
-// snapshotChanges are the lines of squadrn.toml a local profile changed since the last
-// snapshot, for sync to show before it asks; changed is false when there is a snapshot and
-// data is what it holds.
-func snapshotChanges(stateDir, profileDir string, data []byte) (diff []string, changed bool, err error) {
+// fileChange is a file of the profile and its lines that changed, as lineDiff lists them.
+type fileChange struct {
+	name string
+	diff []string
+}
+
+// snapshotChanges are the files a local profile changed since the last snapshot, for sync to
+// show before it asks: squadrn.toml, and AGENTS.md, which tells Codex what to do (ADR 0058).
+// It is empty when there is a snapshot and src is what it holds.
+func snapshotChanges(stateDir, profileDir string, src approvedProfile) ([]fileChange, error) {
 	snap, ok, err := state.ReadSnapshot(stateDir, profileDir)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	if ok && bytes.Equal(snap.Data, data) {
-		return nil, false, nil
+	var changes []fileChange
+	if !ok || !bytes.Equal(snap.Data, src.data) {
+		changes = append(changes, fileChange{workspace.ProfileFile, lineDiff(splitLines(snap.Data), splitLines(src.data))})
 	}
-	return lineDiff(splitLines(snap.Data), splitLines(data)), true, nil
+	if (snap.Instructions == nil) != (src.instructions == nil) || !bytes.Equal(snap.Instructions, src.instructions) {
+		changes = append(changes, fileChange{instructionsFile, lineDiff(splitLines(snap.Instructions), splitLines(src.instructions))})
+	}
+	return changes, nil
 }
 
 func splitLines(data []byte) []string {

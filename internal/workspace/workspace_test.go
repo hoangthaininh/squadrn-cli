@@ -377,7 +377,7 @@ func TestLoad_ReadsOnlyTheApprovedSnapshot(t *testing.T) {
 	if _, err := Load(dirs, home, getenv, ""); code(err) != "profile.no_snapshot" {
 		t.Errorf("profile without a snapshot: %v", err)
 	}
-	if err := state.WriteSnapshot(dirs.State, folder, []byte(accounts), "abc"); err != nil {
+	if err := state.WriteSnapshot(dirs.State, folder, state.Snapshot{Data: []byte(accounts), Commit: "abc"}); err != nil {
 		t.Fatal(err)
 	}
 	m, err := Load(dirs, home, getenv, "")

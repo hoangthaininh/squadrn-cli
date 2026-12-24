@@ -96,7 +96,7 @@ func TestLoad_ReadsSelection(t *testing.T) {
 	getenv := func(string) string { return "" }
 	folder := filepath.Join(dirs.Config, "profile")
 	writeFile(t, filepath.Join(folder, ProfileFile), accounts+pool)
-	if err := state.WriteSnapshot(dirs.State, folder, []byte(accounts+pool), ""); err != nil {
+	if err := state.WriteSnapshot(dirs.State, folder, state.Snapshot{Data: []byte(accounts + pool)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.WriteSelection(dirs.State, state.Selection{"acme": {"claude": "spare-claude"}}); err != nil {
