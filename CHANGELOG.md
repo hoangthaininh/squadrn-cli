@@ -23,6 +23,13 @@ breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- `guard-bash` checks the whole command in front of a syntax error. An error at the end of a
+  list or block, as in `rm -rf ~ && echo $(( 1 + ))`, made it skip the commands before it,
+  which the shell still runs. It also blocks a recursive `rm` of `~/.*`, `$HOME/.*` and `/.*`,
+  and of `~/*/` (ADR 0056).
+
 ## [0.4.1] - 2026-12-21
 
 ### Fixed
