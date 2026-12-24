@@ -20,31 +20,25 @@ const (
 	methodSource    = "source"
 )
 
-// updateCommand is what a user runs to update, by install method (spec "Homebrew và cập
-// nhật"). There is no self-update: the install script checks checksums and signatures. A
-// build from source is updated the way it was built, so it has none.
-func updateCommand(method, cask string) (string, bool) {
-	switch method {
-	case methodHomebrew:
-		return msg.Text("update.homebrew", map[string]string{"cask": cask}), true
-	case methodInstaller:
-		return msg.Text("update.installer", nil), true
+// updateLines say how to update, by install method and version (spec "Homebrew và cập nhật").
+// There is no self-update: the install script checks checksums and signatures. A build from
+// source is updated the way it was built, so it has none. A binary from the install script
+// does not know its channel, so it names both (ADR 0059). A pre-release from it gets the
+// releases page instead: the latest release may not exist yet, or be older.
+func updateLines(method, v, cask string) []string {
+	switch {
+	case method == methodHomebrew:
+		return []string{msg.Text("version.update", map[string]string{"command": msg.Text("update.homebrew", map[string]string{"cask": cask})})}
+	case method == methodInstaller && strings.Contains(v, "-"):
+		return []string{msg.Text("version.update_prerelease", map[string]string{"url": msg.Text("url.releases", nil)})}
+	case method == methodInstaller:
+		script := msg.Text("update.installer", nil)
+		return []string{
+			msg.Text("version.update_latest", map[string]string{"command": script}),
+			msg.Text("version.update_stable", map[string]string{"command": script}),
+		}
 	}
-	return "", false
-}
-
-// updateLine is the update hint for this install method and version, false for a build from
-// source. A pre-release from the install script gets the releases page instead of the
-// latest-release command, which fails while no release exists and would later downgrade it.
-func updateLine(method, v, cask string) (string, bool) {
-	if method == methodInstaller && strings.Contains(v, "-") {
-		return msg.Text("version.update_prerelease", map[string]string{"url": msg.Text("url.releases", nil)}), true
-	}
-	c, ok := updateCommand(method, cask)
-	if !ok {
-		return "", false
-	}
-	return msg.Text("version.update", map[string]string{"command": c}), true
+	return nil
 }
 
 // installMethod tells how this binary was installed: Homebrew keeps it in its Cellar, or
@@ -198,9 +192,7 @@ func (a *app) runVersion(cmd *cobra.Command) error {
 	}), msg.Text("version.accepted", map[string]string{
 		"claude_ceiling": claude.Ceiling, "codex_ceiling": codex.Ceiling,
 	})}
-	if line, ok := updateLine(method, b.version, homebrewCask(exe)); ok {
-		lines = append(lines, line)
-	}
+	lines = append(lines, updateLines(method, b.version, homebrewCask(exe))...)
 	_, err := fmt.Fprintln(cmd.OutOrStdout(), strings.Join(lines, "\n"))
 	return stdoutErr(err)
 }

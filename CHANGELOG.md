@@ -23,6 +23,15 @@ breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- `install.sh` no longer replaces a newer squadrn with an older one. Run without `-s latest` on a
+  machine that had the latest channel, it went back to the stable release without a word; it now
+  stops before it downloads anything and prints the command for either choice. `SQUADRN_VERSION`
+  still installs any version (ADR 0059).
+- `sqd version` prints the update command of both channels for a squadrn from the install script. It
+  gave only the stable one, which took users of the latest channel back.
+
 ## [0.5.0] - 2026-12-24
 
 ### Changed

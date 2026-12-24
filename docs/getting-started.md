@@ -18,6 +18,7 @@ brew install hoangthaininh/tap/squadrn
 
 Stable is a release about a week old without a known regression. For every release as it
 ships, add `-s latest` after `sh`, or install the cask `hoangthaininh/tap/squadrn@latest`.
+To update later, run the same command again: `sqd version` prints it for each channel.
 A pre-release is in neither channel. Pick one on the
 [releases page](https://github.com/hoangthaininh/squadrn-cli/releases); its notes show the
 exact command, which has this form:

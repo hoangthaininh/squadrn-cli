@@ -412,6 +412,8 @@ var texts = map[string]text{
 	"profile.approve_confirm":          {kind: kindPrompt, parts: ps("Approve these profile changes?")},
 	"version.line":                     {kind: kindLabel, parts: ps("squadrn {version} ({commit}, built {date})")},
 	"version.update":                   {kind: kindLabel, parts: ps("Update with: {command}")},
+	"version.update_latest":            {kind: kindLabel, parts: ps("Update from the latest channel: {command} -s latest")},
+	"version.update_stable":            {kind: kindLabel, parts: ps("Update from the stable channel: {command}")},
 	"version.update_prerelease":        {kind: kindLabel, parts: ps("Update with: the install script with SQUADRN_VERSION set to a version listed at {url}")},
 	"version.tested":                   {kind: kindLabel, parts: ps("Tested with Claude Code {claude_min} to {claude_max} and Codex {codex_min} to {codex_max}")},
 	"version.accepted":                 {kind: kindLabel, parts: ps("Accepts Claude Code below {claude_ceiling} and Codex below {codex_ceiling}")},

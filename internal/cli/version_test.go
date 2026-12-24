@@ -2,6 +2,7 @@ package cli
 
 import (
 	"runtime/debug"
+	"slices"
 	"testing"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
@@ -96,22 +97,23 @@ func TestBuild_LineUsesCatalogFormat(t *testing.T) {
 }
 
 // A pre-release from the install script points at the releases page, not at the latest
-// release, which it would downgrade to; other installs keep their command.
-func TestUpdateLine(t *testing.T) {
+// release, which it would downgrade to; a release from it names both channels, since the binary
+// does not know which one it came from (ADR 0059); other installs keep their command.
+func TestUpdateLines(t *testing.T) {
+	const script = "curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh"
 	cases := []struct {
-		method, version, cask, want string
-		ok                          bool
+		method, version, cask string
+		want                  []string
 	}{
-		{methodInstaller, "0.1.0-rc.1", "squadrn", "Update with: the install script with SQUADRN_VERSION set to a version listed at https://github.com/hoangthaininh/squadrn-cli/releases", true},
-		{methodInstaller, "1.2.0", "squadrn", "Update with: curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh", true},
-		{methodHomebrew, "1.2.0", "squadrn", "Update with: brew upgrade squadrn", true},
-		{methodHomebrew, "1.2.0", "squadrn@latest", "Update with: brew upgrade squadrn@latest", true},
-		{methodSource, "0.1.0-rc.1", "squadrn", "", false},
+		{methodInstaller, "0.1.0-rc.1", "squadrn", []string{"Update with: the install script with SQUADRN_VERSION set to a version listed at https://github.com/hoangthaininh/squadrn-cli/releases"}},
+		{methodInstaller, "1.2.0", "squadrn", []string{"Update from the latest channel: " + script + " -s latest", "Update from the stable channel: " + script}},
+		{methodHomebrew, "1.2.0", "squadrn", []string{"Update with: brew upgrade squadrn"}},
+		{methodHomebrew, "1.2.0", "squadrn@latest", []string{"Update with: brew upgrade squadrn@latest"}},
+		{methodSource, "0.1.0-rc.1", "squadrn", nil},
 	}
 	for _, c := range cases {
-		got, ok := updateLine(c.method, c.version, c.cask)
-		if got != c.want || ok != c.ok {
-			t.Errorf("updateLine(%s, %s) = %q, %v; want %q, %v", c.method, c.version, got, ok, c.want, c.ok)
+		if got := updateLines(c.method, c.version, c.cask); !slices.Equal(got, c.want) {
+			t.Errorf("updateLines(%s, %s) = %q; want %q", c.method, c.version, got, c.want)
 		}
 	}
 }
@@ -143,8 +145,8 @@ func TestInstallMethod(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: installMethod = %q, want %q", c.name, got, c.want)
 		}
-		if _, ok := updateCommand(got, homebrewCask(c.exe)); ok != c.hasUpdate {
-			t.Errorf("%s: update command present = %v, want %v", c.name, ok, c.hasUpdate)
+		if lines := updateLines(got, "1.2.0", homebrewCask(c.exe)); len(lines) > 0 != c.hasUpdate {
+			t.Errorf("%s: update lines = %q, want some: %v", c.name, lines, c.hasUpdate)
 		}
 	}
 }

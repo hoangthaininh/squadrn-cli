@@ -51,7 +51,9 @@ it, then run `sh install.sh`.
 When `cosign` is installed, the script checks that `checksums.txt` was signed by this
 repository's release workflow at the release's tag; it always checks the archive against
 `checksums.txt`, and installs nothing when either check fails. `SQUADRN_CHANNEL` picks the
-channel like the argument, `SQUADRN_VERSION` a version, `SQUADRN_INSTALL_DIR` another folder. [SECURITY.md](SECURITY.md#verify-a-release)
+channel like the argument, `SQUADRN_VERSION` a version, `SQUADRN_INSTALL_DIR` another folder.
+Neither channel replaces a newer squadrn with an older one, as stable would over latest: the
+script stops and prints the commands to choose from. `SQUADRN_VERSION` installs any version. [SECURITY.md](SECURITY.md#verify-a-release)
 shows how to verify a release by hand.
 
 To update, run the install command again (with the new `SQUADRN_VERSION` for a
