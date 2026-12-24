@@ -29,12 +29,21 @@ func TestApply_FollowsTheTurn(t *testing.T) {
 		{Event{Name: "Stop"}, Idle},
 		{Event{Name: "Notification", NotificationType: "idle_prompt"}, Idle},
 		{Event{Name: "UserPromptSubmit"}, Working},
+		// Compaction starts the session again in the middle of a turn, or between turns.
+		{Event{Name: "SessionStart", Source: "compact"}, Working},
+		{Event{Name: "PostToolUse"}, Working},
+		{Event{Name: "Stop"}, Idle},
+		{Event{Name: "SessionStart", Source: "compact"}, Idle},
+		// A Stop hook may block, and Claude goes on; a background subagent's tool is no sign of it.
+		{Event{Name: "PostToolUse", Subagent: true}, Idle},
+		{Event{Name: "PostToolUse"}, Working},
 		{Event{Name: "StopFailure", Error: "rate_limit"}, Limited},
+		{Event{Name: "PostToolUse"}, Limited},
 		{Event{Name: "UserPromptSubmit"}, Working},
 		{Event{Name: "StopFailure", Error: "server_error"}, Failed},
 		{Event{Name: "SessionEnd"}, Ended},
 		{Event{Name: "Stop"}, Ended}, // a late background event does not reopen it
-		{Event{Name: "SessionStart"}, Idle},
+		{Event{Name: "SessionStart", Source: "resume"}, Idle},
 	}
 	var s Session
 	stored := false

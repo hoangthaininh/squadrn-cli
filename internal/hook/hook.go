@@ -36,6 +36,8 @@ type Input struct {
 	TranscriptPath string         `json:"transcript_path"`
 	// NotificationType is the type of a Notification event, such as permission_prompt.
 	NotificationType string `json:"notification_type"`
+	Source           string `json:"source"`   // how the session started, for SessionStart
+	AgentID          string `json:"agent_id"` // the subagent the event fired in, if any
 }
 
 // Result is what a hook prints and the code it ends with.
@@ -185,6 +187,7 @@ func decode(data []byte) (Input, bool) {
 		"hook_event_name": &in.HookEventName, "tool_name": &in.ToolName, "tool_input": &in.ToolInput,
 		"cwd": &in.Cwd, "stop_hook_active": &in.StopHookActive, "error": &in.Error,
 		"session_id": &in.SessionID, "transcript_path": &in.TranscriptPath, "notification_type": &in.NotificationType,
+		"source": &in.Source, "agent_id": &in.AgentID,
 	} {
 		if raw, ok := fields[key]; ok {
 			_ = json.Unmarshal(raw, dst) // a mismatched field stays at its zero value

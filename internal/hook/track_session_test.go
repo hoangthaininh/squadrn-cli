@@ -29,6 +29,11 @@ func TestTrackSession_RecordsTheStateAndNoPrompt(t *testing.T) {
 		{event("SessionStart", map[string]any{"source": "startup"}), session.Idle},
 		{event("UserPromptSubmit", nil), session.Working},
 		{event("Notification", map[string]any{"notification_type": "permission_prompt", "message": "Claude needs your permission"}), session.Waiting},
+		{event("PostToolUse", nil), session.Working},
+		{event("SessionStart", map[string]any{"source": "compact"}), session.Working},
+		{event("Stop", nil), session.Idle},
+		{event("PostToolUse", map[string]any{"agent_id": "agent-abc123"}), session.Idle},
+		{event("PostToolUse", nil), session.Working},
 		{event("StopFailure", map[string]any{"error": "rate_limit"}), session.Limited},
 		{event("SessionEnd", map[string]any{"reason": "prompt_input_exit"}), session.Ended},
 	} {

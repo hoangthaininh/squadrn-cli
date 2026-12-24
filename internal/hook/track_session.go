@@ -34,7 +34,10 @@ func trackSession(in Input, getenv func(string) string) Result {
 		ID: in.SessionID, Agent: string(profile.AgentClaude), Workspace: getenv("SQUADRN_WORKSPACE"),
 		Account: account, Cwd: in.Cwd, Transcript: in.TranscriptPath,
 	}
-	ev := session.Event{Name: in.HookEventName, NotificationType: in.NotificationType, Error: in.Error}
+	ev := session.Event{
+		Name: in.HookEventName, NotificationType: in.NotificationType, Error: in.Error,
+		Source: in.Source, Subagent: in.AgentID != "",
+	}
 	if sess, write := session.Apply(old, stored, base, ev, now()); write {
 		_ = store.Save(sess) // a record for sqd ps; never worth failing a session over
 	}
