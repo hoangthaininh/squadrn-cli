@@ -10,7 +10,8 @@
 #
 # It checks the signature of checksums.txt with cosign when cosign is installed, then the
 # SHA-256 of the archive against checksums.txt, and installs nothing when either is wrong.
-# The binary goes to ~/.local/bin/squadrn, with an sqd link next to it; no sudo.
+# The binary goes to ~/.local/bin/squadrn, with an sqd link next to it; no sudo. A channel
+# never replaces a newer squadrn there; SQUADRN_VERSION does.
 #
 #   SQUADRN_CHANNEL      stable (the default) or latest, as the argument does
 #   SQUADRN_VERSION      install this version instead of a channel's, such as 1.2.0
@@ -70,14 +71,52 @@ stable() {
 }
 
 # is_squadrn says whether an sqd found before this install is a link to a squadrn binary, as
-# Homebrew's cask and make install-local make. It reads the link only: the installer never
-# runs a program it did not install.
+# Homebrew's cask and make install-local make. It reads the link only and does not run it.
 is_squadrn() {
 	[ -L "$1" ] || return 1
 	case "$(readlink "$1")" in
 	squadrn | */squadrn) return 0 ;;
 	esac
 	return 1
+}
+
+# installed_version prints the version of the squadrn at $1, the file this install replaces, or
+# nothing when it is not a squadrn that names one. It is the only installed program the
+# installer runs.
+installed_version() {
+	[ -f "$1" ] && [ -x "$1" ] || return 0
+	{ "$1" version </dev/null || :; } 2>/dev/null |
+		awk 'NR == 1 && $1 == "squadrn" && $2 ~ /^[0-9]+[.][0-9]+[.][0-9]+/ { print $2 }'
+}
+
+# newer says whether version $1 is newer than release $2, by their three numbers: a
+# pre-release of the same version is not.
+newer() {
+	awk -v a="$1" -v b="$2" 'BEGIN {
+		split(a, x, /[.+-]/); split(b, y, /[.+-]/)
+		for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0)
+		exit 1
+	}'
+}
+
+# refuse_downgrade stops when the squadrn in $1 is newer than $2, the release of channel $3:
+# stable is a week behind latest, so installing it over latest would go back (ADR 0059).
+refuse_downgrade() {
+	old=$(installed_version "$1/squadrn")
+	if [ -z "$old" ] || ! newer "$old" "$2"; then
+		return 0
+	fi
+	script="curl -fsSL $releases/latest/download/install.sh"
+	{
+		say "error: squadrn $old in $1 is newer than $2, the $3 release; nothing was installed"
+		if [ "$3" = stable ]; then
+			say "To install the newest release, run:"
+			say "  $script | sh -s latest"
+		fi
+		say "To go back to $2, run:"
+		say "  $script | SQUADRN_VERSION=$2 sh"
+	} >&2
+	exit 1
 }
 
 sha256() {
@@ -149,6 +188,7 @@ main() {
 	/*) ;;
 	*) die "SQUADRN_INSTALL_DIR must be an absolute path" ;;
 	esac
+	[ -n "${SQUADRN_VERSION:-}" ] || refuse_downgrade "$dir" "$version" "$channel"
 
 	tmp=$(mktemp -d 2>/dev/null || mktemp -d -t squadrn)
 	trap 'rm -rf "$tmp"' EXIT

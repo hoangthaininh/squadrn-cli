@@ -348,6 +348,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0054 | Hồ sơ không có remote không cần commit: `sync` dùng thư mục như hồ sơ không có `trusted_commit`, hiện các dòng đổi so với bản chụp và hỏi; `account add` và `workspace add` không tự commit nữa (chỉ khi `--commit`); bỏ `profile.uncommitted_changes`, `profile.commit_changes_confirm`, `profile.commit_update`; hồ sơ có remote giữ nguyên `profile.uncommitted` |
 | 0055 | `doctor` trong phiên do shim khởi động (`SQUADRN_SHIM_DEPTH` có giá trị) không báo `shim.not_first` hay `shim.missing` cho agent không trỏ tới shim, vì shim đã bỏ thư mục của nó khỏi PATH (INV-8); thay bằng một dòng `info` `doctor.shim.in_session` gợi ý chạy `sqd doctor` trong shell mới |
 | 0058 | Với hồ sơ do chính `sync` duyệt (không có `trusted_commit`, hay không có remote và có thay đổi chưa commit), `sync` in cả các dòng đổi của `AGENTS.md` dưới `profile.changes` rồi mới hỏi, vì file này thành chỉ dẫn của mọi account Codex; bản chụp có thêm `approved/<khóa>/AGENTS.md`; `sync` đọc mỗi file một lần và áp đúng nội dung đã hiện |
+| 0059 | `install.sh` không tự hạ cấp: bản `squadrn` trong thư mục cài mới hơn bản của kênh thì dừng với mã 1 trước khi tải, in lệnh lên bản mới nhất và lệnh quay về bằng `SQUADRN_VERSION`; `SQUADRN_VERSION` cài mọi phiên bản; `sqd version` in lệnh cập nhật của cả hai kênh cho binary cài bằng script |
 | 0057 | `sqd ps` giữ `working` tới khi lượt thật sự kết thúc: `SessionStart` với `source` là `compact` không đổi trạng thái, và `PostToolUse` không đến từ subagent (`agent_id`) đưa `idle` về `working`, vì hook `Stop` như gate có thể chặn và Claude làm tiếp |
 | 0056 | `guard-bash` kiểm mọi thứ đứng trước lỗi cú pháp, kể cả phần đầu của chính câu lệnh chứa lỗi (`rm -rf ~ && echo $(( 1 + ))`, trong khối, subshell và thay thế lệnh), bằng cách cắt nguồn tại chỗ lỗi rồi phân tích lại với các token đóng còn thiếu; `rm` đệ quy chặn thêm `/.*`, `~/.*`, `$HOME/.*` và các mục tiêu bị chặn có `/` ở cuối như `~/*/` |
 | 0045 | Gói và account từ máy thật: `doctor` đọc `subscriptionType` của `claude auth status` (chỉ đăng nhập claude.ai), hiện gói trên dòng account và cảnh báo `auth.plan_mismatch` khi khác `plan` trong hồ sơ; `workspace add` thiếu cờ account mà hồ sơ có nhiều account Claude thì hỏi trên terminal, trong script thì liệt kê account; `doctor` báo thư mục account không còn trong hồ sơ |
@@ -1750,7 +1751,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.tested` | `Tested with Claude Code {claude_min} to {claude_max} and Codex {codex_min} to {codex_max}` | `sqd version`, dòng thứ hai |
 | `version.accepted` | `Accepts Claude Code below {claude_ceiling} and Codex below {codex_ceiling}` | `sqd version`, dòng thứ ba (ADR-0032) |
-| `version.update` | `Update with: {command}` | `sqd version`, theo cách đã cài; không có với bản build từ mã nguồn |
+| `version.update` | `Update with: {command}` | `sqd version`, khi cài bằng Homebrew; không có với bản build từ mã nguồn |
+| `version.update_latest` | `Update from the latest channel: {command} -s latest` | `sqd version`, khi cài bằng script: binary không biết kênh của nó (ADR-0059) |
+| `version.update_stable` | `Update from the stable channel: {command}` | Dòng ngay sau `version.update_latest` (ADR-0059) |
 | `version.update_prerelease` | `Update with: the install script with SQUADRN_VERSION set to a version listed at {url}` | Thay `version.update` cho bản pre-release (phiên bản có `-`) cài bằng script: lệnh tải bản latest thất bại khi chưa có bản chính thức và về sau sẽ hạ cấp bản pre-release (ADR-0033) |
 | `hook.bash.blocked` | `blocked by squadrn guard-bash: {reason}` | Dòng đầu stderr khi `guard-bash` chặn; lý do là cột cuối của bảng Quy tắc của guard-bash (ADR-0022) |
 | `hook.bash.intended` | `If this is intended, run it yourself in a terminal.` | Dòng thứ hai khi `guard-bash` chặn |
@@ -2350,7 +2353,7 @@ curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download
 
 Người muốn đọc trước khi chạy: tải `install.sh` về, đọc, rồi chạy `sh install.sh`. Script POSIX làm đúng bảy việc:
 
-1. Nhận diện hệ điều hành và kiến trúc bằng `uname`; nền tảng không hỗ trợ thì dừng với thông báo rõ.
+1. Nhận diện hệ điều hành và kiến trúc bằng `uname`; nền tảng không hỗ trợ thì dừng với thông báo rõ. Không có `SQUADRN_VERSION` mà `squadrn` trong thư mục cài mới hơn bản của kênh thì dừng, không tải và không cài gì (ADR-0059).
 2. Tải archive đúng nền tảng, `checksums.txt` và chữ ký của nó từ cùng bản phát hành.
 3. Nếu máy có `cosign`, kiểm chữ ký của `checksums.txt` với danh tính của workflow phát hành; nếu không, in một dòng nói bước này bị bỏ qua.
 4. Kiểm checksum của archive bằng `sha256sum` (Linux) hoặc `shasum -a 256` (macOS); sai thì xóa và dừng, không cài gì.

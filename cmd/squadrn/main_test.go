@@ -378,8 +378,10 @@ func TestVersion_PrintsLdflagsValues(t *testing.T) {
 	codex, _ := compat.For("codex")
 	tested := fmt.Sprintf("Tested with Claude Code %s to %s and Codex %s to %s\n", claude.MinVersion, claude.MaxVersion, codex.MinVersion, codex.MaxVersion) +
 		fmt.Sprintf("Accepts Claude Code below %s and Codex below %s\n", claude.Ceiling, codex.Ceiling)
+	const script = "curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh"
 	want := "squadrn 1.2.3 (abc1234, built 2026-12-04T10:00:00Z)\n" + tested +
-		"Update with: curl -fsSL https://github.com/hoangthaininh/squadrn-cli/releases/latest/download/install.sh | sh\n"
+		"Update from the latest channel: " + script + " -s latest\n" +
+		"Update from the stable channel: " + script + "\n"
 	if string(out) != want {
 		t.Fatalf("squadrn version = %q, want %q", out, want)
 	}

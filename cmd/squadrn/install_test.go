@@ -771,3 +771,77 @@ func TestInstall_Channels(t *testing.T) {
 		})
 	}
 }
+
+// TestInstall_NeverDowngradesByItself: a channel whose release is older than the squadrn in the
+// install folder, as stable is for a user of latest, stops before it downloads anything;
+// SQUADRN_VERSION still installs any version (ADR 0059).
+func TestInstall_NeverDowngradesByItself(t *testing.T) {
+	const (
+		toLatest = "curl -fsSL https://github.com" + releasePath + "/latest/download/install.sh | sh -s latest"
+		goBack   = "curl -fsSL https://github.com" + releasePath + "/latest/download/install.sh | SQUADRN_VERSION=" + releaseVersion + " sh"
+	)
+	for _, tt := range []struct {
+		name      string
+		installed string // what squadrn version prints first; the release is 1.2.3
+		env       string
+		refused   bool
+		hints     []string
+		noHint    string
+	}{
+		{"newer patch", "squadrn 1.2.4 (abc, built x)", "", true, []string{toLatest, goBack}, ""},
+		{"newer minor, compared as numbers", "squadrn 1.10.0 (abc, built x)", "", true, []string{toLatest, goBack}, ""},
+		{"newer than latest", "squadrn 2.0.0 (abc, built x)", "SQUADRN_CHANNEL=latest", true, []string{goBack}, toLatest},
+		{"a pre-release of a newer version", "squadrn 1.3.0-rc.1 (abc, built x)", "", true, []string{toLatest, goBack}, ""},
+		{"asked for by version", "squadrn 2.0.0 (abc, built x)", "SQUADRN_VERSION=" + releaseVersion, false, nil, ""},
+		{"the same version", "squadrn 1.2.3 (abc, built x)", "", false, nil, ""},
+		{"older", "squadrn 1.2.2 (abc, built x)", "", false, nil, ""},
+		{"a pre-release of this version", "squadrn 1.2.3-rc.1 (abc, built x)", "", false, nil, ""},
+		{"a build without a version", "squadrn dev (unknown, built unknown)", "", false, nil, ""},
+		{"another program", "9.9.9", "", false, nil, ""},
+	} {
+		for _, shell := range shells(t) {
+			t.Run(filepath.Base(shell)+"/"+tt.name, func(t *testing.T) {
+				e := newInstallEnv(t, shell, goodRelease(t))
+				path := filepath.Join(e.home, ".local", "bin", "squadrn")
+				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				old := "#!/bin/sh\n[ \"$1\" = version ] && echo '" + tt.installed + "' && echo 'Tested with 9.9.9'\n"
+				//nolint:gosec // G306: an installed binary is executable
+				if err := os.WriteFile(path, []byte(old), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				var env []string
+				if tt.env != "" {
+					env = append(env, tt.env)
+				}
+				stdout, stderr, err := e.run(env...)
+				got, _ := os.ReadFile(path)
+				if !tt.refused {
+					if err != nil || string(got) != fakeBinary {
+						t.Fatalf("install.sh: %v, binary %q\n%s\n%s", err, got, stdout, stderr)
+					}
+					return
+				}
+				if err == nil || string(got) != old {
+					t.Fatalf("replaced a newer squadrn: %v, binary %q\n%s", err, got, stdout)
+				}
+				version := strings.Fields(tt.installed)[1]
+				if want := "error: squadrn " + version + " in " + filepath.Dir(path) + " is newer than " + releaseVersion; !strings.Contains(stderr, want) {
+					t.Errorf("stderr has no %q:\n%s", want, stderr)
+				}
+				for _, want := range tt.hints {
+					if !strings.Contains(stderr, "\n  "+want+"\n") {
+						t.Errorf("stderr has no line %q:\n%s", want, stderr)
+					}
+				}
+				if tt.noHint != "" && strings.Contains(stderr, tt.noHint) {
+					t.Errorf("stderr suggests %q, which just failed:\n%s", tt.noHint, stderr)
+				}
+				if strings.Contains(stdout, "Downloading") {
+					t.Errorf("downloaded before refusing:\n%s", stdout)
+				}
+			})
+		}
+	}
+}
