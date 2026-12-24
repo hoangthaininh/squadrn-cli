@@ -29,6 +29,7 @@ breaking changes.
   since the last sync before it asks, since that file becomes the instructions of every Codex
   account. The first sync after this update shows the whole file once and asks; a script that
   syncs such a profile needs `--yes` (ADR 0058).
+
 ### Fixed
 
 - `sqd ide vscode install` no longer overwrites a `claudeCode.claudeProcessWrapper` value you
