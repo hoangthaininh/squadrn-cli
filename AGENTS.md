@@ -10,6 +10,16 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
 - make test    # go test -race -parallel 16 ./..., including testscript
 - make build   # goreleaser snapshot for four targets
 
+## Finding your way in the code
+- `cmd/squadrn/main.go` picks the mode by argv[0]: `claude` and `codex` run `internal/shim`, any
+  other name runs `internal/cli` (one file per command). The package map is "Cấu trúc mã" in docs/spec.md.
+- For "how does X work", "who calls X" or "what breaks if X changes", use the codegraph index before
+  grep: the MCP tool `codegraph_explore`, or in a shell `codegraph explore "<question or symbols>"`,
+  `codegraph callers <symbol>`, `codegraph impact <symbol>`. Setup is in CONTRIBUTING.md, "Coding
+  agents"; if it is not installed, use grep.
+- The index holds Go and YAML only. Grep `testdata/script/*.txtar` (end-to-end scenarios),
+  `docs/` and `scripts/` yourself.
+
 ## Rules
 - Work one milestone at a time, in the order of the "Kế hoạch triển khai" section of docs/spec.md.
 - Read only the spec sections the current milestone needs.
@@ -28,6 +38,8 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
   `.claude/settings.json` turns Claude Code's attribution off.
 - The project's agent setup in `.claude/` (`settings.json`, the skills in `.claude/skills/`) is
   tracked like any tooling: a PR that changes it says so plainly, as `chore(agent): ...`.
+  This file and `.claude/skills/` are the only sources; the files other agents read
+  (`.agents/`, `.codex/`, `.gemini/`, `.cursor/`) only point to them, so never copy text there.
   Personal files (`settings.local.json`, worktrees) stay untracked.
 - One branch and one PR per milestone; never push to main.
 - A PR with a change users can see adds a line under `## [Unreleased]` in CHANGELOG.md.
