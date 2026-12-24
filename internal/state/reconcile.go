@@ -76,16 +76,6 @@ func Reconcile(desired Plan, m *Manifest, scope func(path string) bool) (Plan, [
 		}
 	}
 	m.Entries = slices.DeleteFunc(m.Entries, func(e Entry) bool { return slices.Contains(r.stale, e) })
-	for i, c := range r.plan {
-		if c.Do != nil {
-			continue
-		}
-		cur, err := readCurrent(c.Path)
-		if err != nil {
-			return nil, nil, err
-		}
-		r.plan[i].Planned, r.plan[i].Before = true, cur.hash()
-	}
 	return r.plan, r.notices, nil
 }
 
@@ -97,6 +87,13 @@ type reconciler struct {
 	keyed      map[string][]Change
 	keyedOrder []string
 	stale      []Entry // entries for what is already gone, nothing desiring it
+}
+
+// add plans c from cur, what its file held when c was worked out: Apply stops when the file
+// has changed since. A hash read any later would hide a save made in between.
+func (r *reconciler) add(c Change, cur current) {
+	c.Planned, c.Before = true, cur.hash()
+	r.plan = append(r.plan, c)
 }
 
 func (r *reconciler) keep(path, key string) {
@@ -114,7 +111,7 @@ func (r *reconciler) file(c Change) error {
 	switch {
 	case !cur.exists:
 		c.Action = ActionCreate
-		r.plan = append(r.plan, c)
+		r.add(c, cur)
 		return nil
 	case cur.link:
 		return msg.New("state.symlink", map[string]string{"path": c.Path})
@@ -133,7 +130,7 @@ func (r *reconciler) file(c Change) error {
 		r.notices = append(r.notices, Notice{Path: c.Path, Replaced: true})
 	}
 	c.Action = ActionModify
-	r.plan = append(r.plan, c)
+	r.add(c, cur)
 	return nil
 }
 
@@ -156,7 +153,7 @@ func (r *reconciler) link(c Change) error {
 		}
 		c.Action = ActionModify
 	}
-	r.plan = append(r.plan, c)
+	r.add(c, cur)
 	return nil
 }
 
@@ -252,7 +249,7 @@ func (r *reconciler) keys(path string, desired []Change) error {
 	if len(desired) > 0 {
 		c.Account = desired[0].Account
 	}
-	r.plan = append(r.plan, c)
+	r.add(c, cur)
 	return nil
 }
 
@@ -280,7 +277,7 @@ func (r *reconciler) cleanup(e Entry) error {
 		r.keep(e.Path, "")
 		return nil
 	case e.Action == EntryCreated:
-		r.plan = append(r.plan, Change{Action: ActionDelete, Path: e.Path})
+		r.add(Change{Action: ActionDelete, Path: e.Path}, cur)
 		return nil
 	}
 	orig, err := readCurrent(e.Backup)
@@ -289,9 +286,9 @@ func (r *reconciler) cleanup(e Entry) error {
 	}
 	switch {
 	case orig.link:
-		r.plan = append(r.plan, Change{Action: ActionModify, Path: e.Path, Symlink: orig.target})
+		r.add(Change{Action: ActionModify, Path: e.Path, Symlink: orig.target}, cur)
 	case orig.exists && !orig.dir:
-		r.plan = append(r.plan, Change{Action: ActionModify, Path: e.Path, Content: orig.data, Mode: orig.mode})
+		r.add(Change{Action: ActionModify, Path: e.Path, Content: orig.data, Mode: orig.mode}, cur)
 	default:
 		r.keep(e.Path, "") // the backup is gone: leave the file rather than lose it
 	}

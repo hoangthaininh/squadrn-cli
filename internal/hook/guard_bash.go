@@ -23,6 +23,8 @@ const (
 	maxDepth      = 8        // levels of sh -c, eval and here-documents fed to a shell
 	maxUnwrap     = 16       // wrappers peeled off one command, as in sudo env timeout rm
 	maxResync     = 64       // parse errors one script may recover from before it is blocked
+	maxCuts       = 8        // places tried to cut a script before an error
+	maxMissing    = 64       // closing tokens a script cut before an error may lack
 	guardDeadline = 3 * time.Second
 )
 
@@ -89,8 +91,9 @@ func (c *checker) block(reason string) {
 // script checks shell source at a nesting depth. A syntax error does not end the check: a
 // shell runs what comes before and, for a mistake found only when a part is expanded, what
 // comes after, and zsh syntax that bash rejects runs in zsh, the shell Claude Code often
-// uses. So the source is parsed as bash, then as zsh, and past an error in both the check
-// resumes at the next ;, &, | or newline (ADR 0036).
+// uses. So the source is parsed as bash, then as zsh; with an error in both, everything
+// before the error is checked, the start of the statement that holds it included (ADR 0056),
+// and the check resumes at the next ;, &, | or newline past it (ADR 0036).
 func (c *checker) script(src string, depth int) {
 	if depth > maxDepth {
 		c.block(msg.Text("hook.bash.too_deep", nil))
@@ -123,10 +126,11 @@ func (c *checker) script(src string, depth int) {
 // dialects are tried in order; the first that parses the whole source wins.
 var dialects = []syntax.LangVariant{syntax.LangBash, syntax.LangZsh}
 
-// parse returns the statements of src and -1, or, when no dialect parses all of it, the
-// statements before the error of the dialect that got furthest and the error's offset.
+// parse returns the statements of src and -1, or, when no dialect parses all of it, what the
+// dialect that got furthest read before the error and the error's offset.
 func parse(src string) ([]*syntax.Stmt, int) {
 	var best []*syntax.Stmt
+	var bestLang syntax.LangVariant
 	bestAt := -1
 	for _, lang := range dialects {
 		stmts, at := parseAs(src, lang)
@@ -134,15 +138,37 @@ func parse(src string) ([]*syntax.Stmt, int) {
 			return stmts, -1
 		}
 		if at > bestAt {
-			best, bestAt = stmts, at
+			best, bestAt, bestLang = stmts, at, lang
 		}
 	}
-	return best, bestAt
+	return beforeError(src, bestAt, bestLang, best), bestAt
+}
+
+// beforeError returns the statements of src up to the error at offset at. The parser drops
+// the whole statement that holds the error, such as rm -rf ~ && echo $(( 1 + )), yet a shell
+// runs the commands in front of a part it cannot expand. So the source is cut at the error,
+// or at a separator before it, and parsed again with the missing closing tokens filled in.
+// stmts, the complete statements before the error, are returned when no cut parses.
+func beforeError(src string, at int, lang syntax.LangVariant, stmts []*syntax.Stmt) []*syntax.Stmt {
+	at = min(at, len(src))
+	for range maxCuts {
+		cut, bad := parseAs(src[:at], lang, syntax.RecoverErrors(maxMissing))
+		if bad < 0 {
+			if len(cut) < len(stmts) {
+				return stmts // cut into the statements already read
+			}
+			return cut
+		}
+		if at = strings.LastIndexAny(src[:at], separators); at < 0 {
+			break
+		}
+	}
+	return stmts
 }
 
 // parseAs parses src in one dialect. A parser that panics, as the experimental zsh support
 // might, counts as an error after the statements it returned.
-func parseAs(src string, lang syntax.LangVariant) (stmts []*syntax.Stmt, at int) {
+func parseAs(src string, lang syntax.LangVariant, options ...syntax.ParserOption) (stmts []*syntax.Stmt, at int) {
 	end := func() int {
 		if len(stmts) == 0 {
 			return 0
@@ -154,7 +180,7 @@ func parseAs(src string, lang syntax.LangVariant) (stmts []*syntax.Stmt, at int)
 			at = end()
 		}
 	}()
-	p := syntax.NewParser(syntax.Variant(lang))
+	p := syntax.NewParser(append(options, syntax.Variant(lang))...)
 	for stmt, err := range p.StmtsSeq(strings.NewReader(src)) {
 		if err != nil {
 			return stmts, max(errorOffset(err), end())
@@ -180,7 +206,7 @@ func errorOffset(err error) int {
 	return int(pos.Offset())
 }
 
-// separators are where checking resumes after a syntax error.
+// separators are where a script is cut before a syntax error and checked again after it.
 const separators = ";&|\n"
 
 // resync returns where checking resumes after an error at offset at: past the first run of
@@ -838,7 +864,8 @@ func anyTarget(rest []arg, match func(arg) bool) bool {
 	return false
 }
 
-// rootHomeOrStar matches /, ~, $HOME, and a bare *, with any trailing / or /* dropped.
+// rootHomeOrStar matches /, ~, $HOME, and a bare *, and everything directly inside the first
+// three: /*, the hidden files of /.* (ADR 0056), and the folders of either with a trailing /.
 func rootHomeOrStar(a arg) bool {
 	if !a.known {
 		return false
@@ -846,7 +873,19 @@ func rootHomeOrStar(a arg) bool {
 	if a.value == markStar {
 		return true
 	}
-	return isRoot(a) || trimTail(a.value) == markTilde || trimTail(a.value) == markHome
+	target := strings.TrimRight(a.value, "/")
+	if hidden, ok := strings.CutSuffix(target, "/."+markStar); ok {
+		target = hidden
+	} else {
+		target = strings.TrimSuffix(target, "/"+markStar)
+	}
+	switch strings.TrimRight(target, "/") {
+	case markTilde, markHome:
+		return true
+	case "":
+		return strings.HasPrefix(a.value, "/")
+	}
+	return false
 }
 
 func isRoot(a arg) bool {

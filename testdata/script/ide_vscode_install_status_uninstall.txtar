@@ -33,6 +33,16 @@ stdout '"squadrn": true'
 exec sqd ide vscode install --yes
 stdout '^Every editor already starts Claude Code through squadrn\.$'
 
+# A value the user set over squadrn's stays: install takes over only the value it wrote.
+cp $WORK/code/settings.json $WORK/code.saved
+exec sh -c 'sed "s#\(claudeProcessWrapper\": \)\"[^\"]*\"#\1\"/opt/mine\"#" "$WORK/code.saved" > "$WORK/code/settings.json"'
+cp $WORK/code/settings.json $WORK/code.mine
+grep '"claudeCode.claudeProcessWrapper": "/opt/mine"' $WORK/code/settings.json
+exec sqd ide vscode install --yes
+stderr 'Code/User/settings.json changed the setting since squadrn set it; left as it is'
+cmp $WORK/code/settings.json $WORK/code.mine
+cp $WORK/code.saved $WORK/code/settings.json
+
 # The extension calls the wrapper with its own Claude Code: the session gets the account of
 # the folder's workspace and runs the editor's binary.
 mkdir $WORK/bundled
@@ -45,7 +55,9 @@ stdout '^real claude args: .*--output-format stream-json$'
 stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
 # The bundled binary is enough: no claude on PATH is needed.
 env SAVED_PATH=$PATH
-env PATH=$HOME/.local/share/squadrn/shims:/usr/bin:/bin
+mkdir $WORK/tools
+exec sh -c 'ln -s "$(command -v sh)" "$(command -v env)" "$(command -v sort)" "$(command -v basename)" "$WORK/tools/"'
+env PATH=$HOME/.local/share/squadrn/shims:$WORK/tools
 exec $HOME/.local/share/squadrn/shims/claude-ide $WORK/bundled/claude --output-format stream-json
 stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
 env PATH=$SAVED_PATH
