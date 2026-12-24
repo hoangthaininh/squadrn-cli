@@ -43,8 +43,11 @@ approve
 stderr '^error: secret env:ACME_MISSING_KEY could not be resolved$'
 ! stdout 'fake codex'
 
-# No agent on PATH: a missing dependency, exit 4.
-rm $WORK/fake/claude
+# No agent on PATH: a missing dependency, exit 4. The machine's own folders stay off PATH,
+# since one may hold a real claude, which this would sign out.
+mkdir $WORK/only
+[exec:sh] exec sh -c 'ln -s "$(command -v sqd)" "$(command -v sh)" "$WORK/only/"'
+env PATH=$WORK/only
 ! exec sqd account logout acme-claude
 stderr '^error: claude is not installed$'
 [exec:sh] exec sh -c 'sqd account logout acme-claude; echo "exit $?"'

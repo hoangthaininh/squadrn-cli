@@ -297,8 +297,8 @@ nothing in it takes effect until a person approves it:
   then records it as the copy agents and hooks run on.
 - Uncommitted changes to `squadrn.toml`, `AGENTS.md` or `policies/` depend on the remote. A
   profile kept only on this machine (no remote) needs no commit: `sqd sync` shows the lines
-  of `squadrn.toml` changed since its last sync and asks before it uses the folder as it is;
-  `--yes` approves. A profile shared through a remote stops with
+  of `squadrn.toml` and `AGENTS.md`, which becomes the instructions of every Codex account,
+  changed since its last sync and asks before it uses the folder as it is; `--yes` approves. A profile shared through a remote stops with
   [`profile.uncommitted`](troubleshooting.md#profileuncommitted) until the change is committed
   and approved, so nothing a teammate has not reviewed reaches agents.
 - A profile folder that is not a Git repository, or one with no commit yet, has no trusted

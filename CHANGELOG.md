@@ -23,6 +23,31 @@ breaking changes.
 
 ## [Unreleased]
 
+### Changed
+
+- For a profile kept only on this machine, `sqd sync` also shows the lines of `AGENTS.md` changed
+  since the last sync before it asks, since that file becomes the instructions of every Codex
+  account. The first sync after this update shows the whole file once and asks; a script that
+  syncs such a profile needs `--yes` (ADR 0058).
+
+### Fixed
+
+- `sqd ide vscode install` no longer overwrites a `claudeCode.claudeProcessWrapper` value you
+  changed after squadrn set it: it warns and leaves the file as it is. Interrupted while it
+  writes, it no longer leaves a value `uninstall` does not remove.
+- `sqd sync` no longer overwrites a file saved while it was working out the plan, such as an
+  account's `settings.json` that Claude Code writes at the same moment. It stops with
+  `state.file_changed`, as it already did for a save after the plan was made.
+- `sqd init` interrupted while it adds the `PATH` or completion line to the shell's startup file
+  no longer leaves a line `sqd self uninstall` does not remove.
+- `sqd ps` no longer shows `idle` for a session that is still working after its context was
+  compacted in the middle of a turn, or after the gate or another `Stop` hook sent Claude back
+  to work (ADR 0057).
+- `guard-bash` checks the whole command in front of a syntax error. An error at the end of a
+  list or block, as in `rm -rf ~ && echo $(( 1 + ))`, made it skip the commands before it,
+  which the shell still runs. It also blocks a recursive `rm` of `~/.*`, `$HOME/.*` and `/.*`,
+  and of `~/*/` (ADR 0056).
+
 ### Compatibility
 
 - Tested with Codex 0.180.0.

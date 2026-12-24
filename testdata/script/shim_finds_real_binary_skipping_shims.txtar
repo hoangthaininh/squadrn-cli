@@ -8,8 +8,9 @@ exec claude
 stdout '^real claude args: '
 stdout '^SQUADRN_SHIM_DEPTH=1$'
 
-# With no real agent on PATH the shim says how to install it.
-env PATH=$HOME/.local/share/squadrn/shims:/usr/bin:/bin
+# With no real agent on PATH the shim says how to install it. The machine's own folders stay
+# off PATH, since one may hold a real claude.
+env PATH=$HOME/.local/share/squadrn/shims
 ! exec claude
 stderr '^error: claude is not installed$'
 stderr '^  Run: open https://code.claude.com/docs/en/setup$'

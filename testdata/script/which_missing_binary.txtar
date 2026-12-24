@@ -3,8 +3,8 @@
 machine
 rm $WORK/fake/codex
 mkdir $WORK/only
-exec sh -c 'ln -s "$(command -v sqd)" "$WORK/only/sqd"'
-env PATH=$WORK/only:$WORK/fake:/usr/bin:/bin
+exec sh -c 'ln -s "$(command -v sqd)" "$(command -v sh)" "$WORK/only/"'
+env PATH=$WORK/only:$WORK/fake
 cd $HOME/work/acme/api
 ! exec sqd which codex
 stdout '^codex runs with account acme-codex of workspace acme\.$'
