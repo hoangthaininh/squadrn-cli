@@ -59,4 +59,5 @@ and its consequences. A record that changes an earlier decision says so.
 | 0053 | [Resume on another account as a fork](0053-resume-on-another-account-as-a-fork.md) |
 | 0054 | [A profile kept only on this machine needs no commit](0054-local-profile-needs-no-commit.md) |
 | 0055 | [Doctor does not check PATH inside a shim session](0055-doctor-shim-check-inside-session.md) |
+| 0056 | [guard-bash checks everything before a syntax error, and hidden files of home](0056-guard-checks-up-to-the-error.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |
