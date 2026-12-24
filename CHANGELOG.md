@@ -23,6 +23,12 @@ breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- `sqd ps` no longer shows `idle` for a session that is still working after its context was
+  compacted in the middle of a turn, or after the gate or another `Stop` hook sent Claude back
+  to work (ADR 0057).
+
 ## [0.4.1] - 2026-12-21
 
 ### Fixed
