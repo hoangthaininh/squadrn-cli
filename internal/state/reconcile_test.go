@@ -872,3 +872,47 @@ func TestReconcile_OfferedKeyYieldsToTheUser(t *testing.T) {
 		}
 	})
 }
+
+// Claude Code writes its own settings, also while sync plans. A save after Reconcile read the
+// file must stop Apply: the planned content does not hold it, and merged keys have no backup.
+func TestReconcile_SaveWhilePlanningStopsApply(t *testing.T) {
+	for name, desired := range map[string]func(path string) Plan{
+		"keys": func(path string) Plan { return keyChanges(path, managedKeys) },
+		"file": func(path string) Plan {
+			return Plan{{Action: ActionCreate, Path: path, Content: []byte("{}\n"), Mode: 0o600}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newReconcileEnv(t)
+			path := e.path("settings.json")
+			if err := os.WriteFile(path, []byte(`{"theme": "dark"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			m := e.manifest()
+			other := e.path("other")
+			m.Entries = append(m.Entries, Entry{Path: other, Action: EntryCreated, After: hashOf(nil)})
+			saved := `{"theme": "light"}`
+			// Reconcile asks for the scope of a plain entry after it read the desired files.
+			scope := func(p string) bool {
+				if p == other {
+					if err := os.WriteFile(path, []byte(saved), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return true
+			}
+			pl, _, err := Reconcile(desired(path), m, scope)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = pl.Apply(m, ApplyOptions{Stamp: stamp})
+			var e2 *msg.Error
+			if !errors.As(err, &e2) || e2.Code != "state.file_changed" {
+				t.Errorf("Apply() error = %v, want state.file_changed", err)
+			}
+			if got, _ := os.ReadFile(path); string(got) != saved {
+				t.Errorf("the save was lost: %s", got)
+			}
+		})
+	}
+}

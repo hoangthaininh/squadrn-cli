@@ -583,9 +583,6 @@ func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 		if _, err := state.AppendLine(m, file, pathMarker+"\n"+o.line+"\n"); err != nil {
 			return err
 		}
-		if err := m.Save(); err != nil {
-			return err
-		}
 		p.Line(msg.Text("init.path_added", map[string]string{"file": shown}))
 	}
 	if !a.yes && !a.json {
