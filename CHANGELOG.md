@@ -23,6 +23,12 @@ breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- `sqd ide vscode install` no longer overwrites a `claudeCode.claudeProcessWrapper` value you
+  changed after squadrn set it: it warns and leaves the file as it is. Interrupted while it
+  writes, it no longer leaves a value `uninstall` does not remove.
+
 ## [0.4.1] - 2026-12-21
 
 ### Fixed
