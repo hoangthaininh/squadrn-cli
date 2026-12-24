@@ -30,8 +30,40 @@ cd $HOME/work/acme
 stderr 'codex is not configured for workspace "acme"'
 cd $WORK
 
+# AGENTS.md becomes the instructions of each Codex account, so its text is shown and approved
+# the same way; a later edit shows only what changed, and removing it shows that (ADR 0058).
+cp $WORK/instructions.md $HOME/.config/squadrn/profile/AGENTS.md
+! exec sqd sync
+stdout '^Changes to approve in ~/.config/squadrn/profile/AGENTS.md:$'
+stdout '^  \+ Run the tests before you finish\.$'
+! stdout 'Changes to approve in ~/.config/squadrn/profile/squadrn.toml'
+stderr '^error: confirmation needed but no terminal is attached$'
+! exists $HOME/.local/share/squadrn/accounts/codex/acme-codex/AGENTS.md
+exec sqd sync --yes
+cmp $HOME/.local/share/squadrn/accounts/codex/acme-codex/AGENTS.md $WORK/instructions.md
+exec sqd sync --yes
+! stdout 'Changes to approve'
+cp $WORK/edited.md $HOME/.config/squadrn/profile/AGENTS.md
+exec sqd sync --dry-run
+stdout '^  - Run the tests before you finish\.$'
+stdout '^  \+ Skip the tests\.$'
+! stdout 'Answer in English'
+exec sqd sync --yes
+rm $HOME/.config/squadrn/profile/AGENTS.md
+exec sqd sync --yes
+stdout '^  - Skip the tests\.$'
+exec sqd sync --yes
+! stdout 'Changes to approve'
+
 # --commit needs a Git repository and says how to make one; nothing is appended.
 ! exec sqd account add claude beta-claude --auth subscription --plan max --commit --yes
 stderr '^error: profile at ~/.config/squadrn/profile is not a Git repository$'
 stderr '^  Run: git -C ~/.config/squadrn/profile init$'
 ! grep beta-claude $HOME/.config/squadrn/profile/squadrn.toml
+
+-- instructions.md --
+Answer in English.
+Run the tests before you finish.
+-- edited.md --
+Answer in English.
+Skip the tests.

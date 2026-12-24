@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -22,7 +21,8 @@ import (
 )
 
 // host gathers what the adapters need from this machine (ADR 0020): the stable squadrn path
-// hooks and launchers run, the profile's AGENTS.md, and a finder that skips the shims.
+// hooks and launchers run, and a finder that skips the shims. Sync adds the instructions it
+// had approved.
 func (a *app) host(home string, dirs xdg.Dirs) (agent.Host, error) {
 	self, err := os.Executable()
 	if err != nil {
@@ -34,23 +34,11 @@ func (a *app) host(home string, dirs xdg.Dirs) (agent.Host, error) {
 		// hooks, the launcher and the shim links would hold a path that runs nothing
 		return agent.Host{}, msg.IOError(msg.Text("io.read", nil), binary, fs.ErrNotExist)
 	}
-	profilePath, err := workspace.ProfilePath(dirs, home, a.getenv)
-	if err != nil {
-		return agent.Host{}, err
-	}
-	agentsMD := filepath.Join(filepath.Dir(profilePath), "AGENTS.md")
-	instructions, err := os.ReadFile(agentsMD) //nolint:gosec // the profile's own file
-	if errors.Is(err, fs.ErrNotExist) {
-		instructions = nil
-	} else if err != nil {
-		return agent.Host{}, msg.IOError(msg.Text("io.read", nil), agentsMD, err)
-	}
 	shimDir := agent.ShimDir(dirs)
 	return agent.Host{
-		Home:         home,
-		Binary:       binary,
-		Instructions: instructions,
-		Environ:      os.Environ(),
+		Home:    home,
+		Binary:  binary,
+		Environ: os.Environ(),
 		Find: func(name string) (string, error) {
 			return shim.RealBinary(name, pathEnv, shimDir, self)
 		},

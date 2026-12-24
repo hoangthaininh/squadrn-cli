@@ -107,13 +107,14 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 	m := workspace.Machine{Profile: src.prof, Dirs: dirs, Version: Version()}
 	var ask bool // a local profile changed since the last snapshot: the confirmation approves it
 	if src.local {
-		var diff []string
-		if diff, ask, err = snapshotChanges(dirs.State, r.dir, src.data); err != nil {
+		changes, err := snapshotChanges(dirs.State, r.dir, src)
+		if err != nil {
 			return err
 		}
-		if ask {
-			p.Line(msg.Text("profile.changes", map[string]string{"path": p.Path(r.path)}))
-			for _, line := range diff {
+		ask = len(changes) > 0
+		for _, c := range changes {
+			p.Line(msg.Text("profile.changes", map[string]string{"path": p.Path(filepath.Join(r.dir, c.name))}))
+			for _, line := range c.diff {
 				p.Line(line)
 			}
 		}
@@ -126,9 +127,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 	if m.Host, err = a.host(home, dirs); err != nil {
 		return err
 	}
-	if !src.local {
-		m.Host.Instructions = src.instructions // AGENTS.md of the approved commit, not of the folder
-	}
+	m.Host.Instructions = src.instructions // what was approved, never the folder read again
 	done := p.Progress(msg.Text("sync.progress_agents", nil))
 	installs, err := checkAgents(ctx, m, o.force)
 	done()
