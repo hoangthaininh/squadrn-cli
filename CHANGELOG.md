@@ -23,6 +23,8 @@ breaking changes.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 ### Changed
 
 - For a profile kept only on this machine, `sqd sync` also shows the lines of `AGENTS.md` changed
@@ -221,7 +223,8 @@ First pre-release.
 - Secret references for API keys (pass, Keychain, 1Password, environment), never stored.
 - `self uninstall`, `install.sh`, signed releases with checksums and an SBOM.
 
-[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.3.0...v0.3.1
