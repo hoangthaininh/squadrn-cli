@@ -232,6 +232,8 @@ squadrn-cli/
   .github/ISSUE_TEMPLATE/       # form báo lỗi và đề xuất; issue trống bị tắt
   .github/pull_request_template.md
   .claude/settings.json         # cấu hình Claude Code dùng chung cho người đóng góp: tắt attribution
+  .claude/skills/               # skill của dự án, nguồn duy nhất cho mọi agent
+  .agents/ .codex/ .gemini/ .cursor/  # chỉ trỏ về AGENTS.md, .claude/skills/ và MCP server codegraph (CONTRIBUTING.md, "Coding agents")
   scripts/verify-assumptions.sh # kiểm giả định trên máy thật; kết quả được chép tay vào docs/verification.md
   scripts/check-coverage.sh     # kiểm ngưỡng độ phủ từ một coverprofile
   scripts/bench-compare.sh      # so benchmark đường nóng với nhánh gốc bằng benchstat

@@ -1,4 +1,5 @@
 ---
+name: release
 description: Open the pull request of the next squadrn release with make release, after checking that main is ready to ship.
 argument-hint: "[vX.Y.Z or vX.Y.Z-rc.N]"
 disable-model-invocation: true

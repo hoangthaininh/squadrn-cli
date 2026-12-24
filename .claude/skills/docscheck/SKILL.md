@@ -1,4 +1,5 @@
 ---
+name: docscheck
 description: Review drift in the official Claude Code, Claude API and Codex docs sections squadrn tracks (tools/docscheck), check squadrn against each change, record new hashes, and add a new tracked section. Use when docscheck reports a changed section, when docs-check.yml fails, or when code starts relying on a documented behavior.
 argument-hint: "[dep id, or 'add <url> <section>']"
 ---
