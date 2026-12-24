@@ -1,4 +1,6 @@
 dist/
+# the local codegraph index (CONTRIBUTING.md, Coding agents)
+.codegraph/
 # scripts/verify-assumptions.sh output and coverage profiles
 verification-*.md
 *.out
