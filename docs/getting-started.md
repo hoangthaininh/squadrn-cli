@@ -360,6 +360,9 @@ life for six hours is `stale`: it probably closed without saying so. `sqd ps --a
 sessions that ended in the last day, and `watch -n 2 sqd ps` keeps the list on screen.
 squadrn records only the state, the folder and the account, never what you typed.
 
+Codex sessions show too, from their first prompt, once you have [reviewed squadrn's hooks](#6-sign-in) for the
+account. Codex does not tell squadrn when it stops on a limit, so they are never `limited`.
+
 To carry on the conversation you were having, add `--continue`:
 
 ```sh

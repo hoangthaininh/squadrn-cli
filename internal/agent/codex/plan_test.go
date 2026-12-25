@@ -36,7 +36,7 @@ func plan(t *testing.T, tiers bool, instructions []byte) map[string]state.Change
 		}
 		if ch.Seed != nil {
 			ch = state.Change{Path: ch.Path, Content: ch.Seed} // the file its keys make
-		} else if _, dup := got[rel]; dup {
+		} else if _, dup := got[rel]; dup && rel != HooksFile { // one change for each hook
 			t.Fatalf("%s is planned twice", rel)
 		}
 		got[rel] = ch

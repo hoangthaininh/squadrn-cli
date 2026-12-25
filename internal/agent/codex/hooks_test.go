@@ -13,7 +13,13 @@ import (
 // Codex asks every user to review a hook again when its definition changes. Changing this text
 // is a change users see: note it in the changelog.
 func TestHooks_DefinitionsStayAsReviewed(t *testing.T) {
+	track := func(more string) string {
+		return `{"hooks":[{"type":"command","command":"test -x '/opt/squadrn' && '/opt/squadrn' internal hook track-codex-session; true",` + more + `}]}`
+	}
 	want := map[string]string{
+		"SessionStart": track(`"timeout":10,"async":true`), "UserPromptSubmit": track(`"timeout":10,"async":true`),
+		"PermissionRequest": track(`"timeout":10,"async":true`), "PostToolUse": track(`"timeout":10,"async":true`),
+		"Stop": track(`"timeout":10,"async":true`), "Interrupt": track(`"timeout":3,"async":true`), "SessionEnd": track(`"timeout":3`),
 		"PreToolUse": `{"matcher":"Bash","hooks":[{"type":"command","command":"test -x '/opt/squadrn' || echo 'error: squadrn hook cannot run, /opt/squadrn is missing; reinstall squadrn and restart the session' >&2; '/opt/squadrn' internal hook guard-bash || exit 2","timeout":10}]}`,
 	}
 	hooks := New(planDirs, nil, agent.Host{Binary: "/opt/squadrn"}).hooks()
@@ -27,9 +33,9 @@ func TestHooks_DefinitionsStayAsReviewed(t *testing.T) {
 	}
 }
 
-// The guard's command in the shells people log in with: it passes, it blocks, and it blocks
+// The commands in the shells people log in with. The guard's: it passes, it blocks, and it blocks
 // with a reason when squadrn is gone. A path may hold a space or a quote.
-func TestHooks_GuardCommandInEachShell(t *testing.T) {
+func TestHooks_CommandsInEachShell(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "it's here")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -57,6 +63,14 @@ func TestHooks_GuardCommandInEachShell(t *testing.T) {
 		if code, _ := run(shell, binary, "2"); code != 2 {
 			t.Errorf("%s: block = %d", shell, code)
 		}
+		for _, b := range []string{binary, binary + "-gone"} {
+			c := New(planDirs, nil, agent.Host{Binary: b})
+			cmd := exec.Command(shell, "-c", c.hooks()[1].group.Hooks[0].Command)
+			cmd.Env = append(os.Environ(), "CODE=2")
+			if out, err := cmd.Output(); err != nil || len(out) != 0 {
+				t.Errorf("%s: tracking with %s: %v, %q; it must never fail or print", shell, filepath.Base(b), err, out)
+			}
+		}
 		if code, out := run(shell, binary+"-gone", "0"); code != 2 || !strings.HasPrefix(out, "error: squadrn hook cannot run") {
 			t.Errorf("%s: missing = %d, %q", shell, code, out)
 		}
@@ -78,6 +92,7 @@ func TestHooksToReview(t *testing.T) {
 		{"reviewed", `{"hooks":{"PreToolUse":[` + guard + `]}}`, reviewed("0"), 0},
 		{"after the user's own, which alone is reviewed", `{"hooks":{"PreToolUse":[{"hooks":[]},` + guard + `]}}`, reviewed("0"), 1},
 		{"after the user's own, reviewed", `{"hooks":{"PreToolUse":[{"hooks":[]},` + guard + `]}}`, reviewed("1"), 0},
+		{"tracking not reviewed", `{"hooks":{"PreToolUse":[` + guard + `],"Stop":[` + string(c.hooks()[5].json()) + `]}}`, reviewed("0"), 1},
 		{"hooks off", `{"hooks":{"PreToolUse":[` + guard + `]}}`, "[features]\nhooks = false\n", 0},
 		{"only the user's", `{"hooks":{"Stop":[{"hooks":[]}]}}`, "", 0},
 	} {

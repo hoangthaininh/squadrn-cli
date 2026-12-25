@@ -31,6 +31,8 @@ breaking changes.
 - `guard-bash` stops destructive commands in Codex sessions too. sync adds it to each Codex account's `hooks.json`,
   next to your own hooks. **Codex skips a new hook until you review it:** start codex and run `/hooks` once
   for each account; `sqd doctor` shows which ones wait (ADR 0072).
+- `sqd ps` lists Codex sessions too: working, waiting for an approval, idle or ended. The hooks it needs are
+  reviewed together with `guard-bash` (ADR 0073).
 
 ### Changed
 

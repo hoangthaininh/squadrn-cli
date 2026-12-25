@@ -3,7 +3,7 @@
 # sqd ps
 
 ```text
-List your Claude Code sessions and what each one is doing.
+List your open sessions and what each one is doing.
 
 Usage:
   sqd ps [flags]

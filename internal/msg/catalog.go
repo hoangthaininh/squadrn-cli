@@ -698,7 +698,7 @@ var texts = map[string]text{
 	"help.run.examples":                  {kind: kindExamples, parts: ps("sqd run claude -- -p \"run the tests\"   Ask Claude Code without a terminal\nsqd run codex --account acme-codex-ci  Use one account from anywhere")},
 	"help.usage.short":                   {kind: kindSentence, parts: ps("Show the latest rate-limit usage of each account.")},
 	"help.usage.examples":                {kind: kindExamples, parts: ps("sqd usage         Show 5-hour and 7-day usage of every account\nsqd usage --json  The same as JSON")},
-	"help.ps.short":                      {kind: kindSentence, parts: ps("List your Claude Code sessions and what each one is doing.")},
+	"help.ps.short":                      {kind: kindSentence, parts: ps("List your open sessions and what each one is doing.")},
 	"help.ps.examples":                   {kind: kindExamples, parts: ps("sqd ps          Sessions that are still open\nsqd ps --all    Also those that ended in the last day\nsqd ps --json   The same as JSON")},
 	"help.flag.all_sessions":             {kind: kindLabel, parts: ps("Also list sessions that ended in the last day")},
 	"help.which.short":                   {kind: kindSentence, parts: ps("Explain what the shim does for an agent in this folder.")},

@@ -13,7 +13,12 @@ import (
 // prompt, message or tool input.
 const TrackSession = "track-session"
 
-func trackSession(in Input, getenv func(string) string) Result {
+// TrackCodex is TrackSession for Codex, whose events have the same fields (ADR 0073). It has
+// a name of its own because Codex started inside a Claude Code session inherits
+// CLAUDE_CONFIG_DIR too, so the environment does not tell which agent asks.
+const TrackCodex = "track-codex-session"
+
+func trackSession(in Input, ag profile.Agent, getenv func(string) string) Result {
 	if !session.ValidID(in.SessionID) {
 		return Result{Exit: ExitAllow}
 	}
@@ -21,7 +26,11 @@ func trackSession(in Input, getenv func(string) string) Result {
 	if err != nil {
 		return Result{Exit: ExitAllow}
 	}
-	account, ok := agent.AccountNamed(dirs, getenv("CLAUDE_CONFIG_DIR"))
+	home := "CLAUDE_CONFIG_DIR"
+	if ag == profile.AgentCodex {
+		home = "CODEX_HOME"
+	}
+	account, ok := agent.AccountOf(dirs, ag, getenv(home))
 	if !ok {
 		return Result{Exit: ExitAllow} // a session squadrn did not start
 	}
@@ -31,12 +40,14 @@ func trackSession(in Input, getenv func(string) string) Result {
 		return Result{Exit: ExitAllow}
 	}
 	base := session.Session{
-		ID: in.SessionID, Agent: string(profile.AgentClaude), Workspace: getenv("SQUADRN_WORKSPACE"),
+		ID: in.SessionID, Agent: string(ag), Workspace: getenv("SQUADRN_WORKSPACE"),
 		Account: account, Cwd: in.Cwd, Transcript: in.TranscriptPath,
 	}
 	ev := session.Event{
 		Name: in.HookEventName, NotificationType: in.NotificationType, Error: in.Error,
-		Source: in.Source, Subagent: in.AgentID != "",
+		Source: in.Source,
+		// Codex does not say when a tool ran in a subagent, so there it may always have.
+		Subagent: in.AgentID != "" || ag == profile.AgentCodex,
 	}
 	if sess, write := session.Apply(old, stored, base, ev, now()); write {
 		_ = store.Save(sess) // a record for sqd ps; never worth failing a session over
