@@ -66,6 +66,7 @@ and its consequences. A record that changes an earlier decision says so.
 | 0062 | [A release can go to the stable channel early, by hand](0062-early-promotion-to-stable.md) |
 | 0063 | [One rule says which account to use next](0063-one-rule-to-pick-an-account.md) |
 | 0064 | [account show and account list --status say how an account is signed in](0064-show-how-accounts-are-signed-in.md) |
+| 0065 | [account remove and workspace remove](0065-remove-an-account-or-a-workspace.md) |
 | 0057 | [A session stays `working` until its turn really ends](0057-session-state-within-a-turn.md) |
 | 0056 | [guard-bash checks everything before a syntax error, and hidden files of home](0056-guard-checks-up-to-the-error.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |

@@ -27,11 +27,13 @@ breaking changes.
 
 - `sqd use --next` switches to the Claude account of the pool with the most room, the one a limit
   notification names; add `--continue` to carry the conversation on (ADR 0063).
-
 - `sqd account show` says how the account is really signed in: a claude.ai subscription, an OAuth
   token, an API key or ChatGPT, with the plan, the day the login ends, the email and the
   organization, and warns when that is not what the profile says. `sqd account list --status` does it
   for every account, without email and organization (ADR 0064).
+- `sqd workspace remove` and `sqd account remove` take an entry out of the profile: they show the lines, ask,
+  and leave every other line as it is. `sqd sync` then cleans up, and `sqd account purge` deletes the
+  account's folder (ADR 0065).
 
 ### Changed
 
@@ -49,6 +51,9 @@ breaking changes.
 
 - In a workspace with `pick = "least-used"`, the command a limit notification gives, `sqd use <account>
   --continue`, found no session to resume: squadrn had already moved to that account (ADR 0063).
+- `sqd account purge` refuses an account that was just added and not synced yet; it would have deleted its
+  folder (ADR 0065).
+- The guide's steps to share a profile published only the template: they left out the commit.
 
 ### Compatibility
 

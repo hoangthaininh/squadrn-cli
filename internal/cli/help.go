@@ -209,6 +209,7 @@ var argumentHelp = map[string][]struct{ name, text string }{
 	"account login":  {{"<name>", msg.Text("help.arg.account", nil)}},
 	"account logout": {{"<name>", msg.Text("help.arg.account", nil)}},
 	"account show":   {{"<name>", msg.Text("help.arg.account", nil)}},
+	"account remove": {{"<name>", msg.Text("help.arg.account", nil)}},
 	"account purge":  {{"<name>", msg.Text("help.arg.removed_account", nil)}},
 	"completion":     {{"<shell>", msg.Text("help.arg.shell", nil)}},
 	"help":           {{"[command]", msg.Text("help.arg.command", nil)}},
@@ -216,10 +217,11 @@ var argumentHelp = map[string][]struct{ name, text string }{
 		{"<agent>", msg.Text("help.arg.agent", nil)},
 		{"args...", msg.Text("help.arg.agent_args", nil)},
 	},
-	"use":            {{"[account]", msg.Text("help.arg.pool_account", nil)}},
-	"which":          {{"<agent>", msg.Text("help.arg.agent", nil)}},
-	"workspace add":  {{"<name>", msg.Text("help.arg.new_workspace", nil)}},
-	"workspace show": {{"<name>", msg.Text("help.arg.workspace", nil)}},
+	"use":              {{"[account]", msg.Text("help.arg.pool_account", nil)}},
+	"which":            {{"<agent>", msg.Text("help.arg.agent", nil)}},
+	"workspace add":    {{"<name>", msg.Text("help.arg.new_workspace", nil)}},
+	"workspace show":   {{"<name>", msg.Text("help.arg.workspace", nil)}},
+	"workspace remove": {{"<name>", msg.Text("help.arg.workspace", nil)}},
 }
 
 // exampleGap splits an example into its command and its description: two spaces or more.

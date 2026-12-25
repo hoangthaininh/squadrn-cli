@@ -226,9 +226,11 @@ session with `claude` as usual.
 
 The profile is a Git repository at `sqd profile path`. To use it on other machines, or with
 the people who share your accounts, publish it to a repository of your own. Create an empty
-private repository on your Git host, then push the commits `--commit` made:
+private repository on your Git host. Commit what is not committed yet and approve it, then push:
 
 ```sh
+git -C "$(sqd profile path)" commit -am "Add my accounts and workspaces"
+sqd profile pull
 git -C "$(sqd profile path)" remote add origin git@github.com:you/squadrn-profile.git
 git -C "$(sqd profile path)" push -u origin HEAD
 ```
@@ -369,6 +371,18 @@ account's sessions. Codex cannot resume a
 session of another account yet, so `--continue` is Claude only. As a fallback in any case,
 run `/squadrn-core:handoff` in the old session before you switch: it writes `HANDOFF.md`
 for the next session to read.
+
+## Remove an account or a workspace
+
+```sh
+sqd workspace remove acme        # show the lines it takes out of squadrn.toml, and ask
+sqd account remove acme-claude   # once no workspace uses the account
+sqd sync                         # clean up what squadrn wrote for them
+sqd account purge acme-claude    # delete the account's folder, with its sign-in and sessions
+```
+
+The first two change the profile only, and every other line of it stays as you wrote it. Your
+project folders are never touched. `--dry-run` shows the lines and stops.
 
 ## Editors
 

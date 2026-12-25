@@ -354,6 +354,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0062 | `channel-stable.yml` chạy tay nhận `tag` và `reason`: đưa một bản lên `stable` ngay, chỉ bỏ qua bảy ngày chờ; vẫn phải là bản chính thức đã công bố, mới hơn stable, không có issue `regression` đang mở; commit ở tap ghi `(stable, early)` và lý do |
 | 0063 | Một luật xếp hạng account cho statusline, thông báo hết hạn mức, `sqd ps` và `least-used`: theo cửa sổ đầy hơn; số đo cũ vẫn tính khi cửa sổ 5h đã reset; statusline chỉ gợi ý account đã biết còn dưới 90%, các nơi khác nêu account tốt nhất còn lại; `sqd use --next`; mã `workspace.no_spare_account`; với `least-used`, lựa chọn bằng `sqd use` hết hiệu lực khi account đó hết hạn mức; `sqd use` cảnh báo khi account đang hết hạn mức |
 | 0064 | `account show` hỏi agent và in cách đăng nhập thật (`login`, `email`, `organization`), cảnh báo khi khác hồ sơ; `account list --status` in cách đăng nhập, gói và ngày hết hạn của mọi account, không có email; `--json` thêm `status`; OAuth token không còn bị gọi là subscription; mã `account.not_synced` cho account có trong thư mục hồ sơ mà chưa `sync` |
+| 0065 | `account remove` và `workspace remove`: hiện các dòng, hỏi, rồi xóa bảng khỏi hồ sơ, giữ nguyên từng byte phần còn lại, kiểm lại kết quả trước khi ghi; không đụng file hay đăng nhập; `account remove` từ chối khi còn workspace dùng account; `account purge` xét cả thư mục hồ sơ lẫn bản chụp; mã `account.in_use`, `account.removal_pending`, `profile.not_removable` |
 | 0057 | `sqd ps` giữ `working` tới khi lượt thật sự kết thúc: `SessionStart` với `source` là `compact` không đổi trạng thái, và `PostToolUse` không đến từ subagent (`agent_id`) đưa `idle` về `working`, vì hook `Stop` như gate có thể chặn và Claude làm tiếp |
 | 0056 | `guard-bash` kiểm mọi thứ đứng trước lỗi cú pháp, kể cả phần đầu của chính câu lệnh chứa lỗi (`rm -rf ~ && echo $(( 1 + ))`, trong khối, subshell và thay thế lệnh), bằng cách cắt nguồn tại chỗ lỗi rồi phân tích lại với các token đóng còn thiếu; `rm` đệ quy chặn thêm `/.*`, `~/.*`, `$HOME/.*` và các mục tiêu bị chặn có `/` ở cuối như `~/*/` |
 | 0045 | Gói và account từ máy thật: `doctor` đọc `subscriptionType` của `claude auth status` (chỉ đăng nhập claude.ai), hiện gói trên dòng account và cảnh báo `auth.plan_mismatch` khi khác `plan` trong hồ sơ; `workspace add` thiếu cờ account mà hồ sơ có nhiều account Claude thì hỏi trên terminal, trong script thì liệt kê account; `doctor` báo thư mục account không còn trong hồ sơ |
@@ -1192,7 +1193,7 @@ Nhiều người cài Claude Code hay Codex qua trình quản lý phiên bản n
 
 Giá trị đến từ người dùng, hồ sơ kéo về từ remote hay hệ thống file (tên account, đường dẫn, tham chiếu bí mật, đối số dòng lệnh) không bao giờ được in thô ra terminal: `msg` thay ký tự điều khiển C0 và C1, DEL, UTF-8 hỏng và ký tự đổi chiều văn bản (U+202A đến U+202E, U+2066 đến U+2069) bằng dạng thoát nhìn thấy được (`\n`, `\x1b`, `\u202e`), để một giá trị không thể xóa màn hình, đổi tiêu đề cửa sổ hay giả thêm một dòng `error:` (ADR-0011).
 
-Kiểm bằng fuzz của thư viện chuẩn (`go test -fuzz`): `FuzzGuardBash`, `FuzzHookInput`, `FuzzProfileLoad`, `FuzzCanonicalPath`, `FuzzEscape`. Corpus nằm trong `testdata/fuzz/<Target>/` của package chứa target, nơi `go test` tự đọc lại; CI chạy mỗi target 60 giây hằng đêm, và mọi đầu vào gây lỗi được thêm vào corpus.
+Kiểm bằng fuzz của thư viện chuẩn (`go test -fuzz`): `FuzzGuardBash`, `FuzzHookInput`, `FuzzProfileLoad`, `FuzzCanonicalPath`, `FuzzEscape`, `FuzzPlanRemoval`. Corpus nằm trong `testdata/fuzz/<Target>/` của package chứa target, nơi `go test` tự đọc lại; CI chạy mỗi target 60 giây hằng đêm, và mọi đầu vào gây lỗi được thêm vào corpus.
 
 ### Ngân sách hiệu năng
 
@@ -1226,6 +1227,7 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd use [account\|--next] [--agent claude\|codex] [--reset] [--continue [--pick]]` | Chọn account của workspace thư mục hiện tại trong pool của nó, chỉ trên máy này, ghi `selected.json` trong thư mục state, không sửa hồ sơ. Không đối số: liệt kê pool từng agent với cột `5H`, `7D` từ số đo đã lưu như `sqd usage`, đánh dấu account đang dùng và mặc định, cùng `limited until <giờ>` cho account đang bị đánh dấu (ADR-0046). Agent suy ra từ account; account ngoài pool là lỗi dùng sai kèm gợi ý tên gần nhất. `--reset` quay về mặc định, hay với `pick = "least-used"` về chọn tự động (`use.reset_least_used`, ADR-0046). `--next` đổi sang account Claude tốt nhất còn lại theo quy tắc xếp hạng, không còn thì `workspace.no_spare_account`, và với `least-used` thì bỏ lựa chọn của người dùng để squadrn tự chọn tiếp; đổi sang account đang hết hạn mức thì vẫn đổi và cảnh báo `use.limited`; với `least-used`, in `use.until_limit` vì lựa chọn hết hiệu lực khi account đó hết hạn mức (ADR-0063). `--continue` sau khi đổi chạy `claude --resume <đường-dẫn> --fork-session` theo đường của `sqd run` (ADR-0053), với transcript mới nhất của thư mục hiện tại trong thư mục account dùng trước đó, hay với `least-used` là mới nhất trong mọi account của pool (ADR-0063); không thấy thì `session.no_transcript`; Codex báo `session.resume_unsupported` (ADR-0039). `--pick` cùng `--continue` liệt kê tối đa 10 transcript ấy, mới ghi trước, chỉ từ tên file, giờ sửa và cỡ, rồi hỏi chọn số nào (Enter là 1) trước khi đổi; thiếu `--continue` hay không có terminal là lỗi dùng sai và account giữ nguyên (ADR-0049) | Có, chỉ `selected.json` |
 | `sqd version` | In phiên bản, khoảng phiên bản agent đã kiểm thử và ngưỡng chấp nhận (`ceiling`), và lệnh cập nhật đúng với cách đã cài | Không |
 | `sqd workspace add <tên> [--dir <đường-dẫn>] [--claude <account>] [--codex <account>]` | Nối workspace vào hồ sơ, kèm account của từng agent (ít nhất một trong hai cờ, ADR-0031) và toolchains suy từ lockfile | Có |
+| `sqd account remove <tên>`, `sqd workspace remove <tên>` `[--dry-run] [--commit] [--yes]` | Hiện các dòng sẽ xóa khỏi `squadrn.toml`, hỏi, rồi xóa; mọi dòng khác giữ nguyên; thư mục và đăng nhập ở lại tới `account purge` (ADR-0065) | Có, chỉ `squadrn.toml` |
 | `sqd workspace list \| show <tên>` | Xem workspace | Không |
 | `sqd account add <agent> <tên> [--auth <kiểu>] [--plan <gói>] [--secret <tham-chiếu>] [--dry-run]` | Nối account vào hồ sơ, tạo thư mục account | Có |
 | `sqd account login \| logout <tên>` | Chạy luồng đăng nhập hoặc đăng xuất chính thức trong đúng thư mục | Agent tự ghi hoặc xóa credentials |
@@ -1476,6 +1478,7 @@ Mọi khóa JSON dùng snake\_case, thống nhất với khóa TOML.
 | `init`, `self uninstall` | Cùng khóa với `sync` (`changes`, `applied`, `kept`, `dry_run`); `init` thêm `next`: mảng lệnh nên chạy tiếp. Kế hoạch của `init` liệt kê thư mục, hồ sơ (clone hay mẫu), shim và file khởi động shell mà nó đề nghị sửa; dòng người dùng từ chối thì không được thêm (ADR-0042) |
 | `account add`, `workspace add` | `account` hoặc `workspace` (tên), `profile` (đường dẫn `squadrn.toml`), `table` (bảng TOML nối vào), `appended`, `committed`, `dry_run`, `next` (ADR-0042) |
 | `account purge` | `account`, `folders`: mảng thư mục tìm thấy, `deleted`, `dry_run` (ADR-0042) |
+| `account remove`, `workspace remove` | `account` hay `workspace`, `profile`, `table` (các dòng xóa), `removed`, `committed`, `dry_run`, `next` (ADR-0065) |
 | `ide vscode install`, `ide vscode uninstall` | `files`: mảng file settings sửa (hay sẽ sửa với `--dry-run`), `applied`, `dry_run` (ADR-0042) |
 | `profile pull` | `commit` (commit đích, `null` khi không có), `commits`: mảng commit đem ra duyệt, `approved`, `dry_run`; `--dry-run` vẫn fetch, chỉ dời ref của remote, không duyệt và không dời nhánh (ADR-0042) |
 | `env` | `workspace` (`null` ngoài mọi workspace), `env`: ánh xạ tên biến sang giá trị, hoặc `null` nghĩa là bỏ đặt |
@@ -1515,6 +1518,9 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `account.exists` | 1 | Tên account đã có |
 | `workspace.exists` | 1 | Tên workspace đã có (ADR-0031) |
 | `account.not_synced` | 1 | Account có trong thư mục hồ sơ nhưng chưa có trong bản chụp đã duyệt, với `account show`, `login`, `logout` (ADR-0064) |
+| `account.in_use` | 1 | `account remove` khi còn workspace nêu account đó (ADR-0065) |
+| `account.removal_pending` | 1 | `account purge` với account đã xóa khỏi thư mục hồ sơ nhưng chưa `sync` (ADR-0065) |
+| `profile.not_removable` | 1 | `account remove`, `workspace remove` khi bảng viết ở dạng squadrn không sửa, như bảng inline; file giữ nguyên (ADR-0065) |
 | `account.in_profile` | 1 | `account purge` với account vẫn còn trong hồ sơ |
 | `auth.mismatch` | 3 | Phương thức đăng nhập khác `auth` trong hồ sơ |
 | `secret.unresolved` | 3 hoặc 1 | Tham chiếu không giải được; 3 khi `secret check`, 1 khi lệnh cần bí mật đó |
@@ -1589,7 +1595,10 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `account.exists` | `account "{name}" already exists` | Account names must be unique in the profile. | `sqd account list` |
 | `workspace.exists` | `workspace "{name}" already exists` | Workspace names must be unique in the profile. | `sqd workspace list` |
 | `account.not_synced` | `account "{name}" is in the profile, but not in use on this machine yet` | Commands use the copy of the profile the last sync approved, and this account came after it. | `sqd sync` |
-| `account.in_profile` | `account "{name}" is still in the profile` | Remove it from squadrn.toml and run sqd sync before purging its directory. | `sqd profile path` |
+| `account.in_use` | `account "{name}" is still used by workspace {workspaces}` | A workspace cannot name an account the profile does not have. | *Take it out of the workspace in squadrn.toml, or run sqd workspace remove, then try again.* |
+| `account.removal_pending` | `account "{name}" is out of the profile, but still in use on this machine` | Sessions use the copy of the profile the last sync approved, and this account left after it. | `sqd sync` |
+| `profile.not_removable` | `squadrn cannot take {table} out of {path}` | It is not written as a [{table}] table of its own, and squadrn edits only that form. | *Delete it from the file yourself, then run sqd sync.* |
+| `account.in_profile` | `account "{name}" is still in the profile` | Remove it from the profile and run sqd sync before purging its directory. | `sqd account remove {name}` |
 | `auth.mismatch` | `{account} is signed in with {actual}, profile says {expected}` | The two methods bill and handle data differently. | `sqd account login {account}` |
 | `secret.unresolved` | `secret {ref} could not be resolved` | The {backend} backend returned an error; no value was printed. | *Unlock the backend or fix the reference in squadrn.toml; sqd secret check tests it.* |
 | `agent.version_untested` | `{agent} {version} is {ceiling} or newer, past the tested range {min} to {max}` | Behavior squadrn relies on may have changed in this version; update squadrn, or read its release notes before forcing. | `sqd sync --force` |
