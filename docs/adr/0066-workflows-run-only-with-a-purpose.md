@@ -19,7 +19,10 @@
 3. **`platforms.yml` holds the tests on macOS and Fedora and the latency on macOS.** It runs on the pull
    request of a release, by the same filter; on the tag, called by `release.yml`, which publishes nothing
    unless it and `ci.yml` pass; and by hand.
-4. **`ci.yml` is Linux only** and has no "full set" any more.
+4. **One Apple silicon runner a run.** The latency there is a step of the test job, not a job of its own.
+   GitHub was short of those runners on December 24 and 25: jobs waited 5 or 10 minutes, and it cancels one
+   that no runner has taken after 15.
+5. **`ci.yml` is Linux only** and has no "full set" any more.
 
 `paths` filters stay out of `ci.yml`, whose check branch protection requires (ADR 0040). Neither of these two
 workflows is required.
