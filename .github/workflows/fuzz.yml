@@ -25,6 +25,8 @@ jobs:
             package: ./internal/profile
           - target: FuzzPlanRemoval
             package: ./internal/profile
+          - target: FuzzTOMLDoc
+            package: ./internal/state
           - target: FuzzCanonicalPath
             package: ./internal/xdg
           - target: FuzzEscape

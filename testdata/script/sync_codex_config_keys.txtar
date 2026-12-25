@@ -1,0 +1,33 @@
+# Codex writes its own state into config.toml, such as a trusted folder. sync changes only its keys
+# there, so the profile still reaches Codex (ADR 0071).
+fresh
+exec sqd sync --yes
+env C=$HOME/.local/share/squadrn/accounts/codex/acme-codex/config.toml
+exec sh -c 'printf "\n[projects.\"/work/acme\"]\ntrust_level = \"trusted\"\n" >> $C'
+exec sqd sync --yes
+stdout '^Nothing to change\.$'
+! stderr 'changed outside'
+
+exec sh -c 'P=$HOME/.config/squadrn/profile/squadrn.toml; sed "/^\[tier.codex\]/,/^\[/d" $P > p.toml; cat p.toml tier.toml > $P'
+exec sqd sync --yes
+stdout 'accounts/codex/acme-codex/config\.toml  \(.*model.*\)$'
+grep '^model += "gpt-other"' $C
+grep '^trust_level = "trusted"$' $C
+
+# A value the user set stays, named in the warning.
+exec sh -c 'sed "s/\"on-request\"/\"never\"/" $C > c.toml; cp c.toml $C'
+exec sqd sync --yes
+stderr '^warning: approval_policy in ~/.local/share/squadrn/accounts/codex/acme-codex/config.toml was changed outside squadrn; left as is$'
+
+# Uninstall takes only squadrn's lines.
+exec sqd self uninstall --yes
+grep '^approval_policy = "never"$' $C
+grep '^trust_level = "trusted"$' $C
+! grep 'model|Managed' $C
+
+-- tier.toml --
+
+[tier.codex]
+fast = "gpt-fast"
+balanced = "gpt-other"
+deep = "gpt-deep"
