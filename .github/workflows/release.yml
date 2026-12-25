@@ -2,7 +2,7 @@
 # this file at the tag, and install.sh checks exactly that identity: renaming release.yml
 # breaks every installer, so it keeps this name.
 #
-# preflight (seconds) -> check (ci.yml) and platforms (platforms.yml) -> release (draft, verify, publish) -> homebrew
+# preflight (seconds) -> check (ci.yml) and full (release-check.yml) -> release (draft, verify, publish) -> homebrew
 # (stable releases only, once the release is public).
 name: release
 
@@ -86,17 +86,17 @@ jobs:
           [ "$code" = 200 ] ||
             { echo "::error::HOMEBREW_TAP_TOKEN cannot push to ${OWNER}/homebrew-tap (HTTP $code); give it Contents read and write"; exit 1; }
 
-  # The whole of ci.yml and platforms.yml on the tagged commit.
+  # The whole of ci.yml and release-check.yml on the tagged commit.
   check:
     needs: preflight
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] the form actionlint and every runner accept
 
-  platforms:
+  full:
     needs: preflight
-    uses: ./.github/workflows/platforms.yml # zizmor: ignore[self-repository] the form actionlint and every runner accept
+    uses: ./.github/workflows/release-check.yml # zizmor: ignore[self-repository] the form actionlint and every runner accept
 
   release:
-    needs: [preflight, check, platforms]
+    needs: [preflight, check, full]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:

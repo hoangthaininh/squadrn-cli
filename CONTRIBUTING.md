@@ -130,9 +130,10 @@ Consequences and Status. Changing a recorded decision takes a new ADR that super
   checked it; paste the commands and their results, and put the decisions you made along the
   way in the description.
 - `make check` must pass. On a pull request CI runs lint and the tests on Ubuntu; the single
-  `ci` check gates the merge. macOS (Intel and Apple silicon) and Fedora run on the pull
-  request of a release and on its tag, which must pass them before anything is published. Run
-  them by hand (Actions → platforms → Run workflow) before merging a change to platform code.
+  `ci` check gates the merge. macOS (Intel and Apple silicon), Fedora, the
+  release builds and the no-network run wait for the pull request of a release and its tag,
+  which must pass them before anything is published. Run them by hand (Actions → release-check
+  → Run workflow) before merging a change to platform code, the build or the network.
 - Pull requests are squash-merged. Never force-push `main`.
 
 ## License
