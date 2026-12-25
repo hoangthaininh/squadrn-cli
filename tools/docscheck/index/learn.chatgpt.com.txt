@@ -49,6 +49,7 @@ https://learn.chatgpt.com/docs/dots/channels.md
 https://learn.chatgpt.com/docs/dots/computers-and-apps.md
 https://learn.chatgpt.com/docs/dots/controls.md
 https://learn.chatgpt.com/docs/dots/getting-started.md
+https://learn.chatgpt.com/docs/dots/meetings.md
 https://learn.chatgpt.com/docs/dots/tasks-and-memory.md
 https://learn.chatgpt.com/docs/enterprise/access-tokens.md
 https://learn.chatgpt.com/docs/enterprise/admin-plugin.md
@@ -155,6 +156,7 @@ https://learn.chatgpt.com/docs/security/cli/ci/github.md
 https://learn.chatgpt.com/docs/security/cli/ci/gitlab.md
 https://learn.chatgpt.com/docs/security/cli/faq.md
 https://learn.chatgpt.com/docs/security/cli/reference.md
+https://learn.chatgpt.com/docs/security/daybreak-red-team.md
 https://learn.chatgpt.com/docs/security/faq.md
 https://learn.chatgpt.com/docs/security/findings-and-fixes.md
 https://learn.chatgpt.com/docs/security/notifications.md

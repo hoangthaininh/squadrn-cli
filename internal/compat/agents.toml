@@ -11,8 +11,9 @@
 
 [claude]
 install_url = "https://code.claude.com/docs/en/setup"
-# 2.1.293 is the first release that supports the three models the haiku, sonnet and opus
-# aliases point to. max_version is the newest release that passed scripts/compat-check.sh,
+# From 2.1.293 the haiku, sonnet and opus aliases all give a 5.5 model or later; each release
+# resolves them itself (opus and sonnet are 5.6 from 2.1.354), so a newer model does not raise
+# min_version (Model configuration, Version history). max_version is the newest release that passed scripts/compat-check.sh,
 # which agent-compat.yml raises each day, or a check on a real machine (ADR 0051).
 min_version = "2.1.293"
 max_version = "2.1.357"

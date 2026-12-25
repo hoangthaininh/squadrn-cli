@@ -4,7 +4,7 @@
 The command works on any plan. The review runs in your own session, so it counts toward your plan's usage or API billing the same way the rest of the session does.
 > [!NOTE]
 >
-> To have every pull request in a repository reviewed automatically on GitHub, see [Code Review](https://code.claude.com/docs/en/code-review.md), a managed service that an Owner of a Claude organization turns on.
+> To have every pull request in a repository reviewed automatically on GitHub, see [Code Review](https://code.claude.com/docs/en/code-review.md), a managed service that an Owner or [Claude Ship admin](https://code.claude.com/docs/en/claude-ship.md#delegate-claude-ship-administration) turns on.
 `/review` is an alias of `/code-review`.
 **1. Run /code-review**
 Run the command:
@@ -30,7 +30,9 @@ The following table shows what to type for common targets:
 | A single commit, where `abc1234` is the commit's hash | `/code-review abc1234^..abc1234` |
 | A pull request by number | `/code-review 1234` |
 | A file or directory path | `/code-review src/auth` |
-With no target, `/code-review` reviews your branch's commits ahead of your `origin` remote's default branch, plus your uncommitted changes to tracked files. On a branch stacked with Graphite or git-town, Claude Code v2.1.347 or later compares against the parent branch.
+With no target, `/code-review` reviews your branch's commits ahead of your `origin` remote's default branch, plus your uncommitted changes to tracked files. These cases change which commits it reviews:
+* **Branch stacked with Graphite or git-town**: Claude Code v2.1.347 or later compares against the parent branch when it detects the stack.
+* **Any other case, on Claude Opus 5 at `medium` or `high` [effort](#tune-effort-and-arguments)**: the review compares against your branch's upstream, so it skips commits you already pushed there. To review the whole branch, pass a target such as `main...my-feature`.
 With `ultra`, Claude Code reads the target differently, as [Text after the effort level and flags](#text-after-the-effort-level-and-flags) describes.
 ## What the review reads and edits
 Check these before you run a review, especially with `--fix`:
@@ -51,7 +53,7 @@ A finding can have one of these severities, from most to least severe:
 | Pre-existing | A bug already in the codebase that the change leaves as it was |
 | Nit | A minor issue worth fixing: code that breaks a `CLAUDE.md` rule, or a bug that harms nobody, such as a misleading log message |
 ### Show nits and pre-existing bugs
-On Claude Opus 5.5 and [Fable models](https://code.claude.com/docs/en/model-config.md#work-with-fable) below `max` [effort](#tune-effort-and-arguments), `/code-review` hides pre-existing bugs and minor issues called nits by default. To include those findings, run `/code-review --include-nits --include-pre-existing`. This default applies in the terminal, and from Claude Code v2.1.347 with [`claude -p`](https://code.claude.com/docs/en/headless) and the [Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview.md).
+Below `max` [effort](#tune-effort-and-arguments) on [Fable models](https://code.claude.com/docs/en/model-config.md#work-with-fable) and Claude Opus 5.5 or later, `/code-review` hides pre-existing bugs and minor issues called nits by default. To include those findings, run `/code-review --include-nits --include-pre-existing`. This default applies in the terminal, and from Claude Code v2.1.347 with [`claude -p`](https://code.claude.com/docs/en/headless) and the [Agent SDK](https://code.claude.com/docs/en/agent-sdk/overview.md). From v2.1.348, it also applies in the [VS Code extension](https://code.claude.com/docs/en/vs-code.md), the [desktop app](https://code.claude.com/docs/en/desktop.md), and [cloud sessions](https://code.claude.com/docs/en/claude-code-on-the-web.md).
 A nit or pre-existing bug still appears if Claude marks it as a security problem or a [`REVIEW.md`](https://code.claude.com/docs/en/code-review-customize#use-review-md-for-review-only-rules) violation. In a `claude -p` run with text or JSON output, Claude marks these findings in the reply text with a `category` of `security` or `review-md`.
 ## Tune effort and arguments
 Beyond `--fix` and `--comment`, the command takes these flags:
@@ -73,7 +75,7 @@ After the effort level and flags, Claude Code reads the rest of the line as the 
 * **Without `ultra`**: everything left is the review target, even when it starts with another command name. `/code-review /fix-issue 123` reviews with `/fix-issue 123` as target text instead of loading `/fix-issue` as a second [stacked skill](https://code.claude.com/docs/en/skills.md#stack-several-skills-in-one-message).
 ## Run in the foreground
 To make the review run in the foreground, do one of these:
-* Run it in non-interactive mode, with the `-p` flag or the Agent SDK. Claude Code waits for the review and includes the findings in the response, except for `ultra`, which [doesn't wait for the cloud review](https://code.claude.com/docs/en/ultrareview.md#run-ultrareview-non-interactively).
+* Run it in non-interactive mode, with the `-p` flag or the Agent SDK. Claude Code waits for a local review and includes the findings in the response. For a cloud review, see [Run ultrareview non-interactively](https://code.claude.com/docs/en/ultrareview.md#run-ultrareview-non-interactively).
 * Set [`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`](https://code.claude.com/docs/en/env-vars) to `1`, which also turns off other background task features
 * Run `/code-review` again while an earlier review is still in progress
 ## Let Claude start the review
@@ -98,16 +100,17 @@ Ultrareview uses its own scope:
 When the target is a `github.com` pull request, you can have Claude [post the finished findings to the PR](https://code.claude.com/docs/en/ultrareview.md#post-findings-to-the-pull-request) as a comment from your GitHub account. Requires Claude Code v2.1.227 or later.
 > [!NOTE]
 >
-> Ultrareview requires authentication with a claude.ai account. It isn't available on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry, or to organizations with Zero Data Retention enabled or with the [HIPAA configuration](https://code.claude.com/docs/en/hipaa-setup.md) applied. In these cases, `/code-review ultra` runs a local review in your session instead. Organizations that use [customer-managed encryption keys](https://platform.claude.com/docs/en/manage-claude/cmek) (CMEK) can't run ultrareview. To review your changes locally, run `/code-review`.
+> Ultrareview requires authentication with a claude.ai account, among [other requirements](https://code.claude.com/docs/en/ultrareview.md#requirements). You can't run it if your organization has enabled Zero Data Retention, has the [HIPAA configuration](https://code.claude.com/docs/en/hipaa-setup.md) applied to Claude Code and Cowork, or uses [customer-managed encryption keys](https://platform.claude.com/docs/en/manage-claude/cmek) (CMEK). To review your changes locally, run `/code-review`.
+>
+> Ultrareview isn't available on Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry. If you run `/code-review ultra` on those providers, Claude Code runs a local review in your session instead.
 To run a cloud review from a script or CI job, use the [`claude ultrareview` subcommand](https://code.claude.com/docs/en/ultrareview#run-ultrareview-non-interactively), which waits for the findings and prints them to stdout.
 ## Measure reviews with `/eval-builder`
 To find out which of your repository's past bugs `/code-review` catches, or to test a `REVIEW.md` change before you merge it, run [`/eval-builder`](https://code.claude.com/docs/en/eval-builder).
 ## Change or build on the review
-`/code-review` is a [bundled skill](https://code.claude.com/docs/en/skills.md#bundled-skills): its instructions are built into Claude Code, so there is no `SKILL.md` file on disk to open or edit. To give every review project rules to follow, add them to your `CLAUDE.md`. To go further, start from one of these pages:
+`/code-review` is a [bundled skill](https://code.claude.com/docs/en/skills.md#bundled-skills): its instructions are built into Claude Code, so there is no `SKILL.md` file on disk to open or edit. To give reviews project rules to follow, add them to a [`REVIEW.md` file](#what-the-review-reads-and-edits). To go further, start from one of these pages:
 * **Replace the command**: write a project or personal skill named `code-review` to replace `/code-review`. See [Resolve skills that share a name](https://code.claude.com/docs/en/skills.md#resolve-skills-that-share-a-name).
 * **Build your own reviewer**: write a reviewer [subagent](https://code.claude.com/docs/en/sub-agents.md) or a review [skill](https://code.claude.com/docs/en/skills.md)
 * **Use a neighboring command**: [`/simplify`](https://code.claude.com/docs/en/commands) reviews for cleanup only and applies its fixes, and [`/verify`](https://code.claude.com/docs/en/commands) runs your app to confirm a change works
-The command was named `/simplify` before v2.1.147, when it applied fixes by default. If you scripted `/simplify` for bug-finding, switch to `/code-review --fix`.
 ## Related resources
 * [Code Review](https://code.claude.com/docs/en/code-review.md): the managed service that reviews every pull request on GitHub for your organization
 * [Ultrareview](https://code.claude.com/docs/en/ultrareview.md): setup, limits, and cost of the deeper cloud review
