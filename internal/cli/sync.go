@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/agent/codex"
 	"github.com/hoangthaininh/squadrn-cli/internal/compat"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
@@ -215,6 +216,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 			return err
 		}
 		p.Line(msg.Text("apply.done", map[string]string{"count": strconv.Itoa(len(pl))}))
+		sayHooksToReview(p, m, pl)
 	}
 	// Last, so agents never run on a profile whose files are not written yet.
 	if err := writeSnapshot(dirs.State, r.dir, src); err != nil {
@@ -222,6 +224,20 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 	}
 	a.syncNext(ctx, m, o.workspace, installs, o.signedOut)
 	return result(len(pl))
+}
+
+// sayHooksToReview tells the user, when pl wrote a Codex account's hooks, that Codex skips
+// them until they are reviewed there: squadrn never does that for the user (ADR 0072).
+func sayHooksToReview(p *ui.Printer, m workspace.Machine, pl state.Plan) {
+	c := codex.New(m.Dirs, m.Profile.Tiers.Codex, m.Host)
+	for _, change := range pl {
+		if change.Action == state.ActionDelete || filepath.Base(change.Path) != codex.HooksFile || change.Account == "" {
+			continue
+		}
+		if n, err := c.HooksToReview(filepath.Dir(change.Path)); err == nil && n > 0 {
+			p.Line(msg.Text("sync.codex_hooks", map[string]string{"account": change.Account}))
+		}
+	}
 }
 
 // nameFlag is a string flag shown with the value name "name".

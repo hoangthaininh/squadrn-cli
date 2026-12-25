@@ -73,6 +73,7 @@ and its consequences. A record that changes an earlier decision says so.
 | 0069 | [Warn before the stable channel refuses a new agent release](0069-warn-before-stable-refuses-an-agent.md) |
 | 0070 | [profile pull goes on to sync](0070-profile-pull-goes-on-to-sync.md) |
 | 0071 | [sync owns its keys of Codex's config.toml, not the file](0071-sync-owns-its-keys-of-codex-config.md) |
+| 0072 | [guard-bash in Codex, once the user has reviewed it](0072-guard-bash-in-codex.md) |
 | 0057 | [A session stays `working` until its turn really ends](0057-session-state-within-a-turn.md) |
 | 0056 | [guard-bash checks everything before a syntax error, and hidden files of home](0056-guard-checks-up-to-the-error.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |

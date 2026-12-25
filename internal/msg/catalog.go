@@ -331,6 +331,8 @@ var texts = map[string]text{
 	"doctor.launch.other":              {kind: kindDetail, parts: ps("processWrapper runs {command}")},
 	"doctor.launch.exit":               {kind: kindDetail, parts: ps("it exited with status {status}")},
 	"doctor.status.unknown":            {kind: kindDetail, parts: ps("{command} gave an answer squadrn cannot read")},
+	"doctor.codex_hooks":               {kind: kindDetail, parts: ps("hooks not reviewed yet, so codex skips them: start codex as {account} and run /hooks")},
+	"sync.codex_hooks":                 {kind: kindSentence, parts: ps("Codex runs squadrn's hooks once you review them: start codex as {account} and run /hooks.")},
 	"doctor.toml_invalid":              {kind: kindDetail, parts: ps("it is not valid TOML")},
 	"doctor.json_invalid":              {kind: kindDetail, parts: ps("it is not valid JSON")},
 	"doctor.wif.file":                  {kind: kindDetail, parts: ps("the token file {path}")},

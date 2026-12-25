@@ -13,6 +13,7 @@ import (
 	toml "github.com/pelletier/go-toml/v2"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/agent/codex"
 	"github.com/hoangthaininh/squadrn-cli/internal/compat"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
@@ -367,6 +368,11 @@ func (r *runner) codexConfig(scope string, ws profile.Workspace, acct profile.Ac
 		return []Check{problem(scope, LevelFail, "codex", msg.New("config.invalid", map[string]string{
 			"path": xdg.Abbreviate(path, r.d.Home), "reason": msg.Text("doctor.toml_invalid", nil),
 		}))}
+	}
+	// Only noted: a machine without a person, such as CI, has nobody to review a hook.
+	c := codex.New(r.d.Dirs, nil, r.d.Machine.Host)
+	if n, err := c.HooksToReview(filepath.Dir(path)); err == nil && n > 0 {
+		return []Check{line(scope, LevelInfo, "codex", msg.Text("doctor.codex_hooks", map[string]string{"account": acct.Name}))}
 	}
 	return nil
 }

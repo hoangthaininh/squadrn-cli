@@ -28,6 +28,10 @@ breaking changes.
 - `sqd profile pull --sync` approves new profile commits and applies them; with `--yes`, one command brings a
   machine up to date from a script (ADR 0070).
 
+- `guard-bash` stops destructive commands in Codex sessions too. sync adds it to each Codex account's `hooks.json`,
+  next to your own hooks. **Codex skips a new hook until you review it:** start codex and run `/hooks` once
+  for each account; `sqd doctor` shows which ones wait (ADR 0072).
+
 ### Changed
 
 - On a terminal, `sqd profile pull` goes on to `sqd sync` once you approve the new commits: it shows the plan

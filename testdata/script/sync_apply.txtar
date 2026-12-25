@@ -8,7 +8,7 @@ stderr '^  Run: sqd sync --yes$'
 # With --yes it applies the plan it printed.
 exec sqd sync --yes
 stdout '^Plan for account acme-claude$'
-stdout '^Applied 23 changes\.$'
+stdout '^Applied 24 changes\.$'
 ! stderr .
 
 # Shims, core plugin, account files and links, workspace layers, the manifest.

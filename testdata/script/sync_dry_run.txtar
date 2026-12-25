@@ -121,6 +121,7 @@ Plan for account acme-claude
 Plan for account acme-codex
   + ~/.local/share/squadrn/accounts/codex/acme-codex/agents/explorer.toml
   + ~/.local/share/squadrn/accounts/codex/acme-codex/config.toml  (model, sandbox_mode, approval_policy, cli_auth_credentials_store, sandbox_workspace_write.network_access, agents.default_subagent_model, agents.default_subagent_reasoning_effort)
+  + ~/.local/share/squadrn/accounts/codex/acme-codex/hooks.json  (hooks.PreToolUse)
   + ~/.local/share/squadrn/accounts/codex/acme-codex/review.config.toml
 Plan for account globex-claude
   + ~/.local/share/squadrn/accounts/claude/globex-claude/agents/Explore.md
@@ -139,5 +140,5 @@ Plan for workspace home
 Plan for workspace shared
   + ~/.local/share/squadrn/workspaces/shared/settings.json
 
-23 to create
+24 to create
 Dry run: nothing was changed.
