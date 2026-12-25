@@ -1,0 +1,23 @@
+# account add, workspace add and their remove write squadrn.toml, so they wait for the lock like
+# every other write command (spec "Đồng thời"): two at once would each keep only its own change.
+fresh
+approve
+env P=$HOME/.config/squadrn/profile/squadrn.toml
+cp $P before.toml
+holdlock
+! exec sqd account add claude new-claude --yes &account&
+! exec sqd workspace add new --dir $HOME/new --claude acme-claude --yes &workspace&
+! exec sqd workspace remove acme --yes &remove&
+wait account
+stderr '^error: another squadrn command is changing this machine$'
+wait workspace
+stderr '^error: another squadrn command is changing this machine$'
+wait remove
+stderr '^error: another squadrn command is changing this machine$'
+cmp $P before.toml
+
+# A dry run writes nothing, so it does not wait.
+exec sqd workspace remove acme --dry-run
+exec sqd account add claude new-claude --dry-run
+
+-- home/new/README.md --

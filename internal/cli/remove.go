@@ -71,7 +71,7 @@ func (a *app) remove(ctx context.Context, path string, r removal, o removeOption
 	if !ok {
 		return ui.ErrDeclined
 	}
-	if err := plan.Write(); err != nil {
+	if err := a.editProfile(plan.Write); err != nil {
 		return err
 	}
 	p.Line(r.done)
