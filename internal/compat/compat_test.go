@@ -110,12 +110,17 @@ func TestAgents_CeilingFollowsRule(t *testing.T) {
 		a, _ := For(name)
 		hi, _ := ParseVersion(a.MaxVersion)
 		top, ok := ParseVersion(a.Ceiling)
-		bound := Version{hi.Major, hi.Minor + 1, 0}
-		if hi.Major == 0 {
-			bound.Minor = hi.Minor + 5
-		}
+		bound := hi.HighestCeiling()
 		if !ok || top.Compare(hi) <= 0 || top.Patch != 0 || top.Compare(bound) > 0 {
-			t.Errorf("%s: ceiling %q, want above %s and at most %d.%d.0", name, a.Ceiling, a.MaxVersion, bound.Major, bound.Minor)
+			t.Errorf("%s: ceiling %q, want above %s and at most %s", name, a.Ceiling, a.MaxVersion, bound)
+		}
+	}
+}
+
+func TestVersion_HighestCeiling(t *testing.T) {
+	for v, want := range map[Version]string{{0, 180, 3}: "0.185.0", {2, 1, 358}: "2.2.0", {1, 0, 0}: "1.1.0"} {
+		if got := v.HighestCeiling().String(); got != want {
+			t.Errorf("%s: ceiling %s, want %s", v, got, want)
 		}
 	}
 }

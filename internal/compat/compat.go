@@ -181,6 +181,20 @@ func ParseVersion(s string) (Version, bool) {
 	return Version{n[0], n[1], n[2]}, true
 }
 
+// HighestCeiling is the furthest ceiling ADR 0032 allows an agent tested up to v: the next minor
+// release from 1.0 on, five minors ahead for 0.x, where most releases are a new minor.
+func (v Version) HighestCeiling() Version {
+	if v.Major == 0 {
+		return Version{0, v.Minor + 5, 0}
+	}
+	return Version{v.Major, v.Minor + 1, 0}
+}
+
+// String is the release number as agents write it, such as 2.1.358.
+func (v Version) String() string {
+	return strconv.Itoa(v.Major) + "." + strconv.Itoa(v.Minor) + "." + strconv.Itoa(v.Patch)
+}
+
 // Compare returns -1, 0 or +1 as v is older than, equal to or newer than w.
 func (v Version) Compare(w Version) int {
 	for _, d := range [3]int{v.Major - w.Major, v.Minor - w.Minor, v.Patch - w.Patch} {
