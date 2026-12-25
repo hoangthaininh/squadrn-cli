@@ -366,6 +366,11 @@ func TestRun_FindsEachProblem(t *testing.T) {
 			ws.Agent.CodeMode = true
 			f.d.Machine.Profile.Workspaces["acme"] = ws
 		}, knobs: []string{"CLAUDE_VERSION=2.1.300"}, code: "agent.version_too_old", level: LevelFail, text: "claude 2.1.300 is older than 2.1.323, which Code Mode needs"},
+		{name: "advisor", setup: func(_ *testing.T, f *fixture) {
+			ws := f.d.Machine.Profile.Workspaces["acme"]
+			ws.Agent.Advisor = "opus"
+			f.d.Machine.Profile.Workspaces["acme"] = ws
+		}, code: "workspace.advisor_deprecated", level: LevelWarn, text: `workspace "acme" sets an advisor, which Claude Code turns off from January 5, 2027`},
 		{name: "wif", setup: func(_ *testing.T, f *fixture) {
 			a := f.d.Machine.Profile.Accounts["ci-claude"]
 			a.Auth, a.Secret = profile.AuthWIF, ""

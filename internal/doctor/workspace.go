@@ -17,6 +17,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -48,6 +49,9 @@ func (r *runner) workspaces(p *probes) []Check {
 					checks = append(checks, warnOnly(r.spare(scope, ws, acct, p))...)
 				}
 			}
+		}
+		if e := workspace.AdvisorProblem(ws, r.d.Getenv); e != nil {
+			checks = append(checks, problem(scope, LevelWarn, string(profile.AgentClaude), e))
 		}
 		checks = onceNotSynced(checks)
 		for i := range checks {
