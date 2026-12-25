@@ -29,15 +29,8 @@ type Picked struct {
 // when m was loaded, so every call for one run gives the same account (INV-1).
 func (m Machine) Picked(ws profile.Workspace, a profile.Agent) (Picked, bool) {
 	pool := ws.Pool(a)
-	if len(pool) == 0 { // a workspace built in code may name the default alone
-		dflt := ws.Claude
-		if a == profile.AgentCodex {
-			dflt = ws.Codex
-		}
-		if dflt == "" {
-			return Picked{}, false
-		}
-		pool = []string{dflt}
+	if len(pool) == 0 {
+		return Picked{}, false
 	}
 	if name, ok := m.Selected(ws, a); ok {
 		return Picked{Account: name, By: PickedByUse}, true
@@ -75,7 +68,7 @@ func withReadings(m Machine) Machine {
 		if ws.Pick != profile.PickLeastUsed {
 			continue
 		}
-		for _, name := range ws.ClaudePool {
+		for _, name := range ws.Pool(profile.AgentClaude) {
 			if _, done := m.Readings[name]; done {
 				continue
 			}

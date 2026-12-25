@@ -138,7 +138,7 @@ func (a *app) runAccountShow(cmd *cobra.Command, name string) error {
 	var used []string
 	for _, wsName := range slices.Sorted(maps.Keys(m.Profile.Workspaces)) {
 		ws := m.Profile.Workspaces[wsName]
-		if slices.Contains(ws.ClaudePool, name) || slices.Contains(ws.CodexPool, name) {
+		if slices.Contains(ws.AccountNames(), name) {
 			used = append(used, wsName)
 		}
 	}

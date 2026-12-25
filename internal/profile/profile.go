@@ -13,7 +13,7 @@ import (
 // MaxSchema is the newest profile schema this binary reads; it also reads the one before.
 const MaxSchema = 1
 
-// Agent names a coding agent: "claude" or "codex".
+// Agent names a coding agent, one of Agents.
 type Agent string
 
 // Auth is how an account signs in: "subscription", "api-key" or "wif".
@@ -36,6 +36,12 @@ const (
 	TierDeep     Tier = "deep"
 )
 
+// Agents are the coding agents squadrn runs, in the order it lists them. It is the one list:
+// a new agent joins it with an adapter in workspace.Adapter, an entry in compat's agents.toml
+// and its texts in msg, and tests check that each is there. Code that treats one agent
+// apart names it, so that an agent added later gets no other one's behavior by default.
+func Agents() []Agent { return []Agent{AgentClaude, AgentCodex} }
+
 // Account is one [account.<name>] table.
 type Account struct {
 	Name     string
@@ -56,14 +62,11 @@ type Gate struct {
 
 // Workspace is one [workspace.<name>] table.
 type Workspace struct {
-	Name   string
-	Dir    string // absolute, with ~ expanded
-	Claude string // the default account of the pool; empty means the agent is not allowed here
-	Codex  string
-	// ClaudePool and CodexPool are every account the workspace may use for the agent, the
-	// default first: the key holds one name or a list of them (ADR 0039).
-	ClaudePool []string
-	CodexPool  []string
+	Name string
+	Dir  string // absolute, with ~ expanded
+	// Pools holds, for each agent the workspace allows, every account it may use, the
+	// default first: the key named after the agent holds one name or a list (ADR 0039).
+	Pools map[Agent][]string
 	// Pick is how the shim picks from the Claude pool when sqd use picked none: "" or
 	// PickManual for the default, PickLeastUsed by the rate-limit readings (ADR 0046).
 	Pick   string
@@ -85,20 +88,34 @@ var picks = []string{PickManual, PickLeastUsed}
 
 // Pool returns the accounts ws may use for agent a, the default first; nil when ws does not
 // allow a.
-func (ws Workspace) Pool(a Agent) []string {
-	if a == AgentCodex {
-		return ws.CodexPool
+func (ws Workspace) Pool(a Agent) []string { return ws.Pools[a] }
+
+// Default returns the default account of agent a in ws; empty when ws does not allow a.
+func (ws Workspace) Default(a Agent) string {
+	if pool := ws.Pools[a]; len(pool) > 0 {
+		return pool[0]
 	}
-	return ws.ClaudePool
+	return ""
+}
+
+// AccountNames returns the accounts of every pool of ws, in the order of Agents.
+func (ws Workspace) AccountNames() []string {
+	var names []string
+	for _, a := range Agents() {
+		names = append(names, ws.Pools[a]...)
+	}
+	return names
 }
 
 // SetAccount makes name the only account of agent a in ws, as sqd run --account does.
 func (ws *Workspace) SetAccount(a Agent, name string) {
-	if a == AgentCodex {
-		ws.Codex, ws.CodexPool = name, []string{name}
-		return
+	pools := map[Agent][]string{a: {name}} // the map is shared with the profile: never written to
+	for other, pool := range ws.Pools {
+		if other != a {
+			pools[other] = pool
+		}
 	}
-	ws.Claude, ws.ClaudePool = name, []string{name}
+	ws.Pools = pools
 }
 
 // AgentConfig is the optional [workspace.<name>.agent] table.

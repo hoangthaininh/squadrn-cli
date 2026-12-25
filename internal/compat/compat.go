@@ -68,7 +68,7 @@ var toolchains = sync.OnceValue(func() []Toolchain {
 	return f.Toolchain
 })
 
-// For returns the data of the agent named name ("claude" or "codex").
+// For returns the data of the agent named name, one of profile.Agents.
 func For(name string) (Agent, bool) {
 	a, ok := agents()[name]
 	return a, ok

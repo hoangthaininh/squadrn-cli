@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 )
 
@@ -43,14 +44,20 @@ func (a Anchor) Marshal() []byte {
 	return append(b, '\n')
 }
 
+// AccountVar is the variable that names an agent's account folder.
+type AccountVar struct{ Agent, Name string }
+
+// AccountVars holds the variable of each agent of profile.Agents, which this package cannot
+// import; a test in workspace checks the two agree and that the adapter sets it.
+var AccountVars = []AccountVar{{"claude", "CLAUDE_CONFIG_DIR"}, {"codex", "CODEX_HOME"}}
+
 // Session returns the home and folders for a command that a Claude Code or Codex session
-// runs: its launcher, hooks, status line and API key helper. When CLAUDE_CONFIG_DIR or
-// CODEX_HOME is a squadrn account folder, <data>/accounts/<agent>/<name>, and <data> holds
+// runs: its launcher, hooks, status line and API key helper. When one of AccountVars is a squadrn account folder, <data>/accounts/<agent>/<name>, and <data> holds
 // a valid anchor recording that same <data>, the anchor decides: the session belongs to
 // that install whatever $HOME its parent gave it. Otherwise it is Home and DirsFor.
 func Session(getenv func(string) string) (string, Dirs, error) {
-	for _, key := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME"} {
-		if a, ok := accountAnchor(getenv(key)); ok {
+	for _, v := range AccountVars {
+		if a, ok := accountAnchor(getenv(v.Name)); ok {
 			return a.Home, a.Dirs(), nil
 		}
 	}
@@ -71,7 +78,8 @@ func accountAnchor(configDir string) (Anchor, bool) {
 	if filepath.Base(accounts) != "accounts" {
 		return Anchor{}, false
 	}
-	if name := filepath.Base(agentDir); name != "claude" && name != "codex" {
+	name := filepath.Base(agentDir)
+	if !slices.ContainsFunc(AccountVars, func(v AccountVar) bool { return v.Agent == name }) {
 		return Anchor{}, false
 	}
 	data := filepath.Dir(accounts)

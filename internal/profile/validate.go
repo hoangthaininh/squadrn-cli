@@ -143,7 +143,7 @@ func (d *decoder) account(name string, v any) (Account, bool) {
 	a := Account{Name: name}
 
 	if s, ok := d.required(path, m, "agent"); ok {
-		if s == string(AgentClaude) || s == string(AgentCodex) {
+		if slices.Contains(Agents(), Agent(s)) {
 			a.Agent = Agent(s)
 		} else {
 			d.add(join(path, "agent"), msg.Text("profile.problem.agent_choice", nil))
@@ -200,7 +200,7 @@ func (d *decoder) account(name string, v any) (Account, bool) {
 
 	a.OwnSetup, a.OwnMcp = d.boolean(path, m, "own_setup"), d.boolean(path, m, "own_mcp")
 	for key, set := range map[string]bool{"own_setup": a.OwnSetup, "own_mcp": a.OwnMcp} {
-		if set && a.Agent == AgentCodex {
+		if set && a.Agent != "" && a.Agent != AgentClaude {
 			d.add(join(path, key), msg.Text("profile.problem.claude_only", nil))
 		}
 	}
@@ -273,7 +273,11 @@ func (d *decoder) workspace(name string, v any, accounts map[string]Account) (Wo
 	if !ok {
 		return Workspace{}, false
 	}
-	d.known(path, m, "dir", "claude", "codex", "pick", "policy", "client", "gate", "agent")
+	keys := []string{"dir"}
+	for _, a := range Agents() {
+		keys = append(keys, string(a))
+	}
+	d.known(path, m, append(keys, "pick", "policy", "client", "gate", "agent")...)
 	ws := Workspace{Name: name}
 	if s, ok := d.required(path, m, "dir"); ok {
 		dir := xdg.Expand(s, d.home)
@@ -288,13 +292,13 @@ func (d *decoder) workspace(name string, v any, accounts map[string]Account) (Wo
 			d.add(join(path, "dir"), msg.Text("profile.problem.relative_dir", nil))
 		}
 	}
-	ws.ClaudePool = d.accountRefs(path, m, AgentClaude, accounts)
-	ws.CodexPool = d.accountRefs(path, m, AgentCodex, accounts)
-	if len(ws.ClaudePool) > 0 {
-		ws.Claude = ws.ClaudePool[0]
-	}
-	if len(ws.CodexPool) > 0 {
-		ws.Codex = ws.CodexPool[0]
+	for _, a := range Agents() {
+		if pool := d.accountRefs(path, m, a, accounts); len(pool) > 0 {
+			if ws.Pools == nil {
+				ws.Pools = map[Agent][]string{}
+			}
+			ws.Pools[a] = pool
+		}
 	}
 	if s, ok := d.str(path, m, "pick"); ok {
 		_, hasClaude := m[string(AgentClaude)]
@@ -484,7 +488,7 @@ func (d *decoder) crossChecks(p *Profile) {
 	sort.Strings(names)
 	for i, name := range names {
 		ws := p.Workspaces[name]
-		if ws.Codex != "" && ws.Agent.Tier != "" && p.Tiers.Codex == nil {
+		if ws.Default(AgentCodex) != "" && ws.Agent.Tier != "" && p.Tiers.Codex == nil {
 			d.add([]string{"workspace", name, "agent", "tier"}, msg.Text("profile.problem.no_codex_tier", nil))
 		}
 		for _, other := range names[:i] {

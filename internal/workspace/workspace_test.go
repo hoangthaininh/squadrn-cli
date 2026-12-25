@@ -271,7 +271,7 @@ codex = "acme-codex"
 			t.Errorf("solo does not unset %s: %v", want, unset)
 		}
 	}
-	unnamed := m.Env(profile.Workspace{Claude: "acme-claude"})
+	unnamed := m.Env(profile.Workspace{Pools: map[profile.Agent][]string{profile.AgentClaude: {"acme-claude"}}})
 	if unnamed[0].Name != "SQUADRN_WORKSPACE" || unnamed[0].Value != nil {
 		t.Errorf("a workspace without a name sets SQUADRN_WORKSPACE: %+v", unnamed[0])
 	}
@@ -300,7 +300,7 @@ codex = "acme-codex"
 	if got := m.LaunchArgs(m.Profile.Workspaces["solo"], profile.AgentClaude); got != nil {
 		t.Errorf("args for an agent the workspace does not allow = %q", got)
 	}
-	if got := m.LaunchArgs(profile.Workspace{Claude: "acme-claude"}, profile.AgentClaude); got != nil {
+	if got := m.LaunchArgs(profile.Workspace{Pools: map[profile.Agent][]string{profile.AgentClaude: {"acme-claude"}}}, profile.AgentClaude); got != nil {
 		t.Errorf("args without a workspace layer = %q", got)
 	}
 }

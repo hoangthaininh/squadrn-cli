@@ -49,7 +49,7 @@ func (a *app) newUseCmd() *cobra.Command {
 			if o.next && len(args) == 1 {
 				return usageWhy(cmd, msg.Text("usage.unexpected_argument", map[string]string{"name": args[0]}), msg.Text("usage.why_next", nil))
 			}
-			if o.next && o.agent == string(profile.AgentCodex) {
+			if o.next && o.agent != "" && o.agent != string(profile.AgentClaude) {
 				return usageWhy(cmd, msg.Text("usage.next_claude_only", nil), msg.Text("usage.why_next_claude_only", nil))
 			}
 			if o.resume && len(args) == 0 && !o.next {
@@ -105,7 +105,7 @@ func useAgents(o useOptions) []profile.Agent {
 	if o.agent != "" {
 		return []profile.Agent{profile.Agent(o.agent)}
 	}
-	return []profile.Agent{profile.AgentClaude, profile.AgentCodex}
+	return profile.Agents()
 }
 
 // runUse lists the pools of the current folder's workspace, or with --reset goes back to the
@@ -266,7 +266,7 @@ func (a *app) runUseSwitch(cmd *cobra.Command, name string, o useOptions) error 
 	if !known || !slices.Contains(ws.Pool(ag), name) {
 		return notInPool(cmd, m, ws, name, ag)
 	}
-	if o.resume && ag == profile.AgentCodex {
+	if o.resume && ag != profile.AgentClaude {
 		return msg.New("session.resume_unsupported", map[string]string{"agent": string(ag)})
 	}
 	return a.switchTo(cmd, m, ws, ag, name, o)
@@ -381,19 +381,17 @@ func (a *app) transcripts(dir string, limit int) ([]claude.Transcript, error) {
 // nearest name in it when the name is not an account of the profile.
 func notInPool(cmd *cobra.Command, m workspace.Machine, ws profile.Workspace, name string, ag profile.Agent) error {
 	if ag == "" {
-		ag = profile.AgentClaude
-		if len(ws.Pool(ag)) == 0 {
-			ag = profile.AgentCodex
+		// The account of no agent: name the first agent the workspace allows.
+		agents := profile.Agents()
+		ag = agents[0]
+		if i := slices.IndexFunc(agents, func(a profile.Agent) bool { return len(ws.Pool(a)) > 0 }); i >= 0 {
+			ag = agents[i]
 		}
 	}
 	detail := msg.Text("usage.not_in_pool", map[string]string{"name": name, "agent": string(ag), "workspace": ws.Name})
-	var pool []string
-	for _, candidate := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
-		pool = append(pool, ws.Pool(candidate)...)
-	}
 	// An account of the profile is what was meant, not a typo of another one.
 	if _, known := m.Profile.Accounts[name]; !known {
-		if s := nearest(name, pool); s != "" {
+		if s := nearest(name, ws.AccountNames()); s != "" {
 			return suggest(cmd, detail, name, s)
 		}
 	}
@@ -506,5 +504,5 @@ func (a *app) completeUse(_ *cobra.Command, args []string, _ string) ([]string, 
 	if err != nil {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}
-	return slices.Concat(ws.ClaudePool, ws.CodexPool), cobra.ShellCompDirectiveNoFileComp
+	return ws.AccountNames(), cobra.ShellCompDirectiveNoFileComp
 }

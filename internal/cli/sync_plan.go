@@ -61,7 +61,7 @@ func (in syncInput) desired() (state.Plan, error) {
 	dirs := in.m.Dirs
 	binary := in.m.Host.Binary
 	var pl state.Plan
-	for _, name := range []string{"claude", "codex", shim.IDEName} {
+	for _, name := range append(agentNames(), shim.IDEName) {
 		path := filepath.Join(agent.ShimDir(dirs), name)
 		if _, err := os.Lstat(path); name == shim.IDEName && err != nil {
 			continue // made by sqd ide vscode install, kept current once it exists
@@ -129,7 +129,7 @@ func (in syncInput) accounts() []profile.Account {
 		}
 	} else {
 		ws := p.Workspaces[in.only]
-		names = slices.Concat(ws.ClaudePool, ws.CodexPool)
+		names = ws.AccountNames()
 	}
 	slices.Sort(names)
 	accts := make([]profile.Account, 0, len(names))

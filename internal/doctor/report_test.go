@@ -19,7 +19,7 @@ func reportDeps() Deps {
 			"acme-codex":  {Name: "acme-codex", Agent: profile.AgentCodex},
 		},
 		Workspaces: map[string]profile.Workspace{
-			"acme": {Name: "acme", Dir: "/home/jane/clients/acme", Client: "Acme Corp", ClaudePool: []string{"acme-claude", "work"}, Pick: profile.PickLeastUsed},
+			"acme": {Name: "acme", Dir: "/home/jane/clients/acme", Client: "Acme Corp", Pools: map[profile.Agent][]string{profile.AgentClaude: {"acme-claude", "work"}}, Pick: profile.PickLeastUsed},
 		},
 	}
 	return Deps{Home: "/home/jane", Machine: &workspace.Machine{Profile: p}}

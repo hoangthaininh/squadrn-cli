@@ -43,10 +43,7 @@ func (a *app) signIns(ctx context.Context, m workspace.Machine, names []string) 
 		if acct.Auth == profile.AuthWIF {
 			continue // the variables it signs in with are set in CI, not here
 		}
-		ad := m.Adapters()[0]
-		if acct.Agent == profile.AgentCodex {
-			ad = m.Adapters()[1]
-		}
+		ad := m.Adapter(acct.Agent)
 		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
 			defer cancel()

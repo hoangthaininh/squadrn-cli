@@ -62,10 +62,7 @@ func (a *app) accountMachine(cmd *cobra.Command, name string) (workspace.Machine
 	if m.Host, err = a.host(home, dirs); err != nil {
 		return m, acct, nil, err
 	}
-	ad := m.Adapters()[0]
-	if acct.Agent == profile.AgentCodex {
-		ad = m.Adapters()[1]
-	}
+	ad := m.Adapter(acct.Agent)
 	return m, acct, ad, nil
 }
 
@@ -229,7 +226,7 @@ func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) err
 	p := a.printer()
 	var found []profile.Account
 	if profile.ValidName(name) {
-		for _, ag := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+		for _, ag := range profile.Agents() {
 			acct := profile.Account{Name: name, Agent: ag}
 			if _, err := os.Lstat(agent.AccountDir(m.Dirs, acct)); err == nil {
 				found = append(found, acct)
@@ -315,10 +312,7 @@ func (a *app) maySignIn(ctx context.Context, m *workspace.Machine, acct profile.
 			return true
 		}
 	}
-	ad := m.Adapters()[0]
-	if acct.Agent == profile.AgentCodex {
-		ad = m.Adapters()[1]
-	}
+	ad := m.Adapter(acct.Agent)
 	ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
 	defer cancel()
 	st, err := ad.Status(ctx, acct)

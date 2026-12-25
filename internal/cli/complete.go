@@ -58,10 +58,11 @@ func positional(n int, f cobra.CompletionFunc) cobra.CompletionFunc {
 
 // agentChoices are the agents, each with its product name.
 func agentChoices(*cobra.Command, []string, string) ([]cobra.Completion, cobra.ShellCompDirective) {
-	return complete([]cobra.Completion{
-		cobra.CompletionWithDesc(string(profile.AgentClaude), msg.Text("complete.agent.claude", nil)),
-		cobra.CompletionWithDesc(string(profile.AgentCodex), msg.Text("complete.agent.codex", nil)),
-	})
+	var out []cobra.Completion
+	for _, ag := range profile.Agents() {
+		out = append(out, cobra.CompletionWithDesc(string(ag), textsOf(ag).Product))
+	}
+	return complete(out)
 }
 
 // commandChoices offers the commands under the ones already typed, for sqd help.
@@ -181,7 +182,7 @@ func (a *app) removedAccounts(*cobra.Command, []string, string) ([]cobra.Complet
 	}
 	seen := map[string]bool{}
 	var out []cobra.Completion
-	for _, ag := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+	for _, ag := range profile.Agents() {
 		parent := filepath.Dir(agent.AccountDir(m.Dirs, profile.Account{Name: "x", Agent: ag}))
 		entries, err := os.ReadDir(parent)
 		if err != nil {
@@ -229,13 +230,16 @@ func (a *app) wireCompletion(root *cobra.Command) {
 	flags := map[string]map[string]cobra.CompletionFunc{
 		"":              {"color": choices(colorChoices...)},
 		"account add":   {"auth": choices(profile.AuthNames()...), "plan": choices(profile.Plans()...), "secret": secretPrefixes},
-		"workspace add": {"dir": dirPath, "claude": a.accounts(ofAgent(profile.AgentClaude)), "codex": a.accounts(ofAgent(profile.AgentCodex))},
+		"workspace add": {"dir": dirPath},
 		"doctor":        {"workspace": a.workspaces},
 		"sync":          {"workspace": a.workspaces},
 		"env":           {"format": choices(formatChoices...)},
 		"init":          {"profile": filePath},
 		"run":           {"account": a.runAccounts},
 		"use":           {"agent": agentChoices},
+	}
+	for _, ag := range profile.Agents() {
+		flags["workspace add"][string(ag)] = a.accounts(ofAgent(ag))
 	}
 	for path, f := range args {
 		if cmd := findCommand(root, path); cmd != nil && cmd.ValidArgsFunction == nil && len(cmd.ValidArgs) == 0 {

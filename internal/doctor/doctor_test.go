@@ -462,7 +462,7 @@ func TestRun_PoolAccounts(t *testing.T) {
 	f := newFixture(t)
 	m := f.d.Machine
 	acme := m.Profile.Workspaces["acme"]
-	acme.ClaudePool = []string{"acme-claude", "ci-claude"}
+	acme.Pools = map[profile.Agent][]string{profile.AgentClaude: {"acme-claude", "ci-claude"}}
 	m.Profile.Workspaces["acme"] = acme
 
 	checks := f.run(t, "CLAUDE_SIGNED_OUT=ci-claude")

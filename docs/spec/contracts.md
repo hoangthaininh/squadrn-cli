@@ -31,8 +31,7 @@ type Gate struct {
 type Workspace struct {
     Name   string
     Dir    string // tuyệt đối, đã mở rộng ~
-    Claude string // tên account; rỗng nghĩa là agent này không được phép
-    Codex  string
+    Pools  map[Agent][]string // account của mỗi agent, mặc định đứng đầu; thiếu agent nghĩa là không được phép
     Policy string
     Client string // ai sở hữu mã trong workspace; rỗng: không so với tổ chức của account
     Gate   Gate
@@ -354,7 +353,8 @@ type Machine struct {
     Version string
     Host    agent.Host // shim để trống; sync, doctor, account login điền
 }
-func (m Machine) Adapters() []agent.Adapter // claude rồi codex, thứ tự cố định (ADR-0020)
+func (m Machine) Adapters() []agent.Adapter // theo thứ tự của profile.Agents() (ADR-0020)
+func (m Machine) Adapter(a profile.Agent) agent.Adapter
 func (m Machine) Resolve(dir string) (profile.Workspace, bool) // gồm worktree ngoài mọi workspace
 func (m Machine) Account(ws profile.Workspace, a profile.Agent) (profile.Account, bool)
 func (m Machine) Env(ws profile.Workspace) []agent.EnvVar // biến của mọi agent workspace cho phép

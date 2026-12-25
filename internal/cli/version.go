@@ -178,12 +178,14 @@ func (a *app) runVersion(cmd *cobra.Command) error {
 	exe := executable()
 	method := installMethod(version, exe)
 	if a.json {
+		tested := map[string]versionRange{}
+		for _, name := range agentNames() {
+			c, _ := compat.For(name)
+			tested[name] = versionRange{Min: c.MinVersion, Max: c.MaxVersion, Ceiling: c.Ceiling}
+		}
 		return a.printer().JSON("version", versionData{
 			Version: b.version, Commit: b.commit, BuiltAt: b.builtAt, InstallMethod: method,
-			Tested: map[string]versionRange{
-				"claude": {Min: claude.MinVersion, Max: claude.MaxVersion, Ceiling: claude.Ceiling},
-				"codex":  {Min: codex.MinVersion, Max: codex.MaxVersion, Ceiling: codex.Ceiling},
-			},
+			Tested: tested,
 		}, nil)
 	}
 	lines := []string{b.line(), msg.Text("version.tested", map[string]string{

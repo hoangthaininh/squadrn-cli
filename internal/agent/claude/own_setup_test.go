@@ -51,9 +51,9 @@ func TestPlan_OwnSetup(t *testing.T) {
 	p := profile.Profile{
 		Accounts: map[string]profile.Account{"mine": mine, "client": client},
 		Workspaces: map[string]profile.Workspace{
-			"own":   {Name: "own", Claude: "mine", ClaudePool: []string{"mine"}},
-			"work":  {Name: "work", Claude: "client", ClaudePool: []string{"client"}},
-			"mixed": {Name: "mixed", Claude: "client", ClaudePool: []string{"client", "mine"}},
+			"own":   {Name: "own", Pools: map[profile.Agent][]string{profile.AgentClaude: {"mine"}}},
+			"work":  {Name: "work", Pools: map[profile.Agent][]string{profile.AgentClaude: {"client"}}},
+			"mixed": {Name: "mixed", Pools: map[profile.Agent][]string{profile.AgentClaude: {"client", "mine"}}},
 		},
 	}
 	links, excluded := map[string]string{}, map[string]bool{}

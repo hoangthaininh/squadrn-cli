@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 )
 
@@ -40,7 +41,7 @@ func TestShim_INV1_ConfigDirMatchesWorkspaceAccount(t *testing.T) {
 		switch {
 		case !inside && set:
 			t.Fatalf("%s is in no workspace but CLAUDE_CONFIG_DIR = %q", dir, got)
-		case inside && got != agent.AccountDir(f.dirs, accountNamed(ws.Claude)):
+		case inside && got != agent.AccountDir(f.dirs, accountNamed(ws.Default(profile.AgentClaude))):
 			t.Fatalf("%s (workspace %s): CLAUDE_CONFIG_DIR = %q", dir, ws.Name, got)
 		}
 	}

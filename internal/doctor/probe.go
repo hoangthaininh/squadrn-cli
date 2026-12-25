@@ -95,10 +95,7 @@ func (r *runner) probe() *probes {
 		acct := m.Profile.Accounts[name]
 		ap := &accountProbe{}
 		p.accounts[name] = ap
-		ad := m.Adapters()[0]
-		if acct.Agent == profile.AgentCodex {
-			ad = m.Adapters()[1]
-		}
+		ad := m.Adapter(acct.Agent)
 		if acct.Auth != profile.AuthWIF {
 			r.spawn(func(ctx context.Context) { ap.status.value, ap.status.err = ad.Status(ctx, acct) })
 		}
@@ -127,7 +124,7 @@ func (r *runner) accountsInScope() []string {
 	m := r.d.Machine
 	seen := map[string]bool{}
 	for _, ws := range r.workspacesInScope() {
-		for _, a := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+		for _, a := range profile.Agents() {
 			for _, acct := range poolAccounts(m, ws, a) {
 				if m.CheckAccountSynced(ws, acct) == nil {
 					seen[acct.Name] = true
