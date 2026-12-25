@@ -1,6 +1,6 @@
 ---
 name: adr
-description: Write the next architecture decision record for squadrn and keep its three places in step (the ADR file, docs/adr/README.md, the ADR table in docs/spec.md). Use when a change users or scripts can observe has been approved, or the maintainer asks for an ADR.
+description: Write the next architecture decision record for squadrn and keep its three places in step (the ADR file, docs/adr/README.md, the ADR table in docs/spec/decisions.md). Use when a change users or scripts can observe has been approved, or the maintainer asks for an ADR.
 argument-hint: "<short title of the decision>"
 ---
 
@@ -24,7 +24,7 @@ it in the PR description. If no approval appears in the conversation, stop and a
    - `## Status`: `Accepted.`
 3. **Index.** Add a row to the table in `docs/adr/README.md`:
    `| NNNN | [<Title>](NNNN-<kebab-title>.md) |`.
-4. **Spec.** Add a row after the last one in the ADR table of `docs/spec.md` (the rows start
+4. **Spec.** Add a row after the last one in the ADR table of `docs/spec/decisions.md` (the rows start
    `| NNNN | `). Write it in Vietnamese, as one dense sentence of the observable decision.
    Then update each spec section the decision changes: command rows, JSON rows, the message
    table (`| \`key\` | \`text\` | when |`), error codes. Cite `(ADR-NNNN)` in each.
@@ -32,5 +32,5 @@ it in the PR description. If no approval appears in the conversation, stop and a
    - If users can see the change, add a line under `## [Unreleased]` in CHANGELOG.md.
    - Every new user-visible string goes in `internal/msg/catalog.go`.
    - For a new command or flag, run `make docs`; for a profile key, run `make schema`.
-6. **Check.** `grep -n 'NNNN' docs/adr/README.md docs/spec.md` shows both rows. Then run
+6. **Check.** `grep -n 'NNNN' docs/adr/README.md docs/spec/decisions.md` shows both rows. Then run
    `make check`.

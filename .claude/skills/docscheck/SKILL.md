@@ -15,7 +15,7 @@ Request: $ARGUMENTS
 1. Run `go run ./tools/docscheck` outside the sandbox. Note each `changed`, `missing` and
    `error` line. `new page` and `gone page` lines are only index changes.
 2. For each changed dep, read its diff, its `behavior` line, and the code in `used_by`. Find
-   where the spec relies on it: `grep -n '<id>\|<page url>' docs/spec.md`. Decide which case
+   where the spec relies on it: `grep -n '<id>\|<page url>' docs/spec/*.md`. Decide which case
    applies:
    - **Wording only.** squadrn still matches. Record it.
    - **A new fact squadrn should state.** Update the spec paragraph or row that relies on it,
@@ -41,7 +41,7 @@ Request: $ARGUMENTS
 3. Keep only the new `sections/<id>.md`. Inside a feature branch, undo unrelated churn with
    `git checkout tools/docscheck/index tools/docscheck/sections/<other>.md`. Index drift
    belongs in a docscheck PR.
-4. Add a row for the dep to the spec's table of tracked docs. Copy the shape of the
+4. Add a row for the dep to the table of tracked docs in `docs/spec/agent-docs.md`. Copy the shape of the
    `claude.hooks.notification` row. The third column is the page's `# ` title, which
    `curl -s <url>.md | grep -m1 '^# '` prints.
 

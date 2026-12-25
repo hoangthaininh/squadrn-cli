@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/spectest"
 )
 
 // base is the smallest valid profile; rule tests append tables to it.
@@ -256,17 +257,9 @@ func TestLoad_NoDefaultSecretBackend(t *testing.T) {
 	}
 }
 
-// The sample profile in docs/spec.md must stay valid.
+// The sample profile in the spec must stay valid.
 func TestLoad_SpecSampleParses(t *testing.T) {
-	spec, err := os.ReadFile(filepath.Join("..", "..", "docs", "spec.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, section, ok := strings.Cut(string(spec), "### Hồ sơ: `squadrn.toml`")
-	if !ok {
-		t.Fatal("spec has no profile section")
-	}
-	_, block, ok := strings.Cut(section, "```toml\n")
+	_, block, ok := strings.Cut(spectest.Section(t, "### Hồ sơ: `squadrn.toml`"), "```toml\n")
 	if !ok {
 		t.Fatal("profile section has no toml block")
 	}

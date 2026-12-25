@@ -1,7 +1,8 @@
 # squadrn-cli
 
 Go CLI that binds project directories to Claude Code and Codex accounts (short command: sqd).
-The design spec is docs/spec.md. It is the default for every decision, not a cage.
+The design spec is docs/spec.md, an index, and the files under docs/spec/. It is the default for
+every decision, not a cage. Code and ADRs cite its sections by name: find the name in the index.
 
 ## Commands
 - make check   # gofmt, vet, golangci-lint, govulncheck, tests; must pass before any task is done
@@ -12,7 +13,7 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
 
 ## Finding your way in the code
 - `cmd/squadrn/main.go` picks the mode by argv[0]: `claude` and `codex` run `internal/shim`, any
-  other name runs `internal/cli` (one file per command). The package map is "Cấu trúc mã" in docs/spec.md.
+  other name runs `internal/cli` (one file per command). The package map is "Cấu trúc mã" in docs/spec/code.md.
 - For "how does X work", "who calls X" or "what breaks if X changes", use the codegraph index before
   grep: the MCP tool `codegraph_explore`, or in a shell `codegraph explore "<question or symbols>"`,
   `codegraph callers <symbol>`, `codegraph impact <symbol>`. Setup is in CONTRIBUTING.md, "Coding
@@ -21,8 +22,9 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
   `docs/` and `scripts/` yourself.
 
 ## Rules
-- Work one milestone at a time, in the order of the "Kế hoạch triển khai" section of docs/spec.md.
-- Read only the spec sections the current milestone needs.
+- Work one milestone at a time, in the order of the "Kế hoạch triển khai" section of docs/spec/plan.md.
+- Read only the spec files the current milestone needs, never all of docs/spec/.
+- A new or renamed spec section is listed in the index of docs/spec.md; a test checks it.
 - Every user-visible string lives in internal/msg; every error has a code from the error catalog.
 - Follow the naming table in "Quy ước đặt tên trong mã nguồn".
 - When compacting, keep the list of modified files and the test commands.
