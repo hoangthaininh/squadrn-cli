@@ -43,6 +43,7 @@ func TestSandboxBlocked(t *testing.T) {
 	runs := script("bwrap", `while [ "$1" != -- ]; do shift; done; shift; exec "$@"`)
 	refuses := script("bwrap-refused", "echo 'setting up uid map: Permission denied' >&2; exit 1")
 	nestedOK, nestedNo := script("unshare", `shift 2; exec "$@"`), script("unshare-refused", "exit 1")
+	nothing := script("true", "exit 0") // not always in /bin: macOS and NixOS have it elsewhere
 	limit := filepath.Join(dir, "limit")
 	old := userNamespaceLimit
 	userNamespaceLimit = limit
@@ -64,7 +65,7 @@ func TestSandboxBlocked(t *testing.T) {
 			t.Fatal(err)
 		}
 		blocked, help := SandboxBlocked(t.Context(), func(name string) (string, bool) {
-			path := map[string]string{"bwrap": tt.bwrap, "unshare": tt.unshare}[name]
+			path := map[string]string{"bwrap": tt.bwrap, "unshare": tt.unshare, "true": nothing}[name]
 			return path, path != ""
 		})
 		if blocked != tt.blocked || help != tt.help {
