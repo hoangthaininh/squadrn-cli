@@ -945,7 +945,7 @@ Các khóa tùy chọn khác của `[workspace.<tên>.agent]`, đều ghi vào f
 | --- | --- | --- | --- |
 | `effort` | `effortLevel` | Không đặt | `low`, `medium`, `high`, `xhigh` (ADR-0014) |
 | `advisor` | `advisorModel` | Không đặt | Model mạnh hơn mà Claude hỏi ý kiến trước khi chọn hướng, khi lỗi lặp lại và trước khi báo xong, ví dụ Sonnet làm chính và Opus làm advisor; rẻ hơn chạy model mạnh suốt phiên. Advisor phải mạnh bằng hoặc hơn model chính, nếu không Claude Code tự bỏ. Đang thử nghiệm và cần feature flag tải từ Anthropic ([Advisor tool](https://code.claude.com/docs/en/advisor)) |
-| `code_mode` | `env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1"` | Tắt | Claude viết JavaScript gọi nhiều công cụ trong một bước và chỉ đọc phần kết quả cần thiết, giảm token cho việc lặp qua nhiều file. Đang thử nghiệm, cần v2.1.323 và model 5.5 hoặc Fable 5.2. JavaScript và các lệnh gọi file, web, MCP của nó chạy ngoài sandbox, chỉ lệnh shell nằm trong; không chạy với account có `apiKeyHelper` và với phiên nền. Không bật cho workspace có thỏa thuận dữ liệu chặt ([Code Mode](https://code.claude.com/docs/en/code-mode)) |
+| `code_mode` | `env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1"` | Tắt | Claude viết JavaScript gọi nhiều công cụ trong một bước và chỉ đọc phần kết quả cần thiết, giảm token cho việc lặp qua nhiều file. Đang thử nghiệm, cần v2.1.323 và Opus, Sonnet hay Haiku từ 5.5, hoặc Fable từ 5.2. JavaScript và các lệnh gọi file, web, MCP của nó chạy ngoài sandbox, chỉ lệnh shell nằm trong; không chạy với account có `apiKeyHelper` và với phiên nền. Không bật cho workspace có thỏa thuận dữ liệu chặt ([Code Mode](https://code.claude.com/docs/en/code-mode)) |
 | `cross_session` | `crossSessionInbound = "accept"`, bỏ quy tắc chặn `ListAgents` | Tắt | Cho các phiên Claude trên máy nhắn cho nhau. Chỉ bật cho workspace cá nhân chạy nhiều phiên song song (mục Launcher) |
 
 Preset của các toolchain nằm trong `internal/compat/toolchains.toml` (nhúng trong binary), không viết cứng trong mã: thêm một toolchain là thêm một bảng và một test, không sửa logic.
@@ -1925,7 +1925,7 @@ Hook là lưới an toàn chống thao tác nhầm, không phải ranh giới b�
 
 | Thành phần | Cấu hình | Lý do |
 | --- | --- | --- |
-| Review | Lệnh `/code-review` có sẵn của Claude Code: chạy như subagent nền với context riêng, tuân `CLAUDE.md`, `--fix` để áp phát hiện, effort `low` khi chỉ muốn phát hiện chắc chắn nhất; trên Opus 5.5 và Fable dưới effort `max`, nó ẩn nit và lỗi có sẵn trừ khi thêm `--include-nits --include-pre-existing` (cả trong `claude -p` từ v2.1.347) | Có trên mọi gói và chạy được trong `claude -p` ([Review locally](https://code.claude.com/docs/en/code-review-local)); squadrn không viết reviewer riêng để khỏi phải bảo trì |
+| Review | Lệnh `/code-review` có sẵn của Claude Code: chạy như subagent nền với context riêng, tuân `CLAUDE.md`, `--fix` để áp phát hiện, effort `low` khi chỉ muốn phát hiện chắc chắn nhất; trên Opus từ 5.5 và Fable dưới effort `max`, nó ẩn nit và lỗi có sẵn trừ khi thêm `--include-nits --include-pre-existing` (cả trong `claude -p` từ v2.1.347) | Có trên mọi gói và chạy được trong `claude -p` ([Review locally](https://code.claude.com/docs/en/code-review-local)); squadrn không viết reviewer riêng để khỏi phải bảo trì |
 | `Explore` (ghi đè) | Bậc `fast`, effort thấp, sinh theo gói của account | Đọc mã rẻ, đúng với gói |
 | Skill `handoff`, `commit-message` | Trong plugin lõi | Hai quy trình Claude Code chưa có sẵn |
 

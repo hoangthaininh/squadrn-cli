@@ -4,8 +4,8 @@
 > The defaults are good enough to leave alone until a task costs more time, tokens, or interruptions than it should. When that happens, run `/usage` in the session to see where it went.
 A new session already makes a handful of decisions for you:
 * Interactive terminal and VS Code sessions start in auto mode.
-* It runs [Claude Opus 5.5 at medium effort](https://code.claude.com/docs/en/model-config.md#default-model-setting) on most plans and providers.
-* It delegates work to subagents when it sees a reason to.
+* It runs [Claude Opus at medium effort](https://code.claude.com/docs/en/model-config.md#default-model-setting) on most plans and providers.
+* It decides whether to delegate work to subagents.
 * It compacts the conversation as it grows.
 Most of the time you never think about these. When a task does cost more than it should, one of these four is usually why.
 ### Change the permission mode
@@ -46,18 +46,18 @@ The opposite problem is the classifier repeatedly stopping something that's rout
 > The `autoMode` block also has to live in `~/.claude/settings.json` rather than the project, because the classifier ignores `autoMode` in project settings.
 If you'd rather see an edit or command before it happens, `Shift+Tab` in the session cycles through the permission modes, Manual included, or start with `claude --permission-mode manual` from your shell. If Manual then asks too often, `/fewer-permission-prompts` scans your recent transcripts for common read-only Bash and MCP calls and adds them to an allowlist in `.claude/settings.json`.
 ### Change the model and effort
-[Effort](https://code.claude.com/docs/en/model-config.md#adjust-effort-level) is the main control for how long Claude thinks, and it replaces most of what people used to do with prompt wording. Claude Fable 5.2, Opus 5.5, Sonnet 5.5, and Haiku 5.5 default to `medium`, which is plenty for everyday feature work with a clear scope. The times you'd move it, with `/effort` in the session:
+[Effort](https://code.claude.com/docs/en/model-config.md#adjust-effort-level) is the main control for how long Claude thinks. On most plans and providers, the [default Opus](https://code.claude.com/docs/en/model-config.md#default-model-setting) runs at `medium`, which is plenty for everyday feature work with a clear scope. The times you'd move it, with `/effort` in the session:
 * Raise it with `/effort high` or `/effort xhigh` when getting it right depends on cases that are quick to overlook. Think of a bug in code you didn't write, a flaky test, or a schema change where Claude has to find every reader of the old shape. Claude then checks more edge cases and verifies more of its work before answering, which is where the extra time and tokens go.
 * Lower it with `/effort low` when you're going back and forth quickly and reviewing each result anyway: brainstorming, a first sketch, a rename across a few files. Claude gets you a starting point sooner, and since you're steering every step, the extra deliberation wouldn't have changed much besides the wait.
 * Save `max` for a hard problem you want Claude to work through without you, like hunting for a security vulnerability. On ordinary tasks it tends to overthink, so the answer costs more and may be no better than `high` would have given you.
 * When only the next message needs it, like one tricky question in the middle of otherwise routine work, put [`ultrathink`](https://code.claude.com/docs/en/model-config#use-ultrathink-for-one-off-deep-reasoning) in that prompt instead of changing the setting.
-For the model itself, the default Opus 5.5 handles most coding well and Sonnet costs less on routine work. To use [Claude Fable 5.2](https://code.claude.com/docs/en/model-config.md#work-with-fable), run `/model fable`. Haiku is a good fit for subagents doing simple jobs. [Model configuration](https://code.claude.com/docs/en/model-config.md) has the full list per plan and provider.
+For the model itself, the default Opus handles most coding well and Sonnet costs less on routine work. To use [Claude Fable 5.2](https://code.claude.com/docs/en/model-config.md#work-with-fable), run `/model fable`. Haiku is a good fit for subagents doing simple jobs.
 ### Know what subagents cost
-Claude delegates to [subagents](https://code.claude.com/docs/en/sub-agents.md) on its own:
-* Broad codebase searches go to the built-in Explore agent.
-* Side tasks get [forked](https://code.claude.com/docs/en/sub-agents.md#fork-the-current-conversation) while fork mode is on (the default).
+Claude can delegate work to [subagents](https://code.claude.com/docs/en/sub-agents.md):
+* It can send broad codebase searches to the built-in Explore agent.
+* It can [fork](https://code.claude.com/docs/en/sub-agents.md#fork-the-current-conversation) side tasks while fork mode is on (the default).
 * The subagents it starts run in the background by default, so your main conversation keeps moving.
-You rarely need to ask for any of this, but it helps to know what you're getting and what it costs.
+If Claude does the work itself and you wanted a subagent, ask for one in your prompt.
 Subagents pay off in these situations:
 * Running independent pieces of work at the same time, so the whole task finishes sooner
 * Keeping long output, like a full test run or a wide search, out of your main conversation, where it would otherwise ride along for the rest of the session
@@ -68,7 +68,6 @@ And by default it's the same model (or a smaller one) on the same task. You get 
 To spend less on them:
 * Set [`model: haiku`](https://code.claude.com/docs/en/sub-agents#choose-a-model) in a subagent's definition if its work is simple, like collecting the files that import a module or checking links in the docs. That kind of job doesn't need the bigger model, and Haiku costs a lot less per request.
 * Ask for short summaries back, so twenty results don't fill your context anyway.
-* Check `/usage` to see what share of your usage each subagent type takes, so you can tell which ones are earning their cost.
 * Give a custom subagent in `.claude/agents/` only `tools: Read, Grep, Glob`. Now it's a reviewer that can't edit anything, and that limit is enforced by Claude Code rather than requested in a prompt.
 That reviewer is one short file, `.claude/agents/reviewer.md`:
 ```markdown .claude/agents/reviewer.md theme={null}
@@ -85,11 +84,11 @@ Ask Claude to `have the reviewer compare the rate limiter against SPEC.md` and t
 ### Keep cost and context down
 With a 1M-token window on most current models and [auto-compaction](https://code.claude.com/docs/en/model-config.md#default-auto-compact-thresholds) before it fills, you'll rarely run out of context. You can still *pay* for context you don't need, though. Every request sends the whole conversation, so a session that's collected three unrelated tasks re-reads all three on every turn of the fourth. That's [discounted while the cache is warm](https://code.claude.com/docs/en/costs.md#why-usage-climbs-in-a-long-session) and full price once it expires.
 [`/usage`](https://code.claude.com/docs/en/costs) is the first place to look. On Pro, Max, Ultra, Team, and Enterprise it breaks your usage down by skill, subagent, plugin, and MCP server. It also flags patterns like long context or frequent cache misses once one of them passes 10% of your usage. From there, the usual fixes:
-* `/clear` between unrelated tasks. It costs nothing, and it means the next task doesn't keep paying for the previous one's history. `/clear oauth-migration` names the session you're leaving, so you can come back to it later.
+* `/clear` between unrelated tasks, so the next task doesn't keep paying for the previous one's history. In the terminal, `/clear oauth-migration` names the session you're leaving, so you can find it in `/resume` later.
 * `/compact` with a focus, like `/compact keep the API changes and the test commands`. On a long session `/compact` is itself a big request, since it reads the whole conversation to summarize it, and even more so once the cache has expired.
 * Keep an eye on background work: a `/loop`, a goal's check after every turn, and Claude's own subagents all keep sending requests while you aren't typing.
 > [!NOTE]
 >
 > The [prompt cache](https://code.claude.com/docs/en/prompt-caching.md) lasts about an hour on a subscription and five minutes on an API key, cloud provider, or usage credits. Subagents get five minutes unless you change it.
 >
-> On the one-hour cache, a session past about 200K tokens that sits idle is compacted shortly before the cache expires, so after lunch you continue from a summary. If you don't need the history at all, a fresh session still costs less.
+> On the one-hour cache, Claude Code can [compact an idle session](https://code.claude.com/docs/en/settings-reference.md#idlecompaction) that holds about 200K tokens or more, so you continue from a summary. If you don't need the history at all, a fresh session still costs less.
