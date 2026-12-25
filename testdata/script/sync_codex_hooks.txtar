@@ -5,7 +5,7 @@ env A=$HOME/.local/share/squadrn/accounts/codex/acme-codex
 mkdir $A
 cp mine.json $A/hooks.json
 exec sqd sync --yes
-stdout 'accounts/codex/acme-codex/hooks\.json  \(hooks\.PreToolUse\)$'
+stdout 'accounts/codex/acme-codex/hooks\.json  \(hooks\.PreToolUse, .*\)$'
 stdout '^Codex runs squadrn''s hooks once you review them: start codex as acme-codex and run /hooks\.$'
 grep 'internal hook guard-bash' $A/hooks.json
 grep 'mine\.sh' $A/hooks.json
@@ -16,7 +16,7 @@ stdout '^Nothing to change\.$'
 ! stdout 'review'
 
 # Reviewed, as /hooks records it: the user's own hook is the first of the list, squadrn's the next.
-exec sh -c 'printf "\n[hooks.state.\"%s/hooks.json:pre_tool_use:1:0\"]\ntrusted_hash = \"sha256:1\"\n" "$A" >> $A/config.toml'
+exec sh -c 'for h in pre_tool_use:1 session_start:0 user_prompt_submit:0 permission_request:0 post_tool_use:0 stop:0 interrupt:0 session_end:0; do printf "\n[hooks.state.\"%s/hooks.json:%s:0\"]\ntrusted_hash = \"sha256:1\"\n" "$A" "$h"; done >> $A/config.toml'
 exec sh -c 'sqd doctor || true'
 ! stdout 'not reviewed'
 

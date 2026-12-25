@@ -108,11 +108,16 @@ func CoreDir(dirs xdg.Dirs, version string) string {
 // AccountNamed returns the name of the Claude account whose directory is configDir, and
 // false when configDir is not one of squadrn's account directories.
 func AccountNamed(dirs xdg.Dirs, configDir string) (string, bool) {
+	return AccountOf(dirs, profile.AgentClaude, configDir)
+}
+
+// AccountOf is AccountNamed for an account of either agent.
+func AccountOf(dirs xdg.Dirs, a profile.Agent, configDir string) (string, bool) {
 	if configDir == "" {
 		return "", false
 	}
 	clean := filepath.Clean(configDir)
-	parent := filepath.Join(dirs.Data, "accounts", string(profile.AgentClaude))
+	parent := filepath.Join(dirs.Data, "accounts", string(a))
 	if filepath.Dir(clean) != parent {
 		return "", false
 	}

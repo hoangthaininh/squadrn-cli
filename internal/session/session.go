@@ -1,5 +1,5 @@
-// Package session keeps the state of each Claude Code session squadrn started, one file per
-// session, from the hooks of the core plugin, so sqd ps can list them (ADR 0047). It stores
+// Package session keeps the state of each Claude Code and Codex session squadrn started, one
+// file per session, from their hooks, so sqd ps can list them (ADR 0047). It stores
 // no prompt, message or tool input.
 package session
 
@@ -83,7 +83,9 @@ func next(old State, ev Event) (State, bool) {
 		case "idle_prompt":
 			return Idle, true
 		}
-	case "Stop":
+	case "PermissionRequest": // Codex only: it is about to ask the user
+		return Waiting, true
+	case "Stop", "Interrupt": // Interrupt is Codex's; Claude Code has no event for it
 		return Idle, true
 	case "StopFailure":
 		if ev.Error == "rate_limit" {

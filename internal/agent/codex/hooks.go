@@ -29,6 +29,7 @@ type hookHandler struct {
 	Type    string `json:"type"`
 	Command string `json:"command"`
 	Timeout int    `json:"timeout,omitempty"` // seconds
+	Async   bool   `json:"async,omitempty"`
 }
 
 type eventHook struct {
@@ -45,11 +46,26 @@ type eventHook struct {
 func (c *Codex) hooks() []eventHook {
 	binary := shellQuote(c.host.Binary)
 	missing := shellQuote(msg.Text("hook.binary_missing", map[string]string{"path": c.host.Binary}))
+	// Records the session for sqd ps, in the background so no turn waits for it; it never fails.
+	track := func(event string, timeout int, async bool) eventHook {
+		return eventHook{event, hookGroup{Hooks: []hookHandler{{
+			Type: "command", Timeout: timeout, Async: async,
+			Command: "test -x " + binary + " && " + binary + " internal hook track-codex-session; true",
+		}}}}
+	}
 	return []eventHook{
 		{"PreToolUse", hookGroup{Matcher: "Bash", Hooks: []hookHandler{{
 			Type: "command", Timeout: 10,
 			Command: "test -x " + binary + " || echo " + missing + " >&2; " + binary + " internal hook guard-bash || exit 2",
 		}}}},
+		track("SessionStart", 10, true),
+		track("UserPromptSubmit", 10, true),
+		track("PermissionRequest", 10, true),
+		track("PostToolUse", 10, true),
+		track("Stop", 10, true),
+		// Three seconds is the most Codex allows these two, and SessionEnd is never async.
+		track("Interrupt", 3, true),
+		track("SessionEnd", 3, false),
 	}
 }
 

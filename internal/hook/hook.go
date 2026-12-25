@@ -1,4 +1,4 @@
-// Package hook runs the hooks of the core plugin: Claude Code starts
+// Package hook runs the hooks of the core plugin and of Codex accounts: the agent starts
 // "squadrn internal hook <name>" with the event as JSON on stdin.
 package hook
 
@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 )
 
 // MaxInput bounds what a hook reads from stdin; the input is written under the model's
@@ -55,6 +56,7 @@ var deadlines = map[string]time.Duration{
 	GuardBash:      guardDeadline,
 	NotifyLimit:    5 * time.Second,
 	TrackSession:   5 * time.Second,
+	TrackCodex:     5 * time.Second,
 }
 
 // onPanic is what a hook does if it panics: the guards of risky actions fail open, the guard
@@ -65,6 +67,7 @@ var onPanic = map[string]int{
 	GateTypecheck:  ExitAllow,
 	NotifyLimit:    ExitAllow,
 	TrackSession:   ExitAllow,
+	TrackCodex:     ExitAllow,
 }
 
 // Run runs the hook called name. getenv is the environment of the Claude Code session, which
@@ -81,7 +84,9 @@ func Run(ctx context.Context, name string, in Input, getenv func(string) string)
 	case NotifyLimit:
 		return notifyLimit(in, getenv)
 	case TrackSession:
-		return trackSession(in, getenv)
+		return trackSession(in, profile.AgentClaude, getenv)
+	case TrackCodex:
+		return trackSession(in, profile.AgentCodex, getenv)
 	default:
 		// The core plugin and the binary come from the same version, so a name this binary
 		// does not know means a broken install; refusing keeps a guard from going silent.

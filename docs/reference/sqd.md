@@ -16,7 +16,7 @@ Examples:
 
 Daily commands:
   doctor      Check shims, sign-ins, versions and secrets; spends no tokens
-  ps          List your Claude Code sessions and what each one is doing
+  ps          List your open sessions and what each one is doing
   run         Run an agent with the account of this workspace
   usage       Show the latest rate-limit usage of each account
   use         Pick this workspace's account from its pool, on this machine
