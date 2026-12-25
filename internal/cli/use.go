@@ -22,8 +22,8 @@ import (
 )
 
 type useOptions struct {
-	reset, resume, pick bool
-	agent               string
+	reset, resume, pick, next bool
+	agent                     string
 }
 
 // pickLimit is how many of a folder's sessions --pick offers, last written first.
@@ -46,7 +46,13 @@ func (a *app) newUseCmd() *cobra.Command {
 					return err
 				}
 			}
-			if o.resume && len(args) == 0 {
+			if o.next && len(args) == 1 {
+				return usageWhy(cmd, msg.Text("usage.unexpected_argument", map[string]string{"name": args[0]}), msg.Text("usage.why_next", nil))
+			}
+			if o.next && o.agent == string(profile.AgentCodex) {
+				return usageWhy(cmd, msg.Text("usage.next_claude_only", nil), msg.Text("usage.why_next_claude_only", nil))
+			}
+			if o.resume && len(args) == 0 && !o.next {
 				return usageWhy(cmd, msg.Text("usage.continue_needs_account", nil), msg.Text("usage.why_continue", nil))
 			}
 			if o.pick && !o.resume {
@@ -58,6 +64,9 @@ func (a *app) newUseCmd() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if o.next {
+				return a.runUseNext(cmd, o)
+			}
 			if len(args) == 1 {
 				return a.runUseSwitch(cmd, args[0], o)
 			}
@@ -69,8 +78,10 @@ func (a *app) newUseCmd() *cobra.Command {
 	cmd.Flags().StringVar(&o.agent, "agent", "", msg.Text("help.flag.use_agent", nil))
 	cmd.Flags().BoolVar(&o.resume, "continue", false, msg.Text("help.flag.continue", nil))
 	cmd.Flags().BoolVar(&o.pick, "pick", false, msg.Text("help.flag.pick", nil))
+	cmd.Flags().BoolVar(&o.next, "next", false, msg.Text("help.flag.next", nil))
 	a.jsonFlag(cmd)
 	cmd.MarkFlagsMutuallyExclusive("reset", "continue")
+	cmd.MarkFlagsMutuallyExclusive("reset", "next")
 	cmd.MarkFlagsMutuallyExclusive("json", "continue")
 	return cmd
 }
@@ -149,30 +160,6 @@ func (a *app) runUse(o useOptions) error {
 	return nil
 }
 
-// spareAccount is the account of pool other than current with the lowest 5-hour use at now,
-// among those whose reading still counts: fresh, or with its 5-hour window started over.
-// Ties go to the earlier name; false when no other account has such a reading.
-func spareAccount(pool []string, current string, reading func(string) (ratelimit.Reading, bool), now time.Time) (string, float64, bool) {
-	best, bestUsed, found := "", 0.0, false
-	for _, name := range pool {
-		if name == current {
-			continue
-		}
-		r, ok := reading(name)
-		if !ok || r.FiveHour == nil || (!r.Fresh(now) && !r.FiveHour.Reset(now)) {
-			continue
-		}
-		if _, limited := r.Limited(now); limited {
-			continue
-		}
-		used := r.FiveHour.UsedAt(now)
-		if !found || used < bestUsed || (used == bestUsed && name < best) {
-			best, bestUsed, found = name, used, true
-		}
-	}
-	return best, bestUsed, found
-}
-
 // useState says whether an account of a pool is the one in use, the default, or both.
 func useState(inUse, dflt bool) string {
 	switch {
@@ -234,8 +221,35 @@ func (a *app) resetUse(m workspace.Machine, ws profile.Workspace, o useOptions) 
 	return nil
 }
 
-// runUseSwitch picks name for its agent in the current folder's workspace and, with
-// --continue, resumes there the newest session of this folder of the account used before.
+// runUseNext switches to the best Claude account left in the pool, the one a limit
+// notification names (ADR 0063): another one than the account in use, or in a workspace that
+// picks by itself, whatever it picks, with no pick of the user's left. With no account left it
+// changes nothing.
+func (a *app) runUseNext(cmd *cobra.Command, o useOptions) error {
+	m, ws, err := a.here()
+	if err != nil {
+		return err
+	}
+	readings, err := ratelimit.NewStore(m.Dirs.State).All()
+	if err != nil {
+		return err
+	}
+	current, _ := m.Account(ws, profile.AgentClaude)
+	leave := current.Name
+	if ws.Pick == profile.PickLeastUsed {
+		leave = "" // the account in use is already the best left, unless the user picked it
+	}
+	next, ok := ratelimit.Next(ws.Pool(profile.AgentClaude), leave, func(name string) (ratelimit.Reading, bool) {
+		r, ok := readings[name]
+		return r, ok
+	}, time.Now())
+	if !ok {
+		return msg.New("workspace.no_spare_account", map[string]string{"workspace": ws.Name})
+	}
+	return a.switchTo(cmd, m, ws, profile.AgentClaude, next.Account, o)
+}
+
+// runUseSwitch picks name for its agent in the current folder's workspace.
 func (a *app) runUseSwitch(cmd *cobra.Command, name string, o useOptions) error {
 	m, ws, err := a.here()
 	if err != nil {
@@ -255,16 +269,34 @@ func (a *app) runUseSwitch(cmd *cobra.Command, name string, o useOptions) error 
 	if o.resume && ag == profile.AgentCodex {
 		return msg.New("session.resume_unsupported", map[string]string{"agent": string(ag)})
 	}
+	return a.switchTo(cmd, m, ws, ag, name, o)
+}
+
+// switchTo makes name the account of ag in ws and, with --continue, resumes there the newest
+// session of this folder of the account used before. With --next in a workspace that picks by
+// itself, name is what it picks, so the user's pick goes instead of a new one being made.
+func (a *app) switchTo(cmd *cobra.Command, m workspace.Machine, ws profile.Workspace, ag profile.Agent, name string, o useOptions) error {
 	before, _ := m.Account(ws, ag)
-	chosen := ""
+	auto := o.next && ws.Pick == profile.PickLeastUsed
+	source, chosen := before, ""
+	var err error
+	if o.resume {
+		if source, err = a.lastUsed(m, ws, before); err != nil {
+			return err
+		}
+	}
 	if o.pick {
 		// Asked before switching: with nothing to pick, or no terminal to ask in, the
 		// account in use stays.
-		if chosen, err = a.pickTranscript(cmd, before); err != nil {
+		if chosen, err = a.pickTranscript(cmd, source); err != nil {
 			return err
 		}
 	}
 	err = changeSelection(m, func(sel state.Selection) {
+		if auto {
+			delete(sel[ws.Name], string(ag))
+			return
+		}
 		if sel[ws.Name] == nil {
 			sel[ws.Name] = map[string]string{}
 		}
@@ -274,17 +306,75 @@ func (a *app) runUseSwitch(cmd *cobra.Command, name string, o useOptions) error 
 		return err
 	}
 	p := a.printer()
-	if a.json {
-		return p.JSON(a.command, map[string]any{"workspace": ws.Name, "agent": ag, "account": name, "previous": before.Name}, nil)
+	var reading ratelimit.Reading // an account with no reading, or one of Codex, is not limited
+	if ag == profile.AgentClaude {
+		if reading, _, err = ratelimit.NewStore(m.Dirs.State).Load(name); err != nil {
+			return err
+		}
 	}
-	p.Line(msg.Text("use.switched", map[string]string{"workspace": ws.Name, "account": name, "agent": string(ag)}))
+	now := time.Now()
+	if a.json {
+		limited, until := limitJSON(reading, now)
+		return p.JSON(a.command, map[string]any{"workspace": ws.Name, "agent": ag, "account": name, "previous": before.Name,
+			"limited": limited, "limited_until": until}, nil)
+	}
+	if auto {
+		p.Line(msg.Text("use.reset_least_used", map[string]string{"workspace": ws.Name, "account": name, "agent": string(ag)}))
+	} else {
+		p.Line(msg.Text("use.switched", map[string]string{"workspace": ws.Name, "account": name, "agent": string(ag)}))
+		if ag == profile.AgentClaude && ws.Pick == profile.PickLeastUsed {
+			p.Line(msg.Text("use.until_limit", map[string]string{"account": name}))
+		}
+	}
+	if limit, ok := limitCell(reading, now); ok {
+		p.WarnLine(msg.Text("use.limited", map[string]string{"account": name, "limit": limit}))
+	}
 	if !o.resume {
 		return nil
 	}
 	if chosen != "" {
 		return a.resumePath(chosen)
 	}
-	return a.resume(before)
+	return a.resume(source)
+}
+
+// lastUsed is the Claude account whose session in this folder --continue carries on: the one
+// in use until now. A workspace that picks by itself has moved on by the time the user types
+// the command a limit notification gave, so there it is the account of the pool with the
+// newest session here; in use when none has one (ADR 0063).
+func (a *app) lastUsed(m workspace.Machine, ws profile.Workspace, inUse profile.Account) (profile.Account, error) {
+	if ws.Pick != profile.PickLeastUsed {
+		return inUse, nil
+	}
+	found, newest := inUse, time.Time{}
+	for _, name := range ws.Pool(profile.AgentClaude) {
+		acct := m.Profile.Accounts[name]
+		list, err := a.transcripts(agent.AccountDir(m.Dirs, acct), 1)
+		if err != nil {
+			return inUse, err
+		}
+		if len(list) > 0 && list[0].ModTime.After(newest) {
+			found, newest = acct, list[0].ModTime
+		}
+	}
+	return found, nil
+}
+
+// transcripts lists the sessions of the current folder in the account folder dir, last
+// written first, limit at most; the folder is also tried with its links resolved.
+func (a *app) transcripts(dir string, limit int) ([]claude.Transcript, error) {
+	cwd, _ := os.Getwd()
+	project := a.getenv("CLAUDE_CODE_PROJECT_DIR_NAME")
+	list, err := claude.Transcripts(dir, cwd, project, limit)
+	if len(list) == 0 && err == nil {
+		if physical, rerr := filepath.EvalSymlinks(cwd); rerr == nil && physical != cwd {
+			list, err = claude.Transcripts(dir, physical, project, limit)
+		}
+	}
+	if err != nil {
+		return nil, msg.IOError(msg.Text("io.read", nil), filepath.Join(dir, "projects"), err)
+	}
+	return list, nil
 }
 
 // notInPool refuses an account the workspace's pool for agent does not list, suggesting the
@@ -370,15 +460,9 @@ func (a *app) pickTranscript(cmd *cobra.Command, before profile.Account) (string
 		return "", msg.New("state.no_home", nil)
 	}
 	dir := agent.AccountDir(xdg.DirsFor(home, a.getenv), before)
-	project := a.getenv("CLAUDE_CODE_PROJECT_DIR_NAME")
-	list, err := claude.Transcripts(dir, cwd, project, pickLimit)
-	if len(list) == 0 && err == nil {
-		if physical, rerr := filepath.EvalSymlinks(cwd); rerr == nil && physical != cwd {
-			list, err = claude.Transcripts(dir, physical, project, pickLimit)
-		}
-	}
+	list, err := a.transcripts(dir, pickLimit)
 	if err != nil {
-		return "", msg.IOError(msg.Text("io.read", nil), filepath.Join(dir, "projects"), err)
+		return "", err
 	}
 	if len(list) == 0 {
 		return "", msg.New("session.no_transcript", map[string]string{"dir": xdg.Abbreviate(cwd, a.getenv("HOME")), "account": before.Name})

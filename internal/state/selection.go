@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // SelectionFile records, per machine, the account sqd use picked from a workspace's pool,
@@ -47,6 +48,31 @@ func ReadSelection(stateDir string) (Selection, error) {
 		s = Selection{}
 	}
 	return s, nil
+}
+
+// DropSelection forgets account as the pick of agent in each of workspaces where it still is
+// one. It takes the state lock, waiting at most wait.
+func DropSelection(stateDir, agent, account string, workspaces []string, wait time.Duration) error {
+	release, err := Lock(stateDir, wait)
+	if err != nil {
+		return err
+	}
+	defer release()
+	sel, err := ReadSelection(stateDir)
+	if err != nil {
+		return err
+	}
+	changed := false
+	for _, ws := range workspaces {
+		if sel[ws][agent] == account {
+			delete(sel[ws], agent)
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return WriteSelection(stateDir, sel)
 }
 
 // WriteSelection replaces the selection of this machine; an empty one removes the file.

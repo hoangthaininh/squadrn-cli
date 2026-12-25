@@ -50,6 +50,8 @@ stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
 
 # sqd use wins over the readings, until --reset.
 exec sqd use spare-claude
+stdout '^It goes back to picking by itself once spare-claude hits its limit, or with sqd use --reset\.$'
+stderr '^warning: spare-claude is limited until Jan 1 00:00, so its turns may stop$'
 exec claude -p hi
 stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/spare-claude$'
 exec sqd which claude
@@ -58,6 +60,18 @@ exec sqd use --reset --agent claude
 stdout '^Workspace acme picks the least used account of its pool for claude again, now acme-claude\.$'
 exec claude -p hi
 stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+
+# Or until the account picked hits its limit: the pick goes, and squadrn picks again (ADR 0063).
+exec sqd use acme-claude
+exec sqd which claude
+stdout '^picked +by sqd use$'
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+stdin $WORK/rate_limit.json
+exec squadrn internal hook notify-limit
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=
+exec sqd which claude
+stdout '^picked +every account is limited, so the default$'
+! exists $HOME/.local/state/squadrn/selected.json
 
 # Codex keeps its default.
 exec sqd which codex

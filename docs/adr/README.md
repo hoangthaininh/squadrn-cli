@@ -64,6 +64,7 @@ and its consequences. A record that changes an earlier decision says so.
 | 0060 | [Warn about the advisor before Claude Code turns it off](0060-warn-about-the-advisor.md) |
 | 0061 | [Claude Code commands its help leaves out: Remote Control and the self-hosted ones](0061-commands-help-leaves-out.md) |
 | 0062 | [A release can go to the stable channel early, by hand](0062-early-promotion-to-stable.md) |
+| 0063 | [One rule says which account to use next](0063-one-rule-to-pick-an-account.md) |
 | 0057 | [A session stays `working` until its turn really ends](0057-session-state-within-a-turn.md) |
 | 0056 | [guard-bash checks everything before a syntax error, and hidden files of home](0056-guard-checks-up-to-the-error.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |

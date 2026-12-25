@@ -15,14 +15,37 @@ const RoomBelow = 90
 type Candidate struct {
 	Account string
 	Score   float64 // the higher used percent of its windows at now; 0 when not Known
-	Known   bool    // whether a fresh reading gave the score
+	Known   bool    // whether a reading that still counts gave the score
 }
 
-// Rank orders the accounts of pool from the one to pick first (ADR 0046): accounts with a
-// fresh reading below RoomBelow, lowest score first, then accounts with no fresh reading,
-// then accounts with a fresh reading at RoomBelow or more, lowest first. Ties keep the order
-// of the pool. An account limited at now is left out. reading returns an account's stored
-// reading, ok false when it has none. The same readings at the same now give the same order.
+// Next is the account of pool to switch to from current, the first of Rank that is not it; ok
+// is false when every other account is limited or there is none. Everything that says where to
+// go once an account has run out uses it (ADR 0063).
+func Next(pool []string, current string, reading func(string) (Reading, bool), now time.Time) (Candidate, bool) {
+	for _, c := range Rank(pool, reading, now) {
+		if c.Account != current {
+			return c, true
+		}
+	}
+	return Candidate{}, false
+}
+
+// Spare is Next when it is known to have room, for a suggestion made while current still
+// works: an account nothing is known of, or a nearly full one, is not worth leaving it for
+// (ADR 0063).
+func Spare(pool []string, current string, reading func(string) (Reading, bool), now time.Time) (Candidate, bool) {
+	c, ok := Next(pool, current, reading, now)
+	if !ok || !c.Known || c.Score >= RoomBelow {
+		return Candidate{}, false
+	}
+	return c, true
+}
+
+// Rank orders the accounts of pool from the one to pick first (ADR 0046): accounts whose
+// reading counts and is below RoomBelow, lowest score first, then accounts nothing is known
+// of, then accounts at RoomBelow or more, lowest first. Ties keep the order of the pool. An
+// account limited at now is left out. reading returns an account's stored reading, ok false
+// when it has none. The same readings at the same now give the same order.
 func Rank(pool []string, reading func(string) (Reading, bool), now time.Time) []Candidate {
 	out := make([]Candidate, 0, len(pool))
 	for _, name := range pool {
@@ -44,10 +67,12 @@ func Rank(pool []string, reading func(string) (Reading, bool), now time.Time) []
 	return out
 }
 
-// score is the higher used percent of r's windows at now, and whether r is fresh enough and
-// holds a window to say.
+// score is the higher used percent of r's windows at now, and whether r says enough to
+// count: it is fresh, or its 5-hour window has started over since. The second is an account left
+// alone for a while: nothing of that window is used as far as this machine knows, and its week
+// is at least as full as it was (ADR 0063).
 func score(r Reading, now time.Time) (float64, bool) {
-	if !r.Fresh(now) || r.Empty() {
+	if r.Empty() || !r.Fresh(now) && (r.FiveHour == nil || !r.FiveHour.Reset(now)) {
 		return 0, false
 	}
 	used := 0.0

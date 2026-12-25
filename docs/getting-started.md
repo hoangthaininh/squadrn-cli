@@ -301,19 +301,22 @@ folder:
 ```sh
 sqd use                    # list the pools, the account in use and the default
 sqd use acme-claude-2      # use acme-claude-2 here from now on, on this machine only
+sqd use --next             # use the account of the pool with the most room
 sqd use --reset            # back to the default
 ```
 
 `sqd use` shows each account's last 5-hour and 7-day use, as `sqd usage` does. Once the
 account in use reaches `usage_warn`, the Claude Code status line suggests the account of the
-pool with the lowest 5-hour use, such as `→ sqd use acme-claude-2 --continue (12%)`.
+pool with the most room, when one is known to be below 90%, such as
+`→ sqd use acme-claude-2 --continue (12%)`. Room is measured by the fuller of the two windows,
+here and wherever squadrn names an account.
 `sqd use` changes no file of the profile; other machines keep their own pick. Sessions
 already open keep the account they started with, and may keep working in the workspace.
 
 To let squadrn pick for you, add `pick = "least-used"` to the workspace in the profile:
 each new `claude` then starts on the account of the pool with the most room, by the same
 readings. `sqd which claude` says which account it picked and why. An account you pick with
-`sqd use` still wins until `sqd use --reset`.
+`sqd use` still wins, until it hits its limit or you run `sqd use --reset`.
 
 When a turn stops because the account hit its limit, your terminal shows a desktop
 notification that names the account to switch to, such as
@@ -348,7 +351,8 @@ sqd use acme-claude-2 --continue
 ```
 
 It switches, then starts `claude --resume <transcript> --fork-session` on the new account with
-the newest transcript of this folder from the account used before. The conversation goes on as
+the newest transcript of this folder from the account used before (with `pick = "least-used"`,
+from any account of the pool). The conversation goes on as
 a copy with a new session id in the new account's folder, so `/resume` and `claude --continue`
 there find it; the original stays with the old account. The copy shares its history, including
 files Claude read, with the new account's organization. When `--continue`
