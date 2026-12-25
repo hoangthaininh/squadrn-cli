@@ -3,19 +3,21 @@
 # sqd profile pull
 
 ```text
-Fetch new profile commits, show them, and apply them once approved.
+Fetch new profile commits, show them, ask, and go on to sync.
 
 Usage:
   sqd profile pull [flags]
 
 Examples:
-  sqd profile pull        Review, then approve
-  sqd profile pull --yes  Approve without a question
+  sqd profile pull               Review, approve, then sync
+  sqd profile pull --yes         Approve without a question; no sync
+  sqd profile pull --yes --sync  Approve and sync without a question
 
 Flags:
       --dry-run   Fetch and show the new commits without approving them
       --json      Print one JSON object for scripts
   -q, --quiet     Print only errors
+      --sync      Go on to sqd sync; with --yes, without a question
   -y, --yes       Answer yes to confirmations
 
 Global flags:

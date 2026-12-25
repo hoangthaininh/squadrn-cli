@@ -359,6 +359,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0067 | Mỗi giai đoạn CI chỉ chạy việc của nó: PR và `main` có lint, test (PR thêm bench); build bốn đích, no-network, latency, macOS và Fedora chỉ chạy khi phát hành, trong `release-check.yml` (đổi tên từ `platforms.yml`) |
 | 0068 | `tools/compatbump` nâng `ceiling` cùng `max_version` với agent 0.x (Codex): luôn cách bản đã thử năm minor, trong cùng PR hằng ngày; từ 1.0 trở lên vẫn do người quyết |
 | 0069 | Job `stable` trong `agent-compat.yml` so mỗi ngày trần của bản ở kênh stable với Claude Code và Codex mới nhất; còn hai minor (agent 0.x) hay đã chạm trần thì mở một issue kèm lệnh đưa bản mới lên stable; tự đóng khi hết nguy cơ, không tự đưa bản nào lên |
+| 0070 | `profile pull` trên terminal đi tiếp sang `sync` sau khi duyệt, `sync` tự hiện kế hoạch và hỏi; `--yes` một mình vẫn chỉ duyệt; `--sync` luôn đi tiếp, kể cả khi không có commit mới |
 | 0057 | `sqd ps` giữ `working` tới khi lượt thật sự kết thúc: `SessionStart` với `source` là `compact` không đổi trạng thái, và `PostToolUse` không đến từ subagent (`agent_id`) đưa `idle` về `working`, vì hook `Stop` như gate có thể chặn và Claude làm tiếp |
 | 0056 | `guard-bash` kiểm mọi thứ đứng trước lỗi cú pháp, kể cả phần đầu của chính câu lệnh chứa lỗi (`rm -rf ~ && echo $(( 1 + ))`, trong khối, subshell và thay thế lệnh), bằng cách cắt nguồn tại chỗ lỗi rồi phân tích lại với các token đóng còn thiếu; `rm` đệ quy chặn thêm `/.*`, `~/.*`, `$HOME/.*` và các mục tiêu bị chặn có `/` ở cuối như `~/*/` |
 | 0045 | Gói và account từ máy thật: `doctor` đọc `subscriptionType` của `claude auth status` (chỉ đăng nhập claude.ai), hiện gói trên dòng account và cảnh báo `auth.plan_mismatch` khi khác `plan` trong hồ sơ; `workspace add` thiếu cờ account mà hồ sơ có nhiều account Claude thì hỏi trên terminal, trong script thì liệt kê account; `doctor` báo thư mục account không còn trong hồ sơ |
@@ -1237,7 +1238,7 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd account login \| logout <tên>` | Chạy luồng đăng nhập hoặc đăng xuất chính thức trong đúng thư mục | Agent tự ghi hoặc xóa credentials |
 | `sqd account list [--status] \| show <tên>` | Xem account: agent, gói, kiểu đăng nhập, tham chiếu bí mật (không bao giờ giá trị), `identity`, thư mục account và workspace dùng nó. `show` và `list --status` còn hỏi agent cách đăng nhập thật, gói và ngày hết hạn, cảnh báo khi khác hồ sơ; chỉ `show` in email và tổ chức (ADR-0064) | Không |
 | `sqd account purge <tên> [--dry-run]` | Xóa thư mục của account đã bỏ khỏi hồ sơ, sau khi người dùng gõ đủ tên account để xác nhận; không còn thư mục thì báo và thoát 0 | Có |
-| `sqd profile pull` | Lấy thay đổi hồ sơ, hiển thị diff, chờ chấp thuận | Có |
+| `sqd profile pull [--dry-run\|--sync] [--yes]` | Lấy thay đổi hồ sơ, hiển thị diff, chờ chấp thuận, rồi đi tiếp sang `sync` khi có terminal hay `--sync` (ADR-0070) | Có |
 | `sqd profile status \| path` | Xem hồ sơ không dùng mạng: thư mục, remote, nhánh, commit đã tin, HEAD, cây sạch hay không và số commit sau commit đã tin; `path` in đường dẫn tuyệt đối của thư mục hồ sơ, dùng được với `cd` | Không |
 | `sqd secret check` | Kiểm mọi tham chiếu bí mật giải được, không in giá trị | Không |
 | `sqd completion bash \| zsh \| fish` | In script tự hoàn thành lệnh cho shell, cho cả hai tên `sqd` và `squadrn`; script gọi lệnh ẩn `__complete` của cobra (ADR-0038); `init` đề nghị thêm dòng nạp script (ADR-0041) | Không |
@@ -1849,7 +1850,7 @@ Hồ sơ chỉ chứa dữ liệu (ADR-0007), nhưng vẫn quyết định accou
 5. **Chấp thuận** một lần; không có terminal thì cần `--yes`.
 6. **Áp** bằng `git merge --ff-only`. Không fast-forward được mà nhánh remote vẫn chứa `trusted_commit` là hai bên cùng có commit mới sau commit đã duyệt (như `account add` commit trên hai máy): dừng với `profile.diverged`, gợi ý `git pull --rebase` rồi `sqd profile pull` để duyệt kết quả. Nhánh remote không còn chứa `trusted_commit` (hoặc máy chưa ghim commit nào) nghĩa là lịch sử bị viết lại; công cụ dừng và cảnh báo rõ (`profile.history_rewritten`), vì đây có thể là dấu hiệu repo bị can thiệp (ADR-0030).
 7. **Ghim** `trusted_commit` mới; nếu `require_signed = true`, mọi commit mới phải có chữ ký hợp lệ.
-8. **Bước tiếp theo:** gợi ý `sqd sync --dry-run`. `pull` không ghi bản chụp hồ sơ đã duyệt: commit mới chỉ có hiệu lực với agent và hook sau `sync`, để bản chụp và các file `sync` sinh ra luôn đổi cùng nhau (ADR-0037).
+8. **Đi tiếp sang `sync`** (ADR-0070): vừa duyệt commit mới trên terminal thì trả khóa rồi chạy `sync`, vốn tự hiện kế hoạch và hỏi; trả lời không thì commit vẫn được duyệt, in `Next: sqd sync` và thoát 0. `--yes` một mình, `--json` và `--quiet` dừng sau khi duyệt và gợi ý `sqd sync --dry-run`. `--sync` luôn chạy `sync`, kể cả khi không có commit mới, và mã thoát là của `sync`; không đi cùng `--dry-run` hay `--json`. Bản thân bước duyệt không ghi bản chụp hồ sơ đã duyệt: commit mới chỉ có hiệu lực với agent và hook sau `sync`, để bản chụp và các file `sync` sinh ra luôn đổi cùng nhau (ADR-0037).
 
 ### Các lệnh còn lại
 

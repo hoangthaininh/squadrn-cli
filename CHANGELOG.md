@@ -23,6 +23,16 @@ breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- `sqd profile pull --sync` approves new profile commits and applies them; with `--yes`, one command brings a
+  machine up to date from a script (ADR 0070).
+
+### Changed
+
+- On a terminal, `sqd profile pull` goes on to `sqd sync` once you approve the new commits: it shows the plan
+  and asks before it changes a file. `--yes` alone still only approves (ADR 0070).
+
 ## [0.7.1] - 2026-12-25
 
 ### Fixed

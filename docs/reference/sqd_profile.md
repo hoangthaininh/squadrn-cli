@@ -15,7 +15,7 @@ Examples:
 
 Commands:
   path    Print the folder of the profile
-  pull    Fetch new profile commits, show them, and apply them once approved
+  pull    Fetch new profile commits, show them, ask, and go on to sync
   status  Show the profile's repository without using the network
 
 Global flags:

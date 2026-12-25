@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -57,22 +58,50 @@ func (a *app) profileRepo() (profileRepo, error) {
 }
 
 func (a *app) newProfilePullCmd() *cobra.Command {
-	var dryRun bool
+	var o pullOptions
 	cmd := &cobra.Command{
 		Use:     "pull",
 		Short:   msg.Text("help.profile.pull.short", nil),
 		Example: msg.Text("help.profile.pull.examples", nil),
 		Args:    unknownCommand,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return a.runProfilePull(cmd.Context(), dryRun)
+			return a.runProfilePull(cmd, o)
 		},
 	}
 	f := cmd.Flags()
-	f.BoolVar(&dryRun, "dry-run", false, msg.Text("help.flag.dry_run_pull", nil))
+	f.BoolVar(&o.dryRun, "dry-run", false, msg.Text("help.flag.dry_run_pull", nil))
+	f.BoolVar(&o.sync, "sync", false, msg.Text("help.flag.sync", nil))
 	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
 	f.BoolVarP(&a.quiet, "quiet", "q", false, msg.Text("help.flag.quiet", nil))
 	a.jsonFlag(cmd)
+	cmd.MarkFlagsMutuallyExclusive("sync", "dry-run")
+	cmd.MarkFlagsMutuallyExclusive("sync", "json")
 	return cmd
+}
+
+type pullOptions struct{ dryRun, sync bool }
+
+// runProfilePull approves the profile's new commits and goes on to sync, which shows its plan
+// and asks before it applies them: with --sync, or on a terminal when commits were approved
+// there (ADR 0070). --yes alone approves and stops, so it never applies more than it says.
+func (a *app) runProfilePull(cmd *cobra.Command, o pullOptions) error {
+	approved, err := a.pullProfile(cmd.Context(), o.dryRun)
+	if err != nil {
+		return err
+	}
+	p := a.printer()
+	if !o.sync && (!approved || a.yes || !p.Interactive()) {
+		if approved {
+			p.Next("sqd sync --dry-run")
+		}
+		return nil
+	}
+	err = a.runSync(cmd, syncOptions{})
+	if errors.Is(err, ui.ErrDeclined) && !o.sync {
+		p.Next("sqd sync") // the commits are approved, which is what was asked
+		return nil
+	}
+	return err
 }
 
 // pullResult prints the JSON result of profile pull: the commits it shows for approval, the
@@ -86,34 +115,35 @@ func (a *app) pullResult(target string, commits []string, approved, dryRun bool)
 	}, nil)
 }
 
-// runProfilePull brings in the profile's new commits in the eight steps of spec "sqd
+// pullProfile brings in the profile's new commits in the eight steps of spec "sqd
 // profile pull": a clean tree, a fetch, a check of the new commit before anything changes,
 // the commits and their diff, one approval, a fast-forward, and the pinned commit. With
 // nothing new upstream it offers the local commits since trusted_commit for approval
 // instead, so the hint of profile.not_approved always has an answer (ADR 0029).
 //
 // A dry run fetches, which moves only the remote-tracking refs, and shows the commits; it
-// approves nothing and leaves the branch where it is.
-func (a *app) runProfilePull(ctx context.Context, dryRun bool) error {
+// approves nothing and leaves the branch where it is. It reports whether the user approved
+// commits, and holds the state lock only until then: sync takes it itself.
+func (a *app) pullProfile(ctx context.Context, dryRun bool) (bool, error) {
 	r, err := a.profileRepo()
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !dryRun {
 		release, err := state.Lock(r.dirs.State, lockWait)
 		if err != nil {
-			return err
+			return false, err
 		}
 		defer release()
 	}
 	p := a.printer()
 	status, err := gitOut(ctx, r.dir, "status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
-		return err
+		return false, err
 	}
 	dir := shellWord(p.Path(r.dir))
 	if strings.TrimSpace(status) != "" {
-		return msg.New("profile.dirty", map[string]string{"dir": dir})
+		return false, msg.New("profile.dirty", map[string]string{"dir": dir})
 	}
 	remote := remoteOf(ctx, r.dir)
 	head := gitHead(ctx, r.dir)
@@ -122,19 +152,19 @@ func (a *app) runProfilePull(ctx context.Context, dryRun bool) error {
 		// A profile kept only on this machine has nothing to fetch, but its own commits still
 		// need an approval: the hint of profile.not_approved must work without a remote.
 		if head == "" || approved(ctx, r.dir, r.cfg.TrustedCommit, head) {
-			return msg.New("profile.no_remote", map[string]string{"dir": dir, "url": "<git-url>"})
+			return false, msg.New("profile.no_remote", map[string]string{"dir": dir, "url": "<git-url>"})
 		}
 	} else {
 		done := a.printer().Progress(msg.Text("pull.progress", map[string]string{"remote": remote}))
 		err := a.gitTerm(ctx, r.dir, "fetch", "--quiet", "--no-recurse-submodules", "--", remote)
 		done()
 		if err != nil {
-			return err
+			return false, err
 		}
 		upstream, err := gitOut(ctx, r.dir, "rev-parse", "--verify", "--quiet", "@{upstream}^{commit}")
 		if err != nil {
 			branch, _ := gitOut(ctx, r.dir, "symbolic-ref", "--quiet", "--short", "HEAD")
-			return msg.New("profile.no_upstream", map[string]string{
+			return false, msg.New("profile.no_upstream", map[string]string{
 				"branch": orNone(strings.TrimSpace(branch), "HEAD"), "remote": remote, "dir": dir,
 			})
 		}
@@ -148,9 +178,9 @@ func (a *app) runProfilePull(ctx context.Context, dryRun bool) error {
 		// committed on two machines; only an upstream that lost the trusted commit is a
 		// rewrite (ADR 0030).
 		if trusted := r.cfg.TrustedCommit; trusted != "" && isAncestor(ctx, r.dir, trusted, target) {
-			return msg.New("profile.diverged", map[string]string{"remote": remote, "dir": dir})
+			return false, msg.New("profile.diverged", map[string]string{"remote": remote, "dir": dir})
 		}
-		return msg.New("profile.history_rewritten", nil)
+		return false, msg.New("profile.history_rewritten", nil)
 	}
 	base := head
 	if trusted := r.cfg.TrustedCommit; trusted != "" && (isAncestor(ctx, r.dir, trusted, target) ||
@@ -159,21 +189,21 @@ func (a *app) runProfilePull(ctx context.Context, dryRun bool) error {
 	}
 	commits, err := newCommits(ctx, r.dir, base, target)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if len(commits) == 0 || target == head && approved(ctx, r.dir, r.cfg.TrustedCommit, head) {
 		p.Line(msg.Text("profile.current", nil))
-		return a.pullResult(target, nil, false, dryRun)
+		return false, a.pullResult(target, nil, false, dryRun)
 	}
 	if err := checkCommit(ctx, r, target, commits); err != nil {
-		return err
+		return false, err
 	}
 	if err := a.showPull(ctx, r.dir, base, target, commits); err != nil {
-		return err
+		return false, err
 	}
 	if dryRun {
 		p.Line(msg.Text("apply.dry_run", nil))
-		return a.pullResult(target, commits, false, true)
+		return false, a.pullResult(target, commits, false, true)
 	}
 	count := strconv.Itoa(len(commits))
 	question := msg.Text("profile.confirm_local", map[string]string{"count": count})
@@ -183,23 +213,22 @@ func (a *app) runProfilePull(ctx context.Context, dryRun bool) error {
 	}
 	ok, err := p.Confirm(question, false)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !ok {
-		return ui.ErrDeclined
+		return false, ui.ErrDeclined
 	}
 	if target != head {
 		// A fast-forward to the commit just checked: a ref that moved since cannot slip in.
 		if _, err := gitOut(ctx, r.dir, "merge", "--ff-only", "--quiet", "--no-verify", target); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if err := config.Set(r.configPath, config.Key{Name: "trusted_commit", Value: target}); err != nil {
-		return err
+		return false, err
 	}
 	p.Line(msg.Text("profile.pulled", map[string]string{"commit": target[:12]}))
-	p.Next("sqd sync --dry-run")
-	return a.pullResult(target, commits, true, false)
+	return true, a.pullResult(target, commits, true, false)
 }
 
 func commitExists(ctx context.Context, dir, commit string) bool {
