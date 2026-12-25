@@ -76,6 +76,7 @@ and its consequences. A record that changes an earlier decision says so.
 | 0072 | [guard-bash in Codex, once the user has reviewed it](0072-guard-bash-in-codex.md) |
 | 0073 | [sqd ps lists Codex sessions](0073-sqd-ps-lists-codex-sessions.md) |
 | 0074 | [doctor tries Claude Code's Linux sandbox](0074-doctor-tries-the-sandbox.md) |
+| 0075 | [guard-bash: fewer false alarms, and what it missed](0075-guard-bash-balance.md) |
 | 0057 | [A session stays `working` until its turn really ends](0057-session-state-within-a-turn.md) |
 | 0056 | [guard-bash checks everything before a syntax error, and hidden files of home](0056-guard-checks-up-to-the-error.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |
