@@ -23,6 +23,11 @@ breaking changes.
 
 ## [Unreleased]
 
+### Compatibility
+
+- Accepts Codex below 0.185.0, up from 0.182.0, so `sqd sync` does not stop on the next Codex
+  releases.
+
 ## [0.6.0] - 2026-12-25
 
 ### Deprecated

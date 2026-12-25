@@ -4,7 +4,7 @@
 exec sqd version
 stdout '^squadrn \S+ \(\S+, built \S+\)\n'
 stdout '^Tested with Claude Code '${CLAUDE_MIN@R}' to '${CLAUDE_MAX@R}' and Codex '${CODEX_MIN@R}' to '${CODEX_MAX@R}'$'
-stdout '^Accepts Claude Code below 2\.2\.0 and Codex below 0\.182\.0$'
+stdout '^Accepts Claude Code below '${CLAUDE_CEILING@R}' and Codex below '${CODEX_CEILING@R}'$'
 ! stdout 'Update with'
 ! stderr .
 
