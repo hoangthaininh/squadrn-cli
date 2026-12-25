@@ -9,3 +9,9 @@ stdout '^real claude args: --version$'
 exec codex login
 stdout '^real codex args: login$'
 stdout '^CODEX_HOME=\S+/accounts/codex/acme-codex$'
+
+# These two are not in claude --help; with a flag in front they would become a prompt.
+exec claude self-hosted-runner doctor
+stdout '^real claude args: self-hosted-runner doctor$'
+exec claude self-hosted-agent-proxy status
+stdout '^real claude args: self-hosted-agent-proxy status$'

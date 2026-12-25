@@ -148,6 +148,9 @@ repository root and keeps it out of commits through `.git/info/exclude`.
   carry the first one's `SQUADRN_WORKSPACE`, so the workspace guard checks it against the
   wrong workspace. This is not verified yet; until it is, give each workspace that uses
   background sessions its own account.
+- **Remote Control.** `claude remote-control` reads the workspace's settings once, when it starts.
+  After `sqd sync` changes them, restart it: until then it starts no new session. It needs Claude
+  Code 2.1.321 or later in a workspace.
 - **Scripts.** Without a terminal on stdout, as in `claude -p … | jq`, the shim adds
   `--setting-sources user`, so the project's `.claude/settings.json` and
   `.claude/settings.local.json` are not loaded: a repository you did not write cannot run its

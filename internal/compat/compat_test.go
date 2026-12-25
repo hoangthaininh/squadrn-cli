@@ -56,6 +56,17 @@ func TestAgents_ClaudeLists(t *testing.T) {
 	if !a.IsNonSession("accept-program") {
 		t.Error("accept-program opens no session but is not listed")
 	}
+	// Documented in the CLI reference but left out of claude --help, so the help cache never has them.
+	for _, c := range []string{"self-hosted-runner", "self-hosted-agent-proxy"} {
+		if !a.IsNonSession(c) {
+			t.Errorf("%q opens no session but is not listed", c)
+		}
+	}
+	for _, c := range []string{"remote-control", "rc"} {
+		if !a.IsServer(c) || a.IsNonSession(c) || a.IsSession(c) {
+			t.Errorf("%q takes its settings after its name but is not listed for that", c)
+		}
+	}
 	if len(a.Session) != 0 {
 		t.Errorf("Claude opens sessions with flags and prompts, not subcommands: %q", a.Session)
 	}
@@ -67,6 +78,11 @@ func TestAgents_ListsDoNotOverlap(t *testing.T) {
 		for _, c := range a.Session {
 			if a.IsNonSession(c) {
 				t.Errorf("%s: %q is in both lists", name, c)
+			}
+		}
+		for _, c := range a.Server {
+			if a.IsNonSession(c) || a.IsSession(c) {
+				t.Errorf("%s: %q is in two lists", name, c)
 			}
 		}
 	}
