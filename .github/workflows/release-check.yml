@@ -38,7 +38,12 @@ jobs:
     steps:
       - name: Install Fedora build tools
         if: matrix.container != ''
-        run: dnf install -y --setopt=install_weak_deps=False gawk gcc git gzip make tar
+        # Fedora's mirrors of updates are out of step for a while after a push, and dnf then finds no
+        # metadata whose checksum matches; the tools of the release itself do as well.
+        run: |
+          tools="gawk gcc git gzip make tar"
+          dnf install -y --setopt=install_weak_deps=False $tools ||
+            dnf install -y --setopt=install_weak_deps=False --repo=fedora $tools
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

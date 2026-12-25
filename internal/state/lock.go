@@ -11,7 +11,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
-const lockPoll = 50 * time.Millisecond
+const lockPoll = 5 * time.Millisecond
 
 // Lock takes the exclusive lock of stateDir, waiting up to wait for another holder to
 // finish; after that it returns state.locked. The kernel drops the lock when the process

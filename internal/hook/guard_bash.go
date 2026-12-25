@@ -6,6 +6,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -602,7 +603,7 @@ func rule(name string, rest []arg) string {
 			}
 		}
 	case infraTools[name] != nil:
-		if destroys(rest, infraTools[name]) {
+		if destroys(name, rest) {
 			return msg.Text("hook.bash.destroy", nil)
 		}
 	case slices.Contains(packageRunners, name):
@@ -927,39 +928,60 @@ var infraTools = map[string][]string{
 	"terragrunt": {"destroy", "destroy-all"}, "pulumi": {"destroy", "down", "dn"},
 }
 
-// infraReads are first words that only show something, whatever comes after them.
-var infraReads = []string{"help", "plan", "show", "output", "workspace"}
+// infraReads are first words that show or prepare something, whatever comes after them.
+var infraReads = []string{
+	"help", "plan", "show", "output", "workspace", "config", "state", "fmt", "validate", "logs", "preview", "import", "init", "new",
+}
 
-// destroys reports a command of an infrastructure tool that takes everything down, or
+// destroys reports a command of the infrastructure tool name that takes everything down, or
 // Terraform's apply -destroy. The word counts wherever it stands: it may follow the value of an
 // option, as in pulumi --stack prod destroy, or another command, as in terragrunt run-all
 // destroy. A plan or the help of it changes nothing.
-func destroys(rest []arg, words []string) bool {
+func destroys(name string, rest []arg) bool {
 	first, found := "", false
 	for _, a := range rest {
 		s := a.text()
+		option, value, valued := strings.Cut(strings.TrimPrefix(s, "-"), "=")
+		on, err := strconv.ParseBool(value)
 		switch {
-		case s == "-h" || s == "-help" || s == "--help" || s == "plan":
+		case s == "-h" || s == "-help" || s == "--help" || s == "plan" && !found:
 			return false
-		case s == "-destroy" || s == "--destroy" || s == "-destroy=true" || s == "--destroy=true" || slices.Contains(words, s):
+		case strings.HasPrefix(s, "-") && strings.TrimPrefix(option, "-") == "destroy" && (!valued || err == nil && on), slices.Contains(infraTools[name], s):
 			found = true
 		}
 		if first == "" && !strings.HasPrefix(s, "-") {
 			first = s
 		}
 	}
-	return found && !slices.Contains(infraReads, first)
+	// pulumi stack select shows; terragrunt stack run runs.
+	reads := slices.Contains(infraReads, first) || first == "stack" && name == "pulumi"
+	return found && !reads
 }
 
-// packageRunners run a tool of a Node package, as in npx cdk destroy.
-var packageRunners = []string{"npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun"}
+// packageRunners run a tool of a Node package, as in npx cdk destroy; with one of packageOwn
+// first they do something else.
+var (
+	packageRunners = []string{"npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun"}
+	packageOwn     = []string{"test", "t", "start", "add", "install", "i", "remove", "uninstall"}
+)
 
 // runnerDestroys is destroys for a tool started by a package runner.
 func runnerDestroys(rest []arg) bool {
 	for i, a := range rest {
-		tool, _, _ := strings.Cut(a.text(), "@") // cdk@2
-		if words := infraTools[tool]; words != nil {
-			return destroys(rest[i+1:], words)
+		s := a.text()
+		if i == 0 && slices.Contains(packageOwn, s) {
+			return false
+		}
+		if i > 0 && (rest[i-1].text() == "-c" || rest[i-1].text() == "--call") { // a command line in one word
+			var words []arg
+			for _, w := range strings.Fields(s) {
+				words = append(words, arg{value: w, known: true})
+			}
+			return runnerDestroys(words)
+		}
+		tool, _, _ := strings.Cut(path.Base(s), "@") // cdk@2, ./node_modules/.bin/cdk
+		if infraTools[tool] != nil {
+			return destroys(tool, rest[i+1:])
 		}
 	}
 	return false
@@ -1043,10 +1065,11 @@ func keepsCredentials(full, base string) bool {
 		return err == nil && ok
 	}
 	if strings.HasSuffix(dir, "/.ssh") || strings.HasPrefix(base, "id_") {
-		return slices.ContainsFunc(sshKeys, hits)
+		return slices.ContainsFunc(sshKeys, func(key string) bool { return hits(key) || hits(key+"_sk") })
 	}
 	return slices.ContainsFunc(credentialPaths, func(end string) bool {
-		return strings.HasPrefix(end, "/.") && strings.HasSuffix(dir, path.Dir(end)) && hits(path.Base(end))
+		// gh alone may be any folder; in ~/.config it is the tool's.
+		return (strings.HasPrefix(end, "/.") || strings.Contains(dir, "/.config/")) && strings.HasSuffix(dir, path.Dir(end)) && hits(path.Base(end))
 	})
 }
 
@@ -1081,7 +1104,7 @@ func secretFile(a arg) bool {
 		return false
 	}
 	// A glob matches a leading dot only when it spells one.
-	return strings.HasPrefix(base, ".") && matches(".env", ".env.local") || matches("server.pem", "server.key")
+	return strings.HasPrefix(base, ".") && (matches(".env", ".env.local") || matches(credentialNames...)) || matches("server.pem", "server.key")
 }
 
 // What a git push does that guard-bash blocks.
@@ -1141,10 +1164,11 @@ var sharedBranches = []string{
 }
 
 // deployedBranches are the ones of them whose name with more after it, as release/1.2 or
-// release-1.2, is shared too; dev/new-login is somebody's own.
-var deployedBranches = regexp.MustCompile(`^(releases?|stable|staging|stage|production|prod)[-_/]`)
+// release-1.2, is shared too; dev/new-login and release-notes-page are somebody's own.
+var deployedBranches = regexp.MustCompile(`^(releases?|stable|staging|stage|production|prod)(/|[-_]v?[0-9])`)
 
-var tagName = regexp.MustCompile(`^v?[0-9]+(\.[0-9]|-(rc|alpha|beta)|$)`)
+// tagName is a version; 123 alone is more likely an issue's number.
+var tagName = regexp.MustCompile(`^(v?[0-9]+\.[0-9]|v[0-9]+($|-(rc|alpha|beta)))`)
 
 // ownBranch reports a branch that may be deleted on the remote, as after its pull request is
 // merged: a plain name that is not shared, a release's or a tag's (ADR 0075).
@@ -1205,6 +1229,9 @@ func push(rest []arg) int {
 			}
 		case strings.HasPrefix(s, "+") && len(s) > 1:
 			plus = true
+			if operands++; operands > 1 { // +:main deletes too
+				refs = append(refs, arg{value: s[1:], known: rest[i].known, word: rest[i].word})
+			}
 		default:
 			operands++
 			if operands > 1 {

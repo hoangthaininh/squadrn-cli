@@ -12,6 +12,8 @@ exec sqd use --reset
 env SQUADRN_SHIM_DEPTH=1 SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$A/acme-claude
 exec sqd use spare-claude
 stderr 'claude keeps the session.s account in this shell; a new terminal uses spare-claude\.$'
+exec sqd use
+stderr 'a new terminal uses spare-claude\.$'
 exec sqd which claude
 stderr 'a new terminal uses spare-claude\.$'
 exec sqd use --reset

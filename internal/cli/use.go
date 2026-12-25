@@ -43,7 +43,7 @@ func (a *app) newUseCmd() *cobra.Command {
 			}
 			if o.agent != "" {
 				if err := checkAgent(cmd, o.agent); err != nil {
-					return err
+					return inFlag(err, "--agent")
 				}
 			}
 			if o.next && len(args) == 1 {
@@ -164,6 +164,11 @@ func (a *app) runUse(o useOptions) error {
 		msg.Text("field.agent", nil), msg.Text("field.account_upper", nil), msg.Text("field.five_hour", nil),
 		msg.Text("field.seven_day", nil), msg.Text("field.use_state", nil),
 	}, table)
+	for _, ag := range useAgents(o) {
+		if inUse, ok := m.Account(ws, ag); ok {
+			a.warnInSession(m, ws, ag, inUse.Name)
+		}
+	}
 	return nil
 }
 

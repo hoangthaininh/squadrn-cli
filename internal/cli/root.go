@@ -35,7 +35,8 @@ type app struct {
 	yes, quiet            bool   // --yes and --quiet, on the commands that have them
 	command               string // command path after "sqd", known once flags are parsed
 	args                  []string
-	helpErr               error // an unknown command named with --help, reported instead of the help
+	cmd                   *cobra.Command // the command run, known once it returned
+	helpErr               error          // an unknown command named with --help, reported instead of the help
 	p                     *ui.Printer
 	isTerminal            func(*os.File) bool // nil: the real check; tests answer questions through it
 	newShell              bool                // init added a shell line; its guide says to open a new shell
@@ -110,7 +111,7 @@ func Execute(args []string, stdin, stdout, stderr *os.File, getenv func(string) 
 	writes := state.Writes()
 	cmd, err := root.ExecuteC()
 	if cmd != nil && cmd.Name() != cobra.ShellCompRequestCmd {
-		a.command = commandPath(cmd) // also for errors raised before any run hook
+		a.cmd, a.command = cmd, commandPath(cmd) // also for errors raised before any run hook
 	}
 	if err == nil {
 		err = a.helpErr
@@ -236,47 +237,67 @@ func (a *app) correct(e *msg.Error) {
 	if e.Code != "usage.invalid" || wrong == "" || right == "" || e.Args["fix"] != "" {
 		return
 	}
-	args, at := slices.Clone(a.args), -1
-	flag := e.Args["wrong_flag"]
-	for i, arg := range args {
-		var fixed string
+	// The word may stand more than once: as the command, as a name, as the value of a flag. The
+	// flag's own is meant when the error is about a flag, else the first that is none of the
+	// others; failing that, the first at all.
+	flag, path := e.Args["wrong_flag"], strings.Fields(e.Args["command"])
+	best, bestRank, word := -1, 3, ""
+	for i, arg := range a.args {
+		if len(path) > 0 && arg == path[0] {
+			path = path[1:]
+			continue // the command itself, which was right
+		}
+		fixed, valueOf := "", ""
 		switch {
 		case arg == wrong:
 			fixed = right
+			if i > 0 && a.takesValue(a.args[i-1]) {
+				valueOf = a.args[i-1]
+			}
 		case strings.HasPrefix(wrong, "-") && strings.HasPrefix(arg, wrong+"="):
 			fixed = right + strings.TrimPrefix(arg, wrong)
 		case !strings.HasPrefix(wrong, "-") && strings.HasPrefix(arg, "--") && strings.HasSuffix(arg, "="+wrong):
 			fixed = strings.TrimSuffix(arg, wrong) + right
+			valueOf = strings.TrimSuffix(arg, "="+wrong)
 		default:
 			continue
 		}
-		// The word may stand twice, as the name and as the value of a flag: the flag's own is
-		// the one meant when the error is about a flag, else the first that follows no flag.
-		meant := flag != "" && (strings.HasPrefix(arg, flag+"=") || i > 0 && args[i-1] == flag) ||
-			flag == "" && !strings.Contains(arg, "=") && (i == 0 || !strings.HasPrefix(args[i-1], "--"))
-		if at < 0 || meant {
-			args[i] = fixed
-			if at >= 0 {
-				args[at] = a.args[at]
-			}
-			at = i
+		rank := 2
+		if valueOf == flag {
+			rank = 1
 		}
-		if meant {
-			break
+		if rank < bestRank {
+			best, bestRank, word = i, rank, fixed
 		}
 	}
-	if at < 0 {
+	if best < 0 {
 		return
 	}
+	removes := slices.Contains([]string{"account remove", "workspace remove", "account purge"}, e.Args["command"]) && !strings.HasPrefix(wrong, "-")
 	words := []string{"sqd"}
-	for _, arg := range args {
+	for i, arg := range a.args {
+		if i == best {
+			arg = word
+		}
 		// A guess at what to delete is confirmed, whatever was typed.
-		if (arg == "--yes" || arg == "-y") && (strings.HasSuffix(a.command, " remove") || strings.HasSuffix(a.command, " purge")) {
+		if removes && (arg == "-y" || arg == "--yes" || strings.HasPrefix(arg, "--yes=")) {
 			continue
 		}
 		words = append(words, shellWord(arg))
 	}
 	e.Args["fix"] = strings.Join(words, " ")
+}
+
+// takesValue reports whether arg is a flag of the command run whose value is the next word.
+func (a *app) takesValue(arg string) bool {
+	if a.cmd == nil || !strings.HasPrefix(arg, "-") || strings.Contains(arg, "=") {
+		return false
+	}
+	f := a.cmd.Flags().Lookup(strings.TrimPrefix(arg, "--"))
+	if !strings.HasPrefix(arg, "--") && len(arg) == 2 {
+		f = a.cmd.Flags().ShorthandLookup(arg[1:])
+	}
+	return f != nil && f.NoOptDefVal == ""
 }
 
 // inFlag tells correct that err is about the value of flag, such as "--claude".
