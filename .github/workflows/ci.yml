@@ -1,7 +1,7 @@
 # Checks every pull request and every push to main; release.yml calls it on the tagged commit.
 #
-# All on Linux: lint, tests with coverage, the cross-build, the no-network run, latency, and on
-# pull requests the benchmarks. platforms.yml has the tests on macOS and Fedora (ADR-0066).
+# Only what development needs, all on Linux: lint, tests with coverage, and on pull requests the
+# benchmarks. What only a release needs is in release-check.yml (ADR-0067).
 #
 # A pull request runs only the jobs its paths need (ADR-0040): `changes` classifies them and
 # errs toward running. Pushes to main, tags and manual runs always run every job,
@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Which jobs run. code: lint, test, build, no-network, latency, bench. test: test only (a
+  # Which jobs run. code: lint, test, bench. test: test only (a
   # change to Markdown that tests read). Outside pull requests both are always true.
   changes:
     runs-on: ubuntu-24.04
@@ -126,6 +126,12 @@ jobs:
       # gofmt, go mod tidy, go vet, golangci-lint and govulncheck, as make check runs them.
       - name: make lint
         run: make lint
+
+      # Files only macOS has compile; its tests wait for a release (ADR-0067).
+      - name: Vet for macOS
+        env:
+          GOOS: darwin
+        run: go vet ./...
 
       - name: Shell scripts
         run: |
@@ -224,70 +230,6 @@ jobs:
             ${{ steps.go-env.outputs.mod }}
           key: go-cover-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ steps.go-env.outputs.day }}
 
-  # The four release targets, with the same GoReleaser configuration as a release; a native
-  # binary from it must report its version and commit.
-  build:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false # binaries are built from scratch, never from a cache another run wrote
-
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          version: v2.20.2
-          install-only: true
-
-      - name: make build
-        run: make build
-
-      - name: Check the version line of the Linux binary
-        run: |
-          set -- dist/squadrn_linux_amd64*/squadrn
-          "$1" version | tee "$RUNNER_TEMP/version.txt"
-          grep -Eq '^squadrn [^ ]+ \([0-9a-f]{40}, built [^ ]+\)$' "$RUNNER_TEMP/version.txt"
-
-  # INV-9: the shim and the launcher open no connection. Test binaries are built with the
-  # network, then run in an empty network namespace as the runner user.
-  no-network:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-
-      - name: Build test binaries
-        run: |
-          mkdir -p bin
-          go test -c -o bin/shim.test ./internal/shim
-          go test -c -o bin/workspace.test ./internal/workspace
-          go test -c -o bin/script.test ./cmd/squadrn
-
-      - name: Run them without a network
-        run: |
-          user=$(id -un)
-          offline() { sudo unshare -n sudo -u "$user" env HOME="$HOME" PATH="$PATH" GOFLAGS=-mod=mod GOPROXY=off "$@"; }
-          offline sh -c '! ip link show | grep -q "state UP"'
-          (cd internal/shim && offline ../../bin/shim.test -test.short)
-          (cd internal/workspace && offline ../../bin/workspace.test -test.short)
-          (cd cmd/squadrn && offline ../../bin/script.test -test.run 'TestScript')
-
   # Hot-path benchmarks against the base branch; pull requests only, and only when a change
   # can reach the benchmarked packages.
   bench:
@@ -333,34 +275,13 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: make bench BASE="origin/$BASE_REF"
 
-  # Whole-process latency of the shim and the hook, reported in the job summary; shared
-  # runners are too noisy for a hard budget, which BenchmarkShimResolve keeps.
-  latency:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-
-      - name: make latency
-        run: |
-          make latency | tee latency.txt
-          { echo '```text'; cat latency.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
-
   # The one check branch protection requires. A job that failed or was cancelled fails it; a
   # job skipped on purpose (one the change does not need, bench outside pull requests) does
-  # not. changes is in the list, so a failed
-  # classification fails the check, although every job after it is skipped.
+  # not. changes is in the list, so a failed classification fails the check, although every job
+  # after it is skipped.
   ci:
     if: always()
-    needs: [changes, lint, test, build, no-network, bench, latency]
+    needs: [changes, lint, test, bench]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
