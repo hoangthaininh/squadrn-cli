@@ -72,6 +72,10 @@ func SandboxBlocked(ctx context.Context, find func(string) (string, bool)) (bloc
 	if !ok {
 		return false, "" // MissingSandbox says so
 	}
+	nothing, ok := find("true")
+	if !ok {
+		return false, "" // no program to try with, as harmless as it is
+	}
 	args := []string{
 		"--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
 		"--unshare-user", "--unshare-pid", "--unshare-net", "--",
@@ -79,7 +83,7 @@ func SandboxBlocked(ctx context.Context, find func(string) (string, bool)) (bloc
 	if unshare, ok := find("unshare"); ok {
 		args = append(args, unshare, "--user", "--map-root-user")
 	}
-	err := agent.RunGroup(ctx, bwrap, append(args, "/bin/true"), func(cmd *exec.Cmd) {
+	err := agent.RunGroup(ctx, bwrap, append(args, nothing), func(cmd *exec.Cmd) {
 		cmd.Stdout, cmd.Stderr = io.Discard, io.Discard
 	})
 	var exit *exec.ExitError

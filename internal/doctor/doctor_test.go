@@ -363,7 +363,7 @@ func TestRun_FindsEachProblem(t *testing.T) {
 		{name: "linux sandbox", setup: func(_ *testing.T, f *fixture) { f.d.GOOS = "linux" }, code: "dependency.sandbox_missing", level: LevelFail, text: "bwrap and socat not installed, which Claude Code's sandbox needs"},
 		{name: "linux refuses the sandbox", setup: func(t *testing.T, f *fixture) {
 			f.d.GOOS = "linux"
-			for name, body := range map[string]string{"bwrap": "exit 1", "socat": "exit 0"} {
+			for name, body := range map[string]string{"bwrap": "exit 1", "socat": "exit 0", "true": "exit 0"} {
 				must(t, os.WriteFile(filepath.Join(f.bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700)) //nolint:gosec // stand-ins
 			}
 		}, code: "dependency.sandbox_blocked", level: LevelFail, text: "this Linux does not let Claude Code's sandbox start"},
