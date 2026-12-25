@@ -45,6 +45,15 @@ func TestProbe_KeepsTheExitCodeAndCapsOutput(t *testing.T) {
 	}
 }
 
+// A command that ended well gave its answer, even when another process still holds its output.
+func TestDetect_KeepsTheAnswerWhenTheOutputStaysOpen(t *testing.T) {
+	h := script(t, "claude", "echo '2.1.300 (Claude Code)'\nsleep 5 &")
+	inst, err := h.Detect(t.Context(), "claude")
+	if err != nil || inst.Version != "2.1.300" {
+		t.Errorf("Detect = %+v, %v; want version 2.1.300", inst, err)
+	}
+}
+
 func TestProbe_Timeout(t *testing.T) {
 	old := probeTimeout
 	probeTimeout = 200 * time.Millisecond

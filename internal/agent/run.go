@@ -182,6 +182,10 @@ func RunGroup(ctx context.Context, path string, args []string, setup func(*exec.
 		signal.Reset(os.Interrupt)
 		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
 		return context.Canceled
+	case errors.Is(err, exec.ErrWaitDelay):
+		// The program ended well and what it printed is read; only its output stayed open, held
+		// by a process it left behind or, on a busy machine, by one squadrn is just starting.
+		return nil
 	}
 	return err
 }

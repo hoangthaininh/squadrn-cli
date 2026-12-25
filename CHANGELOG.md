@@ -23,6 +23,11 @@ breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- On a busy machine, or when `claude --version` left a process behind, squadrn could report `could not read
+  the claude version` and stop `sqd sync` although the agent had answered.
+
 ## [0.7.0] - 2026-12-25
 
 ### Added
