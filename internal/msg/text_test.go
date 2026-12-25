@@ -1,26 +1,17 @@
 package msg
 
 import (
-	"os"
-	"path/filepath"
 	"regexp"
-	"strings"
 	"testing"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/spectest"
 )
 
-// TestCatalog_MatchesSpecTexts reads the table "Chuỗi thông điệp thường" of docs/spec.md and
+// TestCatalog_MatchesSpecTexts reads the table "Chuỗi thông điệp thường" of the spec and
 // checks that every key is in the catalog with exactly that string. Each placeholder is
 // filled with its own name, so a plural renders its plural form and no part is dropped.
 func TestCatalog_MatchesSpecTexts(t *testing.T) {
-	spec, err := os.ReadFile(filepath.Join("..", "..", "docs", "spec.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, table, ok := strings.Cut(string(spec), "\n### Chuỗi thông điệp thường\n")
-	if !ok {
-		t.Fatal("docs/spec.md has no section \"Chuỗi thông điệp thường\"")
-	}
-	table, _, _ = strings.Cut(table, "\n\n#")
+	table := spectest.Section(t, "### Chuỗi thông điệp thường")
 	row := regexp.MustCompile("(?m)^\\| `([a-z_.]+)` \\| `([^`]+)` \\|")
 	placeholder := regexp.MustCompile(`\{([a-z_]+)\}`)
 	rows := row.FindAllStringSubmatch(table, -1)

@@ -1,15 +1,15 @@
 // Package agenttest gives adapter tests the spec's sample profile and its config samples,
-// read from docs/spec.md, so a test fails when code and spec drift apart.
+// read from the spec, so a test fails when code and spec drift apart.
 package agenttest
 
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/spectest"
 )
 
 // Home and Binary are the paths the spec's samples use.
@@ -18,23 +18,12 @@ const (
 	Binary = "/home/you/.local/bin/squadrn"
 )
 
-// Spec returns docs/spec.md.
-func Spec(t *testing.T) string {
-	t.Helper()
-	_, file, _, _ := runtime.Caller(0)
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "..", "docs", "spec.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
-
 // Block returns the body of the spec's fenced block of language lang whose body starts
 // with first; it fails the test when there is none or more than one.
 func Block(t *testing.T, lang, first string) string {
 	t.Helper()
 	open := "```" + lang + "\n" + first
-	spec := Spec(t)
+	spec := spectest.Read(t)
 	if n := strings.Count(spec, open); n != 1 {
 		t.Fatalf("spec has %d %s blocks starting with %q, want 1", n, lang, first)
 	}

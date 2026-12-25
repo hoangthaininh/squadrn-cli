@@ -1,7 +1,7 @@
 package msg
 
 // The tables below copy "Danh mục mã lỗi", "Chuỗi thông điệp" and "Chuỗi thông điệp thường"
-// from docs/spec.md; they are the only source of user-visible text. A code's Run: entry is a
+// from docs/spec/messages.md; they are the only source of user-visible text. A code's Run: entry is a
 // bare command that runs as it is; a code with no command has a note instead, an explanation
 // printed without the "Run:" label. Prose about a command belongs in the reason.
 

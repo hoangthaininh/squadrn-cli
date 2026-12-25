@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// The catalog in docs/spec.md, "Danh mục mã lỗi": every code with its exit code, plus
+// The catalog in docs/spec/messages.md, "Danh mục mã lỗi": every code with its exit code, plus
 // state.invalid (ADR 0010), state.no_home (ADR 0011), state.io_failed and state.file_changed
 // (ADR 0012), and the codes of sqd doctor (ADR 0023).
 var specCodes = map[string]int{
