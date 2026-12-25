@@ -2,8 +2,9 @@
 # (ADR 0051). Each day it installs the newest release of both, runs scripts/compat-check.sh
 # with them (sync, doctor and plugin validate on a throwaway home, without signing in), and
 # when a newer release passes, opens or updates the pull request that raises max_version in
-# internal/compat/agents.toml and notes it in CHANGELOG.md. A release at the ceiling or a
-# failed check opens no pull request: the run fails, for a person to look at.
+# internal/compat/agents.toml, with the ceiling of an agent below 1.0 (ADR 0068), and notes it in
+# CHANGELOG.md. A release at the ceiling or a failed check opens no pull request: the run fails,
+# for a person to look at.
 name: agent-compat
 
 on:
@@ -117,7 +118,7 @@ jobs:
           git switch --create "$branch"
           git commit --quiet --all --message "$TITLE"
           git push --force --quiet "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$branch"
-          body="scripts/compat-check.sh passed with these releases, without signing in: sqd sync, sqd doctor (no agent, plugin or launcher problem) and claude plugin validate. A live session was not run; see ADR 0051. Run: $RUN_URL"
+          body="scripts/compat-check.sh passed with these releases, without signing in: sqd sync, sqd doctor (no agent, plugin or launcher problem) and claude plugin validate. A live session was not run; see ADR 0051. For an agent below 1.0 the ceiling moves too, five minors past the tested release (ADR 0068). Run: $RUN_URL"
           if [ -n "$number" ]; then
             gh pr edit "$number" --repo "$REPO" --title "$TITLE" --body "$body"
           else
