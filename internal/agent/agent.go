@@ -21,6 +21,10 @@ type Install struct{ Path, Version string }
 type AuthStatus struct {
 	LoggedIn bool
 	Method   profile.Auth // empty when not signed in
+	// Source is what the agent itself calls the sign-in: authMethod of claude auth status, or
+	// "chatgpt" and "api_key" for Codex. It tells apart what Method, the profile's word,
+	// does not (ADR 0064).
+	Source string
 	// What claude auth status adds; empty for Codex and when the agent leaves a field out.
 	Email, Org string
 	// Plan is the Claude subscription the sign-in is on, from subscriptionType: a plan of the

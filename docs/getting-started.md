@@ -117,9 +117,10 @@ Haiku, Sonnet and Opus. Give `--plan` to choose other models per plan: squadrn t
 a tier table for the plan, which you edit.
 
 Agents and hooks run only on profile content someone approved. While the profile is only on
-this machine (no Git remote), squadrn commits each table it appends and records it as
-approved: you saw it before it was written. A profile shared through a remote asks first;
-`--commit` answers yes; `--yes` leaves the commit to you.
+this machine (no Git remote), that is [`sqd sync`](#5-apply-the-profile): it shows what changed
+and asks, and until then the new account is not in use. No commit is needed; `--commit` makes
+one all the same. A profile shared through a remote needs the commit, so there the command asks,
+and `--commit` answers yes.
 
 Other kinds of accounts:
 
@@ -187,6 +188,9 @@ sqd account login personal-claude
 This runs the agent's own sign-in (`claude auth login` or `codex login`) in the account's
 folder. The browser flow is the agent's; squadrn never sees your password or token. Repeat
 for each account. Accounts with `auth = "api-key"` on Claude need no sign-in.
+
+`sqd account list --status` shows how each account is signed in, with its plan and the day the
+login ends; `sqd account show personal-claude` adds the email and the organization.
 
 ## 7. Check
 
@@ -261,9 +265,12 @@ first sync.
 
 ## Day to day
 
-- Use `account add` and `workspace add` with `--commit`, then `sqd sync`, and push. For an
-  edit by hand: commit it, run `sqd profile pull` to approve your commit, then `sqd sync`.
-  Until then agents and hooks keep the profile you approved last.
+- A profile kept on this machine: change it with `account add`, `workspace add` or by hand, then run
+  `sqd sync`, which shows the change and asks.
+- A shared profile: use `account add` and `workspace add` with `--commit`, then `sqd sync`, and
+  push. For an edit by hand: commit it, run `sqd profile pull` to approve your commit, then
+  `sqd sync`.
+- Until `sqd sync`, agents and hooks keep the profile you approved last.
 - When the profile changed elsewhere, run `sqd profile pull`, then `sqd sync`. `pull` shows
   every new commit with its author and diff, and asks before it records the new trusted
   commit. A plain `git pull` in the profile folder changes nothing agents do: `sqd sync`
@@ -294,8 +301,9 @@ dir    = "~/work/acme"
 claude = ["acme-claude", "acme-claude-2"]   # the first is the default
 ```
 
-Commit it, approve it with `sqd profile pull` and run `sqd sync`, which sets up and signs in
-every account of the pool (`sqd account login acme-claude-2`). Then, in the workspace's
+Run `sqd sync`, which shows the edit, asks and sets up every account of the pool, then sign in the
+new one (`sqd account login acme-claude-2`). For a profile shared through a remote, commit the
+edit and approve it with `sqd profile pull` first. Then, in the workspace's
 folder:
 
 ```sh

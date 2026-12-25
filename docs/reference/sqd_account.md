@@ -19,7 +19,7 @@ Commands:
   login   Sign in with the agent's own flow, in the account's folder
   logout  Sign out with the agent's own command, in the account's folder
   purge   Delete the folder of an account removed from the profile
-  show    Show one account of the profile
+  show    Show one account of the profile and how it is signed in
 
 Global flags:
       --color when   When to use color: auto, always or never (default auto)

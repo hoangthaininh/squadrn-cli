@@ -9,11 +9,13 @@ Usage:
   sqd account list [flags]
 
 Examples:
-  sqd account list         List every account
-  sqd account list --json  The same as JSON
+  sqd account list           List every account
+  sqd account list --status  Show how each one is signed in
+  sqd account list --json    The same as JSON
 
 Flags:
-      --json   Print one JSON object for scripts
+      --json     Print one JSON object for scripts
+      --status   Ask each agent how its accounts are signed in
 
 Global flags:
       --color when   When to use color: auto, always or never (default auto)

@@ -28,6 +28,11 @@ breaking changes.
 - `sqd use --next` switches to the Claude account of the pool with the most room, the one a limit
   notification names; add `--continue` to carry the conversation on (ADR 0063).
 
+- `sqd account show` says how the account is really signed in: a claude.ai subscription, an OAuth
+  token, an API key or ChatGPT, with the plan, the day the login ends, the email and the
+  organization, and warns when that is not what the profile says. `sqd account list --status` does it
+  for every account, without email and organization (ADR 0064).
+
 ### Changed
 
 - Every suggestion of an account follows one rule: the most room in the fuller of the 5-hour and 7-day
@@ -37,6 +42,8 @@ breaking changes.
 - In a workspace with `pick = "least-used"`, an account picked with `sqd use` stays until it hits its
   limit, not until `sqd use --reset`: following one notification used to turn the picking off (ADR 0063).
 - `sqd use <account>` warns when that account is at its limit (ADR 0063).
+- An account just added to the profile is `account.not_synced`, with `sqd sync` as the fix, in
+  `sqd account show` and `sqd account login`, instead of `unknown account` (ADR 0064).
 
 ### Fixed
 

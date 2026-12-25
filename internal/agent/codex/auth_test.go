@@ -52,8 +52,8 @@ func TestDetect(t *testing.T) {
 func TestStatus_ReadsTheFirstLine(t *testing.T) {
 	cases := map[string]agent.AuthStatus{
 		"none":    {},
-		"chatgpt": {LoggedIn: true, Method: profile.AuthSubscription},
-		"apikey":  {LoggedIn: true, Method: profile.AuthAPIKey},
+		"chatgpt": {LoggedIn: true, Method: profile.AuthSubscription, Source: "chatgpt"},
+		"apikey":  {LoggedIn: true, Method: profile.AuthAPIKey, Source: "api_key"},
 		"other":   {LoggedIn: true},
 	}
 	for status, want := range cases {
