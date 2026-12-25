@@ -15,8 +15,8 @@ const (
 	managed  = "# Managed by squadrn. Regenerate with: sqd sync\n"
 )
 
-// Plan returns what sync writes into a Codex account's CODEX_HOME: its keys of config.toml, the
-// review profile, the explorer agent, and the profile's AGENTS.md when it has one (spec "Việc sqd
+// Plan returns what sync writes into a Codex account's CODEX_HOME: its keys of config.toml, its
+// hooks, the review profile, the explorer agent, and the profile's AGENTS.md when it has one (spec "Việc sqd
 // sync làm với một tài khoản Codex"). Models come from [tier.codex]; without it no model is
 // named and Codex uses its own default.
 func (c *Codex) Plan(a profile.Account, _ profile.Profile) []state.Change {
@@ -35,6 +35,12 @@ func (c *Codex) Plan(a profile.Account, _ profile.Profile) []state.Change {
 		key := file("config.toml", k.value)
 		key.JSONKey, key.Seed = k.name, seed
 		changes = append(changes, key)
+	}
+	// One element of each event's list, so hooks the user keeps in the same file stay.
+	for _, h := range c.hooks() {
+		hook := file(HooksFile, h.json())
+		hook.JSONKey = "hooks." + h.event + "[]"
+		changes = append(changes, hook)
 	}
 	if c.host.Instructions != nil {
 		changes = append(changes, file("AGENTS.md", bytes.Clone(c.host.Instructions)))

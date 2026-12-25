@@ -192,6 +192,11 @@ for each account. Accounts with `auth = "api-key"` on Claude need no sign-in.
 `sqd account list --status` shows how each account is signed in, with its plan and the day the
 login ends; `sqd account show personal-claude` adds the email and the organization.
 
+**A Codex account needs one more step.** squadrn adds a hook that stops destructive commands, such as a
+force push, and Codex skips a hook until you have reviewed it. In the workspace's folder, start `codex`,
+run `/hooks`, and trust the ones that run `squadrn`. Codex asks again only when a new squadrn changes them;
+`sqd doctor` shows accounts that still wait.
+
 ## 7. Check
 
 ```sh

@@ -31,10 +31,10 @@ func plan(t *testing.T, tiers bool, instructions []byte) map[string]state.Change
 		if err != nil || strings.HasPrefix(rel, "..") {
 			t.Fatalf("%s is outside CODEX_HOME", ch.Path)
 		}
-		if ch.Action != state.ActionCreate || ch.Mode != 0o600 || ch.Account != "acme-codex" || (ch.JSONKey != "") != (rel == "config.toml") {
+		if ch.Action != state.ActionCreate || ch.Mode != 0o600 || ch.Account != "acme-codex" || (ch.JSONKey != "") != (rel == "config.toml" || rel == HooksFile) {
 			t.Errorf("%s: change = %+v", rel, ch)
 		}
-		if ch.JSONKey != "" {
+		if ch.Seed != nil {
 			ch = state.Change{Path: ch.Path, Content: ch.Seed} // the file its keys make
 		} else if _, dup := got[rel]; dup {
 			t.Fatalf("%s is planned twice", rel)
@@ -61,8 +61,8 @@ func TestPlan_MatchesTheSpecSamples(t *testing.T) {
 	if _, ok := got["AGENTS.md"]; ok {
 		t.Error("AGENTS.md planned although the profile has none")
 	}
-	if len(got) != 3 {
-		t.Errorf("planned %d files, want 3", len(got))
+	if len(got) != 4 { // with hooks.json
+		t.Errorf("planned %d files, want 4", len(got))
 	}
 }
 

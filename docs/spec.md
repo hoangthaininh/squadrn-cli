@@ -361,6 +361,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0069 | Job `stable` trong `agent-compat.yml` so mỗi ngày trần của bản ở kênh stable với Claude Code và Codex mới nhất; còn hai minor (agent 0.x) hay đã chạm trần thì mở một issue kèm lệnh đưa bản mới lên stable; tự đóng khi hết nguy cơ, không tự đưa bản nào lên |
 | 0070 | `profile pull` trên terminal đi tiếp sang `sync` sau khi duyệt, `sync` tự hiện kế hoạch và hỏi; `--yes` một mình vẫn chỉ duyệt; `--sync` luôn đi tiếp, kể cả khi không có commit mới |
 | 0071 | `sync` gộp từng khóa của mình vào `config.toml` của account Codex, sửa trên văn bản và giữ nguyên phần Codex hay người dùng ghi; thay điểm 2 của ADR-0021 |
+| 0072 | `sync` thêm `guard-bash` vào `hooks.json` của account Codex, cạnh hook của người dùng; Codex chỉ chạy hook sau khi người dùng duyệt trong `/hooks`, squadrn không bao giờ duyệt thay; `sync` và `doctor` (dòng `info`) nhắc |
 | 0057 | `sqd ps` giữ `working` tới khi lượt thật sự kết thúc: `SessionStart` với `source` là `compact` không đổi trạng thái, và `PostToolUse` không đến từ subagent (`agent_id`) đưa `idle` về `working`, vì hook `Stop` như gate có thể chặn và Claude làm tiếp |
 | 0056 | `guard-bash` kiểm mọi thứ đứng trước lỗi cú pháp, kể cả phần đầu của chính câu lệnh chứa lỗi (`rm -rf ~ && echo $(( 1 + ))`, trong khối, subshell và thay thế lệnh), bằng cách cắt nguồn tại chỗ lỗi rồi phân tích lại với các token đóng còn thiếu; `rm` đệ quy chặn thêm `/.*`, `~/.*`, `$HOME/.*` và các mục tiêu bị chặn có `/` ở cuối như `~/*/` |
 | 0045 | Gói và account từ máy thật: `doctor` đọc `subscriptionType` của `claude auth status` (chỉ đăng nhập claude.ai), hiện gói trên dòng account và cảnh báo `auth.plan_mismatch` khi khác `plan` trong hồ sơ; `workspace add` thiếu cờ account mà hồ sơ có nhiều account Claude thì hỏi trên terminal, trong script thì liệt kê account; `doctor` báo thư mục account không còn trong hồ sơ |
@@ -1742,6 +1743,8 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `doctor.shim.in_session` | `{agents} not checked: this session's PATH leaves out {dir}; run sqd doctor in a new shell` | Dòng `info` của shim khi `doctor` chạy trong phiên do shim khởi động (`SQUADRN_SHIM_DEPTH` có giá trị), thay cho `shim.not_first` và `shim.missing` (ADR-0055) |
 | `doctor.version` | `version {version} (tested range {min} to {max})` | Dòng phiên bản của từng agent |
 | `doctor.version_accepted` | `version {version} (tested up to {max}, accepted below {ceiling})` | Dòng `info` khi phiên bản mới hơn khoảng kiểm thử nhưng dưới `ceiling` (ADR-0032) |
+| `doctor.codex_hooks` | `hooks not reviewed yet, so codex skips them: start codex as {account} and run /hooks` | Dòng `info` khi hook của squadrn trong account Codex chưa được duyệt (ADR-0072) |
+| `sync.codex_hooks` | `Codex runs squadrn's hooks once you review them: start codex as {account} and run /hooks.` | `sync` vừa ghi hook của một account Codex mà người dùng chưa duyệt (ADR-0072) |
 | `doctor.account` | `account {account}, signed in with {method}` | Dòng `ok` của account |
 | `doctor.plugin.ok` | `squadrn-core {version} loaded, hooks point to {path}` | Dòng `ok` của plugin lõi |
 | `doctor.org` | `workspace {workspace} runs on an account of {org}` | Dòng `info` khi tổ chức khác `client` |
@@ -2145,7 +2148,8 @@ Mỗi tài khoản Codex là một thư mục `CODEX_HOME` riêng; tài khoản 
 2. Sinh `review.config.toml` cạnh `config.toml` để dùng với `codex --profile review`.
 3. Sinh custom agent `agents/explorer.toml`, ghi đè bản dựng sẵn với bậc `fast` và chỉ dẫn chỉ đọc.
 4. Ghi `AGENTS.md` toàn cục của account từ `AGENTS.md` đã duyệt của hồ sơ, nếu có (ADR-0058).
-5. Đồng bộ skill dùng chung vào `~/.agents/skills/squadrn-*`; skill gắn với khách hàng nằm trong `.agents/skills` của repo dự án.
+5. Thêm `guard-bash` vào `hooks.json` của account, mỗi hook là một phần tử của danh sách sự kiện, giữ nguyên hook của người dùng. Codex bỏ qua hook tới khi người dùng duyệt đúng định nghĩa đó trong `/hooks`, nên định nghĩa không đổi giữa các bản nếu không cần, và lệnh chỉ dùng cú pháp mọi shell đăng nhập đều có ([Hooks](https://learn.chatgpt.com/docs/hooks.md), ADR-0072).
+6. Đồng bộ skill dùng chung vào `~/.agents/skills/squadrn-*`; skill gắn với khách hàng nằm trong `.agents/skills` của repo dự án.
 
 ### Cấu hình nền
 
@@ -2463,6 +2467,10 @@ used_by  = ["sync", "env", "doctor"]
 | `codex.auth-store` | `auth.json` dưới `CODEX_HOME`, `codex login status` | [Codex auth](https://learn.chatgpt.com/docs/auth.md) |
 | `codex.subagents` | `[agents]`, schema custom agent, giới hạn ghi đè | [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents.md) |
 | `codex.agents-md` | Thứ tự tìm file chỉ dẫn, giới hạn 32 KiB | [AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md.md) |
+| `codex.hooks.locations` | `hooks.json` trong `CODEX_HOME`, chạy cùng các nguồn khác (ADR-0072) | [Hooks](https://learn.chatgpt.com/docs/hooks.md) |
+| `codex.hooks.trust` | Hook bị bỏ qua tới khi người dùng duyệt đúng định nghĩa của nó (ADR-0072) | [Hooks](https://learn.chatgpt.com/docs/hooks.md) |
+| `codex.hooks.common-input` | Các trường chung mọi hook nhận | [Hooks](https://learn.chatgpt.com/docs/hooks.md) |
+| `codex.hooks.pre-tool-use` | `tool_input.command`; mã thoát 2 chặn lệnh, lý do ở stderr (ADR-0072) | [Hooks](https://learn.chatgpt.com/docs/hooks.md) |
 | `legal.oauth-use` | Phạm vi OAuth, cấm làm trung gian đăng nhập | [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance.md) |
 | `claude.cli-commands` | Danh sách lệnh con, vị trí cờ --settings và --setting-sources | CLI reference |
 | `claude.settings` | Gộp file --settings; các khóa squadrn ghi: processWrapper, crossSessionInbound, isolatePeerMachines, claudeMdExcludes, disableDeepLinkRegistration, apiKeyHelper, statusLine | Settings |

@@ -150,6 +150,42 @@ hash     = "sha256:47edf1cf43507dff0917bc4c4a1bdd2299e8099608cf8f081509db2719afa
 used_by  = ["sync", "doctor"]
 
 [[dep]]
+id       = "codex.hooks.locations"
+behavior = "hooks.json in CODEX_HOME, next to other sources"
+url      = "https://learn.chatgpt.com/docs/hooks.md"
+section  = "Where Codex looks for hooks"
+verified = "2026-12-25"
+hash     = "sha256:1290b40cbad9e41b3a59481aa3751a3715ebe27ccbc8b3a710d4e3896b9fbd5e"
+used_by  = ["sync"]
+
+[[dep]]
+id       = "codex.hooks.trust"
+behavior = "A hook is skipped until its exact definition is reviewed"
+url      = "https://learn.chatgpt.com/docs/hooks.md"
+section  = "Review and trust hooks"
+verified = "2026-12-25"
+hash     = "sha256:f9a428071bd77b64fddc3e0b68ed597feee1c102389d76803d572e129fc50ad7"
+used_by  = ["sync", "doctor"]
+
+[[dep]]
+id       = "codex.hooks.common-input"
+behavior = "The input every hook gets"
+url      = "https://learn.chatgpt.com/docs/hooks.md"
+section  = "Common input fields"
+verified = "2026-12-25"
+hash     = "sha256:8815c7f8b73d8492550d531cfcdde69087817c8eabf39582ac11d75832c1c5db"
+used_by  = ["hook"]
+
+[[dep]]
+id       = "codex.hooks.pre-tool-use"
+behavior = "tool_input.command, and exit code 2 blocks"
+url      = "https://learn.chatgpt.com/docs/hooks.md"
+section  = "PreToolUse"
+verified = "2026-12-25"
+hash     = "sha256:f47f96e2ca96dde49dcd21c8becbdbef0e6a9d419890208823687b2e04da3b17"
+used_by  = ["hook"]
+
+[[dep]]
 id       = "legal.oauth-use"
 behavior = "Scope of OAuth use; no sign-in on behalf of others"
 url      = "https://code.claude.com/docs/en/legal-and-compliance.md"
