@@ -61,7 +61,7 @@ stderr '^warning: acme-claude is not signed in as its identity in the profile; s
 cp before.toml $HOME/.config/squadrn/profile/squadrn.toml
 exec sqd sync --yes
 
-# Signed out, and an agent that is not there.
+# Signed out.
 env FAKE_LOGGED_IN=false
 exec sqd account show acme-claude
 stdout '^login +signed out$'
@@ -69,12 +69,6 @@ stderr '^  Run: sqd account login acme-claude$'
 exec sqd account show acme-claude --json
 stdout '"state": "signed_out"'
 env FAKE_LOGGED_IN=
-rm $WORK/fake/codex
-exec sqd account show acme-codex
-stdout '^login +unknown$'
-! stderr .
-exec sqd account show acme-codex --json
-stdout '"state": "unknown"'
 
 # An account just added is in the profile folder, not in the approved copy commands use.
 exec sqd account add claude new-claude --yes
@@ -86,3 +80,15 @@ stderr 'is in the profile, but not in use on this machine yet'
 exec sqd sync --yes
 exec sqd account show new-claude
 stdout '^login +claude\.ai subscription$'
+
+# An agent that is not there. PATH leaves out the folder of the test commands: on macOS its codex
+# is a clone of squadrn, not a link to it, and would pass for a real one.
+rm $WORK/fake/codex
+mkdir $WORK/only
+exec sh -c 'ln -s "$(command -v sqd)" "$WORK/only/"'
+env PATH=$WORK/only:$WORK/fake:/usr/bin:/bin
+exec sqd account show acme-codex
+stdout '^login +unknown$'
+! stderr .
+exec sqd account show acme-codex --json
+stdout '"state": "unknown"'

@@ -54,6 +54,8 @@ breaking changes.
 - `sqd account purge` refuses an account that was just added and not synced yet; it would have deleted its
   folder (ADR 0065).
 - The guide's steps to share a profile published only the template: they left out the commit.
+- Two `sqd account add` or `sqd workspace add` at the same moment could both report success and keep only
+  one of the two changes. They now wait for each other, as every other command that writes does.
 
 ### Compatibility
 

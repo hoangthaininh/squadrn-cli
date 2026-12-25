@@ -1228,8 +1228,8 @@ error: another squadrn command is changing this machine
   Wait for it to finish, then run the command again.
 ```
 
-Exit code 1. Another command that writes files (`sync`, `init`, `profile pull`, an
-`ide` or `self uninstall` command) held the lock for 10 seconds. The lock is released when
+Exit code 1. Another command that writes files (`sync`, `init`, `profile pull`, `use`, an `account`,
+`workspace`, `ide` or `self uninstall` command) held the lock for 10 seconds. The lock is released when
 that process ends, even if it crashes.
 
 **Fix:** wait for the other command, or end it, then run yours again.
