@@ -13,6 +13,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
@@ -277,7 +278,7 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 	if ok, err := a.confirmAppend(job); err != nil || !ok {
 		return err
 	}
-	if err := profile.AppendTable(path, table, a.getenv); err != nil {
+	if err := a.editProfile(func() error { return profile.AppendTable(path, table, a.getenv) }); err != nil {
 		return err
 	}
 	dir := agent.AccountDir(m.Dirs, acct)
@@ -387,6 +388,22 @@ func (a *app) appendResult(job appendJob, appended, committed bool, next []strin
 		job.kind: job.name, "profile": job.path, "table": job.table,
 		did: appended, "committed": committed, "dry_run": job.dryRun, "next": nonNil(next),
 	}, nil)
+}
+
+// editProfile runs write, which changes squadrn.toml, under the state lock: the check that the
+// file is still the one read and the write that follows are then one step to other squadrn
+// commands. The question comes before, so nobody waits for an answer.
+func (a *app) editProfile(write func() error) error {
+	home, err := xdg.Home(a.getenv)
+	if err != nil {
+		return msg.New("state.no_home", nil)
+	}
+	release, err := state.Lock(xdg.DirsFor(home, a.getenv).State, lockWait)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return write()
 }
 
 // confirmAppend shows the table to append to the profile at path and asks; it reports
