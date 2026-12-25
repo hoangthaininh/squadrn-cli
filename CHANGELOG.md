@@ -23,6 +23,26 @@ breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- `sqd use --next` switches to the Claude account of the pool with the most room, the one a limit
+  notification names; add `--continue` to carry the conversation on (ADR 0063).
+
+### Changed
+
+- Every suggestion of an account follows one rule: the most room in the fuller of the 5-hour and 7-day
+  windows. The status line looked at the 5-hour window alone, so it could name an account whose week was
+  used up while the notification named another. An account not used for hours now counts by its week
+  instead of as unknown, so `pick = "least-used"` turns to it sooner (ADR 0063).
+- In a workspace with `pick = "least-used"`, an account picked with `sqd use` stays until it hits its
+  limit, not until `sqd use --reset`: following one notification used to turn the picking off (ADR 0063).
+- `sqd use <account>` warns when that account is at its limit (ADR 0063).
+
+### Fixed
+
+- In a workspace with `pick = "least-used"`, the command a limit notification gives, `sqd use <account>
+  --continue`, found no session to resume: squadrn had already moved to that account (ADR 0063).
+
 ### Compatibility
 
 - Accepts Codex below 0.185.0, up from 0.182.0, so `sqd sync` does not stop on the next Codex

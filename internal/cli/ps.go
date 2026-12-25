@@ -104,7 +104,7 @@ func (a *app) runPs(all bool, now time.Time) error {
 }
 
 // nextAccounts returns a function that names the account of a workspace's Claude pool to
-// switch to from current, by the rule of ADR 0046; without a profile it names none.
+// switch to from current, by the rule of ADR 0063; without a profile it names none.
 func (a *app) nextAccounts(now time.Time) func(ws, current string) (string, bool) {
 	m, err := a.machine()
 	if err != nil {
@@ -120,11 +120,7 @@ func (a *app) nextAccounts(now time.Time) func(ws, current string) (string, bool
 		if !ok {
 			return "", false
 		}
-		for _, c := range ratelimit.Rank(ws.Pool(profile.AgentClaude), load, now) {
-			if c.Account != current {
-				return c.Account, true
-			}
-		}
-		return "", false
+		c, ok := ratelimit.Next(ws.Pool(profile.AgentClaude), current, load, now)
+		return c.Account, ok
 	}
 }

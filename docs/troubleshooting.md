@@ -853,6 +853,21 @@ line, or pick another account of the pool with `sqd use <account>`.
 
 **Check:** `sqd use` in the workspace's folder.
 
+### `workspace.no_spare_account`
+
+```text
+error: no other Claude account of workspace "acme" can take over
+  Each other account of its pool is at its limit, or the pool has no other one; sqd use shows until when.
+  Run: sqd use
+```
+
+Exit code 1, from `sqd use --next`. Nothing changed: the workspace keeps the account it had.
+
+**Fix:** wait for the first reset `sqd use` lists, name an account anyway (`sqd use <account>`), or
+add one to the `claude` list of the workspace in `squadrn.toml`.
+
+**Check:** `sqd use`
+
 ### `session.no_transcript`
 
 ```text

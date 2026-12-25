@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/usage"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -192,4 +193,64 @@ func TestNotification_DropsControlCharacters(t *testing.T) {
 	if want := "\x1b]777;notify;ti;b]52;c;xody\x07"; got != want {
 		t.Errorf("notification = %q, want %q", got, want)
 	}
+}
+
+// A pick made with sqd use in a workspace that picks the least used account ends when that
+// account hits its limit; in one that does not, it stays the user's (ADR 0063).
+func TestNotifyLimit_DropsThePickOnlyWhereSquadrnPicks(t *testing.T) {
+	const more = `
+[workspace.auto]
+dir = "~/auto"
+claude = ["acme-a", "acme-b"]
+pick = "least-used"
+[workspace.other]
+dir = "~/other"
+claude = ["acme-a", "acme-b"]
+pick = "least-used"
+`
+	setup := func(t *testing.T) (machine, string) {
+		t.Helper()
+		m := newMachine(t, poolProfile+more)
+		m.env["SQUADRN_WORKSPACE"], m.env["CLAUDE_CONFIG_DIR"] = "acme", accountDir(m, "acme-a")
+		dir := xdg.DirsFor(m.home, m.getenv).State
+		if err := state.WriteSelection(dir, state.Selection{
+			"acme": {"claude": "acme-a"}, "auto": {"claude": "acme-a", "codex": "x"}, "other": {"claude": "acme-b"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return m, dir
+	}
+	read := func(t *testing.T, dir string) state.Selection {
+		t.Helper()
+		sel, err := state.ReadSelection(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sel
+	}
+
+	t.Run("dropped", func(t *testing.T) {
+		m, dir := setup(t)
+		m.main(t, NotifyLimit, stopFailure("rate_limit"))
+		sel := read(t, dir)
+		if sel["acme"]["claude"] != "acme-a" || sel["auto"]["claude"] != "" || sel["auto"]["codex"] != "x" || sel["other"]["claude"] != "acme-b" {
+			t.Errorf("selection = %v", sel)
+		}
+	})
+
+	t.Run("another command holds the lock", func(t *testing.T) {
+		m, dir := setup(t)
+		release, err := state.Lock(dir, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+		code, stdout, stderr := m.main(t, NotifyLimit, stopFailure("rate_limit"))
+		if code != ExitAllow || sequence(t, stdout) == "" || stderr != "" {
+			t.Errorf("exit %d, stdout %q, stderr %q; want the notification all the same", code, stdout, stderr)
+		}
+		if sel := read(t, dir); sel["auto"]["claude"] != "acme-a" {
+			t.Errorf("selection = %v", sel)
+		}
+	})
 }
