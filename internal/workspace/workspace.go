@@ -146,7 +146,7 @@ func (m Machine) Env(ws profile.Workspace) []agent.EnvVar {
 // session. A ws with no name has no workspace layer of settings.
 func (m Machine) LaunchArgs(ws profile.Workspace, a profile.Agent) []string {
 	acct, ok := m.Account(ws, a)
-	if !ok || (a == profile.AgentClaude && ws.Name == "") {
+	if !ok {
 		return nil
 	}
 	return m.Adapter(a).LaunchArgs(acct, ws)

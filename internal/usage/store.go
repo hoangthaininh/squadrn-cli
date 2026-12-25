@@ -42,12 +42,22 @@ func (s Store) Record(r Reading) (bool, error) {
 	if !profile.ValidName(r.Account) || r.Empty() {
 		return false, nil
 	}
-	if old, ok, err := s.Load(r.Account); err == nil && ok {
-		r = carryLimit(old, r)
-		if old.sameWindows(r) && sameLimit(old, r) &&
-			r.ObservedAt.Sub(old.ObservedAt) < rewriteAfter && !r.ObservedAt.Before(old.ObservedAt) {
-			return false, nil
+	seen := r
+	current := func() bool {
+		old, ok, err := s.Load(r.Account)
+		if err != nil || !ok {
+			return false
 		}
+		r = carryLimit(old, seen)
+		return old.sameWindows(r) && sameLimit(old, r) &&
+			r.ObservedAt.Sub(old.ObservedAt) < rewriteAfter && !r.ObservedAt.Before(old.ObservedAt)
+	}
+	if current() { // the usual case, without the lock
+		return false, nil
+	}
+	defer s.lock()()
+	if current() {
+		return false, nil
 	}
 	if err := s.write(r); err != nil {
 		return false, err
@@ -62,6 +72,7 @@ func (s Store) MarkLimited(account string, now time.Time) (Reading, string, erro
 	if !profile.ValidName(account) {
 		return Reading{}, "", nil
 	}
+	defer s.lock()()
 	r, ok, err := s.Load(account)
 	if err != nil {
 		return Reading{}, "", err
@@ -77,6 +88,19 @@ func (s Store) MarkLimited(account string, now time.Time) (Reading, string, erro
 func sameLimit(a, b Reading) bool {
 	return a.LimitedSince.Equal(b.LimitedSince) && a.LimitedUntil.Equal(b.LimitedUntil)
 }
+
+// lock keeps the status line of one session from writing over the limit another session just
+// hit. A reading is only a cache: without the lock in time the caller goes on.
+func (s Store) lock() (release func()) {
+	release, err := state.Lock(s.dir, lockWait)
+	if err != nil {
+		return func() {}
+	}
+	return release
+}
+
+// lockWait is short: the status line waits for it.
+const lockWait = 200 * time.Millisecond
 
 // write stores r as the account's file.
 func (s Store) write(r Reading) error {

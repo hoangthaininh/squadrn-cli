@@ -601,8 +601,12 @@ func rule(name string, rest []arg) string {
 				return msg.Text("hook.bash.rm_repo", nil)
 			}
 		}
-	case infraTools[name]:
-		if destroys(rest) {
+	case infraTools[name] != nil:
+		if destroys(rest, infraTools[name]) {
+			return msg.Text("hook.bash.destroy", nil)
+		}
+	case slices.Contains(packageRunners, name):
+		if runnerDestroys(rest) {
 			return msg.Text("hook.bash.destroy", nil)
 		}
 	case name == "git":
@@ -909,26 +913,56 @@ func gitOrParent(a arg) bool {
 		return false
 	}
 	target := path.Clean(strings.TrimSuffix(strings.TrimRight(a.value, "/"), "/"+markStar))
-	return path.Base(target) == ".git" || target == ".." || strings.HasSuffix(target, "/..") && strings.HasPrefix(target, "../")
+	// .git itself or .git*, which holds it; .* is the hidden files of some folder. A quoted star
+	// is a name, not a glob.
+	if start, _, glob := strings.Cut(path.Base(target), markStar); start == ".git" || glob && (start == ".g" || start == ".gi") {
+		return true
+	}
+	return target == ".." || strings.HasSuffix(target, "/..") && strings.HasPrefix(target, "../")
 }
 
-// infraTools take down what runs somewhere else with destroy.
-var infraTools = map[string]bool{"terraform": true, "tofu": true, "terragrunt": true, "pulumi": true, "cdk": true}
+// infraTools take down what runs somewhere else; each has the words that do it.
+var infraTools = map[string][]string{
+	"terraform": {"destroy"}, "tofu": {"destroy"}, "cdk": {"destroy"}, "aws-cdk": {"destroy"},
+	"terragrunt": {"destroy", "destroy-all"}, "pulumi": {"destroy", "down", "dn"},
+}
 
-// destroys reports destroy as the tool's command, or Terraform's apply -destroy. A plan of it
-// changes nothing.
-func destroys(rest []arg) bool {
-	command := ""
+// infraReads are first words that only show something, whatever comes after them.
+var infraReads = []string{"help", "plan", "show", "output", "workspace"}
+
+// destroys reports a command of an infrastructure tool that takes everything down, or
+// Terraform's apply -destroy. The word counts wherever it stands: it may follow the value of an
+// option, as in pulumi --stack prod destroy, or another command, as in terragrunt run-all
+// destroy. A plan or the help of it changes nothing.
+func destroys(rest []arg, words []string) bool {
+	first, found := "", false
 	for _, a := range rest {
 		s := a.text()
-		if command == "" && !strings.HasPrefix(s, "-") {
-			command = s
+		switch {
+		case s == "-h" || s == "-help" || s == "--help" || s == "plan":
+			return false
+		case s == "-destroy" || s == "--destroy" || s == "-destroy=true" || s == "--destroy=true" || slices.Contains(words, s):
+			found = true
 		}
-		if command == "apply" && (s == "-destroy" || s == "--destroy") {
-			return true
+		if first == "" && !strings.HasPrefix(s, "-") {
+			first = s
 		}
 	}
-	return command == "destroy"
+	return found && !slices.Contains(infraReads, first)
+}
+
+// packageRunners run a tool of a Node package, as in npx cdk destroy.
+var packageRunners = []string{"npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun"}
+
+// runnerDestroys is destroys for a tool started by a package runner.
+func runnerDestroys(rest []arg) bool {
+	for i, a := range rest {
+		tool, _, _ := strings.Cut(a.text(), "@") // cdk@2
+		if words := infraTools[tool]; words != nil {
+			return destroys(rest[i+1:], words)
+		}
+	}
+	return false
 }
 
 func isRoot(a arg) bool {
@@ -955,8 +989,11 @@ func copySources(rest []arg) []arg {
 	var operands []arg
 	for _, a := range rest {
 		s := a.text()
-		if strings.HasPrefix(s, "-t") || strings.HasPrefix(s, "--t") {
+		if strings.HasPrefix(s, "--t") {
 			return rest
+		}
+		if cluster, _, _ := strings.Cut(s, "S"); strings.HasPrefix(s, "-") && !strings.HasPrefix(s, "--") && strings.Contains(cluster, "t") {
+			return rest // -t, also among others as in -rt; what follows -S is its value
 		}
 		if !strings.HasPrefix(s, "-") {
 			operands = append(operands, a)
@@ -973,9 +1010,10 @@ func anySecret(rest []arg) bool { return slices.ContainsFunc(rest, secretFile) }
 // envTemplates end the names of .env files made to be shared, such as .env.example.
 var envTemplates = []string{".example", ".sample", ".template", ".dist"}
 
-// credentialNames are files that hold a sign-in wherever they are; credentialPaths are the
+// sshKeys are the names ssh-keygen gives private keys, _sk aside. credentialNames are files that hold a sign-in wherever they are; credentialPaths are the
 // ends of the paths of others, whose names alone say little.
 var (
+	sshKeys         = []string{"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
 	credentialNames = []string{".netrc", ".pgpass", ".git-credentials", ".credentials.json"}
 	credentialPaths = []string{
 		"/.aws/credentials", "/.docker/config.json", "/.kube/config", "/gh/hosts.yml", "/.codex/auth.json",
@@ -987,13 +1025,29 @@ var (
 // (ADR 0075). Public keys, known_hosts and SSH's own config are not secret.
 func keepsCredentials(full, base string) bool {
 	if strings.HasPrefix(base, "id_") && !strings.HasSuffix(base, ".pub") {
-		switch strings.TrimSuffix(base, "_sk") {
-		case "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519":
+		if slices.Contains(sshKeys, strings.TrimSuffix(base, "_sk")) {
 			return true
 		}
 	}
-	return slices.Contains(credentialNames, base) ||
-		slices.ContainsFunc(credentialPaths, func(end string) bool { return strings.HasSuffix(full, end) })
+	if slices.Contains(credentialNames, base) {
+		return true
+	}
+	full = "/" + full // .aws/credentials, from the home folder
+	if !strings.ContainsAny(base, "*?[") {
+		return slices.ContainsFunc(credentialPaths, func(end string) bool { return strings.HasSuffix(full, end) })
+	}
+	// A glob in the folder of one, as ~/.ssh/* or ~/.aws/cred*.
+	dir := path.Dir(full)
+	hits := func(name string) bool {
+		ok, err := path.Match(base, name)
+		return err == nil && ok
+	}
+	if strings.HasSuffix(dir, "/.ssh") || strings.HasPrefix(base, "id_") {
+		return slices.ContainsFunc(sshKeys, hits)
+	}
+	return slices.ContainsFunc(credentialPaths, func(end string) bool {
+		return strings.HasPrefix(end, "/.") && strings.HasSuffix(dir, path.Dir(end)) && hits(path.Base(end))
+	})
 }
 
 // secretFile matches the patterns of the Read deny rules: .env*, *.pem and *.key, apart from
@@ -1083,18 +1137,25 @@ func gitLong(s string, names []string) (string, bool) {
 // sharedBranches are names other people or a deployment build on; ownBranch takes the rest.
 var sharedBranches = []string{
 	"main", "master", "trunk", "develop", "development", "dev", "staging", "stage", "production", "prod",
-	"release", "stable", "gh-pages", "HEAD",
+	"release", "releases", "stable", "gh-pages", "HEAD",
 }
 
-var tagName = regexp.MustCompile(`^v?[0-9]+(\.[0-9]+)`)
+// deployedBranches are the ones of them whose name with more after it, as release/1.2 or
+// release-1.2, is shared too; dev/new-login is somebody's own.
+var deployedBranches = regexp.MustCompile(`^(releases?|stable|staging|stage|production|prod)[-_/]`)
+
+var tagName = regexp.MustCompile(`^v?[0-9]+(\.[0-9]|-(rc|alpha|beta)|$)`)
 
 // ownBranch reports a branch that may be deleted on the remote, as after its pull request is
 // merged: a plain name that is not shared, a release's or a tag's (ADR 0075).
 func ownBranch(ref string) bool {
-	name := strings.TrimPrefix(ref, "refs/heads/")
-	first, _, _ := strings.Cut(name, "/")
-	return name != "" && !strings.HasPrefix(name, "refs/") && !strings.ContainsAny(name, "*?[") &&
-		!slices.Contains(sharedBranches, first) && !tagName.MatchString(name)
+	// git completes heads/main and tags/v1 as it does main and v1.
+	name := strings.TrimPrefix(strings.TrimPrefix(ref, "refs/"), "heads/")
+	if strings.HasPrefix(ref, "refs/") && !strings.HasPrefix(ref, "refs/heads/") || strings.HasPrefix(name, "tags/") {
+		return false
+	}
+	return name != "" && !strings.ContainsAny(name, "*?[") && !slices.Contains(sharedBranches, name) &&
+		!deployedBranches.MatchString(name) && !tagName.MatchString(name)
 }
 
 // push reports a git push that deletes remote refs (--mirror, --prune, or --delete, -d or a
@@ -1153,7 +1214,7 @@ func push(rest []arg) int {
 	}
 	for _, ref := range refs {
 		name, byColon := strings.CutPrefix(ref.text(), ":")
-		if (byColon && name != "" || deletes["delete"]) && (!ref.known || !ownBranch(name)) {
+		if (byColon && name != "" || deletes["delete"]) && (!ref.known || name == "tag" || !ownBranch(name)) { // tag v1 names a tag
 			del = true
 		}
 	}

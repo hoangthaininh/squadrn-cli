@@ -18,7 +18,7 @@ func Template(schemaURL string) string {
 schema = 1
 
 # sqd account add and sqd workspace add append their tables to the end of this file, and
-# commit them while the profile has no remote. For example, from the project's folder:
+# commit them when you say yes, or with --commit. For example, from the project's folder:
 #   sqd account add claude acme-claude
 #   sqd workspace add acme
 #

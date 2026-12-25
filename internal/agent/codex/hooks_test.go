@@ -80,8 +80,8 @@ func TestHooks_CommandsInEachShell(t *testing.T) {
 func TestHooksToReview(t *testing.T) {
 	c := New(planDirs, nil, agent.Host{Binary: "/opt/squadrn"})
 	guard := string(c.hooks()[0].json())
-	reviewed := func(i string) string {
-		return "[hooks.state.\"/h/hooks.json:pre_tool_use:" + i + ":0\"]\ntrusted_hash = \"sha256:1\"\n"
+	reviewed := func(i string) string { // HOME stands for the account's folder
+		return "[hooks.state.\"HOME/hooks.json:pre_tool_use:" + i + ":0\"]\ntrusted_hash = \"sha256:1\"\n"
 	}
 	for _, tt := range []struct {
 		name, hooks, config string
@@ -92,6 +92,7 @@ func TestHooksToReview(t *testing.T) {
 		{"reviewed", `{"hooks":{"PreToolUse":[` + guard + `]}}`, reviewed("0"), 0},
 		{"after the user's own, which alone is reviewed", `{"hooks":{"PreToolUse":[{"hooks":[]},` + guard + `]}}`, reviewed("0"), 1},
 		{"after the user's own, reviewed", `{"hooks":{"PreToolUse":[{"hooks":[]},` + guard + `]}}`, reviewed("1"), 0},
+		{"a project's is reviewed, not this one", `{"hooks":{"PreToolUse":[` + guard + `]}}`, strings.ReplaceAll(reviewed("0"), "HOME", "/work/proj/.codex"), 1},
 		{"tracking not reviewed", `{"hooks":{"PreToolUse":[` + guard + `],"Stop":[` + string(c.hooks()[5].json()) + `]}}`, reviewed("0"), 1},
 		{"hooks off", `{"hooks":{"PreToolUse":[` + guard + `]}}`, "[features]\nhooks = false\n", 0},
 		{"only the user's", `{"hooks":{"Stop":[{"hooks":[]}]}}`, "", 0},
@@ -101,7 +102,7 @@ func TestHooksToReview(t *testing.T) {
 			if content == "" {
 				continue
 			}
-			if err := os.WriteFile(filepath.Join(home, name), []byte(content), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(home, name), []byte(strings.ReplaceAll(content, "HOME", home)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}

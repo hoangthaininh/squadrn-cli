@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -115,14 +116,19 @@ func (c *Codex) HooksToReview(home string) (int, error) {
 	if config.Features["hooks"] == false || config.Features["codex_hooks"] == false {
 		return 0, nil // the user turned hooks off
 	}
-	reviewed := map[string]bool{}
-	for key := range config.Hooks.State {
-		reviewed[filepath.Base(key)] = true // <path of hooks.json>:<event>:<group>:<hook>
+	// The keys are <path of hooks.json>:<event>:<group>:<hook>; a project's hooks.json, which
+	// Codex reviews by itself, has another path. The folder may be reached through a link.
+	paths := []string{filepath.Join(home, HooksFile)}
+	if target, err := filepath.EvalSymlinks(home); err == nil {
+		paths = append(paths, filepath.Join(target, HooksFile))
+	}
+	reviewed := func(id string) bool {
+		return slices.ContainsFunc(paths, func(path string) bool { _, ok := config.Hooks.State[path+id]; return ok })
 	}
 	n := 0
 	for _, h := range c.hooks() {
 		for i, group := range file.Hooks[h.event] {
-			if sameJSON(group, h.json()) && !reviewed[HooksFile+":"+snake(h.event)+":"+strconv.Itoa(i)+":0"] {
+			if sameJSON(group, h.json()) && !reviewed(":"+snake(h.event)+":"+strconv.Itoa(i)+":0") {
 				n++
 			}
 		}

@@ -122,7 +122,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 	}
 	if o.workspace != "" {
 		if _, ok := m.Profile.Workspaces[o.workspace]; !ok {
-			return unknownWorkspace(cmd, m.Profile, o.workspace)
+			return a.unknownWorkspace(cmd, m.Profile, o.workspace)
 		}
 	}
 	if m.Host, err = a.host(home, dirs); err != nil {
@@ -258,8 +258,16 @@ func syncJSON(pl state.Plan, applied int, kept []map[string]any, dryRun bool) ma
 	return map[string]any{"changes": changes, "applied": applied, "kept": kept, "dry_run": dryRun}
 }
 
-func unknownWorkspace(cmd *cobra.Command, p *profile.Profile, name string) error {
+func (a *app) unknownWorkspace(cmd *cobra.Command, p *profile.Profile, name string) error {
 	detail := msg.Text("usage.unknown_workspace", map[string]string{"name": name})
+	if folder, err := a.profileFolder(); err == nil {
+		if _, added := folder.Profile.Workspaces[name]; added {
+			return msg.New("usage.invalid", map[string]string{
+				"detail":  msg.Text("usage.workspace_not_synced", map[string]string{"name": name}),
+				"command": commandPath(cmd), "why": msg.Text("usage.why_not_synced", nil), "fix": "sqd sync",
+			})
+		}
+	}
 	return unknownName(cmd, detail, name, slices.Collect(maps.Keys(p.Workspaces)), msg.Text("usage.why_workspace", nil), "sqd workspace list")
 }
 

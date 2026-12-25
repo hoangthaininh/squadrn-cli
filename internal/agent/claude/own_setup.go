@@ -3,6 +3,7 @@ package claude
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
@@ -51,7 +52,7 @@ func (c *Claude) ownSetup(a profile.Account) []state.Change {
 	var changes []state.Change
 	link := func(rel string) {
 		changes = append(changes, state.Change{Action: state.ActionCreate, Path: filepath.Join(to, rel),
-			Symlink: filepath.Join(from, rel), Account: a.Name})
+			Symlink: filepath.Join(from, rel), Yield: true, Account: a.Name})
 	}
 	for _, part := range ownParts {
 		if _, err := os.Stat(filepath.Join(from, part)); err == nil {
@@ -60,7 +61,8 @@ func (c *Claude) ownSetup(a profile.Account) []state.Change {
 	}
 	entries, _ := os.ReadDir(filepath.Join(from, ownAgents)) // none is as good as empty
 	for _, e := range entries {
-		if e.Name() != exploreMD && e.Name()[0] != '.' {
+		// On macOS explore.md is the same file as the Explore.md sync writes.
+		if !strings.EqualFold(e.Name(), exploreMD) && e.Name()[0] != '.' {
 			link(filepath.Join(ownAgents, e.Name()))
 		}
 	}

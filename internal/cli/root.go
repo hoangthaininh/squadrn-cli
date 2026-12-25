@@ -236,25 +236,56 @@ func (a *app) correct(e *msg.Error) {
 	if e.Code != "usage.invalid" || wrong == "" || right == "" || e.Args["fix"] != "" {
 		return
 	}
-	words := make([]string, 0, len(a.args)+1)
-	words = append(words, "sqd")
-	found := false
-	for _, arg := range a.args {
-		if !found {
-			switch {
-			case arg == wrong:
-				arg, found = right, true
-			case strings.HasPrefix(wrong, "-") && strings.HasPrefix(arg, wrong+"="):
-				arg, found = right+strings.TrimPrefix(arg, wrong), true
-			case !strings.HasPrefix(wrong, "-") && strings.HasPrefix(arg, "--") && strings.HasSuffix(arg, "="+wrong):
-				arg, found = strings.TrimSuffix(arg, wrong)+right, true
+	args, at := slices.Clone(a.args), -1
+	flag := e.Args["wrong_flag"]
+	for i, arg := range args {
+		var fixed string
+		switch {
+		case arg == wrong:
+			fixed = right
+		case strings.HasPrefix(wrong, "-") && strings.HasPrefix(arg, wrong+"="):
+			fixed = right + strings.TrimPrefix(arg, wrong)
+		case !strings.HasPrefix(wrong, "-") && strings.HasPrefix(arg, "--") && strings.HasSuffix(arg, "="+wrong):
+			fixed = strings.TrimSuffix(arg, wrong) + right
+		default:
+			continue
+		}
+		// The word may stand twice, as the name and as the value of a flag: the flag's own is
+		// the one meant when the error is about a flag, else the first that follows no flag.
+		meant := flag != "" && (strings.HasPrefix(arg, flag+"=") || i > 0 && args[i-1] == flag) ||
+			flag == "" && !strings.Contains(arg, "=") && (i == 0 || !strings.HasPrefix(args[i-1], "--"))
+		if at < 0 || meant {
+			args[i] = fixed
+			if at >= 0 {
+				args[at] = a.args[at]
 			}
+			at = i
+		}
+		if meant {
+			break
+		}
+	}
+	if at < 0 {
+		return
+	}
+	words := []string{"sqd"}
+	for _, arg := range args {
+		// A guess at what to delete is confirmed, whatever was typed.
+		if (arg == "--yes" || arg == "-y") && (strings.HasSuffix(a.command, " remove") || strings.HasSuffix(a.command, " purge")) {
+			continue
 		}
 		words = append(words, shellWord(arg))
 	}
-	if found {
-		e.Args["fix"] = strings.Join(words, " ")
+	e.Args["fix"] = strings.Join(words, " ")
+}
+
+// inFlag tells correct that err is about the value of flag, such as "--claude".
+func inFlag(err error, flag string) error {
+	var e *msg.Error
+	if errors.As(err, &e) && e.Args["wrong"] != "" {
+		e.Args["wrong_flag"] = flag
 	}
+	return err
 }
 
 // withProblems returns a profile.invalid error with the problems of the profile attached, so
@@ -532,7 +563,7 @@ func unknownName(cmd *cobra.Command, detail, name string, names []string, why, l
 func unknownValue(cmd *cobra.Command, flag, value string, values []string, why string) error {
 	detail := msg.Text("usage.invalid_value", map[string]string{"value": value, "flag": flag})
 	if s := nearest(value, values); s != "" {
-		return suggest(cmd, detail, value, s)
+		return inFlag(suggest(cmd, detail, value, s), flag)
 	}
 	return usageWhy(cmd, detail, why)
 }

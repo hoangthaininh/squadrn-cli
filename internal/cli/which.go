@@ -117,6 +117,11 @@ func (a *app) runWhich(name string) error {
 		return nil
 	}
 	p.Help(whySentence(name, pl, r.Cwd, p.Path) + "\n")
+	if pl.Workspace.Name != "" {
+		if m, merr := a.machine(); merr == nil {
+			a.warnInSession(m, pl.Workspace, profile.Agent(name), pl.Account)
+		}
+	}
 	if pl.Workspace.Name == "" && pl.Account == "" {
 		// Outside every workspace the shim changes nothing: rows of "-" would only repeat the
 		// sentence. The binary still answers "which claude runs".

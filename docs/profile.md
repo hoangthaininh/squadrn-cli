@@ -190,7 +190,8 @@ compared by whole path components, so `~/work/acme` and `~/work/acme-old` are di
 Two workspaces may not share a folder.
 
 Inside a Git worktree that lives outside every workspace, squadrn uses the workspace of the
-worktree's main repository.
+worktree's main repository. A bare repository has no folder of its own to go by, so keep its
+worktrees inside the workspace's folder.
 
 ## `[workspace.<name>.agent]`
 

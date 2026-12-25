@@ -145,7 +145,7 @@ func (a *app) runWorkspaceShow(cmd *cobra.Command, name string) error {
 	}
 	ws, ok := m.Profile.Workspaces[name]
 	if !ok {
-		return unknownWorkspace(cmd, m.Profile, name)
+		return a.unknownWorkspace(cmd, m.Profile, name)
 	}
 	settings := ""
 	if ws.Default(profile.AgentClaude) != "" {

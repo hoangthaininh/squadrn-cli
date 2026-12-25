@@ -64,7 +64,10 @@ func next(old State, ev Event) (State, bool) {
 	switch ev.Name {
 	case "SessionStart":
 		// Compaction reports a start too, often in the middle of a turn: nothing changes.
-		if ev.Source != "compact" {
+		// A new session has no state yet: one that has was reached first by the prompt, whose
+		// hook runs beside this one in Codex, and is not idle.
+		late := ev.Source == "startup" && (old == Working || old == Waiting)
+		if ev.Source != "compact" && !late {
 			return Idle, true
 		}
 	case "UserPromptSubmit":
