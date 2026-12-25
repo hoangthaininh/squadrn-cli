@@ -1,12 +1,10 @@
 # Checks every pull request and every push to main; release.yml calls it on the tagged commit.
 #
-# The quick set, all on Linux: lint, tests with coverage, the cross-build, the no-network run,
-# latency, and on pull requests the benchmarks. The full set adds the tests on macOS (Intel and
-# Apple silicon) and Fedora and latency on macOS; it runs on a release tag, which must pass it
-# before anything is published, and on demand (workflow_dispatch).
+# All on Linux: lint, tests with coverage, the cross-build, the no-network run, latency, and on
+# pull requests the benchmarks. platforms.yml has the tests on macOS and Fedora (ADR-0066).
 #
 # A pull request runs only the jobs its paths need (ADR-0040): `changes` classifies them and
-# errs toward running. Pushes to main, tags and manual runs always run every job of their set,
+# errs toward running. Pushes to main, tags and manual runs always run every job,
 # so a path the classifier got wrong is caught on main and never reaches a release. Branch
 # protection requires only the final "ci" job, which counts a job skipped on purpose as passed,
 # so jobs can be added, renamed or skipped without touching the ruleset.
@@ -38,15 +36,13 @@ concurrency:
 
 jobs:
   # Which jobs run. code: lint, test, build, no-network, latency, bench. test: test only (a
-  # change to Markdown that tests read). full: the other platforms too. Outside pull requests
-  # code and test are always true.
+  # change to Markdown that tests read). Outside pull requests both are always true.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       code: ${{ steps.classify.outputs.code }}
       test: ${{ steps.classify.outputs.test }}
-      full: ${{ steps.classify.outputs.full }}
     steps:
       # The merge commit of the pull request and its first parent, the base it merges into.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,11 +55,7 @@ jobs:
         id: classify
         env:
           EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
         run: |
-          full=false
-          case "$EVENT" in workflow_dispatch) full=true ;; esac
-          case "$REF" in refs/tags/*) full=true ;; esac
           result=$(printf 'code=true\ntest=true\n')
           if [ "$EVENT" = pull_request ]; then
             # --no-renames lists both sides of a move, so a file moved onto the skip list
@@ -76,15 +68,15 @@ jobs:
               result=$(printf '%s\n' "$files" | awk '
                 /^(docs\/adr\/|\.claude\/|\.github\/ISSUE_TEMPLATE\/)/ { next }
                 /^(AGENTS\.md|CLAUDE\.md|LICENSE|\.mcp\.json|docs\/verification\.md)$/ { next }
-                /^\.github\/(pull_request_template\.md|dependabot\.yml)$/ { next }
+                /^\.github\/(pull_request_template\.md|dependabot\.yml|release)$/ { next }
                 NF { test = 1; if ($0 !~ /\.md$/ || $0 ~ /^internal\//) code = 1 }
                 END { printf "code=%s\ntest=%s\n", code ? "true" : "false", test ? "true" : "false" }')
             else
               echo "::warning::no changed paths could be listed; running every job"
             fi
           fi
-          printf '%s\nfull=%s\n' "$result" "$full" | tee -a "$GITHUB_OUTPUT"
-          { echo '```text'; printf '%s\nfull=%s\n' "$result" "$full"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "$result" | tee -a "$GITHUB_OUTPUT"
+          { echo '```text'; printf '%s\n' "$result"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
 
   lint:
     needs: changes
@@ -232,50 +224,6 @@ jobs:
             ${{ steps.go-env.outputs.mod }}
           key: go-cover-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ steps.go-env.outputs.day }}
 
-  # The other three platforms squadrn supports, in the full set only.
-  test-platforms:
-    needs: changes
-    if: needs.changes.outputs.full == 'true'
-    name: test (${{ matrix.name }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macos-amd64
-            runner: macos-15-intel
-          - name: macos-arm64
-            runner: macos-15
-          - name: fedora
-            runner: ubuntu-24.04
-            container: fedora:44
-    runs-on: ${{ matrix.runner }}
-    container: ${{ matrix.container }}
-    timeout-minutes: 20
-    steps:
-      - name: Install Fedora build tools
-        if: matrix.container != ''
-        run: dnf install -y --setopt=install_weak_deps=False gawk gcc git gzip make tar
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Trust the checkout inside the container
-        if: matrix.container != ''
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-
-      - name: make test
-        run: make test
-
-      - name: Smoke-test the native binary
-        run: |
-          go build -o "$RUNNER_TEMP/squadrn" ./cmd/squadrn
-          "$RUNNER_TEMP/squadrn" version
-
   # The four release targets, with the same GoReleaser configuration as a release; a native
   # binary from it must report its version and commit.
   build:
@@ -386,19 +334,11 @@ jobs:
         run: make bench BASE="origin/$BASE_REF"
 
   # Whole-process latency of the shim and the hook, reported in the job summary; shared
-  # runners are too noisy for a hard budget, which BenchmarkShimResolve keeps. Linux always,
-  # macOS in the full set.
+  # runners are too noisy for a hard budget, which BenchmarkShimResolve keeps.
   latency:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    name: latency (${{ matrix.runner }})
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: >-
-          ${{ fromJSON(needs.changes.outputs.full == 'true'
-          && '["ubuntu-24.04","macos-15"]' || '["ubuntu-24.04"]') }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -415,12 +355,12 @@ jobs:
           { echo '```text'; cat latency.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
 
   # The one check branch protection requires. A job that failed or was cancelled fails it; a
-  # job skipped on purpose (one the change does not need, bench outside pull requests, the
-  # other platforms outside the full set) does not. changes is in the list, so a failed
+  # job skipped on purpose (one the change does not need, bench outside pull requests) does
+  # not. changes is in the list, so a failed
   # classification fails the check, although every job after it is skipped.
   ci:
     if: always()
-    needs: [changes, lint, test, test-platforms, build, no-network, bench, latency]
+    needs: [changes, lint, test, build, no-network, bench, latency]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

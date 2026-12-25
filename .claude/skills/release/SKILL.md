@@ -30,7 +30,10 @@ Version asked for, if any: $ARGUMENTS
 
 5. Run `make release`. If a version was asked for above, run `make release VERSION=<it>`.
    Run Go and gh commands outside the sandbox.
-6. Wait for the pull request's checks with `gh pr checks <n> --watch`.
+6. Wait for the pull request's checks with `gh pr checks <n> --watch`, the ones of
+   `platforms.yml` (macOS, Fedora) included: they are not required, but a tag that fails them
+   publishes nothing and cannot be moved. A macOS job cancelled because no runner took it may
+   be rerun with `gh run rerun <id> --failed`.
 7. Report the pull request and its checks. Ask the maintainer whether to merge it. Never
    merge without their yes.
 
