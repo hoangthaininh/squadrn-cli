@@ -23,6 +23,8 @@ breaking changes.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
 ### Deprecated
 
 - The `advisor` key of a workspace: Claude Code turns the advisor off from January 5, 2027. `sqd
@@ -242,7 +244,8 @@ First pre-release.
 - Secret references for API keys (pass, Keychain, 1Password, environment), never stored.
 - `self uninstall`, `install.sh`, signed releases with checksums and an SBOM.
 
-[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.3.1...v0.4.0
