@@ -4,7 +4,8 @@
 # when a newer release passes, opens or updates the pull request that raises max_version in
 # internal/compat/agents.toml, with the ceiling of an agent below 1.0 (ADR 0068), and notes it in
 # CHANGELOG.md. A release at the ceiling or a failed check opens no pull request: the run fails,
-# for a person to look at.
+# for a person to look at. Beside that, it opens an issue when the squadrn of the stable channel
+# is about to refuse the newest agents (ADR 0069).
 name: agent-compat
 
 on:
@@ -123,4 +124,67 @@ jobs:
             gh pr edit "$number" --repo "$REPO" --title "$TITLE" --body "$body"
           else
             gh pr create --repo "$REPO" --head "$branch" --base main --title "$TITLE" --body "$body"
+          fi
+
+  # On its own, not after check: once an agent reaches the ceiling check fails, and that is when
+  # this matters most. It reads version numbers only; no agent is installed or run.
+  stable:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the tags: each release's agents.toml
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Compare the stable channel with the newest agents
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          get() { curl -fsSL --max-time 30 --retry 3 "$1"; }
+          stable=$(get "https://raw.githubusercontent.com/${OWNER}/homebrew-tap/HEAD/Casks/squadrn.rb" |
+            awk -F'"' '/^[ \t]*version "/ { print $2; exit }')
+          latest=$(gh release view --json tagName --jq '.tagName | ltrimstr("v")')
+          claude=$(get https://registry.npmjs.org/@anthropic-ai/claude-code/latest | jq -r .version)
+          codex=$(get https://registry.npmjs.org/@openai/codex/latest | jq -r .version)
+          echo "stable $stable, newest release $latest, Claude Code $claude, Codex $codex"
+          git show "v$stable:internal/compat/agents.toml" >"$RUNNER_TEMP/stable.toml"
+          git show "v$latest:internal/compat/agents.toml" >"$RUNNER_TEMP/latest.toml"
+          go run ./tools/stablewatch -stable "$stable" -stable-agents "$RUNNER_TEMP/stable.toml" \
+            -latest "$latest" -latest-agents "$RUNNER_TEMP/latest.toml" \
+            -claude "$claude" -codex "$codex" >"$RUNNER_TEMP/body.md"
+
+      # One issue, rewritten when its text changes and closed once there is room again. One a
+      # person closed comes back only with new text, so nobody is told the same thing twice.
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="stable: sqd sync is about to refuse a new agent release"
+          body=$(cat "$RUNNER_TEMP/body.md")
+          gh issue list --state all --limit 50 --search "\"$title\" in:title" --json number,title,state,body \
+            --jq "map(select(.title == \"$title\"))" >"$RUNNER_TEMP/issues.json"
+          open=$(jq -r 'map(select(.state == "OPEN")) | .[0].number // empty' "$RUNNER_TEMP/issues.json")
+          # Issues that already say this: the open one, or without one any that was closed.
+          said=$(jq -r --arg body "$body" --arg open "$open" '[.[] | select($open == "" or .state == "OPEN")
+            | select((.body | gsub("\r"; "") | rtrimstr("\n")) == $body)] | length' "$RUNNER_TEMP/issues.json")
+          if [ -z "$body" ]; then
+            echo "the stable channel has room"
+            [ -z "$open" ] || gh issue close "$open" --comment "The stable channel has room again."
+          elif [ "$said" != 0 ]; then
+            echo "already said"
+          elif [ -n "$open" ]; then
+            gh issue edit "$open" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/body.md"
           fi
