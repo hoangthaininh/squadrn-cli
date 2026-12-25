@@ -60,9 +60,10 @@ func (c *Claude) Env(a profile.Account, _ profile.Workspace) []agent.EnvVar {
 	return vars
 }
 
-// LaunchArgs loads the workspace layer of settings for a session.
-func (c *Claude) LaunchArgs(_ profile.Account, w profile.Workspace) []string {
-	return []string{"--settings", agent.SettingsFile(c.dirs, w.Name)}
+// LaunchArgs loads the workspace layer of settings for a session, and the user's own MCP
+// servers in an account with own_mcp.
+func (c *Claude) LaunchArgs(a profile.Account, w profile.Workspace) []string {
+	return append(c.ownMCP(a), "--settings", agent.SettingsFile(c.dirs, w.Name))
 }
 
 func ptr(s string) *string { return &s }

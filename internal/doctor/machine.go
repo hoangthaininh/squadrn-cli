@@ -289,7 +289,7 @@ func (r *runner) instructions(scope string) []Check {
 		}
 		for _, name := range sortedKeys(r.d.Machine.Profile.Accounts) {
 			acct := r.d.Machine.Profile.Accounts[name]
-			if acct.Agent != profile.AgentClaude {
+			if acct.Agent != profile.AgentClaude || acct.OwnSetup {
 				continue
 			}
 			settings, err := readAccountSettings(agent.AccountDir(r.d.Dirs, acct))

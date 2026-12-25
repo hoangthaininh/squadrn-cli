@@ -139,7 +139,7 @@ func (d *decoder) account(name string, v any) (Account, bool) {
 	if !ok {
 		return Account{}, false
 	}
-	d.known(path, m, "agent", "plan", "auth", "secret", "identity")
+	d.known(path, m, "agent", "plan", "auth", "secret", "identity", "own_setup", "own_mcp")
 	a := Account{Name: name}
 
 	if s, ok := d.required(path, m, "agent"); ok {
@@ -195,6 +195,13 @@ func (d *decoder) account(name string, v any) (Account, bool) {
 			a.Identity = s
 		} else {
 			d.add(join(path, "identity"), msg.Text("profile.problem.email", nil))
+		}
+	}
+
+	a.OwnSetup, a.OwnMcp = d.boolean(path, m, "own_setup"), d.boolean(path, m, "own_mcp")
+	for key, set := range map[string]bool{"own_setup": a.OwnSetup, "own_mcp": a.OwnMcp} {
+		if set && a.Agent == AgentCodex {
+			d.add(join(path, key), msg.Text("profile.problem.claude_only", nil))
 		}
 	}
 	return a, true

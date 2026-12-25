@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/agent/claude"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
@@ -188,6 +189,7 @@ func (a *app) findAccount(cmd *cobra.Command, p *profile.Profile, name string) (
 type accountAddOptions struct {
 	auth, plan, secret string
 	dryRun, commit     bool
+	ownSetup           bool
 	guided             bool // init's guide asked already: show the table, do not ask again
 }
 
@@ -206,6 +208,7 @@ func (a *app) newAccountAddCmd() *cobra.Command {
 	f.StringVar(&o.auth, "auth", "", msg.Text("help.flag.auth", nil))
 	f.StringVar(&o.plan, "plan", "", msg.Text("help.flag.plan", nil))
 	f.StringVar(&o.secret, "secret", "", msg.Text("help.flag.secret", nil))
+	f.BoolVar(&o.ownSetup, "own-setup", false, msg.Text("help.flag.own_setup", nil))
 	f.BoolVar(&o.dryRun, "dry-run", false, msg.Text("help.flag.dry_run", nil))
 	f.BoolVar(&o.commit, "commit", false, msg.Text("help.flag.commit", nil))
 	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
@@ -286,6 +289,9 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 		return msg.IOError(msg.Text("io.create", nil), dir, err)
 	}
 	p.Line(msg.Text("account.added", map[string]string{"name": name}))
+	if parts := claude.OwnSetup(m.Host.Home); ag == profile.AgentClaude && !acct.OwnSetup && len(parts) > 0 {
+		p.Line(msg.Text("account.clean_start", map[string]string{"parts": strings.Join(parts, ", ")}))
+	}
 	// The order of the docs: accounts, then the workspaces that use them, sync, login.
 	return a.finishAppend(cmd.Context(), job, repo, o.commit, offer,
 		msg.Text("profile.commit_account", map[string]string{"name": name}),
@@ -295,7 +301,7 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 // accountFromFlags checks the flags of account add before anything is read or written, so a
 // mistyped flag is a usage error and never a problem of the profile.
 func accountFromFlags(cmd *cobra.Command, ag profile.Agent, name string, o accountAddOptions) (profile.Account, error) {
-	acct := profile.Account{Name: name, Agent: ag, Plan: o.plan, Auth: profile.Auth(o.auth), Secret: secret.Ref(o.secret)}
+	acct := profile.Account{Name: name, Agent: ag, Plan: o.plan, Auth: profile.Auth(o.auth), Secret: secret.Ref(o.secret), OwnSetup: o.ownSetup}
 	switch {
 	case !profile.ValidName(name):
 		return acct, usageWhy(cmd, msg.Text("usage.invalid_name", map[string]string{"name": name}), msg.Text("usage.why_name", nil))
@@ -309,6 +315,8 @@ func accountFromFlags(cmd *cobra.Command, ag profile.Agent, name string, o accou
 		return acct, usageWhy(cmd, msg.Text("usage.missing_secret", nil), msg.Text("usage.why_secret", nil))
 	case acct.Auth != profile.AuthAPIKey && o.secret != "":
 		return acct, usageWhy(cmd, msg.Text("usage.unexpected_secret", map[string]string{"auth": o.auth}), msg.Text("usage.why_secret", nil))
+	case o.ownSetup && ag != profile.AgentClaude:
+		return acct, usageWhy(cmd, msg.Text("usage.own_setup_agent", nil), msg.Text("usage.why_own_setup", nil))
 	case o.secret != "" && !acct.Secret.Valid():
 		return acct, usageWhy(cmd, msg.Text("usage.invalid_secret", map[string]string{"ref": o.secret}), msg.Text("usage.why_secret", nil))
 	}
@@ -345,7 +353,11 @@ func accountTable(acct profile.Account) string {
 	if acct.Secret != "" {
 		keys = append(keys, [2]string{"secret", string(acct.Secret)})
 	}
-	return tomlTable("account."+acct.Name, keys)
+	table := tomlTable("account."+acct.Name, keys)
+	if acct.OwnSetup {
+		table += "own_setup = true\n"
+	}
+	return table
 }
 
 // tomlTable writes a table of string keys with the = signs aligned.

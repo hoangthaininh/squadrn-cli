@@ -27,8 +27,8 @@ var denyRules = []string{"Read(.env*)", "Read(*.pem)", "Read(*.key)", "Bash(git 
 	"Bash(* internal secret-resolve *)"}
 
 // Plan returns what sync writes for a Claude account: the managed keys of its settings.json,
-// the Explore subagent of its plan, the ide link, and the workspace layer of every
-// workspace that uses it.
+// the Explore subagent of its plan, the ide link, with own_setup the links to the user's own
+// setup, and the workspace layer of every workspace that uses it.
 func (c *Claude) Plan(a profile.Account, p profile.Profile) []state.Change {
 	dir := agent.AccountDir(c.dirs, a)
 	changes := c.accountSettings(a, filepath.Join(dir, "settings.json"))
@@ -38,6 +38,7 @@ func (c *Claude) Plan(a profile.Account, p profile.Profile) []state.Change {
 		state.Change{Action: state.ActionCreate, Path: filepath.Join(dir, "ide"),
 			Symlink: filepath.Join(c.host.Home, ".claude", "ide"), Account: a.Name},
 	)
+	changes = append(changes, c.ownSetup(a)...)
 	names := make([]string, 0, len(p.Workspaces))
 	for name, w := range p.Workspaces {
 		if w.Claude == a.Name {
@@ -66,8 +67,10 @@ func (c *Claude) accountSettings(a profile.Account, path string) []state.Change 
 	}
 	add("permissions.disableBypassPermissionsMode", "disable")
 	add("sandbox.enabled", true)
-	for _, p := range c.excludes() {
-		add("claudeMdExcludes[]", p)
+	if !a.OwnSetup {
+		for _, p := range c.excludes() {
+			add("claudeMdExcludes[]", p)
+		}
 	}
 	add("processWrapper", c.processWrapper())
 	add("crossSessionInbound", "refuse")
@@ -122,7 +125,7 @@ type workspaceSettings struct {
 	Env                 map[string]string `json:"env,omitempty"`
 	Permissions         permissions       `json:"permissions"`
 	Sandbox             sandbox           `json:"sandbox"`
-	ClaudeMdExcludes    []string          `json:"claudeMdExcludes"`
+	ClaudeMdExcludes    []string          `json:"claudeMdExcludes,omitempty"`
 	CrossSessionInbound string            `json:"crossSessionInbound,omitempty"`
 }
 
@@ -157,6 +160,11 @@ func (c *Claude) workspaceLayer(a profile.Account, p profile.Profile, w profile.
 		},
 		Sandbox:          sandbox{Enabled: true},
 		ClaudeMdExcludes: c.excludes(),
+	}
+	for _, name := range w.ClaudePool {
+		if p.Accounts[name].OwnSetup {
+			s.ClaudeMdExcludes = nil // each other account of the pool still has them in its own file
+		}
 	}
 	if s.Model == "" && cfg.Tier != "" {
 		s.Model = p.TierModel(a, cfg.Tier)

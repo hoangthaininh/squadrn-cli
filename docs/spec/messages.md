@@ -246,6 +246,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `doctor.version_accepted` | `version {version} (tested up to {max}, accepted below {ceiling})` | Dòng `info` khi phiên bản mới hơn khoảng kiểm thử nhưng dưới `ceiling` (ADR-0032) |
 | `doctor.codex_hooks` | `hooks not reviewed yet, so codex skips them: start codex as {account} and run /hooks` | Dòng `info` khi hook của squadrn trong account Codex chưa được duyệt (ADR-0072) |
 | `sync.codex_hooks` | `Codex runs squadrn's hooks once you review them: start codex as {account} and run /hooks.` | `sync` vừa ghi hook của một account Codex mà người dùng chưa duyệt (ADR-0072) |
+| `init.sandbox_blocked` | `this Linux does not let Claude Code's sandbox start, so shell commands may fail; see {help}` | Cảnh báo của `init` khi chạy thử sandbox bị từ chối (ADR-0074) |
+| `account.clean_start` | `It starts clean: your {parts} and MCP servers stay out; own_setup and own_mcp bring them in.` | `account add` khi `~/.claude` có thứ mà account mới không thấy (ADR-0076) |
+| `guide.own_setup` | `Use your own {parts} from ~/.claude in it (not for a client's account)?` | Câu hỏi của `init` khi thêm account đầu tiên, mặc định là không (ADR-0076) |
 | `doctor.account` | `account {account}, signed in with {method}` | Dòng `ok` của account |
 | `doctor.plugin.ok` | `squadrn-core {version} loaded, hooks point to {path}` | Dòng `ok` của plugin lõi |
 | `doctor.org` | `workspace {workspace} runs on an account of {org}` | Dòng `info` khi tổ chức khác `client` |

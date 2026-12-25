@@ -45,7 +45,7 @@ type Machine struct {
 	Profile *profile.Profile
 	Dirs    xdg.Dirs
 	Version string     // names the core plugin folder
-	Host    agent.Host // what Detect, Plan, Login and Status need; the shim leaves it empty
+	Host    agent.Host // what Detect, Plan, Login and Status need; the shim has only Home
 	// Selection is the account sqd use picked per workspace and agent on this machine.
 	Selection state.Selection
 	// Readings and Now are what pick = "least-used" ranks a pool by, read once at load so
@@ -193,7 +193,7 @@ func Load(dirs xdg.Dirs, home string, getenv func(string) string, version string
 	if err != nil {
 		return Machine{}, err
 	}
-	return withSelection(Machine{Profile: p, Dirs: dirs, Version: version})
+	return withSelection(Machine{Profile: p, Dirs: dirs, Version: version, Host: agent.Host{Home: home}})
 }
 
 // withSelection reads the accounts picked with sqd use on this machine into m.
@@ -217,5 +217,5 @@ func LoadFolder(dirs xdg.Dirs, home string, getenv func(string) string, version 
 	if err != nil {
 		return Machine{}, err
 	}
-	return withSelection(Machine{Profile: p, Dirs: dirs, Version: version})
+	return withSelection(Machine{Profile: p, Dirs: dirs, Version: version, Host: agent.Host{Home: home}})
 }

@@ -274,3 +274,24 @@ func TestWorkspaceAdd_AsksForTheAccount(t *testing.T) {
 		t.Errorf("want beta in the table:\n%s", out)
 	}
 }
+
+// With skills of one's own in ~/.claude the guide asks whether the account may use them.
+func TestInitGuide_OwnSetup(t *testing.T) {
+	for answer, want := range map[string]bool{"y": true, "": false} {
+		env := newMachine(t, filepath.Join(t.TempDir(), "app"))
+		if err := os.MkdirAll(filepath.Join(env["HOME"], ".claude", "skills", "mine"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		out, errOut := onTerminal(t, env, []string{
+			"n", "n", // no shell lines
+			"y", "", answer, // an account, named personal, with or without the setup
+			"n", // no workspace
+		}, "init", "--template")
+		if !strings.Contains(errOut, "Use your own skills from ~/.claude in it") {
+			t.Errorf("not asked:\n%s", errOut)
+		}
+		if got := strings.Contains(out, "own_setup = true"); got != want {
+			t.Errorf("answer %q: own_setup %v, want %v:\n%s", answer, got, want, out)
+		}
+	}
+}

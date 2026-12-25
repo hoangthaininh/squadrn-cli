@@ -128,6 +128,13 @@ or `CODEX_HOME`, so its sign-in, history and settings stay apart from the others
 | `plan` | Claude: optional, one of `pro`, `max`, `ultra`, `team`, `enterprise` or `api`; `api` is a Claude Console account. Without it, the tiers run `haiku`, `sonnet` and `opus`. Codex: optional free text, for your own notes. |
 | `secret` | Required with `auth = "api-key"` and not allowed otherwise. A [secret reference](#secret-references). |
 | `identity` | Optional. The email the agent must report after sign-in; `sqd account login` and `sqd doctor` check it. |
+| `own_setup` | Claude, optional: `true` links your own skills, subagents, commands, output styles, rules and `CLAUDE.md` from `~/.claude` into the account. |
+| `own_mcp` | Claude, optional: `true` loads the MCP servers you added with `claude mcp add --scope user`. |
+
+An account starts clean, so that nothing of yours reaches a client's organization. Set the last two only for an
+account of your own. `settings.json`, hooks and plugins of `~/.claude` are not shared: set them up in the account.
+Add a server before you set `own_mcp`; Claude Code does not start when there never was one. Machines that share the
+profile need squadrn 0.8.0 or later for these keys.
 
 How each kind signs in:
 

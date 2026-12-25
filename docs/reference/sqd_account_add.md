@@ -21,6 +21,7 @@ Flags:
       --commit        Commit the change to the profile and approve it
       --dry-run       Show changes without making them
       --json          Print one JSON object for scripts
+      --own-setup     Use your own skills and CLAUDE.md of ~/.claude there
       --plan plan     Claude plan: pro, max, ultra, team, enterprise, api
   -q, --quiet         Print only errors
       --secret ref    Secret ref of the API key, such as pass:openai/acme-ci

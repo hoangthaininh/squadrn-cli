@@ -138,6 +138,11 @@ func ruleCases() []ruleCase {
 		{"account.identity", "no domain", with(codexAccount + `identity = "dev"`), []Problem{problem("account.x-codex.identity", "profile.problem.email", nil)}},
 		{"account.identity", "no dot", with(codexAccount + `identity = "dev@acme"`), []Problem{problem("account.x-codex.identity", "profile.problem.email", nil)}},
 		{"account.identity", "space", with(codexAccount + `identity = "d v@acme.com"`), []Problem{problem("account.x-codex.identity", "profile.problem.email", nil)}},
+		{"account.own", "claude", with("[account.mine]\nagent = \"claude\"\nauth = \"subscription\"\nown_setup = true\nown_mcp = true"), nil},
+		{"account.own", "false on codex", with(codexAccount + "own_setup = false"), nil},
+		{"account.own", "setup on codex", with(codexAccount + "own_setup = true"), []Problem{problem("account.x-codex.own_setup", "profile.problem.claude_only", nil)}},
+		{"account.own", "mcp on codex", with(codexAccount + "own_mcp = true"), []Problem{problem("account.x-codex.own_mcp", "profile.problem.claude_only", nil)}},
+		{"account.own", "string instead of bool", with("[account.mine]\nagent = \"claude\"\nauth = \"subscription\"\nown_setup = \"yes\""), []Problem{problem("account.mine.own_setup", "profile.problem.not_bool", nil)}},
 
 		{"account.tier", "plan with its tier table", base, nil},
 		{"account.tier", "plan without tier table", with("[account.me-claude]\nagent = \"claude\"\nplan = \"max\"\nauth = \"subscription\""), []Problem{problem("account.me-claude.plan", "profile.problem.no_tier", map[string]string{"plan": "max"})}},
