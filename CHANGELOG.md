@@ -43,7 +43,7 @@ breaking changes.
   and asks before it changes a file. `--yes` alone still only approves (ADR 0070).
 - `guard-bash` no longer stops `cat .env.example`, `cp .env.example .env` or deleting your own remote branch. It now
   stops `rm -rf .git`, `rm -rf ..`, reading a private SSH key or a saved sign-in, and `terraform destroy` and
-  its like (ADR 0075).
+  its like, also as `npx cdk destroy` or `terragrunt run-all destroy` (ADR 0075).
 
 ### Fixed
 
@@ -53,6 +53,14 @@ breaking changes.
 - Once Codex had written into an account's `config.toml`, as it does when you trust a folder, `sqd sync` no longer
   updated that file, so a new model in `[tier.codex]` never reached Codex. sync now changes only its own
   keys there and leaves the rest as it is (ADR 0071).
+- `sqd sync` writes an account's `settings.json` or `hooks.json` again when the file or the whole account folder is
+  gone. It used to leave the account without its rules, and doctor kept asking for the sync (ADR 0077).
+- In a shell opened from a session, `sqd use` and `sqd which` say that the session's account stays in use there
+  (ADR 0077).
+- The command suggested after a typo corrects the right word when it stands twice, and never carries `--yes` over to
+  the removal of another account (ADR 0077).
+- `sqd usage` and `pick = "least-used"` no longer lose a limit that one session hits while another one draws its
+  status line.
 
 ## [0.7.1] - 2026-12-25
 

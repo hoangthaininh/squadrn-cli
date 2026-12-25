@@ -32,7 +32,7 @@ func (a *app) runWorkspaceRemove(cmd *cobra.Command, name string, o removeOption
 		return err
 	}
 	if _, ok := m.Profile.Workspaces[name]; !ok {
-		return unknownWorkspace(cmd, m.Profile, name)
+		return a.unknownWorkspace(cmd, m.Profile, name)
 	}
 	path, err := a.profilePath()
 	if err != nil {

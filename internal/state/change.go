@@ -40,6 +40,9 @@ type Change struct {
 	// lacks it, and a value the user set or changed is left alone without a notice, such as
 	// their own statusLine.
 	Preserve bool
+	// Yield, on a symlink, leaves what is at Path when squadrn did not put it there, with a
+	// notice, instead of replacing it with a backup.
+	Yield bool
 	// Do applies a change to a path squadrn alone owns, outside the manifest and the
 	// journal, such as the core plugin folder or a shim link. It must be atomic on its own,
 	// so a crash leaves the old state or the new one, and the next plan repeats it.

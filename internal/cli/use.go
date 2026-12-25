@@ -43,7 +43,7 @@ func (a *app) newUseCmd() *cobra.Command {
 			}
 			if o.agent != "" {
 				if err := checkAgent(cmd, o.agent); err != nil {
-					return err
+					return inFlag(err, "--agent")
 				}
 			}
 			if o.next && len(args) == 1 {
@@ -94,6 +94,9 @@ func (a *app) here() (workspace.Machine, profile.Workspace, error) {
 	}
 	cwd, _ := os.Getwd()
 	ws, ok := m.Resolve(cwd)
+	if cwd == "" {
+		cwd = a.getenv("PWD") // a deleted folder has no other name
+	}
 	if !ok {
 		return m, ws, msg.New("workspace.not_found", map[string]string{"dir": xdg.Abbreviate(cwd, a.getenv("HOME"))})
 	}
@@ -152,11 +155,20 @@ func (a *app) runUse(o useOptions) error {
 	if a.json {
 		return p.JSON(a.command, map[string]any{"workspace": ws.Name, "accounts": list}, nil)
 	}
+	if len(table) == 0 { // --agent names one the workspace does not allow
+		p.Line(msg.Text("use.not_allowed", map[string]string{"workspace": ws.Name, "agent": o.agent}))
+		return nil
+	}
 	p.Line(msg.Text("use.heading", map[string]string{"workspace": ws.Name}))
 	p.Table([]string{
 		msg.Text("field.agent", nil), msg.Text("field.account_upper", nil), msg.Text("field.five_hour", nil),
 		msg.Text("field.seven_day", nil), msg.Text("field.use_state", nil),
 	}, table)
+	for _, ag := range useAgents(o) {
+		if inUse, ok := m.Account(ws, ag); ok {
+			a.warnInSession(m, ws, ag, inUse.Name)
+		}
+	}
 	return nil
 }
 
@@ -171,6 +183,19 @@ func useState(inUse, dflt bool) string {
 		return msg.Text("use.state.default", nil)
 	}
 	return msg.Text("field.none", nil)
+}
+
+// warnInSession says, in a shell opened from a session, that an agent started there keeps the
+// account of that session: the shim picks once per chain of programs (ADR 0018). account is the
+// one a new terminal gets.
+func (a *app) warnInSession(m workspace.Machine, ws profile.Workspace, ag profile.Agent, account any) {
+	name, _ := account.(string)
+	inherited := a.getenv(agent.AccountVar(ag))
+	if name == "" || inherited == "" || a.getenv("SQUADRN_SHIM_DEPTH") == "" || a.getenv("SQUADRN_WORKSPACE") != ws.Name ||
+		filepath.Clean(inherited) == agent.AccountDir(m.Dirs, profile.Account{Name: name, Agent: ag}) {
+		return
+	}
+	a.printer().WarnLine(msg.Text("use.in_session", map[string]string{"agent": string(ag), "account": name}))
 }
 
 // changeSelection applies change to the selection of this machine under the state lock, so
@@ -217,6 +242,12 @@ func (a *app) resetUse(m workspace.Machine, ws profile.Workspace, o useOptions) 
 	}
 	if a.json {
 		return p.JSON(a.command, map[string]any{"workspace": ws.Name, "accounts": accounts}, nil)
+	}
+	if len(accounts) == 0 {
+		p.Line(msg.Text("use.not_allowed", map[string]string{"workspace": ws.Name, "agent": o.agent}))
+	}
+	for _, ag := range agents {
+		a.warnInSession(m, ws, ag, accounts[string(ag)])
 	}
 	return nil
 }
@@ -326,6 +357,9 @@ func (a *app) switchTo(cmd *cobra.Command, m workspace.Machine, ws profile.Works
 			p.Line(msg.Text("use.until_limit", map[string]string{"account": name}))
 		}
 	}
+	if !o.resume {
+		a.warnInSession(m, ws, ag, name)
+	}
 	if limit, ok := limitCell(reading, now); ok {
 		p.WarnLine(msg.Text("use.limited", map[string]string{"account": name, "limit": limit}))
 	}
@@ -394,6 +428,8 @@ func notInPool(cmd *cobra.Command, m workspace.Machine, ws profile.Workspace, na
 		if s := nearest(name, ws.AccountNames()); s != "" {
 			return suggest(cmd, detail, name, s)
 		}
+		detail = msg.Text("usage.unknown_account", map[string]string{"name": name})
+		return unknownName(cmd, detail, name, nil, msg.Text("usage.why_account", nil), "sqd account list")
 	}
 	return msg.New("usage.invalid", map[string]string{
 		"detail":  detail,

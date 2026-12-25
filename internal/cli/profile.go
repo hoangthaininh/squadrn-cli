@@ -196,6 +196,10 @@ func (a *app) pullProfile(ctx context.Context, dryRun bool) (bool, error) {
 		return false, a.pullResult(target, nil, false, dryRun)
 	}
 	if err := checkCommit(ctx, r, target, commits); err != nil {
+		var invalid *profile.ValidationError
+		if target != head && errors.As(err, &invalid) {
+			p.WarnLine(msg.Text("profile.incoming_invalid", map[string]string{"commit": target[:12]}))
+		}
 		return false, err
 	}
 	if err := a.showPull(ctx, r.dir, base, target, commits); err != nil {

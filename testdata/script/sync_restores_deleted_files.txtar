@@ -1,0 +1,28 @@
+# A file or a whole account folder that is gone is written again by sync, as every error that
+# sends the user to sqd sync promises. A key the user took out of a file still stays out.
+fresh
+env A=$HOME/.local/share/squadrn/accounts
+exec sqd account add claude work --yes
+exec sqd account add codex cx --yes
+mkdir $HOME/code/a
+exec sqd workspace add aa --dir $HOME/code/a --claude work --codex cx --yes
+exec sqd sync --yes
+cp $A/claude/work/settings.json settings.before
+cp $A/codex/cx/hooks.json hooks.before
+
+rm $A/claude/work/settings.json $A/codex/cx/hooks.json
+exec sqd sync --yes
+! stderr 'left as is'
+cmp $A/claude/work/settings.json settings.before
+cmp $A/codex/cx/hooks.json hooks.before
+
+exec rm -r $A/claude/work
+exec sqd sync --yes
+cmp $A/claude/work/settings.json settings.before
+exec sqd sync --yes
+stdout '^Nothing to change\.$'
+
+exec sh -c 'grep -v disableDeepLinkRegistration $A/claude/work/settings.json > s.json; cp s.json $A/claude/work/settings.json'
+exec sqd sync --yes
+stderr 'left as is'
+! grep disableDeepLinkRegistration $A/claude/work/settings.json

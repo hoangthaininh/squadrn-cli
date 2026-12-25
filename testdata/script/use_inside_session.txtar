@@ -1,0 +1,32 @@
+# A shell opened from a session keeps that session's account, so sqd use and sqd which say so
+# there instead of promising the new one.
+machine
+cp $WORK/pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+env A=$HOME/.local/share/squadrn/accounts/claude
+mkdir $A/spare-claude
+cd $HOME/work/acme/api
+exec sqd use spare-claude
+! stderr 'keeps the session'
+exec sqd use --reset
+env SQUADRN_SHIM_DEPTH=1 SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$A/acme-claude
+exec sqd use spare-claude
+stderr 'claude keeps the session.s account in this shell; a new terminal uses spare-claude\.$'
+exec sqd use
+stderr 'a new terminal uses spare-claude\.$'
+exec sqd which claude
+stderr 'a new terminal uses spare-claude\.$'
+exec sqd use --reset
+! stderr 'keeps the session'
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "spare-claude"]
+pick   = "least-used"

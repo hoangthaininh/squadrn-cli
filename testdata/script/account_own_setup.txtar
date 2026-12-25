@@ -27,13 +27,36 @@ stdout '^Nothing to change\.$'
 exec sh -c 'sqd doctor || true'
 ! stdout 'not_excluded'
 
-# A folder the account has already is the account's; taken out again, the links go and the
-# user's own files stay.
+# What the account has already of the same name is the account's: it stays, and sync says so.
+rm $A/mine/CLAUDE.md $A/mine/agents/rev.md
+cp own.md $A/mine/CLAUDE.md
+cp own.md $A/mine/agents/rev.md
+exec sqd sync --yes
+stderr 'mine/CLAUDE\.md'
+stderr 'mine/agents/rev\.md'
+exec sh -c 'cat $A/mine/CLAUDE.md $A/mine/agents/rev.md'
+stdout '^the account.s own\nthe account.s own$'
+rm $A/mine/CLAUDE.md $A/mine/agents/rev.md
+exec sqd sync --yes
+exec readlink $A/mine/CLAUDE.md
+
+# own_mcp works outside every workspace too, where there is no layer of settings.
+exec sh -c 'sed "s/^own_setup.*/&\nown_mcp = true/" $P > p.toml; cp p.toml $P; echo {} > $HOME/.claude.json; mkdir -p $HOME/elsewhere'
+exec sqd sync --yes
+cd $HOME/elsewhere
+exec sqd run --account mine claude -- hi
+stdout '--mcp-config=.*/\.claude\.json --setting-sources user hi'
+! stdout '--settings '
+cd $WORK
+
+# Taken out again, the links go and the user's own files stay.
 exec sh -c 'sed "/^own_setup/d" $P > p.toml; cp p.toml $P'
 exec sqd sync --yes
 ! exists $A/mine/skills
 grep claudeMdExcludes $A/mine/settings.json
 exists $HOME/.claude/skills/mine/SKILL.md $HOME/.claude/agents/rev.md $HOME/.claude/CLAUDE.md
 
+-- own.md --
+the account's own
 -- skill.md --
 mine

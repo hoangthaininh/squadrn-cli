@@ -31,10 +31,6 @@ func trackSession(in Input, ag profile.Agent, getenv func(string) string) Result
 		return Result{Exit: ExitAllow} // a session squadrn did not start
 	}
 	store := session.NewStore(dirs.State)
-	old, stored, err := store.Load(in.SessionID)
-	if err != nil {
-		return Result{Exit: ExitAllow}
-	}
 	base := session.Session{
 		ID: in.SessionID, Agent: string(ag), Workspace: getenv("SQUADRN_WORKSPACE"),
 		Account: account, Cwd: in.Cwd, Transcript: in.TranscriptPath,
@@ -45,8 +41,9 @@ func trackSession(in Input, ag profile.Agent, getenv func(string) string) Result
 		// Codex does not say when a tool ran in a subagent, so there it may always have.
 		Subagent: in.AgentID != "" || ag == profile.AgentCodex,
 	}
-	if sess, write := session.Apply(old, stored, base, ev, now()); write {
-		_ = store.Save(sess) // a record for sqd ps; never worth failing a session over
-	}
+	// A record for sqd ps; never worth failing a session over.
+	_ = store.Update(in.SessionID, func(old session.Session, stored bool) (session.Session, bool) {
+		return session.Apply(old, stored, base, ev, now())
+	})
 	return Result{Exit: ExitAllow}
 }

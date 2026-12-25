@@ -88,7 +88,7 @@ func (a *app) checkAccount(cmd *cobra.Command, agentName, name string) error {
 	acct, ok := m.Profile.Accounts[name]
 	if !ok {
 		detail := msg.Text("usage.unknown_account", map[string]string{"name": name})
-		return unknownName(cmd, detail, name, accountNames(m.Profile, profile.Agent(agentName)), msg.Text("usage.why_account", nil), "sqd account list")
+		return inFlag(unknownName(cmd, detail, name, accountNames(m.Profile, profile.Agent(agentName)), msg.Text("usage.why_account", nil), "sqd account list"), "--account")
 	}
 	if string(acct.Agent) != agentName {
 		return usageWhy(cmd, msg.Text("usage.wrong_agent_account", map[string]string{"name": name, "agent": string(acct.Agent)}), msg.Text("usage.why_account", nil))
@@ -106,11 +106,15 @@ func accountNames(p *profile.Profile, a profile.Agent) []string {
 	return names
 }
 
-// nearest is the name closest to name within two edits, or "".
+// nearest is the name closest to name within two edits, or "". It shares a letter with name at
+// least: ab is no typo of xy.
 func nearest(name string, names []string) string {
 	best, bestDist := "", 3
 	for _, n := range names {
 		d := levenshtein(name, n)
+		if d >= len([]rune(name)) {
+			continue
+		}
 		if d < bestDist || (d == bestDist && n < best) {
 			best, bestDist = n, d
 		}

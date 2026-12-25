@@ -1,0 +1,35 @@
+# What a mistyped or not yet synced name is answered with, when there are several accounts.
+fresh
+exec sqd sync --yes
+exec sqd account add claude beta-claude --yes
+exec sqd account add claude beta-claude-2 --yes
+mkdir $HOME/code/beta $HOME/code/b
+exec sqd workspace add beta --dir $HOME/code/beta --claude beta-claude --yes
+
+# In the profile, not applied yet.
+! exec sqd workspace show beta
+stderr '^error: workspace "beta" is in the profile, but not in use on this machine yet$'
+stderr 'Run: sqd sync$'
+exec sqd sync --yes
+exec sqd workspace show beta
+
+# The same word twice: the flag's value is the one corrected.
+! exec sqd workspace add beta-claud --dir $HOME/code/b --claude beta-claud
+stderr 'Run: sqd workspace add beta-claud --dir \S+ --claude beta-claude$'
+! exec sqd run claude --account beta-claud -- beta-claud
+stderr 'Run: sqd run claude --account beta-claude -- beta-claud$'
+
+# A guess at what to delete does not carry --yes.
+exec sqd account remove beta-claude-2 --yes
+! exec sqd account remove beta-claude-2 --yes
+stderr 'Run: sqd account remove beta-claude$'
+
+# No account of that name anywhere, and no pool of that agent.
+cd $HOME/code/beta
+! exec sqd use nosuch
+stderr '^error: unknown account "nosuch"$'
+stderr 'Run: sqd account list$'
+exec sqd use --agent codex
+stdout '^Workspace beta has no codex account\.$'
+exec sqd use --reset --agent codex
+stdout '^Workspace beta has no codex account\.$'

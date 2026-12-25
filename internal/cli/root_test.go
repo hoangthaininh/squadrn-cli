@@ -326,3 +326,30 @@ func TestHelp_FitsEightyColumns(t *testing.T) {
 	}
 	walk(a.newRootCmd())
 }
+
+// The suggested command corrects the word the error is about, wherever else it stands.
+func TestCorrect_TheWordMeant(t *testing.T) {
+	for _, tt := range []struct{ line, command, wrong, right, flag, want string }{
+		{"use claud", "use", "claud", "claude1", "", "use claude1"},
+		{"use --agent=claude claude", "use", "claude", "claude1", "", "use --agent=claude claude1"},
+		{"use --agent claude --continue claude", "use", "claude", "claude1", "", "use --agent claude --continue claude1"},
+		{"use claud --agent claud", "use", "claud", "claude", "--agent", "use claud --agent claude"},
+		{"use claud --agent=claud", "use", "claud", "claude", "--agent", "use claud --agent=claude"},
+		{"use use", "use", "use", "used", "", "use used"},
+		{"--color never use claud", "use", "claud", "claude1", "", "--color never use claude1"},
+		{"workspace add ab --claude ab", "workspace add", "ab", "abc", "--claude", "workspace add ab --claude abc"},
+		{"run claude --account claude -- claude", "run", "claude", "claude1", "--account", "run claude --account claude1 -- claude"},
+		{"wokspace add wokspace", "", "wokspace", "workspace", "", "workspace add wokspace"},
+		{"account remove a2 --yes=true -y", "account remove", "a2", "a1", "", "account remove a1"},
+		{"account remove a2 --ye", "account remove", "--ye", "--yes", "", "account remove a2 --yes"},
+		{"account add claude x --auth=api-ky", "account add", "api-ky", "api-key", "--auth", "account add claude x --auth=api-key"},
+	} {
+		a := &app{getenv: func(string) string { return "" }, args: strings.Fields(tt.line)}
+		a.cmd, _, _ = a.newRootCmd().Find(strings.Fields(tt.command))
+		e := msg.New("usage.invalid", map[string]string{"command": tt.command, "wrong": tt.wrong, "suggestion": tt.right, "wrong_flag": tt.flag})
+		a.correct(e)
+		if got := e.Args["fix"]; got != "sqd "+tt.want {
+			t.Errorf("%s: %q, want %q", tt.line, got, "sqd "+tt.want)
+		}
+	}
+}

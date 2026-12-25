@@ -35,7 +35,8 @@ type app struct {
 	yes, quiet            bool   // --yes and --quiet, on the commands that have them
 	command               string // command path after "sqd", known once flags are parsed
 	args                  []string
-	helpErr               error // an unknown command named with --help, reported instead of the help
+	cmd                   *cobra.Command // the command run, known once it returned
+	helpErr               error          // an unknown command named with --help, reported instead of the help
 	p                     *ui.Printer
 	isTerminal            func(*os.File) bool // nil: the real check; tests answer questions through it
 	newShell              bool                // init added a shell line; its guide says to open a new shell
@@ -110,7 +111,7 @@ func Execute(args []string, stdin, stdout, stderr *os.File, getenv func(string) 
 	writes := state.Writes()
 	cmd, err := root.ExecuteC()
 	if cmd != nil && cmd.Name() != cobra.ShellCompRequestCmd {
-		a.command = commandPath(cmd) // also for errors raised before any run hook
+		a.cmd, a.command = cmd, commandPath(cmd) // also for errors raised before any run hook
 	}
 	if err == nil {
 		err = a.helpErr
@@ -236,25 +237,76 @@ func (a *app) correct(e *msg.Error) {
 	if e.Code != "usage.invalid" || wrong == "" || right == "" || e.Args["fix"] != "" {
 		return
 	}
-	words := make([]string, 0, len(a.args)+1)
-	words = append(words, "sqd")
-	found := false
-	for _, arg := range a.args {
-		if !found {
-			switch {
-			case arg == wrong:
-				arg, found = right, true
-			case strings.HasPrefix(wrong, "-") && strings.HasPrefix(arg, wrong+"="):
-				arg, found = right+strings.TrimPrefix(arg, wrong), true
-			case !strings.HasPrefix(wrong, "-") && strings.HasPrefix(arg, "--") && strings.HasSuffix(arg, "="+wrong):
-				arg, found = strings.TrimSuffix(arg, wrong)+right, true
+	// The word may stand more than once: as the command, as a name, as the value of a flag. The
+	// flag's own is meant when the error is about a flag, else the first that is none of the
+	// others; failing that, the first at all.
+	flag, path := e.Args["wrong_flag"], strings.Fields(e.Args["command"])
+	best, bestRank, word := -1, 3, ""
+	for i, arg := range a.args {
+		if len(path) > 0 && arg == path[0] {
+			path = path[1:]
+			continue // the command itself, which was right
+		}
+		fixed, valueOf := "", ""
+		switch {
+		case arg == wrong:
+			fixed = right
+			if i > 0 && a.takesValue(a.args[i-1]) {
+				valueOf = a.args[i-1]
 			}
+		case strings.HasPrefix(wrong, "-") && strings.HasPrefix(arg, wrong+"="):
+			fixed = right + strings.TrimPrefix(arg, wrong)
+		case !strings.HasPrefix(wrong, "-") && strings.HasPrefix(arg, "--") && strings.HasSuffix(arg, "="+wrong):
+			fixed = strings.TrimSuffix(arg, wrong) + right
+			valueOf = strings.TrimSuffix(arg, "="+wrong)
+		default:
+			continue
+		}
+		rank := 2
+		if valueOf == flag {
+			rank = 1
+		}
+		if rank < bestRank {
+			best, bestRank, word = i, rank, fixed
+		}
+	}
+	if best < 0 {
+		return
+	}
+	removes := slices.Contains([]string{"account remove", "workspace remove", "account purge"}, e.Args["command"]) && !strings.HasPrefix(wrong, "-")
+	words := []string{"sqd"}
+	for i, arg := range a.args {
+		if i == best {
+			arg = word
+		}
+		// A guess at what to delete is confirmed, whatever was typed.
+		if removes && (arg == "-y" || arg == "--yes" || strings.HasPrefix(arg, "--yes=")) {
+			continue
 		}
 		words = append(words, shellWord(arg))
 	}
-	if found {
-		e.Args["fix"] = strings.Join(words, " ")
+	e.Args["fix"] = strings.Join(words, " ")
+}
+
+// takesValue reports whether arg is a flag of the command run whose value is the next word.
+func (a *app) takesValue(arg string) bool {
+	if a.cmd == nil || !strings.HasPrefix(arg, "-") || strings.Contains(arg, "=") {
+		return false
 	}
+	f := a.cmd.Flags().Lookup(strings.TrimPrefix(arg, "--"))
+	if !strings.HasPrefix(arg, "--") && len(arg) == 2 {
+		f = a.cmd.Flags().ShorthandLookup(arg[1:])
+	}
+	return f != nil && f.NoOptDefVal == ""
+}
+
+// inFlag tells correct that err is about the value of flag, such as "--claude".
+func inFlag(err error, flag string) error {
+	var e *msg.Error
+	if errors.As(err, &e) && e.Args["wrong"] != "" {
+		e.Args["wrong_flag"] = flag
+	}
+	return err
 }
 
 // withProblems returns a profile.invalid error with the problems of the profile attached, so
@@ -532,7 +584,7 @@ func unknownName(cmd *cobra.Command, detail, name string, names []string, why, l
 func unknownValue(cmd *cobra.Command, flag, value string, values []string, why string) error {
 	detail := msg.Text("usage.invalid_value", map[string]string{"value": value, "flag": flag})
 	if s := nearest(value, values); s != "" {
-		return suggest(cmd, detail, value, s)
+		return inFlag(suggest(cmd, detail, value, s), flag)
 	}
 	return usageWhy(cmd, detail, why)
 }

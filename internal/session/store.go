@@ -65,6 +65,31 @@ func (s Store) Load(id string) (Session, bool, error) {
 	return out, true, nil
 }
 
+// lockWait is how long Update waits for the hooks of other sessions, which hold the lock for
+// one small write each.
+const lockWait = 2 * time.Second
+
+// Update changes the stored session id with change, which returns the new one and whether to
+// write it. Hooks of one session may run side by side, as Codex's do, so it holds a lock: a
+// late one must not write over what it did not see. Without the lock in time it goes on, since a
+// session's hook never fails over a record.
+func (s Store) Update(id string, change func(old Session, stored bool) (Session, bool)) error {
+	if !ValidID(id) {
+		return nil
+	}
+	if release, err := state.Lock(s.dir, lockWait); err == nil {
+		defer release()
+	}
+	old, stored, err := s.Load(id)
+	if err != nil {
+		return err
+	}
+	if sess, write := change(old, stored); write {
+		return s.Save(sess)
+	}
+	return nil
+}
+
 // Save writes sess as its file.
 func (s Store) Save(sess Session) error {
 	if !ValidID(sess.ID) {

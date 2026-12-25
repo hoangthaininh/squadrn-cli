@@ -62,7 +62,7 @@ func (a *app) runDoctor(cmd *cobra.Command, only string, report bool) error {
 		d.ProfileErr = err
 	} else {
 		if _, ok := m.Profile.Workspaces[only]; only != "" && !ok {
-			return unknownWorkspace(cmd, m.Profile, only)
+			return a.unknownWorkspace(cmd, m.Profile, only)
 		}
 		// Without its own binary the account checks cannot run; the rest still can.
 		if m.Host, err = a.host(home, dirs); err != nil {

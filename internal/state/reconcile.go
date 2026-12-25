@@ -143,6 +143,9 @@ func (r *reconciler) link(c Change) error {
 		return nil
 	case cur.link && cur.target == c.Symlink:
 		return nil
+	case c.Yield && cur.hash() != r.m.entry(c.Path).After:
+		r.keep(c.Path, "")
+		return nil
 	default:
 		if cur.hash() != r.m.entry(c.Path).After {
 			r.notices = append(r.notices, Notice{Path: c.Path, Replaced: true})
@@ -201,6 +204,7 @@ func (r *reconciler) keys(path string, desired []Change) error {
 		after := hashOf(value)
 		st := doc.state(name)
 		e, managed := r.m.keyEntry(path, name)
+		managed = managed && cur.exists // a file that is gone is written anew (ADR 0077)
 		switch {
 		case c.Preserve && !offered(managed, st, e):
 			// a key squadrn only offers, which the user set, changed or removed: theirs, quietly

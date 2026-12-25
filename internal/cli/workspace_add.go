@@ -144,7 +144,7 @@ func workspaceAccount(cmd *cobra.Command, prof *profile.Profile, ag profile.Agen
 	acct, ok := prof.Accounts[name]
 	if !ok {
 		detail := msg.Text("usage.unknown_account", map[string]string{"name": name})
-		return unknownName(cmd, detail, name, accountNames(prof, ag), msg.Text("usage.why_account", nil), "sqd account list")
+		return inFlag(unknownName(cmd, detail, name, accountNames(prof, ag), msg.Text("usage.why_account", nil), "sqd account list"), "--"+string(ag))
 	}
 	if acct.Agent != ag {
 		return usageWhy(cmd, msg.Text("usage.wrong_agent_account", map[string]string{"name": name, "agent": string(acct.Agent)}), msg.Text("usage.why_wrong_agent", nil))
