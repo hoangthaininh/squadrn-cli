@@ -59,6 +59,7 @@ breaking changes.
 
 - Accepts Codex below 0.185.0, up from 0.182.0, so `sqd sync` does not stop on the next Codex
   releases.
+- Tested with Claude Code 2.1.358.
 
 ## [0.6.0] - 2026-12-25
 
@@ -80,10 +81,6 @@ breaking changes.
   still installs any version (ADR 0059).
 - `sqd version` prints the update command of both channels for a squadrn from the install script. It
   gave only the stable one, which took users of the latest channel back.
-
-### Compatibility
-
-- Tested with Claude Code 2.1.358.
 
 ## [0.5.0] - 2026-12-24
 
