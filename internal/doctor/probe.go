@@ -23,6 +23,7 @@ type probes struct {
 	approval result[*msg.Error]
 	installs map[profile.Agent]*result[agent.Install]
 	accounts map[string]*accountProbe
+	sandbox  string // the docs page about a Linux sandbox that cannot start; "" when it can
 }
 
 type result[T any] struct {
@@ -84,6 +85,11 @@ func (r *runner) probe() *probes {
 		res := &result[agent.Install]{}
 		p.installs[profile.Agent(ad.Name())] = res
 		r.spawn(func(ctx context.Context) { res.value, res.err = ad.Detect(ctx) })
+	}
+	if r.d.GOOS == "linux" && slices.Contains(Agents(m), profile.AgentClaude) {
+		r.spawn(func(ctx context.Context) {
+			_, p.sandbox = claude.SandboxBlocked(ctx, func(name string) (string, bool) { return lookPath(name, r.d.Getenv("PATH")) })
+		})
 	}
 	for _, name := range r.accountsInScope() {
 		acct := m.Profile.Accounts[name]

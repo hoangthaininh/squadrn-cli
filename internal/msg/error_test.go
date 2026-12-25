@@ -95,6 +95,7 @@ var specCodes = map[string]int{
 	"workspace.advisor_deprecated": 3,
 	// The Linux sandbox's packages, with the install command of the machine
 	"dependency.sandbox_missing": 4,
+	"dependency.sandbox_blocked": 4, // ADR 0074
 }
 
 func TestCatalog_CodesMatchSpec(t *testing.T) {

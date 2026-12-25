@@ -361,6 +361,12 @@ func TestRun_FindsEachProblem(t *testing.T) {
 		{name: "sqd", setup: func(t *testing.T, f *fixture) { mustWrite(t, filepath.Join(f.bin, "sqd"), "#!/bin/sh\n") }, code: "install.name_conflict", level: LevelWarn},
 		{name: "git", setup: func(_ *testing.T, f *fixture) { f.env["PATH"] = strings.TrimSuffix(f.env["PATH"], ":"+shared) }, code: "dependency.missing", level: LevelWarn, text: "git is not installed"},
 		{name: "linux sandbox", setup: func(_ *testing.T, f *fixture) { f.d.GOOS = "linux" }, code: "dependency.sandbox_missing", level: LevelFail, text: "bwrap and socat not installed, which Claude Code's sandbox needs"},
+		{name: "linux refuses the sandbox", setup: func(t *testing.T, f *fixture) {
+			f.d.GOOS = "linux"
+			for name, body := range map[string]string{"bwrap": "exit 1", "socat": "exit 0"} {
+				must(t, os.WriteFile(filepath.Join(f.bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o700)) //nolint:gosec // stand-ins
+			}
+		}, code: "dependency.sandbox_blocked", level: LevelFail, text: "this Linux does not let Claude Code's sandbox start"},
 		{name: "code mode", setup: func(_ *testing.T, f *fixture) {
 			ws := f.d.Machine.Profile.Workspaces["acme"]
 			ws.Agent.CodeMode = true
