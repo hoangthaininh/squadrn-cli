@@ -199,7 +199,7 @@ Code with `--settings`. Nothing is written into your repositories.
 | `model` | The main session's model: `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan`, `default` or a full model name; `[1m]` after `sonnet`, `opus`, `opusplan` or a full name. |
 | `tier` | `fast`, `balanced` or `deep`, when `model` is not set: the model comes from the tier table of the account's plan, or the tier's default alias for an account with no plan. For Codex it comes from `[tier.codex]`, which a workspace with a `codex` account and a `tier` needs, and is passed as `-c model="…"`. |
 | `effort` | `low`, `medium`, `high` or `xhigh`. |
-| `advisor` | A stronger model Claude consults at decision points: `fable`, `opus`, `sonnet` or a full name. Experimental in Claude Code. |
+| `advisor` | A stronger model Claude consults at decision points: `fable`, `opus`, `sonnet` or a full name. Deprecated: Claude Code turns the advisor off from January 5, 2027, and `sqd sync` and `sqd doctor` [warn](troubleshooting.md#workspaceadvisor_deprecated). Use one strong `model` instead. |
 | `code_mode` | `true` turns on Claude Code's experimental Code Mode. Its JavaScript runs outside the sandbox; leave it off for client work. |
 | `cross_session` | `true` lets sessions of this workspace message other sessions on the machine. Off by default. |
 

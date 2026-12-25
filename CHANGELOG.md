@@ -23,6 +23,13 @@ breaking changes.
 
 ## [Unreleased]
 
+### Deprecated
+
+- The `advisor` key of a workspace: Claude Code turns the advisor off from January 5, 2027. `sqd
+  sync` and `sqd doctor` warn about a workspace that sets it (`workspace.advisor_deprecated`), and
+  `sqd doctor` exits 3 for it. The key still works until then, and squadrn stays quiet when
+  `CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1` keeps the advisor on (ADR 0060).
+
 ### Fixed
 
 - `install.sh` no longer replaces a newer squadrn with an older one. Run without `-s latest` on a

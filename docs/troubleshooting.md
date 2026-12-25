@@ -814,6 +814,27 @@ has.
 
 **Check:** `sqd doctor`
 
+### `workspace.advisor_deprecated`
+
+```text
+warning: workspace "acme" sets an advisor, which Claude Code turns off from January 5, 2027
+  Sessions then run without it; the Claude Code docs recommend one strong model for the session instead.
+  Remove advisor from [workspace.acme.agent] in squadrn.toml, then run sqd sync.
+```
+
+Exit code 3 (from `sqd doctor`); `sqd sync` prints it and goes on. Claude Code
+[deprecated the advisor](https://code.claude.com/docs/en/advisor). It turns off on January 5,
+2027 UTC for Claude subscriptions and Console accounts, and on January 20 for Enterprise
+organizations billed through AWS Marketplace, Claude Platform on AWS and Claude Models on Google
+Cloud (Anthropic managed).
+
+**Fix:** remove `advisor` from the workspace's `agent` table, set `model` there if you want a
+stronger main model, and run `sqd sync`. To keep the advisor, export
+`CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1` in your shell's startup file (Claude Code v2.1.353 or
+later); squadrn then stops warning.
+
+**Check:** `sqd doctor`
+
 ### `workspace.selection_stale`
 
 ```text
