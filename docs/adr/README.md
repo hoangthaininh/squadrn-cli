@@ -62,6 +62,7 @@ and its consequences. A record that changes an earlier decision says so.
 | 0058 | [sync shows what changed in a local profile's AGENTS.md](0058-sync-shows-instruction-changes.md) |
 | 0059 | [The installer does not go back by itself, and sqd version names both channels](0059-installer-never-downgrades.md) |
 | 0060 | [Warn about the advisor before Claude Code turns it off](0060-warn-about-the-advisor.md) |
+| 0061 | [Claude Code commands its help leaves out: Remote Control and the self-hosted ones](0061-commands-help-leaves-out.md) |
 | 0057 | [A session stays `working` until its turn really ends](0057-session-state-within-a-turn.md) |
 | 0056 | [guard-bash checks everything before a syntax error, and hidden files of home](0056-guard-checks-up-to-the-error.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |

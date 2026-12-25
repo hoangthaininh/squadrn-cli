@@ -307,6 +307,13 @@ func TestPlan_InsertsArgsRightAfterTheName(t *testing.T) {
 		{"claude", []string{"auth", "status"}, false, []string{"auth", "status"}},
 		{"claude", []string{"daemon", "--json"}, true, []string{"daemon", "--json"}},
 		{"claude", []string{"--version"}, false, []string{"--version"}},
+		// Remote Control wants the settings after its name, and takes no --setting-sources.
+		{"claude", []string{"remote-control"}, true, []string{"remote-control", "--settings", settings}},
+		{"claude", []string{"remote-control", "--spawn", "worktree"}, false, []string{"remote-control", "--settings", settings, "--spawn", "worktree"}},
+		{"claude", []string{"rc", "--name", "x"}, true, []string{"rc", "--settings", settings, "--name", "x"}},
+		{"claude", []string{"--remote-control", "x"}, true, []string{"--settings", settings, "--remote-control", "x"}},
+		{"claude", []string{"self-hosted-runner", "doctor"}, true, []string{"self-hosted-runner", "doctor"}},
+		{"claude", []string{"self-hosted-agent-proxy", "status"}, false, []string{"self-hosted-agent-proxy", "status"}},
 		{"claude", []string{"newcmd", "x"}, true, []string{"newcmd", "x"}},
 		{"codex", []string{"exec", "fix"}, false, []string{"-c", `model="gpt-6-luna"`, "exec", "fix"}},
 		{"codex", []string{"login", "status"}, true, []string{"login", "status"}},

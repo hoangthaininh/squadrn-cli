@@ -136,7 +136,7 @@ type Plan struct {
 	PickedBy     string         // how Account was picked, one of workspace's Picked constants
 	PickScore    float64        // the used percent behind a least-used pick
 	Vars         []agent.EnvVar // the variables set or unset for the workspace
-	Inserted     []string       // the arguments put right after the agent's name
+	Inserted     []string       // the arguments put right after the agent's name, or a server's (ADR 0061)
 	SettingsFile string         // the workspace layer of Claude settings, when loaded
 	Reason       string
 }
@@ -267,17 +267,22 @@ func Resolve(r Request) (Plan, error) {
 	}
 	pl.Vars = m.Env(ws)
 	pl.Reason = ReasonWorkspace
-	if opensSession(r.Agent, r.Args, dirs.State) {
+	server := servesSessions(r.Agent, r.Args)
+	if server || opensSession(r.Agent, r.Args, dirs.State) {
 		pl.Inserted = m.LaunchArgs(ws, a)
 		if a == profile.AgentClaude && ws.Name != "" {
 			pl.SettingsFile = agent.SettingsFile(dirs, ws.Name)
 		}
 		// Step 6: without a terminal, as in scripts, only the user's own settings load.
-		if a == profile.AgentClaude && !r.StdoutTTY && !r.Editor {
+		if a == profile.AgentClaude && !r.StdoutTTY && !r.Editor && !server {
 			pl.Inserted = append(pl.Inserted, "--setting-sources", "user")
 		}
 	}
-	pl.Argv = slices.Concat([]string{binary}, pl.Inserted, r.Args)
+	name, rest := []string{binary}, r.Args
+	if server { // its own name comes first
+		name, rest = append(name, r.Args[0]), r.Args[1:]
+	}
+	pl.Argv = slices.Concat(name, pl.Inserted, rest)
 	env := slices.Clone(pl.Vars)
 	if r.leavesSession(pl.Vars) {
 		for _, name := range parentSessionVars {
@@ -331,6 +336,16 @@ func (r Request) enteredWorkspace(homeErr error, dirs xdg.Dirs, home string) boo
 	}
 	ws, inside := m.Resolve(r.Cwd)
 	return inside && ws.Name != r.Getenv("SQUADRN_WORKSPACE")
+}
+
+// servesSessions reports whether the agent's arguments start a server for sessions, as claude
+// remote-control does. It refuses workspace arguments in front of its name, and without them
+// its sessions would run without the workspace's rules (INV-10), so they go right after it; the
+// people who drive those sessions are not at this terminal, so all settings sources stay
+// (ADR 0061).
+func servesSessions(name string, args []string) bool {
+	a, _ := compat.For(name)
+	return len(args) > 0 && a.IsServer(args[0])
 }
 
 // opensSession reports whether the agent's arguments open a session, so the workspace

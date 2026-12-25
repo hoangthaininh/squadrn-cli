@@ -6,8 +6,8 @@
 # max_version for a 0.x agent.
 #
 # The shim decides per first argument: a "session" subcommand gets the workspace arguments;
-# a "non_session" one keeps its arguments as typed; a subcommand in sync's help cache keeps
-# them too; anything else is a prompt and gets them (ADR 0016).
+# a "server" one gets them after its name (ADR 0061); a "non_session" one keeps its arguments as
+# typed; a subcommand in sync's help cache keeps them too; anything else is a prompt and gets them (ADR 0016).
 
 [claude]
 install_url = "https://code.claude.com/docs/en/setup"
@@ -27,13 +27,18 @@ settings_keys = [
 ]
 # Arguments that never open a session (checked on Claude Code 2.1.337, 2.1.341 and 2.1.346). Six
 # background-session commands are subcommands only right after "claude"; with a flag before
-# them they become a prompt.
+# them they become a prompt. So do the two self-hosted ones, which claude --help leaves out
+# (CLI reference; checked on 2.1.293 and 2.1.358).
 non_session = [
   "--version", "-v", "--help", "-h",
   "accept-program", "auth", "plugin", "plugins", "mcp", "doctor", "update", "upgrade",
   "install", "setup-token", "agents", "auto-mode", "import", "purge", "gateway",
   "ultrareview", "daemon", "attach", "logs", "stop", "kill", "rm", "respawn",
+  "self-hosted-runner", "self-hosted-agent-proxy",
 ]
+# Subcommands that start a server for sessions and take --settings only after their name, from
+# 2.1.321; an older release stops on it (Remote Control, "Start a Remote Control session").
+server = ["remote-control", "rc"]
 # Claude opens sessions with flags and prompts, not with subcommands.
 session = []
 

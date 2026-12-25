@@ -32,6 +32,9 @@ breaking changes.
 
 ### Fixed
 
+- `claude remote-control` and `claude rc` start again in a workspace, and the sessions they serve get
+  the workspace's settings. `claude self-hosted-runner` and `claude self-hosted-agent-proxy` run as
+  commands instead of opening a session with their name as the prompt (ADR 0061).
 - `install.sh` no longer replaces a newer squadrn with an older one. Run without `-s latest` on a
   machine that had the latest channel, it went back to the stable release without a word; it now
   stops before it downloads anything and prints the command for either choice. `SQUADRN_VERSION`
