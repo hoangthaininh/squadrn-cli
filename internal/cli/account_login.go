@@ -55,7 +55,7 @@ func (a *app) accountMachine(cmd *cobra.Command, name string) (workspace.Machine
 	if err != nil {
 		return m, profile.Account{}, nil, err
 	}
-	acct, err := findAccount(cmd, m.Profile, name)
+	acct, err := a.findAccount(cmd, m.Profile, name)
 	if err != nil {
 		return m, acct, nil, err
 	}
@@ -107,7 +107,7 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 	if e := agent.SignInProblem(acct, st); e != nil {
 		return e
 	}
-	p.Line(msg.Text("login.done", map[string]string{"account": name, "method": agent.MethodName(acct.Agent, st.Method)}))
+	p.Line(msg.Text("login.done", map[string]string{"account": name, "method": agent.SignInName(acct.Agent, st)}))
 	return nil
 }
 

@@ -4,10 +4,8 @@ import (
 	"context"
 	"maps"
 	"slices"
-	"sync"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
-	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 )
@@ -21,31 +19,20 @@ func (a *app) syncNext(ctx context.Context, m workspace.Machine, only string, in
 	if a.json || a.quiet {
 		return
 	}
-	names := accountsInUse(m.Profile, only)
-	signedOut := make([]bool, len(names))
-	done := a.printer().Progress(msg.Text("sync.progress_signin", nil))
-	var wg sync.WaitGroup
-	for i, name := range names {
+	var names []string
+	for _, name := range accountsInUse(m.Profile, only) {
 		acct := m.Profile.Accounts[name]
-		if _, ok := installs[string(acct.Agent)]; !ok || !signsIn(acct) {
-			continue
+		if _, ok := installs[string(acct.Agent)]; ok && signsIn(acct) {
+			names = append(names, name)
 		}
-		ad := m.Adapters()[0]
-		if acct.Agent == profile.AgentCodex {
-			ad = m.Adapters()[1]
-		}
-		wg.Go(func() {
-			ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
-			defer cancel()
-			st, err := ad.Status(ctx, acct)
-			signedOut[i] = err == nil && !st.LoggedIn
-		})
 	}
-	wg.Wait()
-	done()
+	signIns, err := a.signIns(ctx, m, names)
+	if err != nil {
+		return // only a hint is lost
+	}
 	var next, out []string
-	for i, name := range names {
-		if signedOut[i] {
+	for _, name := range names {
+		if s := signIns[name]; s.known && !s.LoggedIn {
 			next = append(next, "sqd account login "+name)
 			out = append(out, name)
 		}

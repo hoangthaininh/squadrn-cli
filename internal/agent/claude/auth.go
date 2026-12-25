@@ -57,7 +57,7 @@ func parseStatus(out []byte, declared profile.Auth) (agent.AuthStatus, error) {
 	if !s.LoggedIn {
 		return st, nil
 	}
-	st.LoggedIn, st.Method, st.Email, st.Org = true, method(s.AuthMethod, declared), s.Email, s.OrgName
+	st.LoggedIn, st.Method, st.Source, st.Email, st.Org = true, method(s.AuthMethod, declared), s.AuthMethod, s.Email, s.OrgName
 	// Only a claude.ai sign-in is on a subscription plan; an API key bills the Console.
 	if plan := strings.ToLower(s.Subscription); s.AuthMethod == "claude.ai" && profile.ValidPlan(plan) && plan != "api" {
 		st.Plan = plan

@@ -1009,6 +1009,21 @@ Exit code 1 (from `sqd account add`).
 
 **Check:** `sqd account list`
 
+### `account.not_synced`
+
+```text
+error: account "acme-claude" is in the profile, but not in use on this machine yet
+  Commands use the copy of the profile the last sync approved, and this account came after it.
+  Run: sqd sync
+```
+
+Exit code 1. `sqd account add`, or an edit, put the account in `squadrn.toml`, and `sqd sync` has not
+applied it. Until then no command signs it in or shows it.
+
+**Fix:** run `sqd sync`.
+
+**Check:** `sqd account list`
+
 ### `account.in_profile`
 
 ```text

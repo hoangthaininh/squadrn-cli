@@ -258,10 +258,10 @@ func (r *runner) signIn(scope string, ws profile.Workspace, acct profile.Account
 	if e := agent.SignInProblem(acct, st); e != nil {
 		return append(out, problem(scope, LevelFail, area, e))
 	}
-	okLine := msg.Text("doctor.account", map[string]string{"account": acct.Name, "method": agent.MethodName(acct.Agent, st.Method)})
+	okLine := msg.Text("doctor.account", map[string]string{"account": acct.Name, "method": agent.SignInName(acct.Agent, st)})
 	if st.Plan != "" {
 		okLine = msg.Text("doctor.account_plan", map[string]string{
-			"account": acct.Name, "method": agent.MethodName(acct.Agent, st.Method), "plan": st.Plan,
+			"account": acct.Name, "method": agent.SignInName(acct.Agent, st), "plan": st.Plan,
 		})
 	}
 	out = append(out, line(scope, LevelOK, area, okLine))

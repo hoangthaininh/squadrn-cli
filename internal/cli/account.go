@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"maps"
 	"os"
 	"slices"
@@ -33,40 +34,66 @@ func (a *app) newAccountCmd() *cobra.Command {
 }
 
 func (a *app) newAccountListCmd() *cobra.Command {
+	var status bool
 	cmd := &cobra.Command{
 		Use:     "list",
 		Short:   msg.Text("help.account.list.short", nil),
 		Example: msg.Text("help.account.list.examples", nil),
 		Args:    unknownCommand,
-		RunE: func(*cobra.Command, []string) error {
-			return a.runAccountList()
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return a.runAccountList(cmd.Context(), status)
 		},
 	}
+	cmd.Flags().BoolVar(&status, "status", false, msg.Text("help.flag.status", nil))
 	a.jsonFlag(cmd)
 	return cmd
 }
 
-// runAccountList lists the accounts of the profile with the folder each one signs in from.
-func (a *app) runAccountList() error {
+// runAccountList lists the accounts of the profile with the folder each one signs in from, or
+// with status how each one is signed in, as its agent says (ADR 0064).
+func (a *app) runAccountList(ctx context.Context, status bool) error {
 	m, err := a.machine()
 	if err != nil {
 		return err
 	}
 	p := a.printer()
 	names := slices.Sorted(maps.Keys(m.Profile.Accounts))
+	var signIns map[string]signIn
+	if status {
+		if signIns, err = a.signIns(ctx, m, names); err != nil {
+			return err
+		}
+	}
 	if a.json {
 		list := make([]map[string]any, 0, len(names))
 		for _, name := range names {
 			acct := m.Profile.Accounts[name]
-			list = append(list, map[string]any{
+			entry := map[string]any{
 				"name": acct.Name, "agent": acct.Agent, "plan": nullable(acct.Plan), "auth": acct.Auth,
 				"config_dir": agent.AccountDir(m.Dirs, acct),
-			})
+			}
+			if status {
+				entry["status"] = signIns[name].json(false)
+			}
+			list = append(list, entry)
 		}
 		return p.JSON(a.command, map[string]any{"accounts": list}, nil)
 	}
 	none := msg.Text("field.none", nil)
 	rows := make([][]string, 0, len(names))
+	if status {
+		for _, name := range names {
+			acct, s := m.Profile.Accounts[name], signIns[name]
+			rows = append(rows, []string{acct.Name, string(acct.Agent), s.label(acct.Agent), orNone(s.Plan, none), orNone(s.expires(), none)})
+		}
+		p.Table([]string{msg.Text("field.name", nil), msg.Text("field.agent", nil), msg.Text("field.signed_in_with", nil), msg.Text("field.plan", nil), msg.Text("field.expires_upper", nil)}, rows)
+		for _, name := range names {
+			if s := signIns[name]; s.LoggedIn { // the table says signed out already
+				warnSignIn(p, m.Profile.Accounts[name], s, false)
+			}
+		}
+		return nil
+	}
 	for _, name := range names {
 		acct := m.Profile.Accounts[name]
 		rows = append(rows, []string{acct.Name, string(acct.Agent), orNone(acct.Plan, none), string(acct.Auth), p.Path(agent.AccountDir(m.Dirs, acct))})
@@ -89,17 +116,23 @@ func (a *app) newAccountShowCmd() *cobra.Command {
 	return cmd
 }
 
-// runAccountShow shows one account: how it signs in, its folder, and the workspaces that use
-// it. The secret is shown as its reference, which is not secret; never its value.
+// runAccountShow shows one account: what the profile says, then how it is signed in, as its
+// agent says, with a warning when the two differ (ADR 0064). The secret is shown as its
+// reference, which is not secret; never its value.
 func (a *app) runAccountShow(cmd *cobra.Command, name string) error {
 	m, err := a.machine()
 	if err != nil {
 		return err
 	}
-	acct, err := findAccount(cmd, m.Profile, name)
+	acct, err := a.findAccount(cmd, m.Profile, name)
 	if err != nil {
 		return err
 	}
+	signIns, err := a.signIns(cmd.Context(), m, []string{name})
+	if err != nil {
+		return err
+	}
+	signed := signIns[name]
 	var used []string
 	for _, wsName := range slices.Sorted(maps.Keys(m.Profile.Workspaces)) {
 		ws := m.Profile.Workspaces[wsName]
@@ -113,7 +146,7 @@ func (a *app) runAccountShow(cmd *cobra.Command, name string) error {
 		return p.JSON(a.command, map[string]any{"account": map[string]any{
 			"name": acct.Name, "agent": acct.Agent, "plan": nullable(acct.Plan), "auth": acct.Auth,
 			"secret": nullable(string(acct.Secret)), "identity": nullable(acct.Identity),
-			"config_dir": dir, "workspaces": nonNil(used),
+			"config_dir": dir, "workspaces": nonNil(used), "status": signed.json(true),
 		}}, nil)
 	}
 	none := msg.Text("field.none", nil)
@@ -126,15 +159,26 @@ func (a *app) runAccountShow(cmd *cobra.Command, name string) error {
 		row(msg.Text("field.identity", nil), acct.Identity),
 		row(msg.Text("field.row.dir", nil), p.Path(dir)),
 		row(msg.Text("field.workspaces", nil), strings.Join(used, ", ")),
+		row(msg.Text("field.login", nil), signed.summary(acct.Agent)),
+		row(msg.Text("field.email", nil), signed.Email),
+		row(msg.Text("field.organization", nil), signed.Org),
 	})
+	warnSignIn(p, acct, signed, true)
 	return nil
 }
 
-// findAccount returns the account name of p, or a usage error that suggests the nearest name.
-func findAccount(cmd *cobra.Command, p *profile.Profile, name string) (profile.Account, error) {
+// findAccount returns the account name of p, the approved profile. One that is only in the
+// profile folder, as right after account add, is account.not_synced; any other name is a usage
+// error that suggests the nearest one.
+func (a *app) findAccount(cmd *cobra.Command, p *profile.Profile, name string) (profile.Account, error) {
 	acct, ok := p.Accounts[name]
 	if ok {
 		return acct, nil
+	}
+	if folder, err := a.profileFolder(); err == nil {
+		if _, added := folder.Profile.Accounts[name]; added {
+			return acct, msg.New("account.not_synced", map[string]string{"name": name})
+		}
 	}
 	detail := msg.Text("usage.unknown_account", map[string]string{"name": name})
 	return acct, unknownName(cmd, detail, name, slices.Collect(maps.Keys(p.Accounts)), msg.Text("usage.why_account", nil), "sqd account list")

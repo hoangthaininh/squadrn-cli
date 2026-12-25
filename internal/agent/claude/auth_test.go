@@ -75,7 +75,10 @@ func TestStatus_MapsAuthMethod(t *testing.T) {
 		a := acme
 		a.Auth = tc.auth
 		got, err := c.Status(context.Background(), a)
-		got.Email, got.Org, got.ConfigDir, got.Expires = "", "", "", time.Time{} // TestStatus_ReadsAccountFields
+		if got.LoggedIn && got.Source != tc.method {
+			t.Errorf("%s: Source = %q", tc.method, got.Source)
+		}
+		got.Source, got.Email, got.Org, got.ConfigDir, got.Expires = "", "", "", "", time.Time{} // TestStatus_ReadsAccountFields
 		if err != nil || got != tc.want {
 			t.Errorf("%s with %s: Status = %+v, %v; want %+v", tc.method, tc.auth, got, err, tc.want)
 		}
@@ -152,7 +155,7 @@ func TestStatus_ReadsAccountFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := agent.AuthStatus{LoggedIn: true, Method: profile.AuthSubscription, Email: "dev@acme.com", Org: "Acme Inc.",
+	want := agent.AuthStatus{LoggedIn: true, Method: profile.AuthSubscription, Source: "claude.ai", Email: "dev@acme.com", Org: "Acme Inc.",
 		ConfigDir: "/home/you/.local/share/squadrn/accounts/claude/acme-claude", Expires: time.Date(2027, 1, 31, 0, 0, 0, 0, time.UTC)}
 	if !strings.HasSuffix(got.ConfigDir, "accounts/claude/acme-claude") {
 		t.Errorf("ConfigDir = %q", got.ConfigDir)
