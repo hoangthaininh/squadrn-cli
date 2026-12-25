@@ -237,9 +237,9 @@ git -C "$(sqd profile path)" push -u origin HEAD
 
 Commits you make by hand in the folder are not approved yet: `sqd sync` stops and `sqd doctor`
 reports [`profile.not_approved`](troubleshooting.md#profilenot_approved). With nothing new on
-the remote, `sqd profile pull` shows those commits with their diff, asks, and records the last
-one as trusted. A profile with no remote yet works the same way: `pull` then only approves
-the commits made here.
+the remote, `sqd profile pull` shows those commits with their diff, asks, records the last
+one as trusted, and goes on to `sqd sync`. A profile with no remote yet works the same way: `pull`
+then only looks at the commits made here.
 
 ## Another machine
 
@@ -270,12 +270,13 @@ first sync.
 - A profile kept on this machine: change it with `account add`, `workspace add` or by hand, then run
   `sqd sync`, which shows the change and asks.
 - A shared profile: use `account add` and `workspace add` with `--commit`, then `sqd sync`, and
-  push. For an edit by hand: commit it, run `sqd profile pull` to approve your commit, then
-  `sqd sync`.
+  push. For an edit by hand: commit it, then run `sqd profile pull` to approve your commit and
+  sync.
 - Until `sqd sync`, agents and hooks keep the profile you approved last.
-- When the profile changed elsewhere, run `sqd profile pull`, then `sqd sync`. `pull` shows
-  every new commit with its author and diff, and asks before it records the new trusted
-  commit. A plain `git pull` in the profile folder changes nothing agents do: `sqd sync`
+- When the profile changed elsewhere, run `sqd profile pull`. It shows every new commit with its
+  author and diff, asks before it records the new trusted commit, then goes on to `sqd sync`,
+  which shows its plan and asks too. In a script, `--yes` only approves; `--yes --sync` does
+  both. A plain `git pull` in the profile folder changes nothing agents do: `sqd sync`
   refuses the new commits until `sqd profile pull` approves them.
 - If you committed on two machines, `pull` stops with
   [`profile.diverged`](troubleshooting.md#profilediverged): run

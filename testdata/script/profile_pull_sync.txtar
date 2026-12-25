@@ -1,0 +1,74 @@
+# profile pull --sync approves the new commits and applies them in one go (ADR 0070). --yes alone
+# only approves, as before; with nothing new --sync still applies what is approved.
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+exec git init -q $WORK/remote
+cp $WORK/v1.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote add .
+exec git -C $WORK/remote commit -q -m first
+exec sqd init --profile file://$WORK/remote --yes
+exec sqd sync --yes
+env A=$HOME/.local/share/squadrn/accounts/claude
+
+# --yes approves and stops there.
+cp $WORK/v2.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote commit -q -am 'add globex'
+exec sqd profile pull --yes
+stdout '^Next: sqd sync --dry-run$'
+! stdout 'Applied'
+! exists $A/globex-claude/settings.json
+
+# Nothing new to approve, and still something to apply.
+exec sqd profile pull --yes --sync
+stdout '^Profile is up to date\.$'
+stdout '^Applied \d+ changes\.$'
+exists $A/globex-claude/settings.json
+
+# Both at once.
+cp $WORK/v1.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote commit -q -am 'remove globex'
+exec sqd profile pull --yes --sync
+stdout '^Profile is at [0-9a-f]{12}, now the trusted commit\.$'
+stdout '^Applied \d+ changes\.$'
+! stdout '^Next: sqd sync'
+! exists $A/globex-claude/settings.json
+exec sqd profile pull --yes --sync
+stdout '^Nothing to change\.$'
+
+# Without a terminal it needs --yes, and approves nothing.
+cp $WORK/v2.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote commit -q -am 'add globex again'
+! exec sqd profile pull --sync
+stderr '^error: confirmation needed but no terminal is attached$'
+! grep globex $HOME/.config/squadrn/profile/squadrn.toml
+
+# A sync that cannot go on leaves the commits approved.
+env FAKE_CLAUDE_VERSION=2.2.0
+! exec sqd profile pull --yes --sync
+stdout 'now the trusted commit'
+stderr '^error: claude 2\.2\.0 is 2\.2\.0 or newer'
+env FAKE_CLAUDE_VERSION=
+exec sqd sync --yes
+exists $A/globex-claude/settings.json
+
+! exec sqd profile pull --sync --dry-run
+stderr 'cannot be used together'
+! exec sqd profile pull --sync --json --yes
+stdout 'cannot be used together'
+
+-- v1.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+auth  = "subscription"
+-- v2.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+auth  = "subscription"
+[account.globex-claude]
+agent = "claude"
+auth  = "subscription"
