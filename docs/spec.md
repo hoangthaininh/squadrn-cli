@@ -349,6 +349,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0055 | `doctor` trong phiên do shim khởi động (`SQUADRN_SHIM_DEPTH` có giá trị) không báo `shim.not_first` hay `shim.missing` cho agent không trỏ tới shim, vì shim đã bỏ thư mục của nó khỏi PATH (INV-8); thay bằng một dòng `info` `doctor.shim.in_session` gợi ý chạy `sqd doctor` trong shell mới |
 | 0058 | Với hồ sơ do chính `sync` duyệt (không có `trusted_commit`, hay không có remote và có thay đổi chưa commit), `sync` in cả các dòng đổi của `AGENTS.md` dưới `profile.changes` rồi mới hỏi, vì file này thành chỉ dẫn của mọi account Codex; bản chụp có thêm `approved/<khóa>/AGENTS.md`; `sync` đọc mỗi file một lần và áp đúng nội dung đã hiện |
 | 0059 | `install.sh` không tự hạ cấp: bản `squadrn` trong thư mục cài mới hơn bản của kênh thì dừng với mã 1 trước khi tải, in lệnh lên bản mới nhất và lệnh quay về bằng `SQUADRN_VERSION`; `SQUADRN_VERSION` cài mọi phiên bản; `sqd version` in lệnh cập nhật của cả hai kênh cho binary cài bằng script |
+| 0060 | Cảnh báo `workspace.advisor_deprecated` từ `doctor` (thoát 3) và `sync` (mỗi lần chạy, không đổi mã thoát) cho workspace có account Claude đặt `agent.advisor`, vì Claude Code tắt advisor từ 2027-01-05; không cảnh báo khi `CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1`; khóa vẫn hợp lệ và vẫn được ghi |
 | 0057 | `sqd ps` giữ `working` tới khi lượt thật sự kết thúc: `SessionStart` với `source` là `compact` không đổi trạng thái, và `PostToolUse` không đến từ subagent (`agent_id`) đưa `idle` về `working`, vì hook `Stop` như gate có thể chặn và Claude làm tiếp |
 | 0056 | `guard-bash` kiểm mọi thứ đứng trước lỗi cú pháp, kể cả phần đầu của chính câu lệnh chứa lỗi (`rm -rf ~ && echo $(( 1 + ))`, trong khối, subshell và thay thế lệnh), bằng cách cắt nguồn tại chỗ lỗi rồi phân tích lại với các token đóng còn thiếu; `rm` đệ quy chặn thêm `/.*`, `~/.*`, `$HOME/.*` và các mục tiêu bị chặn có `/` ở cuối như `~/*/` |
 | 0045 | Gói và account từ máy thật: `doctor` đọc `subscriptionType` của `claude auth status` (chỉ đăng nhập claude.ai), hiện gói trên dòng account và cảnh báo `auth.plan_mismatch` khi khác `plan` trong hồ sơ; `workspace add` thiếu cờ account mà hồ sơ có nhiều account Claude thì hỏi trên terminal, trong script thì liệt kê account; `doctor` báo thư mục account không còn trong hồ sơ |
@@ -841,7 +842,7 @@ policy = "policies/acme.md"       # thỏa thuận dùng AI áp dụng cho works
 [workspace.acme.agent]             # cấu hình agent theo dự án, shim nạp lúc chạy
 toolchains = ["pnpm", "go"]        # preset: lệnh được phép, tên miền
 model      = "sonnet"              # tùy chọn: ghi đè model phiên chính
-advisor    = "opus"                # tùy chọn: model mạnh hơn được hỏi ý kiến ở điểm quyết định
+advisor    = "opus"                # tùy chọn: Claude Code tắt advisor từ 2027-01-05 (ADR-0060)
 effort     = "high"                # tùy chọn: low | medium | high | xhigh
 allow      = ["Bash(pnpm db:status *)"]            # thêm vào preset
 domains    = ["github.com", "binaries.prisma.sh"]  # thêm vào preset
@@ -944,7 +945,7 @@ Các khóa tùy chọn khác của `[workspace.<tên>.agent]`, đều ghi vào f
 | Khóa | Ghi thành | Mặc định | Ghi chú |
 | --- | --- | --- | --- |
 | `effort` | `effortLevel` | Không đặt | `low`, `medium`, `high`, `xhigh` (ADR-0014) |
-| `advisor` | `advisorModel` | Không đặt | Model mạnh hơn mà Claude hỏi ý kiến trước khi chọn hướng, khi lỗi lặp lại và trước khi báo xong, ví dụ Sonnet làm chính và Opus làm advisor; rẻ hơn chạy model mạnh suốt phiên. Advisor phải mạnh bằng hoặc hơn model chính, nếu không Claude Code tự bỏ. Đang thử nghiệm và cần feature flag tải từ Anthropic ([Advisor tool](https://code.claude.com/docs/en/advisor)) |
+| `advisor` | `advisorModel` | Không đặt | Model mạnh hơn mà Claude hỏi ý kiến trước khi chọn hướng, khi lỗi lặp lại và trước khi báo xong, ví dụ Sonnet làm chính và Opus làm advisor; rẻ hơn chạy model mạnh suốt phiên. Advisor phải mạnh bằng hoặc hơn model chính, nếu không Claude Code tự bỏ. Claude Code đã ngừng hỗ trợ và tắt từ 2027-01-05 (20/01 với một số cách trả tiền và nền tảng), trừ khi đặt `CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1`; `sync` và `doctor` cảnh báo (ADR-0060) ([Advisor tool](https://code.claude.com/docs/en/advisor)) |
 | `code_mode` | `env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1"` | Tắt | Claude viết JavaScript gọi nhiều công cụ trong một bước và chỉ đọc phần kết quả cần thiết, giảm token cho việc lặp qua nhiều file. Đang thử nghiệm, cần v2.1.323 và Opus, Sonnet hay Haiku từ 5.5, hoặc Fable từ 5.2. JavaScript và các lệnh gọi file, web, MCP của nó chạy ngoài sandbox, chỉ lệnh shell nằm trong; không chạy với account có `apiKeyHelper` và với phiên nền. Không bật cho workspace có thỏa thuận dữ liệu chặt ([Code Mode](https://code.claude.com/docs/en/code-mode)) |
 | `cross_session` | `crossSessionInbound = "accept"`, bỏ quy tắc chặn `ListAgents` | Tắt | Cho các phiên Claude trên máy nhắn cho nhau. Chỉ bật cho workspace cá nhân chạy nhiều phiên song song (mục Launcher) |
 
@@ -1518,6 +1519,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `agent.exec_failed` | 1 | Hệ điều hành không chạy được binary agent khi squadrn chỉ đọc phiên bản hay trạng thái đăng nhập (ADR-0038) |
 | `workspace.dir_missing` | 3 | Thư mục của workspace không có trên máy này; cảnh báo của `doctor` (ADR-0038) |
 | `workspace.gate_missing` | 3 | Chương trình đầu của `gate.command` không có trên PATH; cảnh báo của `doctor` (ADR-0038) |
+| `workspace.advisor_deprecated` | 3 | Workspace đặt `agent.advisor`, thứ Claude Code tắt từ 2027-01-05; cảnh báo của `doctor` và `sync` (ADR-0060) |
 | `workspace.selection_stale` | 3 | Account `sqd use` chọn không còn trong pool của workspace; account mặc định chạy; cảnh báo của `doctor` (ADR-0039) |
 | `session.no_transcript` | 1 | `sqd use --continue` không thấy transcript nào của thư mục hiện tại trong account dùng trước đó, hoặc tên thư mục dự án quá 200 ký tự; account đã đổi (ADR-0039) |
 | `session.resume_unsupported` | 1 | `sqd use --continue` với account Codex; không có gì thay đổi (ADR-0039) |
@@ -1630,6 +1632,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `agent.exec_failed` | `could not run {agent}: {reason}` | squadrn ran it only to read its version or sign-in, so nothing was changed. | `{agent} --version` |
 | `workspace.dir_missing` | `folder {dir} of workspace "{workspace}" does not exist on this machine` | Agents use the workspace only inside that folder; clone or create it here. | `mkdir -p {dir_arg}` |
 | `workspace.gate_missing` | `gate command {command} of workspace "{workspace}" is not on PATH` | Claude skips the gate that checks its work before it stops while the program is missing. | *Install {command}, or change gate.command of the workspace in squadrn.toml.* |
+| `workspace.advisor_deprecated` | `workspace "{workspace}" sets an advisor, which Claude Code turns off from January 5, 2027` | Sessions then run without it; the Claude Code docs recommend one strong model for the session instead. | *Remove advisor from [workspace.{workspace}.agent] in squadrn.toml, then run sqd sync.* |
 | `workspace.selection_stale` | `account {account} picked for {agent} in workspace "{workspace}" is no longer in its pool` | Sessions there use the default account {default} until you pick another one. | `cd {dir_arg} && sqd use --reset --agent {agent}` |
 | `session.no_transcript` | `no earlier claude session of {dir} found for account {account}` | The account is switched; claude --resume lists the sessions you can resume on it. | `claude --resume` |
 | `session.resume_unsupported` | `--continue is not supported for {agent} yet` | Codex resumes a session by its id or name from its own folder, not from the folder of another account. | *Switch without --continue and start a new session; the old one stays with its account.* |
@@ -1945,10 +1948,10 @@ Mục tiêu không phải bật mọi tính năng, mà là mọi tính năng đ�
 | Cấu hình | Managed settings, server-managed settings | Tôn trọng, không ghi | `doctor` báo khi managed settings tắt plugin dir hoặc launcher |
 | Cấu hình | CLAUDE.md, AGENTS.md, rules, auto memory | Dùng | Chặn chỉ dẫn cá nhân; auto memory nằm trong thư mục account nên tự tách theo account |
 | Model | Bí danh, `best`, `opusplan`, effort | Theo workspace | `agent.model`, `agent.tier`, `agent.effort` |
-| Model | Advisor tool | Theo workspace, tùy chọn | `agent.advisor` |
+| Model | Advisor tool | Theo workspace, tùy chọn; Claude Code tắt từ 2027-01-05 | `agent.advisor`, có cảnh báo (ADR-0060) |
 | Model | Code Mode | Theo workspace, tắt mặc định | `agent.code_mode` |
 | Model | Fast mode | Người dùng tự bật | Không quản lý, vì tốn hạn mức hơn |
-| Model | Prompt caching | Hướng dẫn | Đổi model giữa phiên làm mất cache; ưu tiên advisor hoặc `opusplan` thay vì `/model` liên tục |
+| Model | Prompt caching | Hướng dẫn | Đổi model giữa phiên làm mất cache; ưu tiên `opusplan` thay vì `/model` liên tục |
 | Mở rộng | Plugin nạp từ biến môi trường | Lõi | `squadrn-core` qua `CLAUDE_CODE_PLUGIN_DIRS` |
 | Mở rộng | Hook, skill, subagent | Dùng tối thiểu | Ba hook, hai skill, ghi đè `Explore` |
 | Mở rộng | Lệnh có sẵn `/code-review`, `/simplify`, `/verify` | Dùng thay cho bản tự viết | Playbook và quy trình review |

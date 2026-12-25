@@ -1,0 +1,28 @@
+# Claude Code turns the advisor off from January 5, 2027. sync and doctor say so for a
+# workspace that sets one, and sync still writes the key until then (ADR 0060).
+fresh
+exec sqd sync --yes
+! stderr 'advisor'
+exec sh -c 'printf "advisor = \"opus\"\n" > line && sed "/^\\[workspace.acme.agent\\]$/r line" "$HOME/.config/squadrn/profile/squadrn.toml" > new && cp new "$HOME/.config/squadrn/profile/squadrn.toml"'
+exec sqd sync --yes
+stderr '^warning: workspace "acme" sets an advisor, which Claude Code turns off from January 5, 2027$'
+stderr '^  Remove advisor from \[workspace\.acme\.agent\] in squadrn\.toml, then run sqd sync\.$'
+grep '"advisorModel": "opus"' $HOME/.local/share/squadrn/workspaces/acme/settings.json
+
+# Again with nothing to change, and only for the workspace asked for.
+exec sqd sync --yes
+stderr '^warning: workspace "acme" sets an advisor'
+stdout '^Nothing to change\.$'
+exec sqd sync --yes --workspace shared
+! stderr 'advisor'
+
+! exec sqd doctor
+stdout 'workspace "acme" sets an advisor'
+stdout 'workspace\.advisor_deprecated  Remove advisor from \[workspace\.acme\.agent\] in squadrn\.toml, then run sqd sync\.$'
+
+# Someone who keeps the advisor on purpose is left alone.
+env CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1
+exec sqd sync --yes
+! stderr 'advisor'
+exec sqd doctor --json
+! stdout 'advisor_deprecated'

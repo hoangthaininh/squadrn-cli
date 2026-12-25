@@ -167,6 +167,14 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 			kept = append(kept, map[string]any{"path": n.Path, "key": nil})
 		}
 	}
+	for _, name := range sortedKeys(m.Profile.Workspaces) {
+		if o.workspace != "" && o.workspace != name {
+			continue
+		}
+		if e := workspace.AdvisorProblem(m.Profile.Workspaces[name], a.getenv); e != nil {
+			p.Warn(e)
+		}
+	}
 	result := func(applied int) error {
 		if !a.json {
 			return nil
