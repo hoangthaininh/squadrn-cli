@@ -147,6 +147,52 @@ its own folder, so this error also appears when the only `claude` on `PATH` is t
 
 **Check:** `sqd doctor`
 
+### `dependency.sandbox_blocked`
+
+```text
+  fail  sandbox  this Linux does not let Claude Code's sandbox start
+                 dependency.sandbox_blocked  Run: xdg-open https://github.com/hoangthaininh/squadrn-cli/blob/main/docs/troubleshooting.md#dependencysandbox_blocked
+```
+
+`sqd doctor` exits 3; `sqd init` warns. squadrn turns Claude Code's sandbox on, and this system refuses what
+it needs. Claude's shell commands then fail, often with `apply-seccomp: … Permission denied`, or Claude asks to
+run them outside the sandbox.
+
+**Fix on Ubuntu,** where `sysctl kernel.apparmor_restrict_unprivileged_userns` prints `1`. These commands let
+`/usr/bin/bwrap`, and what is started with it, use user namespaces again. That undoes a protection of Ubuntu for this
+one program, so decide whether you want that on this machine.
+
+1. Ubuntu 26.04 has a profile of its own for `bwrap`. If `/etc/apparmor.d/bwrap-userns-restrict` exists, disable it:
+
+   ```sh
+   sudo ln -s /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/
+   sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+   ```
+
+2. Add the profile of [Claude Code's docs](https://code.claude.com/docs/en/sandbox-troubleshooting#add-an-apparmor-profile-for-bubblewrap):
+
+   ```sh
+   sudo tee /etc/apparmor.d/bwrap > /dev/null <<'EOF'
+   abi <abi/4.0>,
+   include <tunables/global>
+
+   profile bwrap /usr/bin/bwrap flags=(unconfined) {
+     userns,
+     include if exists <local/bwrap>
+   }
+   EOF
+   sudo systemctl reload apparmor
+   ```
+
+3. Start Claude Code again.
+
+To undo it, delete `/etc/apparmor.d/bwrap` and the link in `/etc/apparmor.d/disable/`, then restart the machine.
+
+**Fix elsewhere,** such as in a container: see [Claude Code's
+docs](https://code.claude.com/docs/en/sandbox-troubleshooting#commands-run-unsandboxed).
+
+**Check:** `sqd doctor`
+
 ### `dependency.sandbox_missing`
 
 ```text

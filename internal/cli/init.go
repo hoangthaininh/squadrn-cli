@@ -18,6 +18,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/agent/claude"
 	"github.com/hoangthaininh/squadrn-cli/internal/compat"
 	"github.com/hoangthaininh/squadrn-cli/internal/config"
+	"github.com/hoangthaininh/squadrn-cli/internal/doctor"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
@@ -68,7 +69,7 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	if err != nil {
 		return msg.IOError(msg.Text("io.read", nil), "squadrn", err)
 	}
-	if err := a.initDependencies(dirs, self); err != nil {
+	if err := a.initDependencies(cmd.Context(), dirs, self); err != nil {
 		return err
 	}
 	path, err := workspace.ProfilePath(dirs, home, a.getenv)
@@ -245,8 +246,8 @@ func (a *app) initSnapshot(ctx context.Context, dirs xdg.Dirs) error {
 }
 
 // initDependencies stops without git and warns about a missing agent, or on Linux about
-// the programs Claude Code's sandbox needs, without which it silently does not run.
-func (a *app) initDependencies(dirs xdg.Dirs, self string) error {
+// a sandbox Claude Code could not use: its programs missing, or the system refusing it.
+func (a *app) initDependencies(ctx context.Context, dirs xdg.Dirs, self string) error {
 	if _, err := lookPath("git", a.getenv("PATH")); err != nil {
 		return gitMissing()
 	}
@@ -266,6 +267,15 @@ func (a *app) initDependencies(dirs xdg.Dirs, self string) error {
 				install = "xdg-open " + msg.Text("doctor.url.sandbox", nil)
 			}
 			p.WarnLine(msg.Text("init.sandbox_missing", map[string]string{"names": strings.Join(programs, " and "), "install": install}))
+		} else {
+			ctx, cancel := context.WithTimeout(ctx, doctor.DefaultTimeout)
+			defer cancel()
+			if blocked, help := claude.SandboxBlocked(ctx, func(name string) (string, bool) {
+				path, err := lookPath(name, a.getenv("PATH"))
+				return path, err == nil
+			}); blocked {
+				p.WarnLine(msg.Text("init.sandbox_blocked", map[string]string{"help": help}))
+			}
 		}
 	}
 	return nil

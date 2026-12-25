@@ -62,7 +62,7 @@ func (r *runner) machine(p *probes) []Check {
 		out = append(out, r.version(scope, a, p.installs[a])...)
 	}
 	if slices.Contains(used, profile.AgentClaude) {
-		out = append(out, r.claudeMachine(scope)...)
+		out = append(out, r.claudeMachine(scope, p.sandbox)...)
 	}
 	out = append(out, r.credentialVars(scope, used)...)
 	out = append(out, r.nameConflict(scope)...)
@@ -174,7 +174,7 @@ func (r *runner) version(scope string, a profile.Agent, res *result[agent.Instal
 
 // claudeMachine is what only Claude Code needs from the machine: the Linux sandbox, the
 // shared Anthropic profile, and the user's own instructions kept out of every account.
-func (r *runner) claudeMachine(scope string) []Check {
+func (r *runner) claudeMachine(scope, sandboxHelp string) []Check {
 	var out []Check
 	if r.d.GOOS == "linux" {
 		if programs, install := claude.MissingSandbox(func(name string) bool {
@@ -184,6 +184,8 @@ func (r *runner) claudeMachine(scope string) []Check {
 			out = append(out, problem(scope, LevelFail, "sandbox", msg.New("dependency.sandbox_missing", map[string]string{
 				"names": strings.Join(programs, " and "), "install": orDocs(install),
 			})))
+		} else if sandboxHelp != "" {
+			out = append(out, problem(scope, LevelFail, "sandbox", msg.New("dependency.sandbox_blocked", map[string]string{"help": sandboxHelp})))
 		}
 		// claude doctor warns of it on Linux; it is a known limit, not something to fix.
 		out = append(out, line(scope, LevelInfo, "sandbox", msg.Text("doctor.sandbox_glob", nil)))

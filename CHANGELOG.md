@@ -41,6 +41,9 @@ breaking changes.
 
 ### Fixed
 
+- On Linux, `sqd doctor` said all was well although the system refused Claude Code's sandbox and every shell
+  command of Claude failed, as on Ubuntu 26.04. doctor and init now try the sandbox and say how to fix it
+  (ADR 0074).
 - Once Codex had written into an account's `config.toml`, as it does when you trust a folder, `sqd sync` no longer
   updated that file, so a new model in `[tier.codex]` never reached Codex. sync now changes only its own
   keys there and leaves the rest as it is (ADR 0071).
