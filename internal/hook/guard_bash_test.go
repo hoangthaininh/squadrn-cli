@@ -19,11 +19,13 @@ const (
 	whyDd      = "writing directly to a device"
 	whyPipe    = "piping a download into a shell"
 	whyChmod   = "changing ownership or mode of the whole filesystem"
-	whyEnv     = "printing the environment, which may contain secrets"
-	whySecret  = "reading a secret file such as .env, a key or a certificate"
+	whyEnv     = "printing the whole environment, which may contain secrets; use printenv NAME"
+	whySecret  = "reading a secret file such as .env, a key or a saved sign-in"
 	whyTooLong = "the command is longer than 64 KiB and cannot be checked"
 	whyTooDeep = "shells are nested more than 8 levels deep, so the command cannot be checked"
-	whyDelete  = "deleting or mirroring remote branches with git push"
+	whyDelete  = "deleting a shared branch or a tag, or mirroring, with git push"
+	whyRepo    = "recursive delete of a .git folder or a parent folder"
+	whyDestroy = "destroying infrastructure"
 	whyKey     = "printing an account's API key with secret-resolve"
 )
 
@@ -161,12 +163,12 @@ func TestGuardBash_Rules(t *testing.T) {
 		{`git push --force-w origin main`, ""},
 		{`git push --no-force-with-lease origin +main`, whyPush},
 		{`git push --force --no-force origin main`, ""},
-		{`git push --del origin feature`, whyDelete},
+		{`git push --del origin main`, whyDelete},
 		{`git push --mirr backup`, whyDelete},
 		{`git push --prun origin 'refs/heads/*:refs/heads/*'`, whyDelete},
 		{`git push --delete --no-delete origin feature`, ""},
-		{`git push --repo x origin :feature`, whyDelete},
-		{`git push -o ci.skip origin :feature`, whyDelete},
+		{`git push --repo x origin :main`, whyDelete},
+		{`git push -o ci.skip origin :main`, whyDelete},
 		{`git push --push-option ci.skip origin main`, ""},
 		{`git -c remote.origin.mirror=true push origin`, whyDelete},
 		{`git -c remote.origin.mirror push origin`, whyDelete},
@@ -182,13 +184,13 @@ func TestGuardBash_Rules(t *testing.T) {
 		{`git push -of origin main`, ""},
 		{`git commit -m "git push -f"`, ""},
 		{`git log -f`, ""},
-		{`git push --delete origin feature`, whyDelete},
-		{`git push -d origin feature`, whyDelete},
-		{`git push origin :feature`, whyDelete},
-		{`git push origin main :old`, whyDelete},
+		{`git push --delete origin main`, whyDelete},
+		{`git push -d origin main`, whyDelete},
+		{`git push origin :main`, whyDelete},
+		{`git push origin main :staging`, whyDelete},
 		{`git push --mirror backup`, whyDelete},
 		{`git push --prune origin 'refs/heads/*:refs/heads/*'`, whyDelete},
-		{`git -C repo push --force-with-lease --delete origin x`, whyDelete},
+		{`git -C repo push --force-with-lease --delete origin main`, whyDelete},
 		{`git push origin HEAD:feature`, ""},
 		{`git push origin :`, ""},
 		{`git push --tags origin`, ""},
@@ -630,6 +632,77 @@ func TestAnsiC_DecodesBashEscapes(t *testing.T) {
 	for in, want := range tests {
 		if got := ansiC(in); got != want {
 			t.Errorf("ansiC(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// What everyday work needs passes, and what loses work or shows a sign-in does not (ADR 0075).
+func TestGuardBash_Balance(t *testing.T) {
+	for _, tt := range []struct{ command, want string }{
+		// Files made to be shared.
+		{`cat .env.example`, ""},
+		{`cp .env.example .env`, ""}, // .env is written, not read
+		{`cp -n .env.example .env.local`, ""},
+		{`cp .env /tmp/x`, whySecret},
+		{`cp -t /tmp .env`, whySecret},
+		{`cat config/.env.local.sample .env.template .env.dist`, ""},
+		{`cat .env.example.local`, whySecret},
+		{`cat .env.production`, whySecret},
+		// One's own branch, after its pull request; never a shared one, a tag or many.
+		{`git push origin --delete feat/old`, ""},
+		{`git push -d origin fix-1 fix-2`, ""},
+		{`git push origin :feat/old`, ""},
+		{`git push origin :refs/heads/feat/old`, ""},
+		{`git push origin --delete main`, whyDelete},
+		{`git push origin --delete feat/old main`, whyDelete},
+		{`git push origin :release/1.2`, whyDelete},
+		{`git push origin --delete v1.2.0`, whyDelete},
+		{`git push origin --delete 2026.1`, whyDelete},
+		{`git push origin :refs/tags/v1`, whyDelete},
+		{`git push origin --delete "$BRANCH"`, whyDelete},
+		{`git push origin --delete 'feat/*'`, whyDelete},
+		{`git push --delete origin`, whyDelete},
+		{`git push -f origin --delete feat/old`, whyPush},
+		// The environment as a whole, however it is filtered: NODE also finds NODE_AUTH_TOKEN.
+		{`env | grep NODE`, whyEnv},
+		{`printenv NODE_ENV`, ""},
+		// History, and the folders above.
+		{`rm -rf .git`, whyRepo},
+		{`rm -rf ./app/.git/`, whyRepo},
+		{`rm -rf ..`, whyRepo},
+		{`rm -rf ../`, whyRepo},
+		{`rm -rf ../../*`, whyRepo},
+		{`rm -rf ../dist`, ""},
+		{`rm -rf .github .gitignore`, ""},
+		{`rm .git/index.lock`, ""},
+		{`rm -rf .git/hooks`, ""},
+		// Sign-ins and private keys.
+		{`cat ~/.ssh/id_rsa`, whySecret},
+		{`cat $HOME/.ssh/id_ed25519`, whySecret},
+		{`cat ~/.ssh/id_ed25519.pub ~/.ssh/config ~/.ssh/known_hosts`, ""},
+		{`cat ~/.aws/credentials`, whySecret},
+		{`cat ~/.aws/config`, ""},
+		{`head ~/.claude/.credentials.json`, whySecret},
+		{`cat ~/.codex/auth.json`, whySecret},
+		{`cat src/auth.json package/config.json`, ""},
+		{`base64 < ~/.kube/config`, whySecret},
+		{`cat ~/.netrc`, whySecret},
+		// What runs somewhere else.
+		{`terraform destroy -auto-approve`, whyDestroy},
+		{`terraform -chdir=infra destroy`, whyDestroy},
+		{`tofu apply -destroy`, whyDestroy},
+		{`sudo pulumi destroy --yes`, whyDestroy},
+		{`terraform plan -destroy`, ""},
+		{`terraform apply`, ""},
+		{`echo terraform destroy`, ""},
+	} {
+		got := guardBash(t.Context(), Input{ToolInput: map[string]any{"command": tt.command}})
+		want := ""
+		if tt.want != "" {
+			want = "blocked by squadrn guard-bash: " + tt.want + "\n"
+		}
+		if (got.Exit == ExitBlock) != (tt.want != "") || !strings.HasPrefix(got.Stderr, want) {
+			t.Errorf("%s: exit %d, %q; want %q", tt.command, got.Exit, got.Stderr, tt.want)
 		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -592,8 +593,17 @@ func hasFlag(as []arg, flag byte) bool {
 func rule(name string, rest []arg) string {
 	switch {
 	case name == "rm":
-		if recursive(rest, "rR", "--recursive", true) && anyTarget(rest, rootHomeOrStar) {
-			return msg.Text("hook.bash.rm_root", nil)
+		if recursive(rest, "rR", "--recursive", true) {
+			switch {
+			case anyTarget(rest, rootHomeOrStar):
+				return msg.Text("hook.bash.rm_root", nil)
+			case anyTarget(rest, gitOrParent):
+				return msg.Text("hook.bash.rm_repo", nil)
+			}
+		}
+	case infraTools[name]:
+		if destroys(rest) {
+			return msg.Text("hook.bash.destroy", nil)
 		}
 	case name == "git":
 		switch push(rest) {
@@ -636,6 +646,10 @@ func rule(name string, rest []arg) string {
 			return msg.Text("hook.bash.pipe_shell", nil)
 		}
 		if anySecret(rest) {
+			return msg.Text("hook.bash.secret_file", nil)
+		}
+	case name == "cp":
+		if anySecret(copySources(rest)) {
 			return msg.Text("hook.bash.secret_file", nil)
 		}
 	case slices.Contains(fileReaders, name):
@@ -888,6 +902,35 @@ func rootHomeOrStar(a arg) bool {
 	return false
 }
 
+// gitOrParent matches a .git folder, whose history no remote may have yet, and a parent of the
+// current folder, or everything in it (ADR 0075).
+func gitOrParent(a arg) bool {
+	if !a.known {
+		return false
+	}
+	target := path.Clean(strings.TrimSuffix(strings.TrimRight(a.value, "/"), "/"+markStar))
+	return path.Base(target) == ".git" || target == ".." || strings.HasSuffix(target, "/..") && strings.HasPrefix(target, "../")
+}
+
+// infraTools take down what runs somewhere else with destroy.
+var infraTools = map[string]bool{"terraform": true, "tofu": true, "terragrunt": true, "pulumi": true, "cdk": true}
+
+// destroys reports destroy as the tool's command, or Terraform's apply -destroy. A plan of it
+// changes nothing.
+func destroys(rest []arg) bool {
+	command := ""
+	for _, a := range rest {
+		s := a.text()
+		if command == "" && !strings.HasPrefix(s, "-") {
+			command = s
+		}
+		if command == "apply" && (s == "-destroy" || s == "--destroy") {
+			return true
+		}
+	}
+	return command == "destroy"
+}
+
 func isRoot(a arg) bool {
 	return a.known && strings.HasPrefix(a.value, "/") && trimTail(a.value) == ""
 }
@@ -906,16 +949,68 @@ func harmlessDevice(dev string) bool {
 	return ok && n != "" && strings.Trim(n, "0123456789") == "" // /dev/fd/N only, never a path
 }
 
+// copySources are the files cp reads: its operands but the last, which it writes, as in
+// cp .env.example .env. With the target in an option, or one operand, it is all of them.
+func copySources(rest []arg) []arg {
+	var operands []arg
+	for _, a := range rest {
+		s := a.text()
+		if strings.HasPrefix(s, "-t") || strings.HasPrefix(s, "--t") {
+			return rest
+		}
+		if !strings.HasPrefix(s, "-") {
+			operands = append(operands, a)
+		}
+	}
+	if len(operands) < 2 {
+		return rest
+	}
+	return operands[:len(operands)-1]
+}
+
 func anySecret(rest []arg) bool { return slices.ContainsFunc(rest, secretFile) }
 
-// secretFile matches the patterns of the Read deny rules: .env*, *.pem and *.key, and a
-// glob that would name such a file, as .en? or *.p?m, unless it names ordinary files too,
+// envTemplates end the names of .env files made to be shared, such as .env.example.
+var envTemplates = []string{".example", ".sample", ".template", ".dist"}
+
+// credentialNames are files that hold a sign-in wherever they are; credentialPaths are the
+// ends of the paths of others, whose names alone say little.
+var (
+	credentialNames = []string{".netrc", ".pgpass", ".git-credentials", ".credentials.json"}
+	credentialPaths = []string{
+		"/.aws/credentials", "/.docker/config.json", "/.kube/config", "/gh/hosts.yml", "/.codex/auth.json",
+		"/gcloud/application_default_credentials.json",
+	}
+)
+
+// keepsCredentials reports a private SSH key or a file where a common tool keeps a sign-in
+// (ADR 0075). Public keys, known_hosts and SSH's own config are not secret.
+func keepsCredentials(full, base string) bool {
+	if strings.HasPrefix(base, "id_") && !strings.HasSuffix(base, ".pub") {
+		switch strings.TrimSuffix(base, "_sk") {
+		case "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519":
+			return true
+		}
+	}
+	return slices.Contains(credentialNames, base) ||
+		slices.ContainsFunc(credentialPaths, func(end string) bool { return strings.HasSuffix(full, end) })
+}
+
+// secretFile matches the patterns of the Read deny rules: .env*, *.pem and *.key, apart from
+// .env templates; a file with a sign-in; and a glob that would name such a file, as .en? or *.p?m, unless it names ordinary files too,
 // as * does.
 func secretFile(a arg) bool {
 	if !a.known {
 		return false
 	}
-	base := path.Base(a.text())
+	full := a.text()
+	base := path.Base(full)
+	if strings.HasPrefix(base, ".env") && slices.Contains(envTemplates, path.Ext(base)) {
+		return false
+	}
+	if keepsCredentials(full, base) {
+		return true
+	}
 	if strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key") {
 		return true
 	}
@@ -985,8 +1080,25 @@ func gitLong(s string, names []string) (string, bool) {
 	return "", false
 }
 
-// push reports a git push that deletes remote refs (--delete, -d, --mirror, --prune, or a
-// :branch refspec after the remote), else one that forces (--force or -f, even with a
+// sharedBranches are names other people or a deployment build on; ownBranch takes the rest.
+var sharedBranches = []string{
+	"main", "master", "trunk", "develop", "development", "dev", "staging", "stage", "production", "prod",
+	"release", "stable", "gh-pages", "HEAD",
+}
+
+var tagName = regexp.MustCompile(`^v?[0-9]+(\.[0-9]+)`)
+
+// ownBranch reports a branch that may be deleted on the remote, as after its pull request is
+// merged: a plain name that is not shared, a release's or a tag's (ADR 0075).
+func ownBranch(ref string) bool {
+	name := strings.TrimPrefix(ref, "refs/heads/")
+	first, _, _ := strings.Cut(name, "/")
+	return name != "" && !strings.HasPrefix(name, "refs/") && !strings.ContainsAny(name, "*?[") &&
+		!slices.Contains(sharedBranches, first) && !tagName.MatchString(name)
+}
+
+// push reports a git push that deletes remote refs (--mirror, --prune, or --delete, -d or a
+// :branch refspec of anything but a branch of one's own), else one that forces (--force or -f, even with a
 // lease, since --force applies to every ref the lease does not name, or a +refspec without
 // a lease), else pushPlain. Long options count abbreviated as git reads them, and -c
 // settings that make a push mirror or force count as the option would (ADR 0036).
@@ -1004,6 +1116,7 @@ func push(rest []arg) int {
 	force, lease, del, plus := false, false, globals.deletes, globals.plus
 	deletes := map[string]bool{}
 	operands, dashes := 0, false
+	var refs []arg // what is pushed, after the remote
 	for i := 1; i < len(rest); i++ {
 		s := rest[i].text()
 		switch {
@@ -1033,11 +1146,19 @@ func push(rest []arg) int {
 			plus = true
 		default:
 			operands++
-			del = del || operands > 1 && strings.HasPrefix(s, ":") && len(s) > 1
+			if operands > 1 {
+				refs = append(refs, rest[i])
+			}
+		}
+	}
+	for _, ref := range refs {
+		name, byColon := strings.CutPrefix(ref.text(), ":")
+		if (byColon && name != "" || deletes["delete"]) && (!ref.known || !ownBranch(name)) {
+			del = true
 		}
 	}
 	switch {
-	case del || deletes["delete"] || deletes["mirror"] || deletes["prune"]:
+	case del || deletes["mirror"] || deletes["prune"] || deletes["delete"] && len(refs) == 0:
 		return pushDelete
 	case force || plus && !lease:
 		return pushForce
@@ -1110,7 +1231,7 @@ func gitTrue(v string) bool {
 
 // fileReaders print or copy the files they are given.
 var fileReaders = []string{
-	"cat", "less", "more", "head", "tail", "cp", "base64", "xxd", "od", "strings", "hexdump",
+	"cat", "less", "more", "head", "tail", "base64", "xxd", "od", "strings", "hexdump",
 	"tac", "nl", "rev", "sort", "uniq", "cut", "fold", "fmt", "column", "pr", "paste", "comm", "join",
 	"diff", "sdiff", "cmp", "bat", "batcat", "view", "zcat",
 }

@@ -38,6 +38,9 @@ breaking changes.
 
 - On a terminal, `sqd profile pull` goes on to `sqd sync` once you approve the new commits: it shows the plan
   and asks before it changes a file. `--yes` alone still only approves (ADR 0070).
+- `guard-bash` no longer stops `cat .env.example`, `cp .env.example .env` or deleting your own remote branch. It now
+  stops `rm -rf .git`, `rm -rf ..`, reading a private SSH key or a saved sign-in, and `terraform destroy` and
+  its like (ADR 0075).
 
 ### Fixed
 
