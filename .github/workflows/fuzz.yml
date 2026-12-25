@@ -23,6 +23,8 @@ jobs:
         include:
           - target: FuzzProfileLoad
             package: ./internal/profile
+          - target: FuzzPlanRemoval
+            package: ./internal/profile
           - target: FuzzCanonicalPath
             package: ./internal/xdg
           - target: FuzzEscape

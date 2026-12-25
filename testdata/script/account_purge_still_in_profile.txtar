@@ -7,6 +7,15 @@ mkdir $HOME/.local/share/squadrn/accounts/claude/acme-claude
 stderr '^error: account "acme-claude" is still in the profile$'
 exists $HOME/.local/share/squadrn/accounts/claude/acme-claude
 
+# Also one just added, which sync has not applied yet.
+cp $HOME/.config/squadrn/profile/squadrn.toml before.toml
+exec sqd account add claude new-claude --yes
+! exec sqd account purge new-claude --yes
+stderr '^error: account "new-claude" is still in the profile$'
+stderr '^  Run: sqd account remove new-claude$'
+exists $HOME/.local/share/squadrn/accounts/claude/new-claude
+cp before.toml $HOME/.config/squadrn/profile/squadrn.toml
+
 mkdir $HOME/.local/share/squadrn/accounts/claude/old-claude
 ! exec sqd account purge old-claude
 stderr '^error: confirmation needed but no terminal is attached$'

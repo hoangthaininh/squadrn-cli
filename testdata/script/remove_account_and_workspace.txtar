@@ -1,0 +1,75 @@
+# workspace remove and account remove take back exactly what add wrote, after showing it, and
+# leave every other byte of the profile alone (ADR 0065). sync then cleans up, and purge deletes
+# the account's folder.
+fresh
+env NO_COLOR=1
+env P=$HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes
+cp $P before.toml
+exec sqd account add claude old-claude --plan pro --yes
+exec sqd workspace add old --dir $HOME/code/old --claude old-claude --yes
+exec sqd sync --yes
+exists $HOME/.local/share/squadrn/workspaces/old/settings.json
+exists $HOME/.local/share/squadrn/accounts/claude/old-claude/settings.json
+
+# An account a workspace names stays, and nothing is asked.
+! exec sqd account remove old-claude --yes
+stderr '^error: account "old-claude" is still used by workspace old$'
+stderr 'sqd workspace remove'
+
+# Dry run, and no terminal to ask in.
+exec sqd workspace remove old --dry-run
+stdout '^Remove from ~/.config/squadrn/profile/squadrn.toml:$'
+stdout '^  - \[workspace\.old\]$'
+stdout '^  - claude = "old-claude"$'
+! stdout 'workspace\.acme'
+stdout '^Dry run: nothing was changed\.$'
+! exec sqd workspace remove old
+stderr '^error: confirmation needed but no terminal is attached$'
+grep 'workspace\.old' $P
+
+exec sqd workspace remove old --yes
+stdout '^Removed workspace old from the profile\.$'
+stdout '^Next: sqd sync$'
+! grep 'workspace\.old' $P
+exists $HOME/code/old/go.mod
+
+# The tier table add wrote for the plan goes with its only account.
+exec sqd account remove old-claude --json --yes
+stdout '"account": "old-claude"'
+stdout '"removed": true'
+stdout 'tier\.claude\.pro'
+cmp $P before.toml
+
+# Until sync the account is still in use on this machine; purge says what is missing.
+! exec sqd account purge old-claude --yes
+stderr '^  Run: sqd sync$'
+exec sqd sync --yes
+! exists $HOME/.local/share/squadrn/workspaces/old/settings.json
+exists $HOME/.local/share/squadrn/accounts/claude/old-claude
+! exec sqd account purge acme-claude --yes
+stderr '^  Run: sqd account remove acme-claude$'
+
+# A mistyped name.
+! exec sqd workspace remove acm
+stderr '^  Run: sqd workspace remove acme$'
+! exec sqd account remove acme-claud
+stderr '^  Run: sqd account remove acme-claude$'
+! exec sqd workspace remove
+stderr 'missing workspace name'
+
+# A form squadrn does not edit is left alone.
+cp inline.toml $P
+! exec sqd workspace remove acme --yes
+stderr '^error: squadrn cannot take workspace\.acme out of ~/.config/squadrn/profile/squadrn.toml$'
+cmp $P inline.toml
+
+-- home/code/old/go.mod --
+module old
+-- inline.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+auth = "subscription"
+[workspace]
+acme = {dir = "~/work/acme", claude = "acme-claude"}

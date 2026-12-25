@@ -3,7 +3,7 @@
 # sqd account
 
 ```text
-Add, sign in, sign out, show and purge accounts.
+Add, sign in, sign out, show, remove and purge accounts.
 
 Usage:
   sqd account <command> [flags]
@@ -19,6 +19,7 @@ Commands:
   login   Sign in with the agent's own flow, in the account's folder
   logout  Sign out with the agent's own command, in the account's folder
   purge   Delete the folder of an account removed from the profile
+  remove  Take an account out of the profile; its folder and sign-in stay
   show    Show one account of the profile and how it is signed in
 
 Global flags:
@@ -36,6 +37,7 @@ Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 - [sqd account login](sqd_account_login.md)
 - [sqd account logout](sqd_account_logout.md)
 - [sqd account purge](sqd_account_purge.md)
+- [sqd account remove](sqd_account_remove.md)
 - [sqd account show](sqd_account_show.md)
 
 See also: [sqd](sqd.md)

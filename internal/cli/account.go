@@ -29,7 +29,7 @@ func (a *app) newAccountCmd() *cobra.Command {
 		},
 	}
 	cmd.AddCommand(a.newAccountListCmd(), a.newAccountShowCmd(), a.newAccountAddCmd(),
-		a.newAccountLoginCmd(), a.newAccountLogoutCmd(), a.newAccountPurgeCmd())
+		a.newAccountLoginCmd(), a.newAccountLogoutCmd(), a.newAccountRemoveCmd(), a.newAccountPurgeCmd())
 	return cmd
 }
 
@@ -373,14 +373,19 @@ type appendJob struct {
 	kind, name, path, table string // kind: "account" or "workspace"
 	dryRun                  bool
 	asked                   bool // the user agreed already, in init's guide
+	removes                 bool // table is what account remove or workspace remove takes out
 }
 
-// appendResult prints the JSON result of an append: what it would append on a dry run,
-// else what it appended, whether it committed it, and the next steps.
+// appendResult prints the JSON result of an append or a removal: what it would change on a
+// dry run, else what it changed, whether it committed it, and the next steps.
 func (a *app) appendResult(job appendJob, appended, committed bool, next []string) error {
+	did := "appended"
+	if job.removes {
+		did = "removed"
+	}
 	return a.printer().JSON(a.command, map[string]any{
 		job.kind: job.name, "profile": job.path, "table": job.table,
-		"appended": appended, "committed": committed, "dry_run": job.dryRun, "next": nonNil(next),
+		did: appended, "committed": committed, "dry_run": job.dryRun, "next": nonNil(next),
 	}, nil)
 }
 
