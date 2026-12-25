@@ -49,7 +49,8 @@ The design spec is docs/spec.md. It is the default for every decision, not a cag
   1. `make release` on a clean, current main opens `chore/release-vX.Y.Z` with the PR
      `chore(release): vX.Y.Z`. It picks the version from `[Unreleased]` (`VERSION=` overrides,
      such as an rc), renames that section to `## [X.Y.Z] - <date>`, adds an empty
-     `[Unreleased]` and updates the compare links.
+     `[Unreleased]`, updates the compare links and writes the version into `.github/release`,
+     which starts `platforms.yml` (macOS, Fedora) here and `release-tag.yml` after the merge.
   2. Merging the PR is the only manual step. `release-tag.yml` puts the annotated tag on the
      merge commit and runs `release.yml`, whose preflight refuses any other commit and any
      changelog without the section.
