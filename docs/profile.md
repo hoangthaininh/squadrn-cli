@@ -153,7 +153,7 @@ accounts and settings.
 | `dir` | Required. An absolute path or one that starts with `~/`. |
 | `claude` | The Claude account to use, or a list of them: the pool. Without it, `claude` may not run in this workspace (exit code 5). |
 | `codex` | The Codex account to use, or a pool. Without it, `codex` may not run here. |
-| `pick` | Optional. `manual` (the default) runs `claude` on the first account of the pool, or the one `sqd use` picked. `least-used` runs it on the account with the most room by the readings in `sqd usage`: accounts below 90% first, then accounts with no recent reading, then the rest, never one marked limited; `sqd use <account>` still wins until `sqd use --reset`. Claude only, so it needs a `claude` key. squadrn before 0.2.0 refuses the key, so turn it on once every machine has 0.2.0. |
+| `pick` | Optional. `manual` (the default) runs `claude` on the first account of the pool, or the one `sqd use` picked. `least-used` runs it on the account with the most room by the readings in `sqd usage`: by the fuller of its 5-hour and 7-day windows: accounts below 90% first, then accounts nothing is known of, then the rest, never one marked limited; `sqd use <account>` still wins until that account hits its limit or `sqd use --reset`. Claude only, so it needs a `claude` key. squadrn before 0.2.0 refuses the key, so turn it on once every machine has 0.2.0. |
 | `client` | Optional free text: who owns the code. |
 | `policy` | Optional. A Markdown file directly in the profile repository's `policies/` folder, written `policies/<name>.md`, such as `policies/acme.md`, with the AI agreement for this workspace. Any other form makes the profile invalid. `sqd init` and `sqd profile pull` also check that the commit holds the file; the shim and `sync` check only the form, so a missing file never stops an agent. |
 
@@ -199,7 +199,7 @@ Code with `--settings`. Nothing is written into your repositories.
 | `model` | The main session's model: `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan`, `default` or a full model name; `[1m]` after `sonnet`, `opus`, `opusplan` or a full name. |
 | `tier` | `fast`, `balanced` or `deep`, when `model` is not set: the model comes from the tier table of the account's plan, or the tier's default alias for an account with no plan. For Codex it comes from `[tier.codex]`, which a workspace with a `codex` account and a `tier` needs, and is passed as `-c model="…"`. |
 | `effort` | `low`, `medium`, `high` or `xhigh`. |
-| `advisor` | A stronger model Claude consults at decision points: `fable`, `opus`, `sonnet` or a full name. Experimental in Claude Code. |
+| `advisor` | A stronger model Claude consults at decision points: `fable`, `opus`, `sonnet` or a full name. Deprecated: Claude Code turns the advisor off from January 5, 2027, and `sqd sync` and `sqd doctor` [warn](troubleshooting.md#workspaceadvisor_deprecated). Use one strong `model` instead. |
 | `code_mode` | `true` turns on Claude Code's experimental Code Mode. Its JavaScript runs outside the sandbox; leave it off for client work. |
 | `cross_session` | `true` lets sessions of this workspace message other sessions on the machine. Off by default. |
 

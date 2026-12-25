@@ -117,9 +117,10 @@ Haiku, Sonnet and Opus. Give `--plan` to choose other models per plan: squadrn t
 a tier table for the plan, which you edit.
 
 Agents and hooks run only on profile content someone approved. While the profile is only on
-this machine (no Git remote), squadrn commits each table it appends and records it as
-approved: you saw it before it was written. A profile shared through a remote asks first;
-`--commit` answers yes; `--yes` leaves the commit to you.
+this machine (no Git remote), that is [`sqd sync`](#5-apply-the-profile): it shows what changed
+and asks, and until then the new account is not in use. No commit is needed; `--commit` makes
+one all the same. A profile shared through a remote needs the commit, so there the command asks,
+and `--commit` answers yes.
 
 Other kinds of accounts:
 
@@ -188,6 +189,9 @@ This runs the agent's own sign-in (`claude auth login` or `codex login`) in the 
 folder. The browser flow is the agent's; squadrn never sees your password or token. Repeat
 for each account. Accounts with `auth = "api-key"` on Claude need no sign-in.
 
+`sqd account list --status` shows how each account is signed in, with its plan and the day the
+login ends; `sqd account show personal-claude` adds the email and the organization.
+
 ## 7. Check
 
 ```sh
@@ -222,9 +226,11 @@ session with `claude` as usual.
 
 The profile is a Git repository at `sqd profile path`. To use it on other machines, or with
 the people who share your accounts, publish it to a repository of your own. Create an empty
-private repository on your Git host, then push the commits `--commit` made:
+private repository on your Git host. Commit what is not committed yet and approve it, then push:
 
 ```sh
+git -C "$(sqd profile path)" commit -am "Add my accounts and workspaces"
+sqd profile pull
 git -C "$(sqd profile path)" remote add origin git@github.com:you/squadrn-profile.git
 git -C "$(sqd profile path)" push -u origin HEAD
 ```
@@ -261,9 +267,12 @@ first sync.
 
 ## Day to day
 
-- Use `account add` and `workspace add` with `--commit`, then `sqd sync`, and push. For an
-  edit by hand: commit it, run `sqd profile pull` to approve your commit, then `sqd sync`.
-  Until then agents and hooks keep the profile you approved last.
+- A profile kept on this machine: change it with `account add`, `workspace add` or by hand, then run
+  `sqd sync`, which shows the change and asks.
+- A shared profile: use `account add` and `workspace add` with `--commit`, then `sqd sync`, and
+  push. For an edit by hand: commit it, run `sqd profile pull` to approve your commit, then
+  `sqd sync`.
+- Until `sqd sync`, agents and hooks keep the profile you approved last.
 - When the profile changed elsewhere, run `sqd profile pull`, then `sqd sync`. `pull` shows
   every new commit with its author and diff, and asks before it records the new trusted
   commit. A plain `git pull` in the profile folder changes nothing agents do: `sqd sync`
@@ -294,26 +303,30 @@ dir    = "~/work/acme"
 claude = ["acme-claude", "acme-claude-2"]   # the first is the default
 ```
 
-Commit it, approve it with `sqd profile pull` and run `sqd sync`, which sets up and signs in
-every account of the pool (`sqd account login acme-claude-2`). Then, in the workspace's
+Run `sqd sync`, which shows the edit, asks and sets up every account of the pool, then sign in the
+new one (`sqd account login acme-claude-2`). For a profile shared through a remote, commit the
+edit and approve it with `sqd profile pull` first. Then, in the workspace's
 folder:
 
 ```sh
 sqd use                    # list the pools, the account in use and the default
 sqd use acme-claude-2      # use acme-claude-2 here from now on, on this machine only
+sqd use --next             # use the account of the pool with the most room
 sqd use --reset            # back to the default
 ```
 
 `sqd use` shows each account's last 5-hour and 7-day use, as `sqd usage` does. Once the
 account in use reaches `usage_warn`, the Claude Code status line suggests the account of the
-pool with the lowest 5-hour use, such as `→ sqd use acme-claude-2 --continue (12%)`.
+pool with the most room, when one is known to be below 90%, such as
+`→ sqd use acme-claude-2 --continue (12%)`. Room is measured by the fuller of the two windows,
+here and wherever squadrn names an account.
 `sqd use` changes no file of the profile; other machines keep their own pick. Sessions
 already open keep the account they started with, and may keep working in the workspace.
 
 To let squadrn pick for you, add `pick = "least-used"` to the workspace in the profile:
 each new `claude` then starts on the account of the pool with the most room, by the same
 readings. `sqd which claude` says which account it picked and why. An account you pick with
-`sqd use` still wins until `sqd use --reset`.
+`sqd use` still wins, until it hits its limit or you run `sqd use --reset`.
 
 When a turn stops because the account hit its limit, your terminal shows a desktop
 notification that names the account to switch to, such as
@@ -348,7 +361,8 @@ sqd use acme-claude-2 --continue
 ```
 
 It switches, then starts `claude --resume <transcript> --fork-session` on the new account with
-the newest transcript of this folder from the account used before. The conversation goes on as
+the newest transcript of this folder from the account used before (with `pick = "least-used"`,
+from any account of the pool). The conversation goes on as
 a copy with a new session id in the new account's folder, so `/resume` and `claude --continue`
 there find it; the original stays with the old account. The copy shares its history, including
 files Claude read, with the new account's organization. When `--continue`
@@ -357,6 +371,18 @@ account's sessions. Codex cannot resume a
 session of another account yet, so `--continue` is Claude only. As a fallback in any case,
 run `/squadrn-core:handoff` in the old session before you switch: it writes `HANDOFF.md`
 for the next session to read.
+
+## Remove an account or a workspace
+
+```sh
+sqd workspace remove acme        # show the lines it takes out of squadrn.toml, and ask
+sqd account remove acme-claude   # once no workspace uses the account
+sqd sync                         # clean up what squadrn wrote for them
+sqd account purge acme-claude    # delete the account's folder, with its sign-in and sessions
+```
+
+The first two change the profile only, and every other line of it stays as you wrote it. Your
+project folders are never touched. `--dry-run` shows the lines and stops.
 
 ## Editors
 

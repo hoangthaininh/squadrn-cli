@@ -83,6 +83,16 @@ var specCodes = map[string]int{
 	"session.resume_unsupported": 1,
 	// ADR 0045
 	"auth.plan_mismatch": 3,
+	// ADR 0065
+	"profile.not_removable":   1,
+	"account.in_use":          1,
+	"account.removal_pending": 1,
+	// ADR 0064
+	"account.not_synced": 1,
+	// ADR 0063
+	"workspace.no_spare_account": 1,
+	// ADR 0060
+	"workspace.advisor_deprecated": 3,
 	// The Linux sandbox's packages, with the install command of the machine
 	"dependency.sandbox_missing": 4,
 }

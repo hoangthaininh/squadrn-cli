@@ -41,7 +41,7 @@ exec sqd __complete workspace add x --dir ''
 stdout '^:16$'
 
 exec sqd __complete help ''
-stdout '^account\tAdd, sign in, sign out, show and purge accounts$'
+stdout '^account\tAdd, sign in, sign out, show, remove and purge accounts$'
 
 # Without an approved profile, completion answers nothing and prints no error.
 rm $HOME/.local/state/squadrn/approved

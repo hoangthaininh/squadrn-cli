@@ -16,7 +16,7 @@ func SignInProblem(a profile.Account, st AuthStatus) *msg.Error {
 		return msg.New("auth.signed_out", map[string]string{"account": a.Name})
 	case st.Method != a.Auth:
 		return msg.New("auth.mismatch", map[string]string{
-			"account": a.Name, "actual": MethodName(a.Agent, st.Method), "expected": string(a.Auth),
+			"account": a.Name, "actual": SignInName(a.Agent, st), "expected": string(a.Auth),
 		})
 	case a.Identity != "" && st.Email != "" && !strings.EqualFold(st.Email, a.Identity):
 		return msg.New("auth.identity_mismatch", map[string]string{
@@ -24,6 +24,39 @@ func SignInProblem(a profile.Account, st AuthStatus) *msg.Error {
 		})
 	}
 	return nil
+}
+
+// SignInName says how an account is signed in, as MethodName does, from what the agent reported:
+// an OAuth token is not called a claude.ai subscription, though the profile's auth covers both.
+func SignInName(a profile.Agent, st AuthStatus) string {
+	if st.Source == "oauth_token" && st.Method != profile.AuthWIF {
+		return msg.Text("doctor.method.oauth_token", nil)
+	}
+	return MethodName(a, st.Method)
+}
+
+// SignInLabel is SignInName as a table cell, which also tells an API key from one that
+// apiKeyHelper hands over, and names a cloud provider.
+func SignInLabel(a profile.Agent, st AuthStatus) string {
+	switch {
+	case !st.LoggedIn:
+		return msg.Text("account.method.signed_out", nil)
+	case st.Method == profile.AuthWIF:
+		return msg.Text("doctor.method.wif", nil)
+	case st.Source == "oauth_token":
+		return msg.Text("account.method.oauth_token", nil)
+	case st.Source == "api_key_helper":
+		return msg.Text("account.method.api_key_helper", nil)
+	case st.Source == "third_party":
+		return msg.Text("account.method.third_party", nil)
+	case st.Method == profile.AuthAPIKey:
+		return msg.Text("account.method.api_key", nil)
+	case st.Method == profile.AuthSubscription && a == profile.AgentCodex:
+		return msg.Text("doctor.method.chatgpt", nil)
+	case st.Method == profile.AuthSubscription:
+		return msg.Text("account.method.claude", nil)
+	}
+	return msg.Text("account.method.other", nil)
 }
 
 // MethodName says how an account is signed in, in the words of each agent: "a claude.ai

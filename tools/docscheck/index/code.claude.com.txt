@@ -205,6 +205,14 @@ https://code.claude.com/docs/en/sandboxing.md
 https://code.claude.com/docs/en/scheduled-tasks.md
 https://code.claude.com/docs/en/security-guidance.md
 https://code.claude.com/docs/en/security.md
+https://code.claude.com/docs/en/self-hosted-agent-proxy-credentials.md
+https://code.claude.com/docs/en/self-hosted-agent-proxy-data.md
+https://code.claude.com/docs/en/self-hosted-agent-proxy-deploy.md
+https://code.claude.com/docs/en/self-hosted-agent-proxy-hooks.md
+https://code.claude.com/docs/en/self-hosted-agent-proxy-reference.md
+https://code.claude.com/docs/en/self-hosted-agent-proxy-setup.md
+https://code.claude.com/docs/en/self-hosted-agent-proxy-troubleshooting.md
+https://code.claude.com/docs/en/self-hosted-agent-proxy.md
 https://code.claude.com/docs/en/self-hosted-environments-configuration.md
 https://code.claude.com/docs/en/self-hosted-environments-deploy.md
 https://code.claude.com/docs/en/self-hosted-environments-identity.md

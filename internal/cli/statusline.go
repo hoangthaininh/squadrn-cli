@@ -136,8 +136,9 @@ func atWarn(r ratelimit.Reading, warn int, now time.Time) bool {
 }
 
 // switchSuggestion is the status line part that suggests another account of the session's
-// workspace pool: the one with the lowest 5-hour use (ADR 0039). The workspace is read from
-// the approved snapshot; any problem means no suggestion, never a failing status line.
+// workspace pool, one known to have room, with the percent used of its fuller window
+// (ADR 0063). The workspace is read from the approved snapshot; any problem means no
+// suggestion, never a failing status line.
 func (a *app) switchSuggestion(dirs xdg.Dirs, home, wsName, current string, now time.Time) (string, bool) {
 	m, err := workspace.Load(dirs, home, a.getenv, Version())
 	if err != nil {
@@ -148,14 +149,14 @@ func (a *app) switchSuggestion(dirs xdg.Dirs, home, wsName, current string, now 
 		return "", false
 	}
 	store := ratelimit.NewStore(dirs.State)
-	name, used, ok := spareAccount(ws.Pool(profile.AgentClaude), current, func(name string) (ratelimit.Reading, bool) {
+	spare, ok := ratelimit.Spare(ws.Pool(profile.AgentClaude), current, func(name string) (ratelimit.Reading, bool) {
 		r, ok, err := store.Load(name)
 		return r, ok && err == nil
 	}, now)
 	if !ok {
 		return "", false
 	}
-	return msg.Text("statusline.suggest", map[string]string{"account": name, "percent": percent(used)}), true
+	return msg.Text("statusline.suggest", map[string]string{"account": spare.Account, "percent": percent(spare.Score)}), true
 }
 
 // percent shows a used percentage as a whole number, rounded down so a window shows 100%

@@ -1,0 +1,50 @@
+# With pick = "least-used" the workspace has moved on by the time the user types the command a
+# limit notification gave, so --continue carries on the newest session of this folder among the
+# accounts of the pool, not one of the account in use now (ADR 0063).
+machine
+cp $WORK/pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+env A=$HOME/.local/share/squadrn/accounts/claude
+mkdir $A/spare-claude
+cd $HOME/work/acme/api
+exec sh -c 'for n in acme-claude spare-claude; do p=$A/$n/projects/$(pwd -P | sed "s/[^A-Za-z0-9]/-/g"); mkdir -p "$p"; touch "$p/$n.jsonl"; done; touch -t 202001010000 "$p/spare-claude.jsonl"'
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$A/acme-claude
+stdin $WORK/rate_limit.json
+exec squadrn internal hook notify-limit
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=
+exec sqd which claude
+stdout '^account +spare-claude$'
+
+exec sqd use spare-claude --continue
+stdout '^Resuming \S+/acme-claude/projects/\S+/acme-claude\.jsonl\.$'
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/spare-claude$'
+
+# --next goes to what the workspace picks, and leaves the picking on.
+exec sqd use --next --continue
+stdout '^Workspace acme picks the least used account of its pool for claude again, now spare-claude\.$'
+stdout '^Resuming \S+/acme-claude/projects/\S+/acme-claude\.jsonl\.$'
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/spare-claude$'
+! exists $HOME/.local/state/squadrn/selected.json
+
+# With every account limited it says so, and changes nothing.
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$A/spare-claude
+stdin $WORK/rate_limit.json
+exec squadrn internal hook notify-limit
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=
+! exec sqd use --next --continue
+stderr '^error: no other Claude account of workspace "acme" can take over$'
+
+-- rate_limit.json --
+{"session_id":"abc123","hook_event_name":"StopFailure","error":"rate_limit"}
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "spare-claude"]
+pick   = "least-used"

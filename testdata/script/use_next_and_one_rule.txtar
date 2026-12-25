@@ -1,0 +1,81 @@
+# Every place that names an account to switch to ranks the pool the same way, by the fuller of
+# the 5-hour and 7-day windows (ADR 0063). week-full has room for five hours and none for the week.
+machine
+cp $WORK/pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+env TZ=UTC NO_COLOR=1 TERM_PROGRAM=ghostty SQUADRN_WORKSPACE=acme
+env A=$HOME/.local/share/squadrn/accounts/claude
+mkdir $A/week-full $A/roomy
+env CLAUDE_CONFIG_DIR=$A/week-full
+stdin $WORK/week-full.json
+exec sqd statusline
+env CLAUDE_CONFIG_DIR=$A/roomy
+stdin $WORK/roomy.json
+exec sqd statusline
+env CLAUDE_CONFIG_DIR=$A/acme-claude
+stdin $WORK/high.json
+exec sqd statusline
+stdout '→ sqd use roomy --continue \(30%\)\n$'
+stdin $WORK/rate_limit.json
+exec squadrn internal hook notify-limit
+stdout 'sqd use roomy --continue\\u0007'
+
+# --next goes where the notification says, and says nothing of a limit there.
+cd $HOME/work/acme/api
+exec sqd use --next
+stdout '^Workspace acme now uses roomy for claude on this machine\.$'
+! stderr .
+! stdout 'picking by itself'
+
+# From roomy, acme-claude is limited, so the nearly full account is what is left; with that one
+# limited too nothing is, and the pick stays.
+exec sqd use --next --json
+stdout '"account": "week-full"'
+stdout '"previous": "roomy"'
+stdout '"limited": false'
+env CLAUDE_CONFIG_DIR=$A/roomy
+stdin $WORK/rate_limit.json
+exec squadrn internal hook notify-limit
+! exec sqd use --next
+stderr '^error: no other Claude account of workspace "acme" can take over$'
+stderr '^  Run: sqd use$'
+exec sqd which claude
+stdout '^account +week-full$'
+
+# Naming a limited account switches, with a warning.
+exec sqd use acme-claude
+stdout '^Workspace acme now uses acme-claude for claude on this machine\.$'
+stderr '^warning: acme-claude is limited until Jan 1 00:00, so its turns may stop$'
+exec sqd use acme-claude --json
+stdout '"limited": true'
+stdout '"limited_until": "2100-01-01T00:00:00Z"'
+
+! exec sqd use roomy --next
+stderr 'picks the account by itself'
+! exec sqd use --next --agent codex
+stderr '^error: --next works for claude only$'
+! exec sqd use --next --reset
+stderr 'cannot be used together'
+
+-- high.json --
+{"rate_limits":{"five_hour":{"used_percentage":92,"resets_at":4102444800},"seven_day":{"used_percentage":40,"resets_at":4102444800}}}
+-- week-full.json --
+{"rate_limits":{"five_hour":{"used_percentage":5,"resets_at":4102444800},"seven_day":{"used_percentage":99,"resets_at":4102444800}}}
+-- roomy.json --
+{"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":4102444800},"seven_day":{"used_percentage":30,"resets_at":4102444800}}}
+-- rate_limit.json --
+{"session_id":"abc123","hook_event_name":"StopFailure","error":"rate_limit"}
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+auth  = "subscription"
+[account.week-full]
+agent = "claude"
+auth  = "subscription"
+[account.roomy]
+agent = "claude"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "week-full", "roomy"]

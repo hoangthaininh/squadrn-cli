@@ -38,9 +38,9 @@ func (c *Codex) Status(ctx context.Context, a profile.Account) (agent.AuthStatus
 	first, _, _ := strings.Cut(string(out), "\n")
 	switch {
 	case strings.HasPrefix(first, "Logged in using ChatGPT"):
-		return agent.AuthStatus{LoggedIn: true, Method: profile.AuthSubscription}, nil
+		return agent.AuthStatus{LoggedIn: true, Method: profile.AuthSubscription, Source: "chatgpt"}, nil
 	case strings.HasPrefix(first, "API key configured"), strings.HasPrefix(first, "Logged in using an API key"):
-		return agent.AuthStatus{LoggedIn: true, Method: profile.AuthAPIKey}, nil
+		return agent.AuthStatus{LoggedIn: true, Method: profile.AuthAPIKey, Source: "api_key"}, nil
 	}
 	return agent.AuthStatus{LoggedIn: true}, nil
 }

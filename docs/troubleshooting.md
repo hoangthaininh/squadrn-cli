@@ -814,6 +814,27 @@ has.
 
 **Check:** `sqd doctor`
 
+### `workspace.advisor_deprecated`
+
+```text
+warning: workspace "acme" sets an advisor, which Claude Code turns off from January 5, 2027
+  Sessions then run without it; the Claude Code docs recommend one strong model for the session instead.
+  Remove advisor from [workspace.acme.agent] in squadrn.toml, then run sqd sync.
+```
+
+Exit code 3 (from `sqd doctor`); `sqd sync` prints it and goes on. Claude Code
+[deprecated the advisor](https://code.claude.com/docs/en/advisor). It turns off on January 5,
+2027 UTC for Claude subscriptions and Console accounts, and on January 20 for Enterprise
+organizations billed through AWS Marketplace, Claude Platform on AWS and Claude Models on Google
+Cloud (Anthropic managed).
+
+**Fix:** remove `advisor` from the workspace's `agent` table, set `model` there if you want a
+stronger main model, and run `sqd sync`. To keep the advisor, export
+`CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1` in your shell's startup file (Claude Code v2.1.353 or
+later); squadrn then stops warning.
+
+**Check:** `sqd doctor`
+
 ### `workspace.selection_stale`
 
 ```text
@@ -831,6 +852,21 @@ instead (ADR 0039).
 line, or pick another account of the pool with `sqd use <account>`.
 
 **Check:** `sqd use` in the workspace's folder.
+
+### `workspace.no_spare_account`
+
+```text
+error: no other Claude account of workspace "acme" can take over
+  Each other account of its pool is at its limit, or the pool has no other one; sqd use shows until when.
+  Run: sqd use
+```
+
+Exit code 1, from `sqd use --next`. Nothing changed: the workspace keeps the account it had.
+
+**Fix:** wait for the first reset `sqd use` lists, name an account anyway (`sqd use <account>`), or
+add one to the `claude` list of the workspace in `squadrn.toml`.
+
+**Check:** `sqd use`
 
 ### `session.no_transcript`
 
@@ -973,19 +1009,78 @@ Exit code 1 (from `sqd account add`).
 
 **Check:** `sqd account list`
 
+### `account.not_synced`
+
+```text
+error: account "acme-claude" is in the profile, but not in use on this machine yet
+  Commands use the copy of the profile the last sync approved, and this account came after it.
+  Run: sqd sync
+```
+
+Exit code 1. `sqd account add`, or an edit, put the account in `squadrn.toml`, and `sqd sync` has not
+applied it. Until then no command signs it in or shows it.
+
+**Fix:** run `sqd sync`.
+
+**Check:** `sqd account list`
+
+### `account.in_use`
+
+```text
+error: account "acme-claude" is still used by workspace acme, acme-web
+  A workspace cannot name an account the profile does not have.
+  Take it out of the workspace in squadrn.toml, or run sqd workspace remove, then try again.
+```
+
+Exit code 1, from `sqd account remove`. Nothing changed.
+
+**Fix:** give each workspace named another account, or remove it with `sqd workspace remove <name>`.
+
+**Check:** `sqd workspace list`
+
+### `account.removal_pending`
+
+```text
+error: account "acme-claude" is out of the profile, but still in use on this machine
+  Sessions use the copy of the profile the last sync approved, and this account left after it.
+  Run: sqd sync
+```
+
+Exit code 1, from `sqd account purge`. The account is no longer in `squadrn.toml`, and `sqd sync` has not
+applied that yet.
+
+**Fix:** run `sqd sync`, then purge.
+
+**Check:** `sqd account list`
+
+### `profile.not_removable`
+
+```text
+error: squadrn cannot take workspace.acme out of ~/.config/squadrn/profile/squadrn.toml
+  It is not written as a [workspace.acme] table of its own, and squadrn edits only that form.
+  Delete it from the file yourself, then run sqd sync.
+```
+
+Exit code 1, from `sqd account remove` and `sqd workspace remove`. The entry is written another way, such
+as `acme = {dir = "…"}` under `[workspace]`. The file is as it was.
+
+**Fix:** open the file `sqd profile path` names, delete the entry, then run `sqd sync`.
+
+**Check:** `sqd sync --dry-run`
+
 ### `account.in_profile`
 
 ```text
 error: account "acme-claude" is still in the profile
-  Remove it from squadrn.toml and run sqd sync before purging its directory.
-  Run: sqd profile path
+  Remove it from the profile and run sqd sync before purging its directory.
+  Run: sqd account remove acme-claude
 ```
 
 Exit code 1 (from `sqd account purge`). Purge deletes the folder of an account that is no
 longer in the profile; this one still is.
 
-**Fix:** remove the `[account.<name>]` table and every workspace key that points at it from
-`squadrn.toml`, run `sqd sync`, then purge.
+**Fix:** run `sqd account remove <name>`, which names the workspaces that still use the account,
+then `sqd sync`, then purge.
 
 **Check:** `sqd account purge <name> --dry-run`
 

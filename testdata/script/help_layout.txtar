@@ -31,13 +31,13 @@ Daily commands:
   which       Explain what the shim does for an agent in this folder
 
 Setup commands:
-  account     Add, sign in, sign out, show and purge accounts
+  account     Add, sign in, sign out, show, remove and purge accounts
   ide         Make editor extensions start agents with the workspace's account
   init        Set up this machine: folders, the profile, the shims and PATH
   profile     Bring in and inspect the shared profile
   secret      Check the secret references of the profile
   sync        Apply the profile to this machine: shims, plugin, account files
-  workspace   Show and add the workspaces of the profile
+  workspace   Show, add and remove the workspaces of the profile
 
 Other commands:
   completion  Print the shell completion script for bash, zsh or fish

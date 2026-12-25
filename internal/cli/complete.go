@@ -214,15 +214,17 @@ func sortedKeys[V any](m map[string]V) []string {
 // tree and fails on an argument or a value flag left without one.
 func (a *app) wireCompletion(root *cobra.Command) {
 	args := map[string]cobra.CompletionFunc{
-		"account add":    positional(0, agentChoices),
-		"account login":  positional(0, a.accounts(nil)),
-		"account logout": positional(0, a.accounts(nil)),
-		"account show":   positional(0, a.accounts(nil)),
-		"account purge":  positional(0, a.removedAccounts),
-		"workspace add":  freeText,
-		"workspace show": positional(0, a.workspaces),
-		"which":          positional(0, agentChoices),
-		"run":            runArgs,
+		"account add":      positional(0, agentChoices),
+		"account login":    positional(0, a.accounts(nil)),
+		"account logout":   positional(0, a.accounts(nil)),
+		"account show":     positional(0, a.accounts(nil)),
+		"account remove":   positional(0, a.accounts(nil)),
+		"account purge":    positional(0, a.removedAccounts),
+		"workspace add":    freeText,
+		"workspace show":   positional(0, a.workspaces),
+		"workspace remove": positional(0, a.workspaces),
+		"which":            positional(0, agentChoices),
+		"run":              runArgs,
 	}
 	flags := map[string]map[string]cobra.CompletionFunc{
 		"":              {"color": choices(colorChoices...)},

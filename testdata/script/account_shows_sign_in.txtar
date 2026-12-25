@@ -1,0 +1,88 @@
+# account show asks the agent how the account is signed in and warns when that is not what the
+# profile says; account list asks only with --status, and never shows an email (ADR 0064).
+fresh
+exec sqd sync --yes
+env NO_COLOR=1
+exec sqd account show acme-claude
+stdout '^auth +subscription$'
+stdout '^login +claude\.ai subscription$'
+stdout '^email +dev@acme\.com$'
+stdout '^organization +-$'
+! stderr .
+! stdout 'sk-ant'
+exec sqd account show acme-codex
+stdout '^login +ChatGPT$'
+stdout '^email +-$'
+exec sqd account show acme-claude --json
+stdout '"state": "signed_in"'
+stdout '"method": "claude.ai"'
+stdout '"email": "dev@acme.com"'
+! stdout 'sk-ant'
+
+exec sqd account list --status
+stdout '^NAME +AGENT +SIGNED IN WITH +PLAN +EXPIRES$'
+stdout '^acme-claude +claude +claude\.ai subscription +- +-$'
+stdout '^acme-codex +codex +ChatGPT +- +-$'
+! stdout 'dev@acme'
+exec sqd account list --status --json
+stdout '"method": "chatgpt"'
+! stdout 'dev@acme'
+
+# Without --status nothing is asked, and the output is what it was.
+exec sqd account list
+stdout '^NAME +AGENT +PLAN +AUTH +DIR$'
+exec sqd account list --json
+! stdout '"status"'
+
+# Another method than the profile's.
+env FAKE_AUTH_METHOD=api_key
+exec sqd account show acme-claude
+stdout '^login +API key$'
+stderr '^warning: acme-claude is signed in with an API key, profile says subscription$'
+exec sqd account list --status
+stdout '^acme-claude +claude +API key +- +-$'
+stderr '^warning: acme-claude is signed in with an API key, profile says subscription$'
+env FAKE_AUTH_METHOD=oauth_token
+exec sqd account show acme-claude
+stdout '^login +OAuth token$'
+! stderr .
+env FAKE_AUTH_METHOD=
+
+# Another person than the profile's: the list says so without either email.
+cp $HOME/.config/squadrn/profile/squadrn.toml before.toml
+exec sh -c 'sed "s/^\[account.acme-claude\]/&\nidentity = \"lead@acme.com\"/" before.toml > $HOME/.config/squadrn/profile/squadrn.toml'
+exec sqd sync --yes
+exec sqd account show acme-claude
+stderr '^warning: acme-claude is signed in as dev@acme\.com, profile expects lead@acme\.com$'
+exec sqd account list --status
+stderr '^warning: acme-claude is not signed in as its identity in the profile; see sqd account show acme-claude$'
+! stderr '@acme'
+! stdout '@acme'
+cp before.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes
+
+# Signed out, and an agent that is not there.
+env FAKE_LOGGED_IN=false
+exec sqd account show acme-claude
+stdout '^login +signed out$'
+stderr '^  Run: sqd account login acme-claude$'
+exec sqd account show acme-claude --json
+stdout '"state": "signed_out"'
+env FAKE_LOGGED_IN=
+rm $WORK/fake/codex
+exec sqd account show acme-codex
+stdout '^login +unknown$'
+! stderr .
+exec sqd account show acme-codex --json
+stdout '"state": "unknown"'
+
+# An account just added is in the profile folder, not in the approved copy commands use.
+exec sqd account add claude new-claude --yes
+! exec sqd account show new-claude
+stderr '^error: account "new-claude" is in the profile, but not in use on this machine yet$'
+stderr '^  Run: sqd sync$'
+! exec sqd account login new-claude
+stderr 'is in the profile, but not in use on this machine yet'
+exec sqd sync --yes
+exec sqd account show new-claude
+stdout '^login +claude\.ai subscription$'

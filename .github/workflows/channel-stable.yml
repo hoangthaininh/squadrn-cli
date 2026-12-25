@@ -3,12 +3,24 @@
 # labelled regression, and writes that release's cask (homebrew-cask.rb, attached by
 # release.yml) to the tap as the cask squadrn. install.sh reads the stable version from that
 # cask. It runs no code from the repository.
+#
+# Run by hand with a tag and a reason, it promotes that release without the seven days, for a
+# fix the stable channel cannot wait for (ADR 0062). Every other rule stays.
 name: channel-stable
 
 on:
   schedule:
     - cron: "47 6 * * *"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to promote now, such as v0.6.1; empty: the daily rule"
+        type: string
+        default: ""
+      reason:
+        description: "Why it cannot wait seven days; needed with a tag"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -31,16 +43,25 @@ jobs:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
+          TAG: ${{ inputs.tag }}
+          REASON: ${{ inputs.reason }}
         run: |
+          if [ -n "$TAG" ]; then
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+              { echo "::error::the tag is not a stable release such as v0.6.1"; exit 1; }
+            [ -n "${REASON//[[:space:]]/}" ] ||
+              { echo "::error::say why $TAG cannot wait seven days"; exit 1; }
+          fi
           tap="$RUNNER_TEMP/tap"
           git clone --quiet --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${OWNER}/homebrew-tap.git" "$tap"
           current=$(awk -F'"' '/^[ \t]*version "/ { print $2; exit }' "$tap/Casks/squadrn.rb" 2>/dev/null || true)
           echo "stable now: ${current:-none}"
           cutoff=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
-          # Stable releases published before the cutoff, newest first.
+          [ -z "$TAG" ] || cutoff=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          # Stable releases published before the cutoff, newest first; with a tag, only that one.
           gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 50 \
             --json tagName,publishedAt --jq ".[] | select(.publishedAt <= \"$cutoff\") | .tagName" |
-            sort -rV >"$RUNNER_TEMP/candidates"
+            sort -rV | { if [ -n "$TAG" ]; then grep -Fx -- "$TAG" || true; else cat; fi; } >"$RUNNER_TEMP/candidates"
           picked=""
           while read -r tag; do
             v=${tag#v}
@@ -54,6 +75,10 @@ jobs:
             picked=$tag
             break
           done <"$RUNNER_TEMP/candidates"
+          if [ -z "$picked" ] && [ -n "$TAG" ]; then
+            echo "::error::$TAG was not promoted: it must be a published release, newer than stable (${current:-none}), with no open regression issue"
+            exit 1
+          fi
           if [ -z "$picked" ]; then echo "nothing to promote"; exit 0; fi
           gh release download "$picked" --repo "$REPO" --pattern homebrew-cask.rb --dir "$RUNNER_TEMP/cask" ||
             { echo "::error::$picked has no homebrew-cask.rb to promote"; exit 1; }
@@ -64,6 +89,6 @@ jobs:
           cd "$tap"
           git add Casks/squadrn.rb
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet -m "squadrn ${picked#v} (stable)"
+            commit --quiet -m "squadrn ${picked#v} (stable${TAG:+, early})" ${TAG:+-m "$REASON"}
           git push --quiet origin HEAD
-          echo "stable: ${current:-none} -> ${picked#v}"
+          echo "stable: ${current:-none} -> ${picked#v}${TAG:+ (early)}"

@@ -8,6 +8,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/usage"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
@@ -45,8 +46,12 @@ func notifyLimit(in Input, getenv func(string) string) Result {
 		return Result{Exit: ExitAllow, Stderr: msg.Text("hook.log.limit_failed", map[string]string{"account": account}) + "\n"}
 	}
 	parts := []string{limitText(r, window, account, at)}
-	if next, ok := nextAccount(dirs, home, account, store, getenv, at); ok {
-		parts = append(parts, msg.Text("hook.limit.switch", map[string]string{"account": next}))
+	// The pools come from the approved snapshot (INV-11); without one there is nothing to pick.
+	if m, err := workspace.Load(dirs, home, getenv, ""); err == nil {
+		unpin(m, account)
+		if next, ok := nextAccount(m, getenv("SQUADRN_WORKSPACE"), account, store, at); ok {
+			parts = append(parts, msg.Text("hook.limit.switch", map[string]string{"account": next}))
+		}
 	}
 	body := strings.Join(parts, " "+msg.Text("statusline.separator", nil)+" ")
 	out, err := json.Marshal(map[string]string{"terminalSequence": notification(getenv, msg.Text("hook.limit.title", nil), body)})
@@ -73,18 +78,29 @@ func limitText(r usage.Reading, window, account string, at time.Time) string {
 	return text
 }
 
-// nextAccount is the account of the session's workspace pool to switch to, by the rule of
-// usage.Rank, never the limited one. The pool comes from the approved snapshot (INV-11);
-// outside a workspace, or with a profile that cannot be read, there is none.
-func nextAccount(dirs xdg.Dirs, home, current string, store usage.Store, getenv func(string) string, at time.Time) (string, bool) {
-	name := getenv("SQUADRN_WORKSPACE")
-	if name == "" {
-		return "", false
+// unpinWait is how long the hook waits for the state lock to drop a pick.
+const unpinWait = time.Second
+
+// unpin forgets account, which just hit its limit, as the sqd use pick of the workspaces that
+// pick the least used account: a pick there, often the one an earlier notification suggested,
+// would otherwise turn the picking off for good (ADR 0063). In a workspace that does not pick
+// by itself the choice stays the user's. When another command holds the lock the pick stays.
+func unpin(m workspace.Machine, account string) {
+	agent := string(profile.AgentClaude)
+	var names []string
+	for name, ws := range m.Profile.Workspaces {
+		if ws.Pick == profile.PickLeastUsed && m.Selection[name][agent] == account {
+			names = append(names, name)
+		}
 	}
-	m, err := workspace.Load(dirs, home, getenv, "")
-	if err != nil {
-		return "", false
+	if len(names) > 0 {
+		_ = state.DropSelection(m.Dirs.State, agent, account, names, unpinWait)
 	}
+}
+
+// nextAccount is the account to switch to from current in the pool of the workspace called
+// name, the session's; outside a workspace there is none.
+func nextAccount(m workspace.Machine, name, current string, store usage.Store, at time.Time) (string, bool) {
 	ws, ok := m.Profile.Workspaces[name]
 	if !ok {
 		return "", false
@@ -93,12 +109,8 @@ func nextAccount(dirs xdg.Dirs, home, current string, store usage.Store, getenv 
 		r, ok, err := store.Load(account)
 		return r, ok && err == nil
 	}
-	for _, c := range usage.Rank(ws.Pool(profile.AgentClaude), load, at) {
-		if c.Account != current {
-			return c.Account, true
-		}
-	}
-	return "", false
+	c, ok := usage.Next(ws.Pool(profile.AgentClaude), current, load, at)
+	return c.Account, ok
 }
 
 // notification is a desktop notification in the form the terminal reads, from the escape

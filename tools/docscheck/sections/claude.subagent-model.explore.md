@@ -11,7 +11,7 @@ Explore and Plan start without your CLAUDE.md files and the git status snapshot 
 > * **Tools**: includes Bash and MCP tools; excludes Edit, Write, and NotebookEdit
 > * **Purpose**: file discovery, code search, codebase exploration
 >
-> A [user or project subagent](#choose-the-subagent-scope) named `Explore` overrides the built-in and keeps its own `model` field, so define one with `model: haiku` to run exploration on a lower-cost model. To force one model onto every subagent, Explore included, see [Run every subagent on one model](#run-every-subagent-on-one-model).
+> A [user or project subagent](#choose-the-subagent-scope) named `Explore` overrides the built-in and keeps its own `model` field, so define one with `model: haiku` to run exploration on a lower-cost model. On a self-hosted runner with [`--trust-workspace false`](https://code.claude.com/docs/en/self-hosted-environments-reference#runner-cli-flags), Claude Code v2.1.349 and later ignore a project subagent that has a built-in name. To force one model onto every subagent, Explore included, see [Run every subagent on one model](#run-every-subagent-on-one-model).
 >
 > Claude delegates to Explore when it needs to search or understand a codebase without making changes. This keeps exploration results out of your main conversation context.
 >
@@ -40,7 +40,7 @@ Explore and Plan start without your CLAUDE.md files and the git status snapshot 
 > | :- | :- | :- |
 > | claude | None of its own; follows the [model order](#choose-a-model) when Claude spawns it as a subagent | When a task doesn't fit a more specialized agent. A catch-all with every tool [available to subagents](#available-tools). Also the default agent for a dispatched [background session](https://code.claude.com/docs/en/agent-view.md); [which permission mode it starts in](https://code.claude.com/docs/en/agent-view.md#permission-mode-model-and-effort) depends on how the session was started |
 > | statusline-setup | Sonnet | When you run `/statusline` to configure your status line |
-> | claude-code-guide | Haiku | When you ask questions about Claude Code features |
+> | claude-code-guide | Haiku. The agent can switch if the [default Haiku](https://code.claude.com/docs/en/model-config.md#model-aliases) isn't available in your cloud provider account or [LLM gateway](https://code.claude.com/docs/en/llm-gateway) and you haven't [pinned one](https://code.claude.com/docs/en/model-config.md#pin-models-for-third-party-deployments). It can then use the [`CLAUDE_CODE_SUBAGENT_MODEL`](#choose-a-model) variable's value, or else your conversation's model | When you ask questions about Claude Code features |
 > | web-fetch | Haiku, or the model of the conversation that starts it [when it can't use Haiku](https://code.claude.com/docs/en/tools-reference.md#which-model-the-web-fetch-subagent-runs-on) | When Claude reads a web page in a [session that uses this subagent](https://code.claude.com/docs/en/tools-reference.md#web-fetch-subagent) |
 Built-in subagents are registered by default in interactive sessions. You can restrict them with a deny rule or an environment variable:
 * To stop Claude from starting a specific built-in subagent with the [Agent tool](https://code.claude.com/docs/en/tools-reference.md#agent-tool-behavior), add a deny rule as shown in [Disable specific subagents](#disable-specific-subagents).

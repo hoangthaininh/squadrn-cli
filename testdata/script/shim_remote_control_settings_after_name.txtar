@@ -1,0 +1,17 @@
+# claude remote-control starts a server for sessions. It refuses --settings in front of its name,
+# so the workspace layer goes right after it, before the user's arguments; its sessions then
+# keep the workspace's rules (ADR 0061).
+machine
+cd $HOME/work/acme
+exec claude remote-control --spawn worktree
+stdout '^real claude args: remote-control --settings \S+/workspaces/acme/settings.json --spawn worktree$'
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+exec claude rc
+stdout '^real claude args: rc --settings \S+/workspaces/acme/settings.json$'
+exec sqd run claude -- remote-control
+stdout '^real claude args: remote-control --settings \S+/workspaces/acme/settings.json$'
+
+# Outside every workspace nothing is added.
+cd $HOME/elsewhere
+exec claude remote-control
+stdout '^real claude args: remote-control$'

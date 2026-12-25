@@ -3,7 +3,7 @@
 # sqd workspace
 
 ```text
-Show and add the workspaces of the profile.
+Show, add and remove the workspaces of the profile.
 
 Usage:
   sqd workspace <command> [flags]
@@ -14,9 +14,10 @@ Examples:
   sqd workspace add acme --dir ~/work/acme  Append a workspace
 
 Commands:
-  add   Append a workspace to the profile
-  list  List the workspaces of the profile
-  show  Show one workspace of the profile
+  add     Append a workspace to the profile
+  list    List the workspaces of the profile
+  remove  Take a workspace out of the profile; its folder stays
+  show    Show one workspace of the profile
 
 Global flags:
       --color when   When to use color: auto, always or never (default auto)
@@ -30,6 +31,7 @@ Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 
 - [sqd workspace add](sqd_workspace_add.md)
 - [sqd workspace list](sqd_workspace_list.md)
+- [sqd workspace remove](sqd_workspace_remove.md)
 - [sqd workspace show](sqd_workspace_show.md)
 
 See also: [sqd](sqd.md)

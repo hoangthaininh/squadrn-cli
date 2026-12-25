@@ -3,7 +3,7 @@
 # sqd account show
 
 ```text
-Show one account of the profile.
+Show one account of the profile and how it is signed in.
 
 Usage:
   sqd account show <name> [flags]

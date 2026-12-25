@@ -6,13 +6,14 @@
 # max_version for a 0.x agent.
 #
 # The shim decides per first argument: a "session" subcommand gets the workspace arguments;
-# a "non_session" one keeps its arguments as typed; a subcommand in sync's help cache keeps
-# them too; anything else is a prompt and gets them (ADR 0016).
+# a "server" one gets them after its name (ADR 0061); a "non_session" one keeps its arguments as
+# typed; a subcommand in sync's help cache keeps them too; anything else is a prompt and gets them (ADR 0016).
 
 [claude]
 install_url = "https://code.claude.com/docs/en/setup"
-# 2.1.293 is the first release that supports the three models the haiku, sonnet and opus
-# aliases point to. max_version is the newest release that passed scripts/compat-check.sh,
+# From 2.1.293 the haiku, sonnet and opus aliases all give a 5.5 model or later; each release
+# resolves them itself (opus and sonnet are 5.6 from 2.1.354), so a newer model does not raise
+# min_version (Model configuration, Version history). max_version is the newest release that passed scripts/compat-check.sh,
 # which agent-compat.yml raises each day, or a check on a real machine (ADR 0051).
 min_version = "2.1.293"
 max_version = "2.1.358"
@@ -26,13 +27,18 @@ settings_keys = [
 ]
 # Arguments that never open a session (checked on Claude Code 2.1.337, 2.1.341 and 2.1.346). Six
 # background-session commands are subcommands only right after "claude"; with a flag before
-# them they become a prompt.
+# them they become a prompt. So do the two self-hosted ones, which claude --help leaves out
+# (CLI reference; checked on 2.1.293 and 2.1.358).
 non_session = [
   "--version", "-v", "--help", "-h",
   "accept-program", "auth", "plugin", "plugins", "mcp", "doctor", "update", "upgrade",
   "install", "setup-token", "agents", "auto-mode", "import", "purge", "gateway",
   "ultrareview", "daemon", "attach", "logs", "stop", "kill", "rm", "respawn",
+  "self-hosted-runner", "self-hosted-agent-proxy",
 ]
+# Subcommands that start a server for sessions and take --settings only after their name, from
+# 2.1.321; an older release stops on it (Remote Control, "Start a Remote Control session").
+server = ["remote-control", "rc"]
 # Claude opens sessions with flags and prompts, not with subcommands.
 session = []
 
@@ -51,7 +57,7 @@ install_url = "https://learn.chatgpt.com/docs/codex/cli"
 min_version = "0.171.0"
 max_version = "0.180.0"
 # Codex 0.x gives most releases a new minor number, so the ceiling sits five minors ahead.
-ceiling = "0.182.0"
+ceiling = "0.185.0"
 # Codex accepts -c before and after every subcommand (codex-cli 0.171.0, 0.173.0 and 0.177.4).
 # codex-cli 0.177.4 no longer has apply and cloud; they stay for the older releases in range.
 non_session = [

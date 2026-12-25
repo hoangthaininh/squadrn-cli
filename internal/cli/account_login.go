@@ -55,7 +55,7 @@ func (a *app) accountMachine(cmd *cobra.Command, name string) (workspace.Machine
 	if err != nil {
 		return m, profile.Account{}, nil, err
 	}
-	acct, err := findAccount(cmd, m.Profile, name)
+	acct, err := a.findAccount(cmd, m.Profile, name)
 	if err != nil {
 		return m, acct, nil, err
 	}
@@ -107,7 +107,7 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 	if e := agent.SignInProblem(acct, st); e != nil {
 		return e
 	}
-	p.Line(msg.Text("login.done", map[string]string{"account": name, "method": agent.MethodName(acct.Agent, st.Method)}))
+	p.Line(msg.Text("login.done", map[string]string{"account": name, "method": agent.SignInName(acct.Agent, st)}))
 	return nil
 }
 
@@ -185,6 +185,11 @@ func (a *app) newAccountPurgeCmd() *cobra.Command {
 	return cmd
 }
 
+func hasAccount(p *profile.Profile, name string) bool {
+	_, ok := p.Accounts[name]
+	return ok
+}
+
 // purgeResult prints the JSON result of account purge: the folders it found, and whether it
 // deleted them (ADR 0042).
 func (a *app) purgeResult(name string, folders []string, deleted, dryRun bool) error {
@@ -207,8 +212,19 @@ func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) err
 	if err != nil {
 		return err
 	}
-	if _, ok := m.Profile.Accounts[name]; ok {
+	// Both copies count: the approved one, which sessions run on, and the profile folder, where
+	// account add put an account sync has not applied yet.
+	_, inUse := m.Profile.Accounts[name]
+	folder, err := a.profileFolder()
+	switch {
+	case err != nil:
+		if inUse {
+			return msg.New("account.in_profile", map[string]string{"name": name})
+		}
+	case hasAccount(folder.Profile, name):
 		return msg.New("account.in_profile", map[string]string{"name": name})
+	case inUse:
+		return msg.New("account.removal_pending", map[string]string{"name": name})
 	}
 	p := a.printer()
 	var found []profile.Account

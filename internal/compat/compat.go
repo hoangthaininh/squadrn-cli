@@ -28,6 +28,7 @@ type Agent struct {
 	Ceiling      string   `toml:"ceiling"`     // first release accepted only with --force
 	NonSession   []string `toml:"non_session"` // first arguments that never open a session
 	Session      []string `toml:"session"`     // subcommands that open one, whatever a help cache says
+	Server       []string `toml:"server"`      // subcommands that serve sessions, settings after their name
 	SettingsKeys []string `toml:"settings_keys"`
 	Models       Models   `toml:"models"`
 }
@@ -77,6 +78,12 @@ func For(name string) (Agent, bool) {
 // known to open a session.
 func (a Agent) IsSession(arg string) bool {
 	return slices.Contains(a.Session, arg)
+}
+
+// IsServer reports whether arg, the first argument after the agent's name, starts a server for
+// sessions, which takes the settings of those sessions after its own name.
+func (a Agent) IsServer(arg string) bool {
+	return slices.Contains(a.Server, arg)
 }
 
 // IsNonSession reports whether arg, the first argument after the agent's name, runs a

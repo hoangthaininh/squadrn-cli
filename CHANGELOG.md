@@ -23,8 +23,57 @@ breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- `sqd use --next` switches to the Claude account of the pool with the most room, the one a limit
+  notification names; add `--continue` to carry the conversation on (ADR 0063).
+- `sqd account show` says how the account is really signed in: a claude.ai subscription, an OAuth
+  token, an API key or ChatGPT, with the plan, the day the login ends, the email and the
+  organization, and warns when that is not what the profile says. `sqd account list --status` does it
+  for every account, without email and organization (ADR 0064).
+- `sqd workspace remove` and `sqd account remove` take an entry out of the profile: they show the lines, ask,
+  and leave every other line as it is. `sqd sync` then cleans up, and `sqd account purge` deletes the
+  account's folder (ADR 0065).
+
+### Changed
+
+- Every suggestion of an account follows one rule: the most room in the fuller of the 5-hour and 7-day
+  windows. The status line looked at the 5-hour window alone, so it could name an account whose week was
+  used up while the notification named another. An account not used for hours now counts by its week
+  instead of as unknown, so `pick = "least-used"` turns to it sooner (ADR 0063).
+- In a workspace with `pick = "least-used"`, an account picked with `sqd use` stays until it hits its
+  limit, not until `sqd use --reset`: following one notification used to turn the picking off (ADR 0063).
+- `sqd use <account>` warns when that account is at its limit (ADR 0063).
+- An account just added to the profile is `account.not_synced`, with `sqd sync` as the fix, in
+  `sqd account show` and `sqd account login`, instead of `unknown account` (ADR 0064).
+
 ### Fixed
 
+- In a workspace with `pick = "least-used"`, the command a limit notification gives, `sqd use <account>
+  --continue`, found no session to resume: squadrn had already moved to that account (ADR 0063).
+- `sqd account purge` refuses an account that was just added and not synced yet; it would have deleted its
+  folder (ADR 0065).
+- The guide's steps to share a profile published only the template: they left out the commit.
+
+### Compatibility
+
+- Accepts Codex below 0.185.0, up from 0.182.0, so `sqd sync` does not stop on the next Codex
+  releases.
+
+## [0.6.0] - 2026-12-25
+
+### Deprecated
+
+- The `advisor` key of a workspace: Claude Code turns the advisor off from January 5, 2027. `sqd
+  sync` and `sqd doctor` warn about a workspace that sets it (`workspace.advisor_deprecated`), and
+  `sqd doctor` exits 3 for it. The key still works until then, and squadrn stays quiet when
+  `CLAUDE_CODE_ENABLE_DEPRECATED_ADVISOR=1` keeps the advisor on (ADR 0060).
+
+### Fixed
+
+- `claude remote-control` and `claude rc` start again in a workspace, and the sessions they serve get
+  the workspace's settings. `claude self-hosted-runner` and `claude self-hosted-agent-proxy` run as
+  commands instead of opening a session with their name as the prompt (ADR 0061).
 - `install.sh` no longer replaces a newer squadrn with an older one. Run without `-s latest` on a
   machine that had the latest channel, it went back to the stable release without a word; it now
   stops before it downloads anything and prints the command for either choice. `SQUADRN_VERSION`
@@ -236,7 +285,8 @@ First pre-release.
 - Secret references for API keys (pass, Keychain, 1Password, environment), never stored.
 - `self uninstall`, `install.sh`, signed releases with checksums and an SBOM.
 
-[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.3.1...v0.4.0
