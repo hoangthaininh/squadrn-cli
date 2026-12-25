@@ -16,7 +16,7 @@ install_url = "https://code.claude.com/docs/en/setup"
 # min_version (Model configuration, Version history). max_version is the newest release that passed scripts/compat-check.sh,
 # which agent-compat.yml raises each day, or a check on a real machine (ADR 0051).
 min_version = "2.1.293"
-max_version = "2.1.357"
+max_version = "2.1.358"
 ceiling = "2.2.0"
 # Every settings.json key squadrn writes, in the account file or the workspace layer.
 # claude doctor does not report unknown keys, so this list is what docscheck follows.

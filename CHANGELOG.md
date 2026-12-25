@@ -59,6 +59,7 @@ breaking changes.
 
 - Accepts Codex below 0.185.0, up from 0.182.0, so `sqd sync` does not stop on the next Codex
   releases.
+- Tested with Claude Code 2.1.358.
 
 ## [0.6.0] - 2026-12-25
 
