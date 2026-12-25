@@ -16,6 +16,37 @@ never reads, copies or brokers their credentials and never calls a model API.
 > **Status:** 0.x pre-release for a small group of early users. Commands, flags and files may
 > still change between versions; see the release notes before upgrading.
 
+## Do you need it?
+
+**With one account, no.** Claude Code does what you need by itself.
+
+**With two accounts and a clear split, an alias is enough.** Claude Code's docs show [how to stay signed in to
+both](https://code.claude.com/docs/en/authentication#log-in-with-multiple-accounts):
+
+```sh
+alias claude-work='CLAUDE_CONFIG_DIR=~/.claude-work claude'
+```
+
+squadrn is for when picking the account by hand goes wrong, or costs time:
+
+| | Alias | squadrn |
+| --- | --- | --- |
+| Which account runs | the one you type | the one of the folder you are in, also for sessions an agent or an editor starts |
+| An account hits its limit | sign in or start over with another | `sqd use --next --continue` carries the conversation on |
+| Open sessions and limits | per account | `sqd ps` and `sqd usage`, all accounts |
+| The same setup on another machine | copy it | one Git repository, each change shown before it applies |
+| Claude Code and Codex | separate | one profile, one set of commands |
+
+What it costs:
+
+- **More to learn:** a profile, workspaces, accounts and `sqd sync`.
+- **Stricter defaults:** Claude Code's sandbox is on, its mode that skips permission prompts is off, and a hook stops
+  commands such as a force push. They suit a client's code more than a weekend project.
+- **An account starts clean.** Your skills, `CLAUDE.md` and MCP servers in `~/.claude` are not in it unless you [bring
+  them in](docs/profile.md#accountname).
+- **A program in front of every session.** It adds about 2 ms to a start, is young, and must keep up with weekly
+  releases of the agents. `SQUADRN_DISABLE=1 claude` goes around it, and `sqd self uninstall` undoes it.
+
 ## Install
 
 The stable channel, with the install script or with Homebrew on macOS:
