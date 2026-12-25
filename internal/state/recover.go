@@ -141,7 +141,7 @@ func (m *Manifest) recoverStep(s step, report *RecoveryReport) error {
 	return nil
 }
 
-// recordLandedKeys records the keys of an interrupted JSON change that the file, edited
+// recordLandedKeys records the keys of an interrupted change that the file, edited
 // since by someone else, holds as squadrn wrote them: the agent may rewrite the file after
 // the crash, and a key squadrn wrote must stay known so uninstall can take it out.
 func (m *Manifest) recordLandedKeys(s step) {
@@ -149,7 +149,7 @@ func (m *Manifest) recordLandedKeys(s step) {
 	if err != nil || cur.link || cur.dir {
 		return
 	}
-	doc, err := parseDoc(cur.data)
+	doc, err := openDoc(s.Path, cur.data)
 	if err != nil {
 		return
 	}

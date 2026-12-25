@@ -21,9 +21,9 @@ type Notice struct {
 // into the plan that brings the disk there, judged against the manifest and the files:
 //
 //   - a file is created when missing and replaced when it differs; one changed outside
-//     squadrn is replaced with a backup and a notice, or, marked Preserve, kept;
+//     squadrn is replaced with a backup and a notice;
 //   - a link is created or pointed at its target;
-//   - the keys of one JSON file become a single change of that file: a key is written when
+//   - the keys of one JSON or TOML file become a single change of that file: a key is written when
 //     missing, or when it still holds the value squadrn wrote; a key the user set or changed
 //     is kept with a notice;
 //   - a manifest entry inside scope that nothing desires any more is removed when it still
@@ -122,10 +122,6 @@ func (r *reconciler) file(c Change) error {
 		return nil
 	}
 	edited := cur.hash() != r.m.entry(c.Path).After
-	if edited && c.Preserve {
-		r.keep(c.Path, "")
-		return nil
-	}
 	if edited {
 		r.notices = append(r.notices, Notice{Path: c.Path, Replaced: true})
 	}
@@ -157,7 +153,7 @@ func (r *reconciler) link(c Change) error {
 	return nil
 }
 
-// keys merges the desired keys of the JSON file at path, and removes the keys the manifest
+// keys merges the desired keys of the file at path, and removes the keys the manifest
 // holds there that nothing desires any more. A file that only loses keys, as at uninstall,
 // and that squadrn cannot edit (a link, or not JSON) is kept with a notice rather than
 // stopping the whole plan; a file left as an empty object is deleted.
@@ -178,14 +174,18 @@ func (r *reconciler) keys(path string, desired []Change) error {
 		r.keep(path, "")
 		return nil
 	}
-	doc, err := parseDoc(cur.data)
+	doc, err := openDoc(path, cur.data)
 	if err != nil {
-		if cleanupOnly {
+		if cleanupOnly || isTOML(path) { // Codex refuses to start on it, and doctor says so
 			r.keep(path, "")
 			return nil
 		}
 		return msg.New("config.invalid", map[string]string{"path": path, "reason": err.Error()})
 	}
+	if !cleanupOnly && desired[0].Seed != nil && (!cur.exists || cur.hash() == r.m.entry(path).After) {
+		return r.seed(cur, desired)
+	}
+	r.adopt(path, cur.data, doc, desired)
 	var keys []Key
 	names := map[string]bool{}
 	for _, c := range desired {
@@ -235,14 +235,21 @@ func (r *reconciler) keys(path string, desired []Change) error {
 			r.stale = append(r.stale, e) // already gone: forget it, or a later wish for it is "kept"
 		}
 	}
+	if !doc.ok() {
+		r.keep(path, "") // written in a form squadrn does not edit
+		return nil
+	}
 	if len(keys) == 0 {
 		return nil
+	}
+	if t, ok := doc.(*tomlDoc); ok && cleanupOnly {
+		t.dropComments()
 	}
 	c := Change{Action: ActionModify, Path: path, Content: doc.encode(), Mode: cur.mode, Keys: keys}
 	switch {
 	case !cur.exists:
 		c.Action, c.Mode = ActionCreate, privateMode
-	case cleanupOnly && len(doc) == 0:
+	case cleanupOnly && doc.blank():
 		// Nothing but squadrn's keys was there: no "{}" is left behind.
 		c.Action, c.Content, c.Mode = ActionDelete, nil, 0
 	}
@@ -251,6 +258,75 @@ func (r *reconciler) keys(path string, desired []Change) error {
 	}
 	r.add(c, cur)
 	return nil
+}
+
+// seed writes the whole file of desired from its Seed: a file that is not there, or that still
+// is as an older squadrn wrote it whole.
+func (r *reconciler) seed(cur current, desired []Change) error {
+	c := Change{Action: ActionCreate, Path: desired[0].Path, Content: desired[0].Seed, Mode: privateMode, Account: desired[0].Account}
+	if cur.exists {
+		c.Action, c.Mode = ActionModify, cur.mode
+	}
+	doc, err := openDoc(c.Path, c.Content)
+	if err != nil {
+		return err
+	}
+	names := map[string]bool{}
+	for _, d := range desired {
+		after := hashOf(canonical(d.Content))
+		if st := doc.state(d.JSONKey); st.hash != after {
+			return msg.New("internal.unexpected", map[string]string{"summary": d.JSONKey + " is not in the seed of " + c.Path})
+		}
+		names[d.JSONKey] = true
+		c.Keys = append(c.Keys, Key{Name: d.JSONKey, After: after})
+	}
+	for _, e := range r.m.Entries {
+		if e.Path == c.Path && e.JSONKey != "" && !names[e.JSONKey] {
+			c.Keys = append(c.Keys, Key{Name: e.JSONKey})
+		}
+	}
+	r.forgetFile(c.Path)
+	if bytes.Equal(cur.data, c.Content) && cur.exists {
+		for _, k := range c.Keys {
+			r.m.recordKey(c.Path, k) // the file is right; only the manifest changes
+		}
+		return nil
+	}
+	r.add(c, cur)
+	return nil
+}
+
+// adopt turns the manifest's entry for a whole file into entries for its keys, once squadrn
+// merges into a file it used to write whole (ADR 0071). The file has been edited since. When
+// that only added to its end, as Codex does, what squadrn wrote is still its beginning, known
+// by its hash, and every key there is squadrn's; otherwise only a key holding what squadrn
+// would write now is.
+func (r *reconciler) adopt(path string, data []byte, doc keyDoc, desired []Change) {
+	if len(desired) == 0 || r.m.index(path) < 0 {
+		return
+	}
+	var wrote keyDoc
+	after := r.m.entry(path).After
+	for i := range data {
+		if data[i] == '\n' && hashOf(data[:i+1]) == after {
+			wrote, _ = openDoc(path, data[:i+1])
+			break
+		}
+	}
+	r.forgetFile(path)
+	for _, c := range desired {
+		st := doc.state(c.JSONKey)
+		if st.present && (st.hash == hashOf(canonical(c.Content)) || wrote != nil && wrote.state(c.JSONKey) == st) {
+			r.m.recordKey(path, Key{Name: c.JSONKey, After: st.hash})
+		}
+	}
+}
+
+// forgetFile drops the whole-file entry of path, which its keys replace.
+func (r *reconciler) forgetFile(path string) {
+	if i := r.m.index(path); i >= 0 {
+		r.m.Entries = slices.Delete(r.m.Entries, i, i+1)
+	}
 }
 
 // offered reports whether squadrn may write a key it only offers (Change.Preserve): one

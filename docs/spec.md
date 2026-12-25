@@ -360,6 +360,7 @@ Mỗi quyết định kiến trúc có một file trong `docs/adr/`, tên `NNNN-
 | 0068 | `tools/compatbump` nâng `ceiling` cùng `max_version` với agent 0.x (Codex): luôn cách bản đã thử năm minor, trong cùng PR hằng ngày; từ 1.0 trở lên vẫn do người quyết |
 | 0069 | Job `stable` trong `agent-compat.yml` so mỗi ngày trần của bản ở kênh stable với Claude Code và Codex mới nhất; còn hai minor (agent 0.x) hay đã chạm trần thì mở một issue kèm lệnh đưa bản mới lên stable; tự đóng khi hết nguy cơ, không tự đưa bản nào lên |
 | 0070 | `profile pull` trên terminal đi tiếp sang `sync` sau khi duyệt, `sync` tự hiện kế hoạch và hỏi; `--yes` một mình vẫn chỉ duyệt; `--sync` luôn đi tiếp, kể cả khi không có commit mới |
+| 0071 | `sync` gộp từng khóa của mình vào `config.toml` của account Codex, sửa trên văn bản và giữ nguyên phần Codex hay người dùng ghi; thay điểm 2 của ADR-0021 |
 | 0057 | `sqd ps` giữ `working` tới khi lượt thật sự kết thúc: `SessionStart` với `source` là `compact` không đổi trạng thái, và `PostToolUse` không đến từ subagent (`agent_id`) đưa `idle` về `working`, vì hook `Stop` như gate có thể chặn và Claude làm tiếp |
 | 0056 | `guard-bash` kiểm mọi thứ đứng trước lỗi cú pháp, kể cả phần đầu của chính câu lệnh chứa lỗi (`rm -rf ~ && echo $(( 1 + ))`, trong khối, subshell và thay thế lệnh), bằng cách cắt nguồn tại chỗ lỗi rồi phân tích lại với các token đóng còn thiếu; `rm` đệ quy chặn thêm `/.*`, `~/.*`, `$HOME/.*` và các mục tiêu bị chặn có `/` ở cuối như `~/*/` |
 | 0045 | Gói và account từ máy thật: `doctor` đọc `subscriptionType` của `claude auth status` (chỉ đăng nhập claude.ai), hiện gói trên dòng account và cảnh báo `auth.plan_mismatch` khi khác `plan` trong hồ sơ; `workspace add` thiếu cờ account mà hồ sơ có nhiều account Claude thì hỏi trên terminal, trong script thì liệt kê account; `doctor` báo thư mục account không còn trong hồ sơ |
@@ -1198,7 +1199,7 @@ Nhiều người cài Claude Code hay Codex qua trình quản lý phiên bản n
 
 Giá trị đến từ người dùng, hồ sơ kéo về từ remote hay hệ thống file (tên account, đường dẫn, tham chiếu bí mật, đối số dòng lệnh) không bao giờ được in thô ra terminal: `msg` thay ký tự điều khiển C0 và C1, DEL, UTF-8 hỏng và ký tự đổi chiều văn bản (U+202A đến U+202E, U+2066 đến U+2069) bằng dạng thoát nhìn thấy được (`\n`, `\x1b`, `\u202e`), để một giá trị không thể xóa màn hình, đổi tiêu đề cửa sổ hay giả thêm một dòng `error:` (ADR-0011).
 
-Kiểm bằng fuzz của thư viện chuẩn (`go test -fuzz`): `FuzzGuardBash`, `FuzzHookInput`, `FuzzProfileLoad`, `FuzzCanonicalPath`, `FuzzEscape`, `FuzzPlanRemoval`. Corpus nằm trong `testdata/fuzz/<Target>/` của package chứa target, nơi `go test` tự đọc lại; CI chạy mỗi target 60 giây hằng đêm, và mọi đầu vào gây lỗi được thêm vào corpus.
+Kiểm bằng fuzz của thư viện chuẩn (`go test -fuzz`): `FuzzGuardBash`, `FuzzHookInput`, `FuzzProfileLoad`, `FuzzCanonicalPath`, `FuzzEscape`, `FuzzPlanRemoval`, `FuzzTOMLDoc`. Corpus nằm trong `testdata/fuzz/<Target>/` của package chứa target, nơi `go test` tự đọc lại; CI chạy mỗi target 60 giây hằng đêm, và mọi đầu vào gây lỗi được thêm vào corpus.
 
 ### Ngân sách hiệu năng
 
@@ -2140,7 +2141,7 @@ Mỗi tài khoản Codex là một thư mục `CODEX_HOME` riêng; tài khoản 
 
 ### Việc `sqd sync` làm với một tài khoản Codex
 
-1. Ghi `config.toml` của account: `[agents]` lấy model và effort từ bậc `fast`; sandbox và phê duyệt đặt ở đây vì custom agent không tự đặt được. Codex có thể tự ghi trạng thái vào file này (bảng `[projects."<path>"]` với `trust_level`, các khóa `notice.*` trong [Config reference](https://learn.chatgpt.com/docs/config-file/config-reference.md)), nên khi file khác bản squadrn ghi lần trước, sync giữ nguyên và cảnh báo `apply.kept` thay vì sinh lại (ADR-0021).
+1. Ghi `config.toml` của account: `[agents]` lấy model và effort từ bậc `fast`; sandbox và phê duyệt đặt ở đây vì custom agent không tự đặt được. Codex có thể tự ghi trạng thái vào file này (bảng `[projects."<path>"]` với `trust_level`, các khóa `notice.*` trong [Config reference](https://learn.chatgpt.com/docs/config-file/config-reference.md)), nên sync chỉ quản lý từng khóa của mình như với `settings.json`: sửa đúng dòng của khóa, giữ nguyên từng byte phần còn lại, đọc lại để kiểm trước khi ghi; khóa người dùng đã đổi thì giữ và cảnh báo `apply.kept_key`; file chưa có thì tạo nguyên theo mẫu (ADR-0071).
 2. Sinh `review.config.toml` cạnh `config.toml` để dùng với `codex --profile review`.
 3. Sinh custom agent `agents/explorer.toml`, ghi đè bản dựng sẵn với bậc `fast` và chỉ dẫn chỉ đọc.
 4. Ghi `AGENTS.md` toàn cục của account từ `AGENTS.md` đã duyệt của hồ sơ, nếu có (ADR-0058).
@@ -2163,7 +2164,7 @@ Profile `review` quan trọng nhất: vì custom agent không tự đặt đư�
 
 ### Mẫu cấu hình do `sync` sinh
 
-Tên model lấy từ bậc trong hồ sơ; mẫu dưới đây dùng bảng `tier.codex` của hồ sơ mẫu. Mỗi khối là nguyên file, đúng từng byte `sync` ghi (ADR-0020). Khi hồ sơ không có bảng `tier.codex`, các dòng `model` và `default_subagent_model` bị bỏ, để Codex dùng model mặc định của nó.
+Tên model lấy từ bậc trong hồ sơ; mẫu dưới đây dùng bảng `tier.codex` của hồ sơ mẫu. Mỗi khối là nguyên file, đúng từng byte `sync` ghi khi tạo file (ADR-0020). Khi hồ sơ không có bảng `tier.codex`, các dòng `model` và `default_subagent_model` bị bỏ, để Codex dùng model mặc định của nó.
 
 `$CODEX_HOME/config.toml`. `cli_auth_credentials_store = "file"` giữ credentials trong `auth.json` dưới `CODEX_HOME` (quyền 0700), nên tách được theo account; chưa dùng keyring cho tới khi xác minh keyring cũng tách theo `CODEX_HOME`.
 

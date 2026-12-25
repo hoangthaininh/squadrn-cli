@@ -15,7 +15,7 @@ exists $HOME/.local/share/squadrn/accounts/claude/globex-claude
 ! exists $HOME/.local/share/squadrn/accounts/claude/globex-claude/settings.json
 
 # Without a Codex account the Codex files and the shared skills go too.
-stdout '^  - ~/.local/share/squadrn/accounts/codex/acme-codex/config.toml$'
+stdout '^  - ~/.local/share/squadrn/accounts/codex/acme-codex/config.toml  \(agents.default_subagent_model, .*model, .*\)$'
 stdout '^  - ~/.agents/skills/squadrn-handoff/SKILL.md$'
 ! exists $HOME/.agents/skills/squadrn-handoff/SKILL.md
 

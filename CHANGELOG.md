@@ -33,6 +33,12 @@ breaking changes.
 - On a terminal, `sqd profile pull` goes on to `sqd sync` once you approve the new commits: it shows the plan
   and asks before it changes a file. `--yes` alone still only approves (ADR 0070).
 
+### Fixed
+
+- Once Codex had written into an account's `config.toml`, as it does when you trust a folder, `sqd sync` no longer
+  updated that file, so a new model in `[tier.codex]` never reached Codex. sync now changes only its own
+  keys there and leaves the rest as it is (ADR 0071).
+
 ## [0.7.1] - 2026-12-25
 
 ### Fixed

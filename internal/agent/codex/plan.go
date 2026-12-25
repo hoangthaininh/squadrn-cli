@@ -15,8 +15,8 @@ const (
 	managed  = "# Managed by squadrn. Regenerate with: sqd sync\n"
 )
 
-// Plan returns what sync writes into a Codex account's CODEX_HOME: config.toml, the review
-// profile, the explorer agent, and the profile's AGENTS.md when it has one (spec "Việc sqd
+// Plan returns what sync writes into a Codex account's CODEX_HOME: its keys of config.toml, the
+// review profile, the explorer agent, and the profile's AGENTS.md when it has one (spec "Việc sqd
 // sync làm với một tài khoản Codex"). Models come from [tier.codex]; without it no model is
 // named and Codex uses its own default.
 func (c *Codex) Plan(a profile.Account, _ profile.Profile) []state.Change {
@@ -24,14 +24,17 @@ func (c *Codex) Plan(a profile.Account, _ profile.Profile) []state.Change {
 	file := func(rel string, content []byte) state.Change {
 		return state.Change{Action: state.ActionCreate, Path: filepath.Join(home, rel), Content: content, Mode: fileMode, Account: a.Name}
 	}
-	config := file("config.toml", c.config())
-	// Codex may write its own state into config.toml, such as trusted projects: once it
-	// differs from what squadrn wrote, sync keeps it (ADR 0021).
-	config.Preserve = true
 	changes := []state.Change{
-		config,
 		file("review.config.toml", c.review()),
 		file(filepath.Join("agents", "explorer.toml"), c.explorer()),
+	}
+	// Codex writes its own state into config.toml, such as trusted projects and hooks, so
+	// squadrn owns only its keys there (ADR 0071).
+	seed := c.config()
+	for _, k := range c.configKeys() {
+		key := file("config.toml", k.value)
+		key.JSONKey, key.Seed = k.name, seed
+		changes = append(changes, key)
 	}
 	if c.host.Instructions != nil {
 		changes = append(changes, file("AGENTS.md", bytes.Clone(c.host.Instructions)))
@@ -39,7 +42,31 @@ func (c *Codex) Plan(a profile.Account, _ profile.Profile) []state.Change {
 	return changes
 }
 
-// config sets sandbox and approvals here because a custom agent cannot set them itself.
+type configKey struct {
+	name  string
+	value []byte // JSON
+}
+
+// configKeys are the keys config writes, one by one; a test keeps the two the same.
+func (c *Codex) configKeys() []configKey {
+	text := func(s string) []byte { return []byte(strconv.Quote(s)) } // plain names: valid JSON
+	var keys []configKey
+	model := func(name string, tier profile.Tier) {
+		if m, ok := c.tiers[tier]; ok {
+			keys = append(keys, configKey{name, text(m)})
+		}
+	}
+	model("model", profile.TierBalanced)
+	keys = append(keys,
+		configKey{"sandbox_mode", text("workspace-write")},
+		configKey{"approval_policy", text("on-request")},
+		configKey{"cli_auth_credentials_store", text("file")},
+		configKey{"sandbox_workspace_write.network_access", []byte("false")})
+	model("agents.default_subagent_model", profile.TierFast)
+	return append(keys, configKey{"agents.default_subagent_reasoning_effort", text("medium")})
+}
+
+// config is config.toml as squadrn creates it. It sets sandbox and approvals here because a custom agent cannot set them itself.
 func (c *Codex) config() []byte {
 	var b bytes.Buffer
 	b.WriteString(managed)

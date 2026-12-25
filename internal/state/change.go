@@ -25,17 +25,20 @@ type Change struct {
 	Path    string // absolute
 	Content []byte // new content; empty for delete
 	Mode    fs.FileMode
-	// JSONKey asks for one key of the JSON file at Path, Content holding its value; only
-	// Reconcile reads it, and folds every key of a file into one change of the whole file.
+	// JSONKey asks for one key of the JSON or TOML file at Path, Content holding its value as
+	// JSON; only Reconcile reads it, and folds every key of a file into one change of the
+	// whole file.
 	JSONKey string
+	// Seed, on JSONKey changes, is what the file holds when squadrn creates it: every key
+	// asked for, laid out for people to read.
+	Seed    []byte
 	Symlink string // non-empty: Path is a symlink to this target
-	// Keys are the keys of the JSON file at Path this change sets or removes. The manifest
+	// Keys are the keys of the file at Path this change sets or removes. The manifest
 	// records each of them instead of the whole file, which the user and the agent edit too.
 	Keys []Key
-	// Preserve marks a file the agent itself may edit: once it differs from what squadrn
-	// last wrote, Reconcile keeps it and warns instead of replacing it. On a JSONKey change it
-	// marks a key squadrn only offers: written when the file lacks it, and a value the user
-	// set or changed is left alone without a notice, such as their own statusLine.
+	// Preserve, on a JSONKey change, marks a key squadrn only offers: written when the file
+	// lacks it, and a value the user set or changed is left alone without a notice, such as
+	// their own statusLine.
 	Preserve bool
 	// Do applies a change to a path squadrn alone owns, outside the manifest and the
 	// journal, such as the core plugin folder or a shim link. It must be atomic on its own,
@@ -50,7 +53,7 @@ type Change struct {
 	Workspace string // for display only: the change belongs to this workspace's files
 }
 
-// Key is one managed key of a JSON file, as the manifest records it.
+// Key is one managed key of a file, as the manifest records it.
 type Key struct {
 	Name  string `json:"name"`
 	After string `json:"after,omitempty"` // hash of the value written; empty: removed

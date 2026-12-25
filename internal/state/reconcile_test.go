@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
@@ -321,17 +322,101 @@ func TestReconcile_GeneratedFileEditedIsReplacedWithBackup(t *testing.T) {
 	}
 }
 
-func TestReconcile_PreservedFileEditedIsKept(t *testing.T) {
+const configSeed = "# Managed by squadrn. Regenerate with: sqd sync\nmodel = \"m1\"   # tier\nmode  = \"safe\"\n\n[agents]\nfast = \"f1\"\n"
+
+func configPlan(path, model string) Plan {
+	seed := []byte(strings.Replace(configSeed, "m1", model, 1))
+	var pl Plan
+	for _, k := range [][2]string{{"model", `"` + model + `"`}, {"mode", `"safe"`}, {"agents.fast", `"f1"`}} {
+		pl = append(pl, Change{Action: ActionCreate, Path: path, JSONKey: k[0], Content: []byte(k[1]), Seed: seed, Mode: 0o600})
+	}
+	return pl
+}
+
+const agentState = "\n[projects.\"/x\"]\ntrust_level = \"trusted\"\n"
+
+// A TOML file an agent writes into too: squadrn creates it whole, then changes only its keys.
+func TestReconcile_TOMLKeysNextToTheAgents(t *testing.T) {
 	e := newReconcileEnv(t)
 	path := e.path("config.toml")
-	desired := Plan{{Action: ActionCreate, Path: path, Content: []byte("v1"), Mode: 0o600, Preserve: true}}
-	e.sync(desired)
-	e.write("config.toml", "v1\n[projects.\"/x\"]\ntrust_level = \"trusted\"\n")
+	e.sync(configPlan(path, "m1"))
+	if content(t, path) != configSeed {
+		t.Fatalf("created:\n%s", content(t, path))
+	}
+	if pl, notices := e.replan(configPlan(path, "m1")); len(pl) != 0 || len(notices) != 0 {
+		t.Fatalf("second plan = %+v, %+v; want none", pl, notices)
+	}
+	e.write("config.toml", configSeed+agentState)
+	if pl, notices := e.sync(configPlan(path, "m2")); len(pl) != 1 || len(notices) != 0 || pl[0].KeyLabel() != "model" {
+		t.Fatalf("plan = %+v, notices = %+v", pl, notices)
+	}
+	if want := strings.Replace(configSeed, "m1", "m2", 1) + agentState; content(t, path) != want {
+		t.Errorf("got:\n%s\nwant:\n%s", content(t, path), want)
+	}
 
-	pl, notices := e.replan(desired)
+	// A value the user set stays theirs, and the other keys still follow.
+	e.write("config.toml", strings.Replace(content(t, path), `"m2"`, `"mine"`, 1))
+	if pl, notices := e.replan(configPlan(path, "m3")); len(pl) != 0 || !reflect.DeepEqual(notices, []Notice{{Path: path, Key: "model"}}) {
+		t.Errorf("plan = %+v, notices = %+v; want model kept", pl, notices)
+	}
 
-	if len(pl) != 0 || !reflect.DeepEqual(notices, []Notice{{Path: path}}) {
-		t.Fatalf("plan = %+v, notices = %+v; want kept", pl, notices)
+	// Uninstall leaves the agent's part and the user's value.
+	e.sync(nil)
+	if want := "model = \"mine\"   # tier\n" + agentState; content(t, path) != want {
+		t.Errorf("after cleanup:\n%s\nwant:\n%s", content(t, path), want)
+	}
+}
+
+func TestReconcile_TOMLFileOfOnlyOurKeysIsDeleted(t *testing.T) {
+	e := newReconcileEnv(t)
+	path := e.path("config.toml")
+	e.sync(configPlan(path, "m1"))
+	if pl, _ := e.sync(nil); len(pl) != 1 || pl[0].Action != ActionDelete {
+		t.Errorf("plan = %+v, want a delete", pl)
+	}
+	if len(e.manifest().Entries) != 0 {
+		t.Errorf("entries left: %+v", e.manifest().Entries)
+	}
+}
+
+// A machine set up by a version that wrote the file whole: the manifest has one entry for it.
+func TestReconcile_TOMLFileOnceWrittenWhole(t *testing.T) {
+	for _, tt := range []struct{ name, disk, want string }{
+		{"as written", configSeed, strings.Replace(configSeed, "m1", "m2", 1)},
+		{"with the agent's state", configSeed + agentState, strings.Replace(configSeed, "m1", "m2", 1) + agentState},
+		{"with the user's edit", strings.Replace(configSeed, "m1", "mine", 1) + agentState, strings.Replace(configSeed, "m1", "mine", 1) + agentState},
+		{"without a model yet", strings.Replace(configSeed, "model = \"m1\"   # tier\n", "", 1) + agentState,
+			strings.Replace(configSeed, "model = \"m1\"   # tier", "model = \"m2\"", 1) + agentState},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newReconcileEnv(t)
+			path := e.path("config.toml")
+			old := configSeed
+			if !strings.Contains(tt.disk, "model") {
+				old = strings.TrimSuffix(tt.disk, agentState)
+			}
+			e.sync(Plan{{Action: ActionCreate, Path: path, Content: []byte(old), Mode: 0o600}})
+			e.write("config.toml", tt.disk)
+			e.sync(configPlan(path, "m2"))
+			if content(t, path) != tt.want {
+				t.Errorf("got:\n%s\nwant:\n%s", content(t, path), tt.want)
+			}
+			for _, entry := range e.manifest().Entries {
+				if entry.JSONKey == "" {
+					t.Errorf("the whole-file entry is still there: %+v", entry)
+				}
+			}
+		})
+	}
+}
+
+func TestReconcile_BrokenTOMLIsKept(t *testing.T) {
+	e := newReconcileEnv(t)
+	path := e.path("config.toml")
+	e.sync(configPlan(path, "m1"))
+	e.write("config.toml", "model = \n")
+	if pl, notices := e.replan(configPlan(path, "m2")); len(pl) != 0 || !reflect.DeepEqual(notices, []Notice{{Path: path}}) {
+		t.Errorf("plan = %+v, notices = %+v; want kept", pl, notices)
 	}
 }
 
