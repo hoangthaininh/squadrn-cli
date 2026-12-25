@@ -119,6 +119,14 @@
             "format": "email",
             "type": "string"
           },
+          "own_mcp": {
+            "description": "Claude: use the MCP servers you added for all projects.",
+            "type": "boolean"
+          },
+          "own_setup": {
+            "description": "Claude: use your own skills, agents, commands, rules and CLAUDE.md from ~/.claude.",
+            "type": "boolean"
+          },
           "plan": {
             "description": "Claude: pro, max, ultra, team, enterprise or api. Codex: optional, any value.",
             "type": "string"

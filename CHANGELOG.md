@@ -33,6 +33,9 @@ breaking changes.
   for each account; `sqd doctor` shows which ones wait (ADR 0072).
 - `sqd ps` lists Codex sessions too: working, waiting for an approval, idle or ended. The hooks it needs are
   reviewed together with `guard-bash` (ADR 0073).
+- `own_setup = true` in a Claude account brings your own skills, subagents, commands, rules and `CLAUDE.md` from
+  `~/.claude` into it, and `own_mcp = true` your MCP servers. Without them an account still starts clean, which
+  `sqd account add` now says. An older squadrn refuses a profile with these keys (ADR 0076).
 
 ### Changed
 

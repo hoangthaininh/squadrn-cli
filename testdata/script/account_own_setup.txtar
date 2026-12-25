@@ -1,0 +1,39 @@
+# An account starts clean: nothing of ~/.claude reaches it, which account add says. With
+# own_setup sync links the user's own skills, agents and instructions into it (ADR 0076).
+fresh
+mkdir $HOME/.claude/skills/mine $HOME/.claude/agents
+cp skill.md $HOME/.claude/skills/mine/SKILL.md
+cp skill.md $HOME/.claude/agents/rev.md
+cp skill.md $HOME/.claude/CLAUDE.md
+env A=$HOME/.local/share/squadrn/accounts/claude
+env P=$HOME/.config/squadrn/profile/squadrn.toml
+
+exec sqd account add claude client-b --yes
+stdout '^It starts clean: your agents, skills, CLAUDE\.md and MCP servers stay out; own_setup and own_mcp bring them in\.$'
+exec sqd account add claude mine --own-setup --yes
+stdout '^  own_setup = true$'
+! stdout 'starts clean'
+! exec sqd account add codex cx --own-setup
+stderr '^error: --own-setup works for claude only$'
+
+exec sqd sync --yes
+exec sh -c 'cd $A && readlink mine/skills mine/CLAUDE.md mine/agents/rev.md && ls -l client-b | grep -c "^l"'
+stdout '/\.claude/skills\n.*/\.claude/CLAUDE\.md\n.*/\.claude/agents/rev\.md\n1$'
+grep claudeMdExcludes $A/client-b/settings.json
+! grep claudeMdExcludes $A/mine/settings.json
+exists $A/mine/agents/Explore.md
+exec sqd sync --yes
+stdout '^Nothing to change\.$'
+exec sh -c 'sqd doctor || true'
+! stdout 'not_excluded'
+
+# A folder the account has already is the account's; taken out again, the links go and the
+# user's own files stay.
+exec sh -c 'sed "/^own_setup/d" $P > p.toml; cp p.toml $P'
+exec sqd sync --yes
+! exists $A/mine/skills
+grep claudeMdExcludes $A/mine/settings.json
+exists $HOME/.claude/skills/mine/SKILL.md $HOME/.claude/agents/rev.md $HOME/.claude/CLAUDE.md
+
+-- skill.md --
+mine

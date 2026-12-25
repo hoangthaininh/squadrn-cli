@@ -44,6 +44,8 @@ type Account struct {
 	Auth     Auth
 	Secret   secret.Ref // set only when Auth is "api-key"
 	Identity string     // email that claude auth status must report; empty: not checked
+	OwnSetup bool       // Claude: use the skills, agents and instructions of the user's ~/.claude
+	OwnMcp   bool       // Claude: use the MCP servers the user added for all projects
 }
 
 // Gate is the optional [workspace.<name>.gate] table.

@@ -10,11 +10,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"golang.org/x/term"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/agent/claude"
 	"github.com/hoangthaininh/squadrn-cli/internal/compat"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
@@ -270,6 +272,9 @@ func Resolve(r Request) (Plan, error) {
 	server := servesSessions(r.Agent, r.Args)
 	if server || opensSession(r.Agent, r.Args, dirs.State) {
 		pl.Inserted = m.LaunchArgs(ws, a)
+		if server { // remote-control takes settings, and no MCP configuration
+			pl.Inserted = slices.DeleteFunc(pl.Inserted, func(s string) bool { return strings.HasPrefix(s, claude.MCPConfigFlag) })
+		}
 		if a == profile.AgentClaude && ws.Name != "" {
 			pl.SettingsFile = agent.SettingsFile(dirs, ws.Name)
 		}

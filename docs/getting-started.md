@@ -112,6 +112,10 @@ squadrn shows the table it will append to `squadrn.toml` and asks first. The acc
 its own folder under `~/.local/share/squadrn/accounts/claude/`. `--auth` defaults to
 `subscription`.
 
+**An account starts clean:** your skills, subagents, commands, `CLAUDE.md` and MCP servers in `~/.claude` are not
+there, so that nothing personal reaches a client. For an account of your own, add `--own-setup`, or set the keys
+[`own_setup` and `own_mcp`](profile.md#accountname) later and run `sqd sync`.
+
 You need not know the plan: without `--plan`, the tiers `fast`, `balanced` and `deep` run
 Haiku, Sonnet and Opus. Give `--plan` to choose other models per plan: squadrn then appends
 a tier table for the plan, which you edit.

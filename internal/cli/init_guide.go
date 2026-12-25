@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/hoangthaininh/squadrn-cli/internal/agent/claude"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/ui"
@@ -60,8 +61,16 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 		if err != nil {
 			return err
 		}
+		own := false
+		if home, err := xdg.Home(a.getenv); err == nil {
+			if parts := claude.OwnSetup(home); len(parts) > 0 {
+				if own, err = p.Confirm(msg.Text("guide.own_setup", map[string]string{"parts": strings.Join(parts, ", ")}), false); err != nil {
+					return err
+				}
+			}
+		}
 		if err := a.runAccountAdd(sub("account add"), profile.AgentClaude, name,
-			accountAddOptions{guided: true}); err != nil {
+			accountAddOptions{guided: true, ownSetup: own}); err != nil {
 			return err
 		}
 	}

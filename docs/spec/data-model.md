@@ -56,6 +56,8 @@ identity = "dev@acme.com"          # tùy chọn: email phải khớp claude aut
 agent = "claude"
 plan  = "max"
 auth  = "subscription"
+own_setup = true                   # tùy chọn: dùng skill, agent, CLAUDE.md của ~/.claude (ADR-0076)
+own_mcp   = true                   # tùy chọn: dùng MCP server đã thêm cho mọi dự án
 
 [account.personal-claude-2]        # account Pro cá nhân thứ hai; sqd use chọn nó khi account đầu hết hạn mức
 agent = "claude"

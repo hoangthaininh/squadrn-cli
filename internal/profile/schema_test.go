@@ -91,6 +91,8 @@ var fieldRules = map[string]map[string]any{
 	"Account.Auth":           {"enum": auths},
 	"Account.Secret":         {"description": "Reference to the API key, such as pass:openai/acme-ci; never the key."},
 	"Account.Identity":       {"format": "email"},
+	"Account.OwnSetup":       {"description": "Claude: use your own skills, agents, commands, rules and CLAUDE.md from ~/.claude."},
+	"Account.OwnMcp":         {"description": "Claude: use the MCP servers you added for all projects."},
 	"Workspace.Dir":          {"description": "Absolute path or one that starts with ~/."},
 	"Workspace.Claude":       accountsRule(),
 	"Workspace.Codex":        accountsRule(),
