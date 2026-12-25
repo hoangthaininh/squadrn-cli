@@ -1,0 +1,148 @@
+# What only a release needs, besides ci.yml: tests on macOS (Intel and Apple silicon) and Fedora,
+# the four release builds, the no-network run and latency (ADR-0066, ADR-0067). It runs on the
+# pull request of a release, so a break shows before the tag exists, and again on the tag, called
+# by release.yml, which publishes nothing unless it passes. By hand, for a change to platform
+# code or the build: gh workflow run release-check.yml --ref <branch>.
+name: release-check
+
+on:
+  pull_request:
+    paths: [.github/release] # only make release writes it
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-amd64
+            runner: macos-15-intel
+          - name: macos-arm64
+            runner: macos-15
+          - name: fedora
+            runner: ubuntu-24.04
+            container: fedora:44
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 20
+    steps:
+      - name: Install Fedora build tools
+        if: matrix.container != ''
+        run: dnf install -y --setopt=install_weak_deps=False gawk gcc git gzip make tar
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Trust the checkout inside the container
+        if: matrix.container != ''
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: make test
+        run: make test
+
+      - name: Smoke-test the native binary
+        run: |
+          go build -o "$RUNNER_TEMP/squadrn" ./cmd/squadrn
+          "$RUNNER_TEMP/squadrn" version
+
+      # Here and not in a job of its own: GitHub is often short of Apple silicon runners, and
+      # cancels a job none has taken after 15 minutes. One job needs one runner.
+      - name: make latency
+        if: matrix.name == 'macos-arm64'
+        run: |
+          make latency | tee latency.txt
+          { echo '```text'; cat latency.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+
+  # The four release targets, with the same GoReleaser configuration as a release; a native
+  # binary from it must report its version and commit.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # binaries are built from scratch, never from a cache another run wrote
+
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: v2.20.2
+          install-only: true
+
+      - name: make build
+        run: make build
+
+      - name: Check the version line of the Linux binary
+        run: |
+          set -- dist/squadrn_linux_amd64*/squadrn
+          "$1" version | tee "$RUNNER_TEMP/version.txt"
+          grep -Eq '^squadrn [^ ]+ \([0-9a-f]{40}, built [^ ]+\)$' "$RUNNER_TEMP/version.txt"
+
+  # INV-9: the shim and the launcher open no connection. Test binaries are built with the
+  # network, then run in an empty network namespace as the runner user.
+  no-network:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Build test binaries
+        run: |
+          mkdir -p bin
+          go test -c -o bin/shim.test ./internal/shim
+          go test -c -o bin/workspace.test ./internal/workspace
+          go test -c -o bin/script.test ./cmd/squadrn
+
+      - name: Run them without a network
+        run: |
+          user=$(id -un)
+          offline() { sudo unshare -n sudo -u "$user" env HOME="$HOME" PATH="$PATH" GOFLAGS=-mod=mod GOPROXY=off "$@"; }
+          offline sh -c '! ip link show | grep -q "state UP"'
+          (cd internal/shim && offline ../../bin/shim.test -test.short)
+          (cd internal/workspace && offline ../../bin/workspace.test -test.short)
+          (cd cmd/squadrn && offline ../../bin/script.test -test.run 'TestScript')
+
+  # Whole-process latency of the shim and the hook, reported in the job summary; shared
+  # runners are too noisy for a hard budget, which BenchmarkShimResolve keeps.
+  latency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: make latency
+        run: |
+          make latency | tee latency.txt
+          { echo '```text'; cat latency.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
