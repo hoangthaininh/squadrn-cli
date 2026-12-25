@@ -86,7 +86,7 @@ func isTier(key string) bool {
 // lists the decoder checks against. A plan's values depend on the agent: accountRules.
 var fieldRules = map[string]map[string]any{
 	"Defaults.SecretBackend": {"enum": backends, "description": "Reserved: accepted so older profiles stay valid; squadrn does not read it."},
-	"Account.Agent":          {"enum": []Agent{AgentClaude, AgentCodex}},
+	"Account.Agent":          {"enum": Agents()},
 	"Account.Plan":           {"description": "Claude: pro, max, ultra, team, enterprise or api. Codex: optional, any value."},
 	"Account.Auth":           {"enum": auths},
 	"Account.Secret":         {"description": "Reference to the API key, such as pass:openai/acme-ci; never the key."},
@@ -94,8 +94,6 @@ var fieldRules = map[string]map[string]any{
 	"Account.OwnSetup":       {"description": "Claude: use your own skills, agents, commands, rules and CLAUDE.md from ~/.claude."},
 	"Account.OwnMcp":         {"description": "Claude: use the MCP servers you added for all projects."},
 	"Workspace.Dir":          {"description": "Absolute path or one that starts with ~/."},
-	"Workspace.Claude":       accountsRule(),
-	"Workspace.Codex":        accountsRule(),
 	"Workspace.Policy":       {"pattern": policyPattern.String()},
 	"Workspace.Pick": {"enum": picks, "description": "How the shim picks from the Claude pool when sqd use picked none: " +
 		"manual takes the default, least-used the account with the most room by the status line readings."},
@@ -222,10 +220,15 @@ func profileSchema() map[string]any {
 func object(t reflect.Type) map[string]any {
 	props := map[string]any{}
 	for f := range t.Fields() {
-		if !f.IsExported() || f.Name == "Name" || strings.HasSuffix(f.Name, "Pool") {
+		if !f.IsExported() || f.Name == "Name" || f.Name == "Pools" {
 			continue
 		}
 		props[snake(f.Name)] = field(t.Name()+"."+f.Name, f.Type)
+	}
+	if t.Name() == "Workspace" { // Pools: a key for each agent
+		for _, a := range Agents() {
+			props[string(a)] = accountsRule()
+		}
 	}
 	s := closed(props)
 	if req := requiredKeys(t.Name()); len(req) > 0 {

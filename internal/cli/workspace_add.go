@@ -15,26 +15,33 @@ import (
 )
 
 type workspaceAddOptions struct {
-	dir, claude, codex string
-	dryRun, commit     bool
-	guided             bool // init's guide asked already: show the table, do not ask again
+	dir            string
+	accounts       map[profile.Agent]string // from the flag named after each agent; "" when not given
+	dryRun, commit bool
+	guided         bool // init's guide asked already: show the table, do not ask again
 }
 
 func (a *app) newWorkspaceAddCmd() *cobra.Command {
 	var o workspaceAddOptions
+	named := map[profile.Agent]*string{}
 	cmd := &cobra.Command{
 		Use:     "add <name>",
 		Short:   msg.Text("help.workspace.add.short", nil),
 		Example: msg.Text("help.workspace.add.examples", nil),
 		Args:    nameArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			o.accounts = map[profile.Agent]string{}
+			for ag, name := range named {
+				o.accounts[ag] = *name
+			}
 			return a.runWorkspaceAdd(cmd, args[0], o)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVar(&o.dir, "dir", "", msg.Text("help.flag.dir", nil))
-	f.StringVar(&o.claude, "claude", "", msg.Text("help.flag.claude", nil))
-	f.StringVar(&o.codex, "codex", "", msg.Text("help.flag.codex", nil))
+	for _, ag := range profile.Agents() {
+		named[ag] = f.String(string(ag), "", textsOf(ag).AddFlag)
+	}
 	f.BoolVar(&o.dryRun, "dry-run", false, msg.Text("help.flag.dry_run", nil))
 	f.BoolVar(&o.commit, "commit", false, msg.Text("help.flag.commit", nil))
 	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
@@ -71,17 +78,19 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	if _, ok := m.Profile.Workspaces[name]; ok {
 		return msg.New("workspace.exists", map[string]string{"name": name})
 	}
-	if o.claude == "" && o.codex == "" {
+	if !slices.ContainsFunc(profile.Agents(), func(ag profile.Agent) bool { return o.accounts[ag] != "" }) {
 		// With one Claude account there is nothing to choose (ADR 0044).
 		names := slices.Sorted(slices.Values(accountNames(m.Profile, profile.AgentClaude)))
 		switch {
 		case len(names) == 1:
-			o.claude = names[0]
+			o.accounts = map[profile.Agent]string{profile.AgentClaude: names[0]}
 		case len(names) > 1 && !a.yes && a.printer().Interactive():
 			// A choice, so ask it, as the flag would (ADR 0045).
-			if o.claude, err = a.askAccount(cmd, names); err != nil {
+			picked, err := a.askAccount(cmd, names)
+			if err != nil {
 				return err
 			}
+			o.accounts = map[profile.Agent]string{profile.AgentClaude: picked}
 		case len(names) > 1:
 			return usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil),
 				msg.Text("usage.why_workspace_agent_choices", map[string]string{"accounts": strings.Join(names, ", ")}))
@@ -89,11 +98,8 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 			return usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil), msg.Text("usage.why_workspace_agent", nil))
 		}
 	}
-	for _, f := range []struct {
-		agent profile.Agent
-		name  string
-	}{{profile.AgentClaude, o.claude}, {profile.AgentCodex, o.codex}} {
-		if err := workspaceAccount(cmd, m.Profile, f.agent, f.name); err != nil {
+	for _, ag := range profile.Agents() {
+		if err := workspaceAccount(cmd, m.Profile, ag, o.accounts[ag]); err != nil {
 			return err
 		}
 	}
@@ -106,7 +112,7 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 		return err
 	}
 	p := a.printer()
-	table := workspaceTable(name, homeRelative(dir, home), o.claude, o.codex, lockfileToolchains(dir))
+	table := workspaceTable(name, homeRelative(dir, home), o.accounts, lockfileToolchains(dir))
 	if err := profile.CheckAppend(path, table, a.getenv); err != nil {
 		return err
 	}
@@ -230,13 +236,12 @@ func skipScan(name string) bool {
 // workspaceTable is the TOML workspace add appends, with an agent table when the folder
 // has lockfiles, and then the gate of the first toolchain commented out: the gate runs only
 // a command the profile names, so the user turns it on by removing the # (ADR 0029).
-func workspaceTable(name, dir, claude, codex string, toolchains []string) string {
+func workspaceTable(name, dir string, accounts map[profile.Agent]string, toolchains []string) string {
 	keys := [][2]string{{"dir", dir}}
-	if claude != "" {
-		keys = append(keys, [2]string{"claude", claude})
-	}
-	if codex != "" {
-		keys = append(keys, [2]string{"codex", codex})
+	for _, ag := range profile.Agents() {
+		if acct := accounts[ag]; acct != "" {
+			keys = append(keys, [2]string{string(ag), acct})
+		}
 	}
 	table := tomlTable("workspace."+name, keys)
 	if len(toolchains) == 0 {

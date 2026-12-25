@@ -90,9 +90,20 @@ type Adapter interface {
 	Status(ctx context.Context, a profile.Account) (AuthStatus, error)
 }
 
-// AccountDir is the account's own directory: CLAUDE_CONFIG_DIR or CODEX_HOME.
+// AccountDir is the account's own directory, the value of the agent's AccountVar.
 func AccountDir(dirs xdg.Dirs, a profile.Account) string {
 	return filepath.Join(dirs.Data, "accounts", string(a.Agent), a.Name)
+}
+
+// AccountVar is the variable that names agent a's account directory: CLAUDE_CONFIG_DIR or
+// CODEX_HOME.
+func AccountVar(a profile.Agent) string {
+	for _, v := range xdg.AccountVars {
+		if v.Agent == string(a) {
+			return v.Name
+		}
+	}
+	return ""
 }
 
 // SettingsFile is the workspace layer of Claude Code settings, loaded with --settings.
@@ -111,7 +122,7 @@ func AccountNamed(dirs xdg.Dirs, configDir string) (string, bool) {
 	return AccountOf(dirs, profile.AgentClaude, configDir)
 }
 
-// AccountOf is AccountNamed for an account of either agent.
+// AccountOf is AccountNamed for an account of agent a.
 func AccountOf(dirs xdg.Dirs, a profile.Agent, configDir string) (string, bool) {
 	if configDir == "" {
 		return "", false
@@ -124,7 +135,7 @@ func AccountOf(dirs xdg.Dirs, a profile.Agent, configDir string) (string, bool) 
 	return filepath.Base(clean), true
 }
 
-// ShimDir holds the claude and codex links that put the shim first on PATH.
+// ShimDir holds the links named after the agents that put the shim first on PATH.
 func ShimDir(dirs xdg.Dirs) string {
 	return filepath.Join(dirs.Data, "shims")
 }

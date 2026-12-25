@@ -53,7 +53,7 @@ func TestAccount_SelectionFallsBackToDefault(t *testing.T) {
 		})
 	}
 	m.Selection = state.Selection{"acme": {"claude": "spare-claude"}}
-	if acct, _ := m.Account(profile.Workspace{Claude: "acme-claude"}, profile.AgentClaude); acct.Name != "acme-claude" {
+	if acct, _ := m.Account(profile.Workspace{Pools: map[profile.Agent][]string{profile.AgentClaude: {"acme-claude"}}}, profile.AgentClaude); acct.Name != "acme-claude" {
 		t.Errorf("a workspace with no name took a pick: %s", acct.Name)
 	}
 	vars := m.Env(ws)

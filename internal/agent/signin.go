@@ -53,7 +53,7 @@ func SignInLabel(a profile.Agent, st AuthStatus) string {
 		return msg.Text("account.method.api_key", nil)
 	case st.Method == profile.AuthSubscription && a == profile.AgentCodex:
 		return msg.Text("doctor.method.chatgpt", nil)
-	case st.Method == profile.AuthSubscription:
+	case st.Method == profile.AuthSubscription && a == profile.AgentClaude:
 		return msg.Text("account.method.claude", nil)
 	}
 	return msg.Text("account.method.other", nil)
@@ -68,10 +68,12 @@ func MethodName(a profile.Agent, m profile.Auth) string {
 	case profile.AuthWIF:
 		return msg.Text("doctor.method.wif", nil)
 	case profile.AuthSubscription:
-		if a == profile.AgentCodex {
+		switch a {
+		case profile.AgentClaude:
+			return msg.Text("doctor.method.claude", nil)
+		case profile.AgentCodex:
 			return msg.Text("doctor.method.chatgpt", nil)
 		}
-		return msg.Text("doctor.method.claude", nil)
 	}
 	return msg.Text("doctor.method.other", nil)
 }

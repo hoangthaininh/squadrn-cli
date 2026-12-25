@@ -54,17 +54,26 @@ type Machine struct {
 	Now      time.Time
 }
 
-// Adapters returns every agent's adapter, claude then codex. It stands in for the spec's
+// Adapters returns every agent's adapter, in the order of profile.Agents. It stands in for the spec's
 // agent.All, which agent cannot provide without importing its own subpackages (ADR 0020).
 func (m Machine) Adapters() []agent.Adapter {
-	return []agent.Adapter{m.adapter(profile.AgentClaude), m.adapter(profile.AgentCodex)}
+	all := make([]agent.Adapter, 0, len(profile.Agents()))
+	for _, a := range profile.Agents() {
+		all = append(all, m.Adapter(a))
+	}
+	return all
 }
 
-func (m Machine) adapter(a profile.Agent) agent.Adapter {
-	if a == profile.AgentCodex {
+// Adapter returns the adapter of agent a, one of profile.Agents; a loaded profile names no
+// other. A test checks that each of them has one here.
+func (m Machine) Adapter(a profile.Agent) agent.Adapter {
+	switch a {
+	case profile.AgentClaude:
+		return claude.New(m.Dirs, m.Version, m.Host)
+	case profile.AgentCodex:
 		return codex.New(m.Dirs, m.Profile.Tiers.Codex, m.Host)
 	}
-	return claude.New(m.Dirs, m.Version, m.Host)
+	return nil
 }
 
 // Resolve returns the workspace that owns dir: the longest matching prefix (INV-2). A dir in
@@ -119,12 +128,12 @@ func (m Machine) Env(ws profile.Workspace) []agent.EnvVar {
 	} else {
 		vars = append(vars, agent.Unset("SQUADRN_WORKSPACE"))
 	}
-	for _, a := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+	for _, a := range profile.Agents() {
 		if acct, ok := m.Account(ws, a); ok {
-			vars = append(vars, m.adapter(a).Env(acct, ws)...)
+			vars = append(vars, m.Adapter(a).Env(acct, ws)...)
 			continue
 		}
-		for _, v := range m.adapter(a).Env(profile.Account{Agent: a}, ws) {
+		for _, v := range m.Adapter(a).Env(profile.Account{Agent: a}, ws) {
 			if v.Value != nil {
 				vars = append(vars, agent.Unset(v.Name))
 			}
@@ -140,7 +149,7 @@ func (m Machine) LaunchArgs(ws profile.Workspace, a profile.Agent) []string {
 	if !ok || (a == profile.AgentClaude && ws.Name == "") {
 		return nil
 	}
-	return m.adapter(a).LaunchArgs(acct, ws)
+	return m.Adapter(a).LaunchArgs(acct, ws)
 }
 
 // CheckSynced reports workspace.not_synced when a file the agent needs in ws is missing on

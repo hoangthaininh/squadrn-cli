@@ -88,7 +88,7 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 				return err
 			}
 			if err := a.runWorkspaceAdd(sub("workspace add"), name,
-				workspaceAddOptions{dir: dir, claude: acct, guided: true}); err != nil {
+				workspaceAddOptions{dir: dir, accounts: map[profile.Agent]string{profile.AgentClaude: acct}, guided: true}); err != nil {
 				return err
 			}
 		}

@@ -7,10 +7,10 @@ import (
 )
 
 func TestAdvisorProblem(t *testing.T) {
-	set := profile.Workspace{Name: "acme", Claude: "a", ClaudePool: []string{"a"}, Agent: profile.AgentConfig{Advisor: "opus"}}
+	set := profile.Workspace{Name: "acme", Pools: map[profile.Agent][]string{profile.AgentClaude: {"a"}}, Agent: profile.AgentConfig{Advisor: "opus"}}
 	unset := set
 	unset.Agent.Advisor = ""
-	codex := profile.Workspace{Name: "acme", Codex: "c", CodexPool: []string{"c"}, Agent: profile.AgentConfig{Advisor: "opus"}}
+	codex := profile.Workspace{Name: "acme", Pools: map[profile.Agent][]string{profile.AgentCodex: {"c"}}, Agent: profile.AgentConfig{Advisor: "opus"}}
 	for _, tt := range []struct {
 		name, keep string
 		ws         profile.Workspace

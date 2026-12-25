@@ -3,6 +3,7 @@ package doctor
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -97,16 +98,13 @@ func profileSummary(d Deps) [][2]string {
 		return [][2]string{{label, msg.Text("report.profile_error", map[string]string{"code": errorCode(err)})}}
 	}
 	p := d.Machine.Profile
-	claude, codex, pools, leastUsed := 0, 0, 0, 0
+	accounts := map[profile.Agent]int{}
+	pools, leastUsed := 0, 0
 	for _, a := range p.Accounts {
-		if a.Agent == profile.AgentClaude {
-			claude++
-		} else {
-			codex++
-		}
+		accounts[a.Agent]++
 	}
 	for _, ws := range p.Workspaces {
-		if len(ws.ClaudePool) > 1 || len(ws.CodexPool) > 1 {
+		if slices.ContainsFunc(profile.Agents(), func(a profile.Agent) bool { return len(ws.Pool(a)) > 1 }) {
 			pools++
 		}
 		if ws.Pick == profile.PickLeastUsed {
@@ -115,7 +113,7 @@ func profileSummary(d Deps) [][2]string {
 	}
 	return [][2]string{
 		{label, msg.Text("report.profile_schema", map[string]string{"schema": strconv.Itoa(p.Schema)})},
-		{msg.Text("report.accounts", nil), msg.Text("report.account_counts", map[string]string{"claude": strconv.Itoa(claude), "codex": strconv.Itoa(codex)})},
+		{msg.Text("report.accounts", nil), msg.Text("report.account_counts", map[string]string{"claude": strconv.Itoa(accounts[profile.AgentClaude]), "codex": strconv.Itoa(accounts[profile.AgentCodex])})},
 		{msg.Text("report.workspaces", nil), msg.Text("report.workspace_counts", map[string]string{
 			"workspaces": strconv.Itoa(len(p.Workspaces)), "pools": strconv.Itoa(pools), "least_used": strconv.Itoa(leastUsed),
 		})},

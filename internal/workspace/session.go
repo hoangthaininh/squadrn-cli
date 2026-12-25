@@ -30,20 +30,8 @@ func (m Machine) CheckSession(dir string, getenv func(string) string) error {
 		return refuse(current)
 	}
 	owner := m.accountOf(getenv("CLAUDE_CONFIG_DIR"))
-	if !slices.Contains(m.claudePool(ws), owner) {
+	if !slices.Contains(ws.Pool(profile.AgentClaude), owner) {
 		return refuse(owner)
-	}
-	return nil
-}
-
-// claudePool is every Claude account ws may use; a workspace built in code with only a
-// default has that one.
-func (m Machine) claudePool(ws profile.Workspace) []string {
-	if pool := ws.Pool(profile.AgentClaude); len(pool) > 0 {
-		return pool
-	}
-	if acct, ok := m.Account(ws, profile.AgentClaude); ok {
-		return []string{acct.Name}
 	}
 	return nil
 }

@@ -272,8 +272,8 @@ func TestLoad_SpecSampleParses(t *testing.T) {
 	if len(p.Accounts) != 6 || len(p.Workspaces) != 3 {
 		t.Errorf("sample has %d accounts and %d workspaces, want 6 and 3", len(p.Accounts), len(p.Workspaces))
 	}
-	if pool := p.Workspaces["personal"].ClaudePool; len(pool) != 2 || p.Workspaces["personal"].Claude != pool[0] {
-		t.Errorf("personal pool = %v, default %q", pool, p.Workspaces["personal"].Claude)
+	if pool := p.Workspaces["personal"].Pool(AgentClaude); len(pool) != 2 || p.Workspaces["personal"].Default(AgentClaude) != pool[0] {
+		t.Errorf("personal pool = %v, default %q", pool, p.Workspaces["personal"].Default(AgentClaude))
 	}
 	ws, ok := p.WorkspaceFor(filepath.Join(home, "code", "globex", "api"))
 	if !ok || ws.Name != "globex" {
@@ -295,5 +295,24 @@ func TestValidationError_UnwrapsToProfileInvalid(t *testing.T) {
 	err := error(&ValidationError{Problems: []Problem{{"schema", "is required"}}})
 	if errorCode(err) != "profile.invalid" || err.Error() != "profile has 1 problem" {
 		t.Fatalf("error = %q (%s)", err, errorCode(err))
+	}
+}
+
+// A workspace's pools are shared with the loaded profile, so sqd run --account, which narrows
+// one to a single account, must not write into them.
+func TestSetAccount_LeavesTheProfileAlone(t *testing.T) {
+	ws := Workspace{Pools: map[Agent][]string{AgentClaude: {"a", "b"}, AgentCodex: {"c"}}}
+	one := ws
+	one.SetAccount(AgentClaude, "z")
+	if got := one.AccountNames(); !slices.Equal(got, []string{"z", "c"}) {
+		t.Errorf("after SetAccount: %v", got)
+	}
+	if got := ws.AccountNames(); !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Errorf("SetAccount changed the original: %v", got)
+	}
+	var none Workspace
+	none.SetAccount(AgentCodex, "c")
+	if none.Default(AgentCodex) != "c" || none.Default(AgentClaude) != "" {
+		t.Errorf("from no pools: %+v", none.Pools)
 	}
 }

@@ -41,7 +41,7 @@ func (a *app) runStatus(cmd *cobra.Command) error {
 	ws, inside := m.Resolve(cwd)
 	var runs []string
 	if inside {
-		for _, ag := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+		for _, ag := range profile.Agents() {
 			if acct, ok := m.Account(ws, ag); ok {
 				p.Line(whySentence(string(ag), shim.Plan{Workspace: ws, Account: acct.Name}, cwd, p.Path))
 				runs = append(runs, string(ag))

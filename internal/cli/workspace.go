@@ -52,7 +52,7 @@ func (a *app) runWorkspaceList() error {
 		list := make([]map[string]any, 0, len(names))
 		for _, name := range names {
 			ws := m.Profile.Workspaces[name]
-			entry := map[string]any{"name": ws.Name, "dir": ws.Dir, "claude": nullable(ws.Claude), "codex": nullable(ws.Codex)}
+			entry := map[string]any{"name": ws.Name, "dir": ws.Dir}
 			addPools(entry, m, ws)
 			list = append(list, entry)
 		}
@@ -62,9 +62,17 @@ func (a *app) runWorkspaceList() error {
 	rows := make([][]string, 0, len(names))
 	for _, name := range names {
 		ws := m.Profile.Workspaces[name]
-		rows = append(rows, []string{ws.Name, p.Path(ws.Dir), orNone(poolText(m, ws, profile.AgentClaude), none), orNone(poolText(m, ws, profile.AgentCodex), none)})
+		row := []string{ws.Name, p.Path(ws.Dir)}
+		for _, ag := range profile.Agents() {
+			row = append(row, orNone(poolText(m, ws, ag), none))
+		}
+		rows = append(rows, row)
 	}
-	p.Table([]string{msg.Text("field.name", nil), msg.Text("field.dir", nil), msg.Text("field.claude", nil), msg.Text("field.codex", nil)}, rows)
+	header := []string{msg.Text("field.name", nil), msg.Text("field.dir", nil)}
+	for _, ag := range profile.Agents() {
+		header = append(header, textsOf(ag).Column)
+	}
+	p.Table(header, rows)
 	return nil
 }
 
@@ -140,7 +148,7 @@ func (a *app) runWorkspaceShow(cmd *cobra.Command, name string) error {
 		return unknownWorkspace(cmd, m.Profile, name)
 	}
 	settings := ""
-	if ws.Claude != "" {
+	if ws.Default(profile.AgentClaude) != "" {
 		settings = agent.SettingsFile(m.Dirs, ws.Name)
 	}
 	p := a.printer()
@@ -156,7 +164,7 @@ func (a *app) runWorkspaceShow(cmd *cobra.Command, name string) error {
 func workspaceJSON(ws profile.Workspace, settings string) map[string]any {
 	c := ws.Agent
 	return map[string]any{
-		"name": ws.Name, "dir": ws.Dir, "claude": nullable(ws.Claude), "codex": nullable(ws.Codex),
+		"name": ws.Name, "dir": ws.Dir,
 		"policy": ws.Policy, "client": nullable(ws.Client),
 		"agent": map[string]any{
 			"toolchains": nonNil(c.Toolchains), "tier": nullable(string(c.Tier)), "model": nullable(c.Model),
@@ -170,10 +178,11 @@ func workspaceJSON(ws profile.Workspace, settings string) map[string]any {
 func showRows(m workspace.Machine, ws profile.Workspace, settings string, path func(string) string, none string) ([]string, [][]string) {
 	c := ws.Agent
 	row := func(label, value string) []string { return []string{label, orNone(value, none)} }
-	return row(msg.Text("field.workspace", nil), ws.Name), [][]string{
-		row(msg.Text("field.row.dir", nil), path(ws.Dir)),
-		row(msg.Text("field.row.claude", nil), poolText(m, ws, profile.AgentClaude)),
-		row(msg.Text("field.row.codex", nil), poolText(m, ws, profile.AgentCodex)),
+	rows := [][]string{row(msg.Text("field.row.dir", nil), path(ws.Dir))}
+	for _, ag := range profile.Agents() {
+		rows = append(rows, row(textsOf(ag).Row, poolText(m, ws, ag)))
+	}
+	return row(msg.Text("field.workspace", nil), ws.Name), append(rows,
 		row(msg.Text("field.policy", nil), ws.Policy),
 		row(msg.Text("field.client", nil), ws.Client),
 		row(msg.Text("field.toolchains", nil), strings.Join(c.Toolchains, ", ")),
@@ -184,14 +193,16 @@ func showRows(m workspace.Machine, ws profile.Workspace, settings string, path f
 		row(msg.Text("field.allow", nil), strings.Join(c.Allow, ", ")),
 		row(msg.Text("field.domains", nil), strings.Join(c.Domains, ", ")),
 		row(msg.Text("field.settings", nil), path(settings)),
-	}
+	)
 }
 
 // addPools adds to the JSON of ws each agent's pool and the account in use on this machine,
-// which sqd use may have picked from the pool (ADR 0039). claude and codex stay the defaults.
+// which sqd use may have picked from the pool (ADR 0039). The key named after an agent holds
+// the default, null when the workspace does not allow the agent.
 func addPools(entry map[string]any, m workspace.Machine, ws profile.Workspace) {
 	pools, inUse := map[string]any{}, map[string]any{}
-	for _, ag := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+	for _, ag := range profile.Agents() {
+		entry[string(ag)] = nullable(ws.Default(ag))
 		pools[string(ag)] = nonNil(ws.Pool(ag))
 		inUse[string(ag)] = nil
 		if acct, ok := m.Account(ws, ag); ok {

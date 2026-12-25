@@ -99,7 +99,13 @@ Hai ràng buộc của `go:embed` quyết định vị trí file nhúng: mẫu n
 
 ### Giao diện adapter
 
-Mọi khác biệt giữa các agent nằm sau một giao diện; thêm Gemini hay Grok sau này là viết một adapter mới, thêm mục vào `tools/docscheck/docs.toml` và test, không sửa phần còn lại.
+Mọi khác biệt giữa các agent nằm sau một giao diện; thêm một agent là:
+
+1. thêm tên vào `profile.Agents()`, danh sách duy nhất mà profile, shim, completion, bảng và JSON cùng đọc;
+2. viết adapter, trả về từ `workspace.Machine.Adapter`;
+3. thêm biến trỏ tới thư mục account vào `xdg.AccountVars`, mục trong `internal/compat/agents.toml`, chữ trong `textsOf` (`internal/cli/agents.go`) và mục trong `tools/docscheck/docs.toml`.
+
+`TestAgents_EachIsComplete` và `TestTextsOf_EveryAgent` báo mục 2, 3 còn thiếu. Chỗ nào chỉ dành cho một agent thì nêu tên agent đó, nên agent mới không vô tình nhận cách xử lý của Claude: gói và số liệu dùng (`plan`, `usage`, `use --next`), `[tier.<agent>]`, hook, câu của `sqd version` và `sqd doctor --report`.
 
 ```go
 type Adapter interface {

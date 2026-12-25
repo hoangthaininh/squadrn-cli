@@ -204,7 +204,7 @@ func (a *app) initPlan(dirs xdg.Dirs, home, path, self string, o initOptions) (s
 		pl = append(pl, state.Change{Action: state.ActionCreate, Path: target})
 	}
 	binary := shim.HookBinary(self, a.getenv("PATH"))
-	for _, name := range []string{"claude", "codex"} {
+	for _, name := range agentNames() {
 		if c, ok := linkChange(filepath.Join(agent.ShimDir(dirs), name), binary); ok {
 			pl = append(pl, state.Change{Action: c.Action, Path: c.Path})
 		}
@@ -252,7 +252,7 @@ func (a *app) initDependencies(ctx context.Context, dirs xdg.Dirs, self string) 
 		return gitMissing()
 	}
 	p := a.printer()
-	for _, name := range []string{"claude", "codex"} {
+	for _, name := range agentNames() {
 		if _, err := shim.RealBinary(name, a.getenv("PATH"), agent.ShimDir(dirs), self); err != nil {
 			c, _ := compat.For(name)
 			p.WarnLine(msg.Text("init.agent_missing", map[string]string{"name": name, "install_url": c.InstallURL}))
@@ -479,10 +479,10 @@ func checkProfileRepo(ctx context.Context, dir, path, home string) (*profile.Pro
 	return prof, head, err
 }
 
-// initShims links claude and codex in the shim folder to this binary.
+// initShims links each agent's name in the shim folder to this binary.
 func initShims(dirs xdg.Dirs, self, pathEnv string) error {
 	binary := shim.HookBinary(self, pathEnv)
-	for _, name := range []string{"claude", "codex"} {
+	for _, name := range agentNames() {
 		if c, ok := linkChange(filepath.Join(agent.ShimDir(dirs), name), binary); ok {
 			if err := c.Do(); err != nil {
 				return err

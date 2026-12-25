@@ -41,7 +41,7 @@ func (r *runner) workspaces(p *probes) []Check {
 	for _, ws := range r.workspacesInScope() {
 		scope := msg.Text("doctor.scope.workspace", map[string]string{"name": ws.Name})
 		checks := r.folder(scope, ws)
-		for _, a := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+		for _, a := range profile.Agents() {
 			checks = append(checks, r.selection(scope, ws, a)...)
 			for i, acct := range poolAccounts(r.d.Machine, ws, a) {
 				if i == 0 {
@@ -70,14 +70,10 @@ func (r *runner) selection(scope string, ws profile.Workspace, a profile.Agent) 
 	if picked == "" || valid {
 		return nil
 	}
-	dflt := ws.Claude
-	if a == profile.AgentCodex {
-		dflt = ws.Codex
-	}
 	dir := xdg.Abbreviate(ws.Dir, r.d.Home)
 	return []Check{problem(scope, LevelWarn, string(a), msg.New("workspace.selection_stale", map[string]string{
 		"account": picked, "agent": string(a), "workspace": ws.Name,
-		"default": orNone(dflt), "dir_arg": shellPath(dir),
+		"default": orNone(ws.Default(a)), "dir_arg": shellPath(dir),
 	}))}
 }
 
@@ -148,7 +144,7 @@ func (r *runner) folder(scope string, ws profile.Workspace) []Check {
 			"dir": dir, "dir_arg": shellPath(dir), "workspace": ws.Name,
 		})))
 	}
-	if name := gateProgram(ws.Gate.Command); name != "" && ws.Claude != "" {
+	if name := gateProgram(ws.Gate.Command); name != "" && ws.Default(profile.AgentClaude) != "" {
 		var found bool
 		if strings.Contains(name, "/") {
 			// A relative path is relative to the project the session runs in, unknown here.
@@ -221,12 +217,13 @@ func (r *runner) account(scope string, ws profile.Workspace, acct profile.Accoun
 	}
 	ap := p.accounts[acct.Name]
 	out := r.signIn(scope, ws, acct, ap.status)
-	if acct.Agent == profile.AgentClaude {
+	switch acct.Agent {
+	case profile.AgentClaude:
 		out = append(out, r.plugin(scope, acct, ap.plugin)...)
 		out = append(out, r.launcherCheck(scope, ws, acct, ap.launcher)...)
 		out = append(out, r.ideLink(scope, ws, acct)...)
 		out = append(out, r.codeMode(scope, ws, install.value.Version)...)
-	} else {
+	case profile.AgentCodex:
 		out = append(out, r.codexConfig(scope, ws, acct)...)
 	}
 	if acct.Auth == profile.AuthAPIKey && acct.Secret != "" {

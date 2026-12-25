@@ -103,10 +103,10 @@ func Failed(checks []Check) bool {
 	return slices.ContainsFunc(checks, func(c Check) bool { return c.Problem != nil })
 }
 
-// Agents lists the agents the profile uses, claude before codex.
+// Agents lists the agents the profile uses, in the order of profile.Agents.
 func Agents(m *workspace.Machine) []profile.Agent {
 	var used []profile.Agent
-	for _, a := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+	for _, a := range profile.Agents() {
 		for _, acct := range m.Profile.Accounts {
 			if acct.Agent == a {
 				used = append(used, a)

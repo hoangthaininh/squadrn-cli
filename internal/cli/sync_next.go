@@ -55,7 +55,7 @@ func accountsInUse(p *profile.Profile, only string) []string {
 		if only != "" && name != only {
 			continue
 		}
-		for _, acct := range slices.Concat(ws.ClaudePool, ws.CodexPool) {
+		for _, acct := range ws.AccountNames() {
 			if _, ok := p.Accounts[acct]; ok {
 				set[acct] = true
 			}

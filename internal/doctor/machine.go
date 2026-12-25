@@ -407,7 +407,7 @@ func missing(name, purpose, url string) *msg.Error {
 // self uninstall stops their background sessions too. account purge deletes them.
 func (r *runner) unusedAccounts(scope string) []Check {
 	var names []string
-	for _, ag := range []profile.Agent{profile.AgentClaude, profile.AgentCodex} {
+	for _, ag := range profile.Agents() {
 		root := filepath.Dir(agent.AccountDir(r.d.Dirs, profile.Account{Name: "x", Agent: ag}))
 		entries, err := os.ReadDir(root)
 		if err != nil {

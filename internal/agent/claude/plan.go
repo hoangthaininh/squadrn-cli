@@ -41,7 +41,7 @@ func (c *Claude) Plan(a profile.Account, p profile.Profile) []state.Change {
 	changes = append(changes, c.ownSetup(a)...)
 	names := make([]string, 0, len(p.Workspaces))
 	for name, w := range p.Workspaces {
-		if w.Claude == a.Name {
+		if w.Default(profile.AgentClaude) == a.Name {
 			names = append(names, name)
 		}
 	}
@@ -161,7 +161,7 @@ func (c *Claude) workspaceLayer(a profile.Account, p profile.Profile, w profile.
 		Sandbox:          sandbox{Enabled: true},
 		ClaudeMdExcludes: c.excludes(),
 	}
-	for _, name := range w.ClaudePool {
+	for _, name := range w.Pool(profile.AgentClaude) {
 		if p.Accounts[name].OwnSetup {
 			s.ClaudeMdExcludes = nil // each other account of the pool still has them in its own file
 		}
