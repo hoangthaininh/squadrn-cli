@@ -1,0 +1,68 @@
+# INV-10 for an account that is ~/.claude: its one background service hosts the sessions of every
+# folder, so the launcher takes the workspace out of its environment and the hook stops a session
+# that no workspace gave its settings (ADR 0079).
+[!linux] skip 'macOS does not offer this until the Keychain was tried'
+fresh
+env NO_COLOR=1
+chmod 0755 $WORK/show
+exec printf '{"hook_event_name":"UserPromptSubmit","session_id":"s1","cwd":"%s","prompt":"x"}' $HOME/work/acme/api
+cp stdout in-acme
+exec printf '{"hook_event_name":"UserPromptSubmit","session_id":"s1","cwd":"%s","prompt":"x"}' $HOME
+cp stdout outside
+exec sqd sync --yes
+exec sqd account adopt acme-claude --yes
+env SQUADRN_WORKSPACE=acme
+env SQUADRN_SHIM_DEPTH=1
+env CLAUDE_CODE_PLUGIN_DIRS=/core
+cd $HOME
+exec squadrn internal launch $WORK/show daemon run --origin transient
+stdout '^workspace=unset depth=unset plugins=unset$'
+exec squadrn internal launch $WORK/show --bg-spare /tmp/x
+stdout '^workspace=acme depth=1 plugins=/core$'
+
+# An account with a folder of its own has a service of its own: nothing is taken out.
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/globex-claude
+env SQUADRN_WORKSPACE=globex
+exec squadrn internal launch $WORK/show daemon run
+stdout '^workspace=globex depth=1 plugins=/core$'
+env CLAUDE_CONFIG_DIR=
+
+# The launcher lets a process without a workspace start in the pool's folder, and no other.
+env SQUADRN_WORKSPACE=
+cd $HOME/work/acme/api
+exec squadrn internal launch $WORK/show --bg-spare /tmp/x
+cd $HOME/work/acme/globex
+! exec squadrn internal launch $WORK/show --bg-spare /tmp/x
+stderr 'belongs to workspace "globex", this session runs for "acme-claude"'
+
+# The hook: a session with the workspace's settings, without, and in another workspace.
+cd $HOME
+env SQUADRN_WORKSPACE=acme
+stdin $WORK/in-acme
+exec squadrn internal hook guard-workspace
+env SQUADRN_WORKSPACE=
+stdin $WORK/in-acme
+! exec squadrn internal hook guard-workspace
+stderr 'is in workspace "acme", but this session has none of its settings'
+stderr 'claude agents'
+stdin $WORK/outside
+exec squadrn internal hook guard-workspace
+
+# A profile that cannot be read stops a session of a workspace, not one that may be the user's.
+cp $WORK/broken $HOME/.config/squadrn/config.toml
+cd $HOME
+exec squadrn internal launch $WORK/show --bg-spare /tmp/x
+exec squadrn internal launch $WORK/show daemon run
+env SQUADRN_WORKSPACE=acme
+! exec squadrn internal launch $WORK/show --bg-spare /tmp/x
+stderr 'config.toml'
+env SQUADRN_WORKSPACE=
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/globex-claude
+! exec squadrn internal launch $WORK/show daemon run
+stderr 'config.toml'
+
+-- broken --
+not toml
+-- show --
+#!/bin/sh
+echo "workspace=${SQUADRN_WORKSPACE-unset} depth=${SQUADRN_SHIM_DEPTH-unset} plugins=${CLAUDE_CODE_PLUGIN_DIRS-unset}"

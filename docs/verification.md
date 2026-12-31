@@ -418,6 +418,17 @@ By hand, in agent view:
 - The same view with `CLAUDE_CODE_PLUGIN_DIRS` alone: the session has the plugin, and no `SQUADRN_WORKSPACE`.
 - The view opened with the settings and `CLAUDE_CODE_PLUGIN_DIRS`, `@<repo>` into another repository: the session has both.
 
+Then squadrn itself, built from this change, in a throwaway HOME with a `~/.claude` that has settings, a hook and a
+skill. Nobody was signed in: a stand-in answered `claude auth status`, and everything else was the real `claude`.
+
+| Check | Result |
+| --- | --- |
+| `sqd account adopt`, `--undo`, adopt again, `sqd self uninstall --purge` | `settings.json` and the skill are unchanged, byte for byte. The service is stopped |
+| `claude plugin list` and `claude --bg` in the workspace | The core plugin is loaded, the session has the workspace's name, and the user's own hook runs. `CLAUDE_CONFIG_DIR` stays unset |
+| The environment of the background service | Of squadrn's variables only `CLAUDE_CODE_PROCESS_WRAPPER` |
+| `claude --bg` outside afterwards | No workspace, no plugin of squadrn's |
+| A session in the workspace with the plugin but without its settings, `-p` and `--bg` | `guard-workspace` stops the prompt with `launch.no_settings`. Outside every workspace the same prompt goes on |
+
 Not checked: the macOS Keychain with a signed-in account, Remote Control, and any session that reaches a model.
 
 ## Safety levels

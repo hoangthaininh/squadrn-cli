@@ -59,7 +59,8 @@ func TestDocsURL_FollowsRelease(t *testing.T) {
 
 // The flag contract of ADR 0042: every command with a result has --json; every command that
 // asks before it writes (it has --yes) also has --dry-run and -q; a check that exits 3 has
-// -q. A new command that breaks it fails here.
+// -q. A new command that breaks it fails here. account logout hands the terminal to the agent,
+// which has no dry run; its question is only for the user's own ~/.claude (ADR 0079).
 func TestFlags_Contract(t *testing.T) {
 	// Commands without --json, each for a reason: a script for the shell, or the agent's
 	// own terminal session, which squadrn does not read.
@@ -83,7 +84,7 @@ func TestFlags_Contract(t *testing.T) {
 		if !noJSON[path] && !has("json") {
 			t.Errorf("%s: no --json", path)
 		}
-		if has("yes") && (!has("dry-run") || !has("quiet")) {
+		if has("yes") && path != "account logout" && (!has("dry-run") || !has("quiet")) {
 			t.Errorf("%s: asks before it writes but lacks --dry-run or -q", path)
 		}
 		if checks[path] && !has("quiet") {

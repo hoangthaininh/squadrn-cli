@@ -84,7 +84,7 @@ func (in syncInput) desired() (state.Plan, error) {
 	}
 	for _, acct := range in.accounts() {
 		for _, c := range adapters[string(acct.Agent)].Plan(acct, *in.m.Profile) {
-			if in.only != "" && in.isLayer(c.Path) && c.Path != agent.SettingsFile(dirs, in.only) {
+			if in.only != "" && in.isLayer(c.Path) && !under(c.Path, in.layerDir()) {
 				continue
 			}
 			pl = append(pl, c)
@@ -152,19 +152,23 @@ func (in syncInput) isLayer(path string) bool {
 	return under(path, filepath.Join(in.m.Dirs.Data, "workspaces"))
 }
 
+// layerDir is the folder of the settings files of the workspace of --workspace.
+func (in syncInput) layerDir() string {
+	return filepath.Dir(agent.SettingsFile(in.m.Dirs, in.only))
+}
+
 // scope says which manifest entries sync may clean up: the account and workspace files it
 // writes and the shared skills, never what other commands manage, such as a shell's rc file.
 // With --workspace only the accounts of that workspace and its layer.
 func (in syncInput) scope() func(string) bool {
-	dirs := in.m.Dirs
 	if in.only != "" {
-		layer := agent.SettingsFile(dirs, in.only)
+		layers := in.layerDir()
 		var accountDirs []string
 		for _, acct := range in.accounts() {
 			accountDirs = append(accountDirs, in.m.Homes().Own(acct))
 		}
 		return func(p string) bool {
-			return p == layer || slices.ContainsFunc(accountDirs, func(d string) bool { return under(p, d) })
+			return under(p, layers) || slices.ContainsFunc(accountDirs, func(d string) bool { return under(p, d) })
 		}
 	}
 	accounts := in.m.Homes().Root()

@@ -150,6 +150,9 @@ func (a *app) runWorkspaceShow(cmd *cobra.Command, name string) error {
 	settings := ""
 	if ws.Default(profile.AgentClaude) != "" {
 		settings = agent.SettingsFile(m.Dirs, ws.Name)
+		if acct, ok := m.Account(ws, profile.AgentClaude); ok {
+			settings = m.SettingsFile(ws, acct)
+		}
 	}
 	p := a.printer()
 	if a.json {

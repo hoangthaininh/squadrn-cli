@@ -64,6 +64,7 @@ func (r *runner) machine(p *probes) []Check {
 	if slices.Contains(used, profile.AgentClaude) {
 		out = append(out, r.claudeMachine(scope, p.sandbox)...)
 	}
+	out = append(out, r.adoption(scope)...)
 	out = append(out, r.credentialVars(scope, used)...)
 	out = append(out, r.nameConflict(scope)...)
 	out = append(out, r.core(scope)...)
@@ -208,6 +209,12 @@ func (r *runner) statusLines(scope string) []Check {
 		if acct.Agent != profile.AgentClaude {
 			continue
 		}
+		if r.d.Machine.Homes().Adopts(acct) {
+			if claude.HasStatusLine(r.d.Home) {
+				own = append(own, name)
+			}
+			continue
+		}
 		settings, err := readAccountSettings(r.d.Machine.Homes().Dir(acct))
 		if err != nil {
 			continue
@@ -229,6 +236,30 @@ func (r *runner) statusLines(scope string) []Check {
 	return []Check{line(scope, LevelInfo, "usage", msg.Text("doctor.statusline.other", map[string]string{
 		"accounts": joinNames(own), "count": strconv.Itoa(len(own)),
 	}))}
+}
+
+// adoption checks the account that is the user's own ~/.claude (ADR 0079): that the profile still
+// has it, that this shell does not send a claude started without the shim to another folder, and
+// that a statusLine the user gave ~/.claude since the last sync shows.
+func (r *runner) adoption(scope string) []Check {
+	m := r.d.Machine
+	if m.StaleAdoption != "" {
+		return []Check{problem(scope, LevelWarn, "config", msg.New("account.adoption_stale", map[string]string{"name": m.StaleAdoption}))}
+	}
+	if m.Adopted == "" {
+		return nil
+	}
+	var out []Check
+	const dirVar = "CLAUDE_CONFIG_DIR"
+	if v := r.d.Getenv(dirVar); v != "" {
+		if _, ours := m.Homes().Named(profile.AgentClaude, v); !ours { // a session squadrn started sets it too
+			out = append(out, problem(scope, LevelWarn, "env", msg.New("env.credential_override", map[string]string{"name": dirVar})))
+		}
+	}
+	if layer, err := readSettings(m.Homes().Outside(m.Profile.Accounts[m.Adopted])); err == nil && layer["statusLine"] != nil && claude.HasStatusLine(r.d.Home) {
+		out = append(out, line(scope, LevelInfo, "claude", msg.Text("doctor.statusline.adopted", map[string]string{"account": m.Adopted})))
+	}
+	return out
 }
 
 // joinNames joins names as "a", "a and b" or "a, b and c".
@@ -289,7 +320,7 @@ func (r *runner) instructions(scope string) []Check {
 		}
 		for _, name := range sortedKeys(r.d.Machine.Profile.Accounts) {
 			acct := r.d.Machine.Profile.Accounts[name]
-			if acct.Agent != profile.AgentClaude || acct.OwnSetup {
+			if acct.Agent != profile.AgentClaude || acct.OwnSetup || r.d.Machine.Homes().Adopts(acct) {
 				continue
 			}
 			settings, err := readAccountSettings(r.d.Machine.Homes().Dir(acct))
@@ -326,7 +357,7 @@ func (r *runner) credentialVars(scope string, used []profile.Agent) []Check {
 			}
 			var unset []string
 			for _, v := range ad.Env(acct, profile.Workspace{}) {
-				if v.Value == nil {
+				if v.Value == nil && v.Name != "CLAUDE_CONFIG_DIR" && v.Name != "ANTHROPIC_CONFIG_DIR" { // see adoption
 					unset = append(unset, v.Name)
 				}
 			}

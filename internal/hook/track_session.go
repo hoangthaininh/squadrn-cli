@@ -4,6 +4,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/session"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -22,11 +23,11 @@ func trackSession(in Input, ag profile.Agent, getenv func(string) string) Result
 	if !session.ValidID(in.SessionID) {
 		return Result{Exit: ExitAllow}
 	}
-	_, dirs, err := xdg.Session(getenv)
+	home, dirs, err := xdg.Session(getenv)
 	if err != nil {
 		return Result{Exit: ExitAllow}
 	}
-	account, ok := agent.Homes{Dirs: dirs}.Named(ag, getenv(agent.AccountVar(ag)))
+	account, ok := workspace.SessionHomes(dirs, home).Named(ag, getenv(agent.AccountVar(ag)))
 	if !ok {
 		return Result{Exit: ExitAllow} // a session squadrn did not start
 	}

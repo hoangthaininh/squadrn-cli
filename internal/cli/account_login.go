@@ -32,7 +32,7 @@ func (a *app) newAccountLoginCmd() *cobra.Command {
 }
 
 func (a *app) newAccountLogoutCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:     "logout <name>",
 		Short:   msg.Text("help.account.logout.short", nil),
 		Example: msg.Text("help.account.logout.examples", nil),
@@ -41,6 +41,8 @@ func (a *app) newAccountLogoutCmd() *cobra.Command {
 			return a.runAccountLogout(cmd, args[0])
 		},
 	}
+	cmd.Flags().BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
+	return cmd
 }
 
 // accountMachine loads the machine with a Host, for the commands that run an agent, and
@@ -74,8 +76,10 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(m.Homes().Dir(acct), 0o700); err != nil {
-		return msg.IOError(msg.Text("io.create", nil), m.Homes().Dir(acct), err)
+	if !m.Homes().Adopts(acct) { // ~/.claude is Claude Code's to make
+		if err := os.MkdirAll(m.Homes().Dir(acct), 0o700); err != nil {
+			return msg.IOError(msg.Text("io.create", nil), m.Homes().Dir(acct), err)
+		}
 	}
 	t := agent.Terminal{In: a.stdin, Out: a.stdout, Err: a.stderr}
 	if err := ad.Login(cmd.Context(), acct, t); err != nil {
@@ -122,11 +126,21 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 	return nil
 }
 
-// runAccountLogout runs the agent's official sign-out in the account's folder.
+// runAccountLogout runs the agent's official sign-out in the account's folder. For the user's own
+// ~/.claude that signs Claude Code out everywhere on the machine, so it asks (ADR 0079).
 func (a *app) runAccountLogout(cmd *cobra.Command, name string) error {
-	_, acct, ad, err := a.accountMachine(cmd, name)
+	m, acct, ad, err := a.accountMachine(cmd, name)
 	if err != nil {
 		return err
+	}
+	if m.Homes().Adopts(acct) {
+		ok, err := a.printer().Confirm(msg.Text("logout.adopted", map[string]string{"account": name}), false)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ui.ErrDeclined
+		}
 	}
 	t := agent.Terminal{In: a.stdin, Out: a.stdout, Err: a.stderr}
 	if err := agentErr(ad.Logout(cmd.Context(), acct, t), ad.Name()); err != nil {
@@ -222,6 +236,9 @@ func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) err
 	m, err := a.machine()
 	if err != nil {
 		return err
+	}
+	if name == m.Adopted || name == m.StaleAdoption { // whatever folder it finds, never by accident
+		return adopted(name)
 	}
 	// Both copies count: the approved one, which sessions run on, and the profile folder, where
 	// account add put an account sync has not applied yet.

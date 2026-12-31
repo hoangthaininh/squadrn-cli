@@ -6,7 +6,9 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
@@ -42,6 +44,9 @@ func (pr process) launch(args []string) error {
 		return err
 	}
 	env := pr.Environ
+	if pr.ownClaude() && len(args) > 2 && args[1] == "daemon" && args[2] == "run" {
+		env = agent.Apply(env, serviceVars)
+	}
 	if s := missingSecret(m, pr.Getenv, args[1:]); s != nil {
 		if env, err = withSecret(env, *s, pr.Getenv, secret.ForUnattended); err != nil {
 			return err
@@ -59,6 +64,17 @@ func (pr process) launch(args []string) error {
 	}
 	return nil
 }
+
+// ownClaude reports whether the process belongs to the user's own ~/.claude, not to an account
+// with a folder of squadrn's.
+func (pr process) ownClaude() bool { return pr.Getenv("CLAUDE_CONFIG_DIR") == "" }
+
+// serviceVars are what the background service of the user's own ~/.claude starts without: it
+// hosts the sessions of every folder there, those outside every workspace too, and hands them its
+// environment. A session of a workspace gets them back from its shim and its settings. So a
+// process with no SQUADRN_WORKSPACE may be one of the user's own, and a profile that cannot be
+// read does not stop it (ADR 0079).
+var serviceVars = []agent.EnvVar{agent.Unset("SQUADRN_WORKSPACE"), agent.Unset("SQUADRN_SHIM_DEPTH"), agent.Unset(pluginDirsVar)}
 
 // peel drops launcher layers in front of the command: the docs ask a launcher to tolerate
 // being invoked from inside itself (INV-8).
@@ -87,6 +103,9 @@ func (pr process) allowed() (workspace.Machine, error) {
 	}
 	m, err := workspace.Load(dirs, home, pr.Getenv, "")
 	if err != nil {
+		if pr.ownClaude() && pr.Getenv("SQUADRN_WORKSPACE") == "" {
+			return workspace.Machine{Profile: &profile.Profile{}}, nil // see serviceVars
+		}
 		return m, err
 	}
 	return m, m.CheckSession(pr.Cwd, pr.Getenv)

@@ -101,3 +101,42 @@ func firstOf(a, b string) string {
 	}
 	return b
 }
+
+// An account that is the user's own ~/.claude has no folder that leads to squadrn's, so the profile
+// is found through HOME, which a repository cannot set either; SQUADRN_HOME, which it can, keeps
+// every rule (ADR 0079).
+func TestGuardBash_SafetyLevelOfTheAdoptedAccount(t *testing.T) {
+	home, forged := t.TempDir(), t.TempDir()
+	dirs := safetyMachine(t, home, "off")
+	safetyMachine(t, forged, "off")
+	acme := filepath.Join(home, "acme")
+	env := func(more map[string]string) func(string) string {
+		return func(k string) string {
+			if v, ok := more[k]; ok {
+				return v
+			}
+			return map[string]string{"HOME": home, "CLAUDE_PROJECT_DIR": acme, "SQUADRN_WORKSPACE": "acme"}[k]
+		}
+	}
+	push := func(getenv func(string) string) Result {
+		in := bashInput("git push --force")
+		in.Cwd = acme
+		return guardBashAt(context.Background(), in, getenv)
+	}
+	checkBash(t, "nothing adopted", push(env(nil)), whyPush)
+	config := func(account string) {
+		if err := os.MkdirAll(dirs.Config, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dirs.Config, "config.toml"), []byte("[adopt]\nclaude = \""+account+"\"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config("dev")
+	checkBash(t, "adopted", push(env(nil)), "")
+	checkBash(t, "another squadrn home", push(env(map[string]string{"SQUADRN_HOME": forged})), whyPush)
+	checkBash(t, "a workspace that is full", push(env(map[string]string{"CLAUDE_PROJECT_DIR": filepath.Join(home, "globex"), "SQUADRN_WORKSPACE": "globex"})), whyPush)
+	checkBash(t, "no workspace named", push(env(map[string]string{"SQUADRN_WORKSPACE": ""})), whyPush)
+	config("ci-codex")
+	checkBash(t, "adoption that does not count", push(env(nil)), whyPush)
+}

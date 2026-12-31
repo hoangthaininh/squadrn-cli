@@ -34,10 +34,34 @@ func ProfilePath(dirs xdg.Dirs, home string, getenv func(string) string) (string
 	if err != nil {
 		return "", err
 	}
+	return profileIn(cfg, dirs), nil
+}
+
+func profileIn(cfg config.Config, dirs xdg.Dirs) string {
 	if cfg.ProfileDir != "" {
-		return filepath.Join(cfg.ProfileDir, ProfileFile), nil
+		return filepath.Join(cfg.ProfileDir, ProfileFile)
 	}
-	return filepath.Join(dirs.Config, "profile", ProfileFile), nil
+	return filepath.Join(dirs.Config, "profile", ProfileFile)
+}
+
+// locate is ProfilePath with the settings of this machine, which every loaded Machine needs: one
+// whose config.toml cannot be read must not take an adopted account for one with a folder.
+func locate(dirs xdg.Dirs, home string, getenv func(string) string) (string, config.Config, error) {
+	cfg, err := config.Load(filepath.Join(dirs.Config, config.FileName), home)
+	if err != nil {
+		return "", cfg, err
+	}
+	if dir := xdg.Expand(getenv("SQUADRN_PROFILE_DIR"), home); filepath.IsAbs(dir) {
+		return filepath.Join(filepath.Clean(dir), ProfileFile), cfg, nil
+	}
+	return profileIn(cfg, dirs), cfg, nil
+}
+
+// SessionHomes is Homes for what a session runs with no need of the profile: hooks and the status
+// line. A config.toml that cannot be read adopts nothing.
+func SessionHomes(dirs xdg.Dirs, home string) agent.Homes {
+	cfg, _ := config.Load(filepath.Join(dirs.Config, config.FileName), home)
+	return agent.Homes{Dirs: dirs, Home: home, Adopted: cfg.AdoptClaude}
 }
 
 // Machine is a loaded profile on one machine, for one squadrn version.
@@ -52,10 +76,35 @@ type Machine struct {
 	// every decision of one run agrees (ADR 0046); empty when no workspace uses the key.
 	Readings map[string]usage.Reading
 	Now      time.Time
+	// Adopted is the Claude account that is the user's own ~/.claude on this machine; empty for
+	// none. StaleAdoption is the one config.toml names when the profile has no such account.
+	Adopted, StaleAdoption string
+}
+
+// Adopt sets which account is the user's own ~/.claude to name, from config.toml. It counts only
+// while the profile has a Claude account of that name that signs in to a subscription, since no
+// other sign-in is kept there.
+func (m Machine) Adopt(name string) Machine {
+	m.Adopted, m.StaleAdoption = "", ""
+	switch acct, ok := m.Profile.Accounts[name]; {
+	case name == "":
+	case ok && Adoptable(acct):
+		m.Adopted = name
+	default:
+		m.StaleAdoption = name
+	}
+	return m
+}
+
+// Adoptable reports whether acct may be the user's own ~/.claude.
+func Adoptable(acct profile.Account) bool {
+	return acct.Agent == profile.AgentClaude && acct.Auth == profile.AuthSubscription
 }
 
 // Homes says where this machine keeps the files of each account.
-func (m Machine) Homes() agent.Homes { return agent.Homes{Dirs: m.Dirs} }
+func (m Machine) Homes() agent.Homes {
+	return agent.Homes{Dirs: m.Dirs, Home: m.Host.Home, Adopted: m.Adopted}
+}
 
 // Adapters returns every agent's adapter, in the order of profile.Agents. It stands in for the spec's
 // agent.All, which agent cannot provide without importing its own subpackages (ADR 0020).
@@ -145,6 +194,15 @@ func (m Machine) Env(ws profile.Workspace) []agent.EnvVar {
 	return vars
 }
 
+// OutsideEnv is what agent a gets, run with args, in a folder outside every workspace: nothing
+// (INV-1), but for the agent view on a machine with an adopted account (ADR 0079).
+func (m Machine) OutsideEnv(a profile.Agent, args []string, getenv func(string) string) []agent.EnvVar {
+	if a != profile.AgentClaude {
+		return nil
+	}
+	return claude.New(m.Homes(), m.Version, m.Host).OutsideEnv(args, getenv)
+}
+
 // LaunchArgs are the arguments put right after the agent's name when a command opens a
 // session. A ws with no name has no workspace layer of settings.
 func (m Machine) LaunchArgs(ws profile.Workspace, a profile.Agent) []string {
@@ -167,8 +225,8 @@ func (m Machine) SettingsFile(ws profile.Workspace, acct profile.Account) string
 	case acct.Agent != profile.AgentClaude:
 		return ""
 	case ws.Name != "":
-		return agent.SettingsFile(m.Dirs, ws.Name)
-	case m.Profile.AccountSafety(acct.Name).Below(profile.SafetyFull):
+		return m.Homes().Layer(acct, ws.Name)
+	case m.Homes().Adopts(acct), m.Profile.AccountSafety(acct.Name).Below(profile.SafetyFull):
 		return m.Homes().Outside(acct)
 	}
 	return ""
@@ -187,7 +245,10 @@ func (m Machine) CheckSynced(ws profile.Workspace, a profile.Agent) error {
 
 // CheckAccountSynced is CheckSynced for one account of ws's pools, picked or not.
 func (m Machine) CheckAccountSynced(ws profile.Workspace, acct profile.Account) error {
-	paths := []string{m.Homes().Dir(acct)}
+	var paths []string
+	if !m.Homes().Adopts(acct) { // ~/.claude is the user's, and Claude Code makes it
+		paths = append(paths, m.Homes().Dir(acct))
+	}
 	if file := m.SettingsFile(ws, acct); file != "" {
 		paths = append(paths, file)
 	}
@@ -212,7 +273,7 @@ func (m Machine) CheckAccountSynced(ws profile.Workspace, acct profile.Account) 
 // profile.not_found when there is no profile at all; the shim, the launcher and the hooks
 // then fail closed as for a broken profile (ADR 0015).
 func Load(dirs xdg.Dirs, home string, getenv func(string) string, version string) (Machine, error) {
-	path, err := ProfilePath(dirs, home, getenv)
+	path, cfg, err := locate(dirs, home, getenv)
 	if err != nil {
 		return Machine{}, err
 	}
@@ -227,7 +288,7 @@ func Load(dirs xdg.Dirs, home string, getenv func(string) string, version string
 	if err != nil {
 		return Machine{}, err
 	}
-	return withSelection(Machine{Profile: p, Dirs: dirs, Version: version, Host: agent.Host{Home: home}})
+	return withSelection(Machine{Profile: p, Dirs: dirs, Version: version, Host: agent.Host{Home: home}}.Adopt(cfg.AdoptClaude))
 }
 
 // withSelection reads the accounts picked with sqd use on this machine into m.
@@ -243,7 +304,7 @@ func withSelection(m Machine) (Machine, error) {
 // LoadFolder reads squadrn.toml in the profile folder as it is, approved or not: for the
 // commands that change it or show it, never for what runs an agent or a hook.
 func LoadFolder(dirs xdg.Dirs, home string, getenv func(string) string, version string) (Machine, error) {
-	path, err := ProfilePath(dirs, home, getenv)
+	path, cfg, err := locate(dirs, home, getenv)
 	if err != nil {
 		return Machine{}, err
 	}
@@ -251,5 +312,5 @@ func LoadFolder(dirs xdg.Dirs, home string, getenv func(string) string, version 
 	if err != nil {
 		return Machine{}, err
 	}
-	return withSelection(Machine{Profile: p, Dirs: dirs, Version: version, Host: agent.Host{Home: home}})
+	return withSelection(Machine{Profile: p, Dirs: dirs, Version: version, Host: agent.Host{Home: home}}.Adopt(cfg.AdoptClaude))
 }

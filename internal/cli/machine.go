@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
@@ -13,7 +15,12 @@ func (a *app) machine() (workspace.Machine, error) {
 	if err != nil {
 		return workspace.Machine{}, msg.New("state.no_home", nil)
 	}
-	return workspace.Load(xdg.DirsFor(home, a.getenv), home, a.getenv, Version())
+	m, err := workspace.Load(xdg.DirsFor(home, a.getenv), home, a.getenv, Version())
+	if err == nil && m.Adopted != "" { // its environment names the launcher
+		self, _ := os.Executable()
+		m.Host.Binary = shim.HookBinary(self, a.getenv("PATH"))
+	}
+	return m, err
 }
 
 // sessionMachine is machine for a command that a session runs, such as apiKeyHelper: the

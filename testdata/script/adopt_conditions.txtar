@@ -1,0 +1,61 @@
+# What account adopt checks first. Each failure names itself and changes nothing (ADR 0079).
+[!linux] skip 'macOS does not offer this until the Keychain was tried'
+fresh
+env NO_COLOR=1
+exec sqd sync --yes
+
+! exec sqd account adopt nobody --yes
+stderr 'no account named nobody|unknown account'
+! exec sqd account adopt acme-codex --yes
+stderr '^error: acme-codex cannot be your own ~/.claude: it is not a Claude account with a subscription$'
+env CLAUDE_CONFIG_DIR=/elsewhere
+! exec sqd account adopt acme-claude --yes
+stderr ': this shell sets CLAUDE_CONFIG_DIR$'
+stderr '^  Run: unset CLAUDE_CONFIG_DIR$'
+env CLAUDE_CONFIG_DIR=
+env FAKE_LOGGED_IN=false
+! exec sqd account adopt acme-claude --yes
+stderr ': no claude.ai sign-in is there$'
+stderr '^  Run: SQUADRN_DISABLE=1 claude auth login$'
+env FAKE_LOGGED_IN=
+env FAKE_AUTH_METHOD=api_key
+! exec sqd account adopt acme-claude --yes
+stderr ': no claude.ai sign-in is there$'
+env FAKE_AUTH_METHOD=
+env FAKE_CLAUDE_VERSION=1.0.0
+! exec sqd account adopt acme-claude --yes
+stderr '^error: claude 1\.0\.0'
+env FAKE_CLAUDE_VERSION=
+! exists $HOME/.config/squadrn/config.toml
+
+exec sqd account adopt acme-claude --yes --json
+stdout '"adopted": "acme-claude"'
+! exec sqd account adopt globex-claude --yes
+stderr '^error: globex-claude cannot be your own ~/.claude: acme-claude is$'
+stderr '^  Run: sqd account adopt acme-claude --undo$'
+exec sqd account adopt acme-claude --undo --yes --json
+stdout '"adopted": null'
+
+# The profile says who the account is.
+cp $HOME/.config/squadrn/profile/squadrn.toml with-identity
+exec sed -i 's/^\[account.acme-claude\]/&\nidentity = "someone@acme.com"/' with-identity
+cp with-identity $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes
+! exec sqd account adopt acme-claude --yes
+stderr ': dev@acme.com is signed in there, the profile says someone@acme.com$'
+
+# An account the profile changes to another kind of sign-in is no longer ~/.claude: a key would
+# otherwise be used there. Signing in makes no ~/.claude either: that is Claude Code's to make.
+exec sed -i 's/^identity = .*//' $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes
+exec sqd account adopt acme-claude --yes
+exec sqd account login acme-claude
+! exists $HOME/.claude
+exec sed -i '/^\[account.acme-claude\]/,/^auth/s/^auth .*/auth = "api-key"\nsecret = "env:ACME_KEY"/' $HOME/.config/squadrn/profile/squadrn.toml
+env ACME_KEY=not-a-real-key
+exec sqd sync --yes
+exists $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
+! exists $HOME/.local/share/squadrn/workspaces/acme/settings.adopted.json
+cd $HOME/work/acme/api
+exec claude hello
+stdout '^CLAUDE_CONFIG_DIR=.*/accounts/claude/acme-claude$'

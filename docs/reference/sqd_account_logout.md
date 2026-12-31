@@ -14,6 +14,9 @@ Arguments:
 Examples:
   sqd account logout acme-claude  Run claude auth logout for acme-claude
 
+Flags:
+  -y, --yes   Answer yes to confirmations
+
 Global flags:
       --color when   When to use color: auto, always or never (default auto)
   -h, --help         Show help for this command

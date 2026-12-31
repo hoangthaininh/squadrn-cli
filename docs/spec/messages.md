@@ -30,6 +30,9 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `profile.not_removable` | 1 | `account remove`, `workspace remove` khi bảng viết ở dạng squadrn không sửa, như bảng inline; file giữ nguyên (ADR-0065) |
 | `profile.not_editable` | 1 | `account token` khi bảng của account viết ở dạng squadrn không sửa, như bảng inline; file giữ nguyên (ADR-0078) |
 | `account.in_profile` | 1 | `account purge` với account vẫn còn trong hồ sơ |
+| `account.adopted` | 1 | `account purge`, `remove` hoặc `token` với account đang là `~/.claude` của người dùng (ADR-0079) |
+| `account.cannot_adopt` | 1 | `account adopt` khi thiếu một điều kiện: hệ điều hành, loại account, account khác đã nhận, `CLAUDE_CONFIG_DIR` trong shell, chưa đăng nhập claude.ai, khác `identity` (ADR-0079) |
+| `account.adoption_stale` | 3 | `[adopt]` trong `config.toml` nêu một account mà hồ sơ không có, hoặc không phải account Claude `subscription`; cảnh báo của `doctor` (ADR-0079) |
 | `auth.mismatch` | 3 | Phương thức đăng nhập khác `auth` trong hồ sơ |
 | `secret.unresolved` | 3 hoặc 1 | Tham chiếu không giải được; 3 khi `secret check`, 1 khi lệnh cần bí mật đó, kể cả shim và launcher khởi động account `oauth-token` (ADR-0078) |
 | `agent.version_untested` | 1 | Phiên bản agent từ `ceiling` trở lên khi `sync` (với `doctor` chỉ là cảnh báo; ADR-0032) |
@@ -55,6 +58,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `internal.unexpected` | 1 | Lỗi không lường trước; thông báo kèm cách gửi báo lỗi với `sqd doctor --json` |
 | `auth.identity_mismatch` | 3 | Email đăng nhập khác identity trong hồ sơ |
 | `launch.wrong_workspace` | 1 | Launcher từ chối một tiến trình Claude Code khởi động trong thư mục của workspace khác, hoặc hook `guard-workspace` chặn prompt của một phiên như vậy (INV-10, ADR-0016) |
+| `launch.no_settings` | 1 | Hook `guard-workspace` chặn prompt của phiên thuộc account nhận `~/.claude` chạy trong workspace mà không có `SQUADRN_WORKSPACE`, như phiên do `claude agents` mở ngoài mọi workspace dispatch vào (ADR-0079) |
 | `state.pending` | 3 | Journal còn thay đổi của một lần chạy bị ngắt (ADR-0023) |
 | `shim.not_first` | 3 | `claude` hay `codex` trên PATH không phải shim (ADR-0023); không báo trong phiên do shim khởi động, vì shim đã bỏ thư mục của nó khỏi PATH (ADR-0055) |
 | `shim.missing` | 3 | Không có `claude` hay `codex` nào trên PATH, kể cả shim (ADR-0031) |
@@ -114,6 +118,9 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `profile.not_removable` | `squadrn cannot take {table} out of {path}` | It is not written as a [{table}] table of its own, and squadrn edits only that form. | *Delete it from the file yourself, then run sqd sync.* |
 | `profile.not_editable` | `squadrn cannot change {table} in {path}` | It is not written as a [{table}] table with its keys below, and squadrn edits only that form. | *Set auth, secret and secret_expires there yourself, then run sqd sync.* |
 | `account.in_profile` | `account "{name}" is still in the profile` | Remove it from the profile and run sqd sync before purging its directory. | `sqd account remove {name}` |
+| `account.adopted` | `account "{name}" is your own ~/.claude on this machine` | Undo that first; the folder and its sign-in stay as they are. | `sqd account adopt {name} --undo` |
+| `account.cannot_adopt` | `{name} cannot be your own ~/.claude: {reason}` | That takes a Claude Code signed in to claude.ai, and one account at most. | `{command}` |
+| `account.adoption_stale` | `config.toml gives ~/.claude to {name}, which is no Claude subscription account here` | No account uses that folder until one does. | `sqd account adopt {name} --undo` |
 | `auth.mismatch` | `{account} is signed in with {actual}, profile says {expected}` | The two methods bill and handle data differently. | `sqd account login {account}` |
 | `secret.unresolved` | `secret {ref} could not be resolved` | The {backend} backend returned an error; no value was printed. | *Unlock the backend or fix the reference in squadrn.toml; sqd secret check tests it.* |
 | `agent.version_untested` | `{agent} {version} is {ceiling} or newer, past the tested range {min} to {max}` | Behavior squadrn relies on may have changed in this version; update squadrn, or read its release notes before forcing. | `sqd sync --force` |
@@ -131,6 +138,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `internal.unexpected` | `unexpected error: {summary}` | This is a bug in squadrn; attach the output of this command to a GitHub issue. | `sqd doctor --json` |
 | `auth.identity_mismatch` | `{account} is signed in as {actual}, profile expects {expected}` | The account may have been signed in with the wrong browser session. | `sqd account login {account}` |
 | `launch.wrong_workspace` | `{dir} belongs to workspace "{target}", this session runs for "{current}"` | A session keeps the account and settings of the workspace it started in. | `cd {dir} && claude` |
+| `launch.no_settings` | `{dir} is in workspace "{workspace}", but this session has none of its settings` | It started in claude agents outside the workspace, for {account}. | `cd {dir} && claude agents` |
 | `workspace.not_synced` | `workspace "{workspace}" is not set up on this machine` | {path} is missing; sqd sync writes it from the profile. | `sqd sync` |
 | `config.invalid` | `{path} is not a valid config file: {reason}` | squadrn reads the settings of this machine from it. | *Fix the file, then run the command again.* |
 | `state.pending` | `an interrupted run left {count} changes unfinished` | The next command that writes files finishes them first. | `sqd sync` |
@@ -200,6 +208,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `uninstall.purge_hint` | `To sign an account out of its agent first, answer no and run sqd account logout <name>.` | Trước câu hỏi thứ hai của `self uninstall --purge` |
 | `uninstall.purge_confirm` | `Delete {count} account folders with their sign-ins and history?` | Câu hỏi thứ hai của `self uninstall --purge` |
 | `uninstall.supervisors` | `The background sessions of {count} Claude accounts stop first.` | Kế hoạch của `self uninstall`: supervisor của từng account Claude dừng trước khi launcher bị xóa |
+| `uninstall.own_claude` | `So do those of your own ~/.claude; that folder stays as it is.` | Kế hoạch của `self uninstall` khi có account nhận `~/.claude` (ADR-0079) |
 | `uninstall.supervisor_running` | `background sessions of {account} still run; stop them with claude daemon stop --any` | Cảnh báo khi `daemon stop` lỗi mà `daemon status` cho thấy supervisor vẫn chạy |
 | `uninstall.keep_accounts` | `Account folders stay in {dir}: they hold sign-ins and history; --purge deletes them.` | Kế hoạch của `self uninstall` không có `--purge` |
 | `uninstall.keep_config` | `Your profile and config.toml stay in {dir}.` | Kế hoạch của `self uninstall`: thư mục cấu hình được giữ |
@@ -219,7 +228,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `ps.none` | `No open sessions. A session shows here once it runs on a squadrn account.` | `sqd ps` khi không có phiên nào để liệt kê (ADR-0047) |
 | `ps.limited_switch` | `limited, run: sqd use {account} --continue` | Cột `STATE` của phiên `limited` trong `sqd ps` khi pool còn account khác (ADR-0047) |
 | `config.problem.percent` | `must be a whole number from 1 to 100` | Lý do của `config.invalid` cho `usage_warn` sai |
+| `config.problem.by_hand` | `is written in a form squadrn does not change; edit it by hand` | Lý do của `config.invalid` khi `[adopt]` viết ở dạng TOML mà `account adopt` không sửa (ADR-0079) |
 | `doctor.statusline.other` | `account {accounts} runs its own statusLine, so sqd usage has no readings for it` (một account), `accounts {accounts} run their own statusLine, so sqd usage has no readings for them` (nhiều account) | Một dòng `info` của `doctor` cho mọi account có statusLine của người dùng (ADR-0039, ADR-0042) |
+| `doctor.statusline.adopted` | `{account} hides the statusLine your ~/.claude has now; sqd sync brings it back` | Một dòng `info` của `doctor` khi `~/.claude/settings.json` có `statusLine` sau lần sync cuối (ADR-0079) |
 | `apply.replaced` | `{path} was changed outside squadrn; it is regenerated and the old file kept in a backup` | Cảnh báo của `sync` khi sinh lại file do squadrn sinh mà người dùng đã sửa (ADR-0021) |
 | `cancelled` | `Cancelled; nothing was changed.` | Ctrl+C, trả lời không hay đóng đầu vào trước khi ghi |
 | `hint.next` | `Next:` | Nhãn của bước tiếp theo khi không có lỗi; lệnh đi sau |
@@ -263,6 +274,22 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `init.sandbox_blocked` | `this Linux does not let Claude Code's sandbox start, so shell commands may fail; see {help}` | Cảnh báo của `init` khi chạy thử sandbox bị từ chối (ADR-0074) |
 | `account.clean_start` | `It starts clean: your {parts} and MCP servers stay out; own_setup and own_mcp bring them in.` | `account add` khi `~/.claude` có thứ mà account mới không thấy (ADR-0076) |
 | `guide.own_setup` | `Use your own {parts} from ~/.claude in it (not for a client's account)?` | Câu hỏi của `init` khi thêm account đầu tiên, mặc định là không (ADR-0076) |
+| `guide.adopt` | `Use the Claude Code you already have in ~/.claude, with its sign-in and history?` | Câu hỏi của `init` khi hồ sơ chưa có account và `~/.claude` đã đăng nhập claude.ai, mặc định là có (ADR-0079) |
+| `guide.adopt_account` | `Use the Claude Code you already have in ~/.claude for account {account}?` | Câu hỏi của `init` khi hồ sơ có đúng một account Claude `subscription`, mặc định là không (ADR-0079) |
+| `adopt.about` | `{account} will use your own ~/.claude, with its sign-in, history, plugins and MCP servers.` | Đầu `account adopt` (ADR-0079) |
+| `adopt.writes_nothing` | `squadrn writes nothing there; each workspace gives its settings as claude starts.` | Dòng tiếp theo của `account adopt` (ADR-0079) |
+| `adopt.instructions` | `Your own instructions and skills then apply in {workspaces}.` | `account adopt` khi có workspace mà pool chứa account (ADR-0079) |
+| `adopt.undo` | `{account} gets a folder of its own again, with its own sign-in; ~/.claude stays as it is.` | Đầu `account adopt --undo` (ADR-0079) |
+| `adopt.already` | `{account} is your own ~/.claude already.` | `account adopt` chạy lại (ADR-0079) |
+| `adopt.none` | `{account} is not your own ~/.claude; there is nothing to undo.` | `account adopt --undo` với account không nhận `~/.claude` (ADR-0079) |
+| `adopt.reason.macos` | `nobody has tried that with the macOS Keychain yet` | Lý do của `account.cannot_adopt` (ADR-0079) |
+| `adopt.reason.kind` | `it is not a Claude account with a subscription` | Lý do của `account.cannot_adopt` (ADR-0079) |
+| `adopt.reason.other` | `{other} is` | Lý do của `account.cannot_adopt`: account khác đã nhận (ADR-0079) |
+| `adopt.reason.env` | `this shell sets CLAUDE_CONFIG_DIR` | Lý do của `account.cannot_adopt` (ADR-0079) |
+| `adopt.reason.signed_out` | `no claude.ai sign-in is there` | Lý do của `account.cannot_adopt` (ADR-0079) |
+| `adopt.reason.identity` | `{actual} is signed in there, the profile says {expected}` | Lý do của `account.cannot_adopt` (ADR-0079) |
+| `account.own_dir` | `{dir} (your own)` | Cột `DIR` của `account list` và dòng `dir` của `account show` với account nhận `~/.claude` (ADR-0079) |
+| `workspace.own_claude` | `Sessions there use your own ~/.claude, with your instructions, skills and plugins.` | `workspace add` với account nhận `~/.claude` (ADR-0079) |
 | `doctor.account` | `account {account}, signed in with {method}` | Dòng `ok` của account |
 | `doctor.account_token` | `account {account}, starts with an OAuth token; whether it still works is not checked` | Dòng `info` của account `oauth-token` (ADR-0078) |
 | `account.method.oauth_unchecked` | `OAuth token, not checked` | Cách đăng nhập của account `oauth-token` trong `account show` và `list --status` (ADR-0078) |
@@ -295,6 +322,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `workspace.nested` | `{dir} is inside workspace {outer}; from now on it belongs to {name}.` | `workspace add` với thư mục nằm trong workspace khác |
 | `login.done` | `{account} is signed in with {method}.` | Sau `account login` |
 | `logout.done` | `{account} is signed out.` | Sau `account logout` thành công (ADR-0038) |
+| `logout.adopted` | `{account} is your own ~/.claude: sign Claude Code out on this whole machine?` | Câu hỏi của `account logout` với account nhận `~/.claude`, mặc định là không (ADR-0079) |
 | `init.path_manual_file` | `Add this line to {file}:` | `init` không hỏi được (không terminal, hay fish), khi biết file khởi động của shell (ADR-0038) |
 | `which.allow` | `To use it here, add {agent} = "<account>" to [workspace.{workspace}] in squadrn.toml.` | `which` trong workspace không cho agent (ADR-0038) |
 | `which.disable_once` | `Or run SQUADRN_DISABLE=1 {agent} to start it once with your default account.` | Sau `which.allow` (ADR-0038) |

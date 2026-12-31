@@ -976,6 +976,23 @@ run `--account` sessions outside the workspace's folders.
 
 **Check:** `sqd which claude` in that folder.
 
+### `launch.no_settings`
+
+```text
+error: ~/code/acme/api is in workspace "acme", but this session has none of its settings
+  It started in claude agents outside the workspace, for personal.
+  Run: cd ~/code/acme/api && claude agents
+```
+
+Exit code 1, shown by Claude Code as the reason a prompt was blocked. The account is your own
+`~/.claude` (`sqd account adopt`), so what a workspace adds, its rules and its model, comes from squadrn
+as `claude` starts. `claude agents` opened outside the workspace started this session in one of its
+repositories, and nothing gave it those settings (ADR 0079).
+
+**Fix:** open `claude agents` in the workspace's folder, as on the `Run:` line, and start it there.
+
+**Check:** `sqd which claude` in that folder.
+
 ### `launch.wrapper_invalid`
 
 ```text
@@ -1072,6 +1089,53 @@ applied it. Until then no command signs it in or shows it.
 **Fix:** run `sqd sync`.
 
 **Check:** `sqd account list`
+
+### `account.adopted`
+
+```text
+error: account "personal" is your own ~/.claude on this machine
+  Undo that first; the folder and its sign-in stay as they are.
+  Run: sqd account adopt personal --undo
+```
+
+Exit code 1. `sqd account purge`, `sqd account remove` and `sqd account token` work on a folder squadrn made for the
+account. This one uses yours, which squadrn never deletes or changes (ADR 0079).
+
+**Fix:** run `sqd account adopt personal --undo`, then the command again.
+
+**Check:** `sqd account list`
+
+### `account.cannot_adopt`
+
+```text
+error: personal cannot be your own ~/.claude: no claude.ai sign-in is there
+  That takes a Claude Code signed in to claude.ai, and one account at most.
+  Run: SQUADRN_DISABLE=1 claude auth login
+```
+
+Exit code 1. `sqd account adopt` checks, without changing anything, that the account is a Claude account with
+`auth = "subscription"`, that no other account is your `~/.claude`, that the shell does not set `CLAUDE_CONFIG_DIR`,
+and that `claude auth status` reports a claude.ai sign-in there, with the email of `identity` when the profile has one.
+The first line says which of these failed. On macOS it always stops: nobody has tried it with the Keychain yet.
+
+**Fix:** run the command on the `Run:` line, then `sqd account adopt` again.
+
+**Check:** `SQUADRN_DISABLE=1 claude auth status`
+
+### `account.adoption_stale`
+
+```text
+warning: config.toml gives ~/.claude to personal, which is no Claude subscription account here
+  No account uses that folder until one does.
+  Run: sqd account adopt personal --undo
+```
+
+Exit code 3 (from `sqd doctor`). `sqd account adopt` noted the account in `config.toml`, and since then the profile
+lost it, or changed how it signs in. squadrn ignores the note until the profile has such an account again.
+
+**Fix:** run `sqd account adopt personal --undo`, or put the account back in the profile.
+
+**Check:** `sqd doctor`
 
 ### `account.in_use`
 

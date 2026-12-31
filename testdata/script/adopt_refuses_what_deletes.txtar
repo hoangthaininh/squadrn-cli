@@ -1,0 +1,58 @@
+# Commands that delete or replace an account's folder or sign-in refuse the user's own ~/.claude,
+# even with --yes; sign-out asks, since it is for the whole machine (ADR 0079).
+[!linux] skip 'macOS does not offer this until the Keychain was tried'
+fresh
+exec mkdir -p $HOME/.claude
+cp mine $HOME/.claude/mine
+env NO_COLOR=1
+exec sqd sync --yes
+exec sqd account adopt globex-claude --yes
+
+! exec sqd account purge globex-claude --yes
+stderr '^error: account "globex-claude" is your own ~/.claude on this machine$'
+stderr '^  Undo that first; the folder and its sign-in stay as they are\.$'
+stderr '^  Run: sqd account adopt globex-claude --undo$'
+! exec sqd account token globex-claude --yes
+stderr 'is your own ~/.claude on this machine'
+! exec sqd account logout globex-claude
+stderr '^error: confirmation needed but no terminal is attached$'
+! stdout 'fake claude auth logout'
+exec sqd account logout globex-claude --yes
+stdout '^fake claude auth logout$'
+stdout '^CLAUDE_CONFIG_DIR=unset '
+
+# Out of the profile, the account is refused all the same: a name in config.toml is enough.
+cp without-globex $HOME/.config/squadrn/profile/squadrn.toml
+! exec sqd account remove nobody
+exec sqd sync --yes
+! exec sqd account purge globex-claude --yes
+stderr 'is your own ~/.claude on this machine'
+! exec sqd doctor
+stdout 'config.toml gives ~/.claude to globex-claude, which is no Claude subscription account here'
+stdout 'sqd account adopt globex-claude --undo'
+exec sqd account adopt globex-claude --undo --yes
+! grep adopt $HOME/.config/squadrn/config.toml
+exec sqd account purge globex-claude --yes
+stdout '^Deleted ~/.local/share/squadrn/accounts/claude/globex-claude\.$'
+cmp mine $HOME/.claude/mine
+
+# One that no workspace uses can be taken out of the profile, but not while it is ~/.claude.
+exec sqd account adopt spare-claude --yes
+! exec sqd account remove spare-claude --yes
+stderr 'is your own ~/.claude on this machine'
+grep 'account.spare-claude' $HOME/.config/squadrn/profile/squadrn.toml
+cmp mine $HOME/.claude/mine
+
+-- mine --
+do not touch
+-- without-globex --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "acme-claude"

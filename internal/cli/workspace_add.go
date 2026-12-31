@@ -18,7 +18,8 @@ type workspaceAddOptions struct {
 	dir            string
 	accounts       map[profile.Agent]string // from the flag named after each agent; "" when not given
 	dryRun, commit bool
-	guided         bool // init's guide asked already: show the table, do not ask again
+	safety         profile.Safety // written when set: init's guide starts an adopted account at basic
+	guided         bool           // init's guide asked already: show the table, do not ask again
 }
 
 func (a *app) newWorkspaceAddCmd() *cobra.Command {
@@ -112,7 +113,7 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 		return err
 	}
 	p := a.printer()
-	table := workspaceTable(name, homeRelative(dir, home), o.accounts, lockfileToolchains(dir))
+	table := workspaceTable(name, homeRelative(dir, home), o.accounts, o.safety, lockfileToolchains(dir))
 	if err := profile.CheckAppend(path, table, a.getenv); err != nil {
 		return err
 	}
@@ -131,6 +132,9 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 		return err
 	}
 	p.Line(msg.Text("workspace.added", map[string]string{"name": name}))
+	if own := o.accounts[profile.AgentClaude]; own != "" && own == m.Adopted {
+		p.Line(msg.Text("workspace.own_claude", nil))
+	}
 	return a.finishAppend(cmd.Context(), job, repo, o.commit, offer,
 		msg.Text("profile.commit_workspace", map[string]string{"name": name}), "sqd sync")
 }
@@ -236,7 +240,7 @@ func skipScan(name string) bool {
 // workspaceTable is the TOML workspace add appends, with an agent table when the folder
 // has lockfiles, and then the gate of the first toolchain commented out: the gate runs only
 // a command the profile names, so the user turns it on by removing the # (ADR 0029).
-func workspaceTable(name, dir string, accounts map[profile.Agent]string, toolchains []string) string {
+func workspaceTable(name, dir string, accounts map[profile.Agent]string, safety profile.Safety, toolchains []string) string {
 	keys := [][2]string{{"dir", dir}}
 	for _, ag := range profile.Agents() {
 		if acct := accounts[ag]; acct != "" {
@@ -244,6 +248,9 @@ func workspaceTable(name, dir string, accounts map[profile.Agent]string, toolcha
 		}
 	}
 	table := tomlTable("workspace."+name, keys)
+	if safety != "" {
+		table += "\n[workspace." + name + ".agent]\nsafety = " + tomlString(string(safety)) + "\n"
+	}
 	if len(toolchains) == 0 {
 		return table
 	}
@@ -251,7 +258,10 @@ func workspaceTable(name, dir string, accounts map[profile.Agent]string, toolcha
 	for i, t := range toolchains {
 		quoted[i] = tomlString(t)
 	}
-	table += "\n[workspace." + name + ".agent]\ntoolchains = [" + strings.Join(quoted, ", ") + "]\n"
+	if safety == "" {
+		table += "\n[workspace." + name + ".agent]\n"
+	}
+	table += "toolchains = [" + strings.Join(quoted, ", ") + "]\n"
 	for _, t := range toolchains {
 		if tc, ok := compat.ToolchainNamed(t); ok && tc.Gate != "" {
 			return table + "\n# [workspace." + name + ".gate]\n# command = " + tomlString(tc.Gate) + "\n"

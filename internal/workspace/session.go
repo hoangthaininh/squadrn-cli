@@ -35,6 +35,21 @@ func (m Machine) CheckSession(dir string, getenv func(string) string) error {
 	return nil
 }
 
+// CheckPrompt is CheckSession for the guard-workspace hook, which also refuses a session of the
+// adopted account that no workspace gave its settings: one that claude agents, opened outside
+// every workspace, started in a repository of this one (ADR 0079). The launcher cannot refuse
+// that: the processes it starts ahead of a session know no workspace either.
+func (m Machine) CheckPrompt(dir string, getenv func(string) string) error {
+	if err := m.CheckSession(dir, getenv); err != nil {
+		return err
+	}
+	ws, ok := m.Resolve(dir)
+	if ok && m.Adopted != "" && getenv("CLAUDE_CONFIG_DIR") == "" && getenv("SQUADRN_WORKSPACE") == "" {
+		return msg.New("launch.no_settings", map[string]string{"dir": dir, "workspace": ws.Name, "account": m.Adopted})
+	}
+	return nil
+}
+
 // accountOf names the session's account for a refusal: the squadrn account of configDir,
 // else the directory itself, or "~/.claude", Claude Code's default, when it is unset.
 func (m Machine) accountOf(configDir string) string {

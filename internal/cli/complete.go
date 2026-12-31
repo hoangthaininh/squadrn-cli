@@ -218,6 +218,7 @@ func (a *app) wireCompletion(root *cobra.Command) {
 		"account login":    positional(0, a.accounts(nil)),
 		"account token":    positional(0, a.accounts(nil)),
 		"account logout":   positional(0, a.accounts(nil)),
+		"account adopt":    positional(0, a.accounts(workspace.Adoptable)),
 		"account show":     positional(0, a.accounts(nil)),
 		"account remove":   positional(0, a.accounts(nil)),
 		"account purge":    positional(0, a.removedAccounts),

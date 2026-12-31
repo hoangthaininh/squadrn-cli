@@ -14,8 +14,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
+	"github.com/hoangthaininh/squadrn-cli/internal/agent/claude"
 	"github.com/hoangthaininh/squadrn-cli/internal/agent/codex"
 	"github.com/hoangthaininh/squadrn-cli/internal/compat"
+	"github.com/hoangthaininh/squadrn-cli/internal/config"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/session"
@@ -34,6 +36,7 @@ type syncOptions struct {
 	// signedOut, when set, receives the accounts left to sign in instead of the next steps
 	// being printed: init's guide offers to sign them in (ADR 0044).
 	signedOut *[]string
+	adopt     *string  // the account to make the user's own ~/.claude, "" for none; nil keeps what config.toml says
 	agreed    []string // a change to squadrn.toml, as its diff, that the user agreed to just now
 }
 
@@ -107,6 +110,20 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		return err
 	}
 	m := workspace.Machine{Profile: src.prof, Dirs: dirs, Version: Version()}
+	if o.adopt == nil {
+		m = m.Adopt(r.cfg.AdoptClaude)
+	} else if m = m.Adopt(*o.adopt); m.StaleAdoption != "" { // the profile changed since the command read it
+		return msg.New("account.cannot_adopt", map[string]string{
+			"name": *o.adopt, "reason": msg.Text("adopt.reason.kind", nil), "command": "sqd account list",
+		})
+	}
+	// Last, as the snapshot: config.toml says so once the files are there.
+	saveAdoption := func() error {
+		if o.adopt == nil {
+			return nil
+		}
+		return config.SetAdoptClaude(r.configPath, home, *o.adopt)
+	}
 	agreed := false
 	var ask bool // a local profile changed since the last snapshot: the confirmation approves it
 	if src.local {
@@ -138,6 +155,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 	if m.Host, err = a.host(home, dirs); err != nil {
 		return err
 	}
+	m.Host.OwnStatusLine = m.Adopted != "" && claude.HasStatusLine(home)
 	m.Host.Instructions = src.instructions // what was approved, never the folder read again
 	done := p.Progress(msg.Text("sync.progress_agents", nil))
 	installs, err := checkAgents(ctx, m, o.force)
@@ -192,10 +210,17 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		if !a.json {
 			return nil
 		}
-		return p.JSON(a.command, syncJSON(pl, applied, kept, o.dryRun), nil)
+		data := syncJSON(pl, applied, kept, o.dryRun)
+		if o.adopt != nil {
+			data["adopted"] = nullable(*o.adopt)
+		}
+		return p.JSON(a.command, data, nil)
 	}
 	if len(pl) == 0 && !ask {
 		if !o.dryRun {
+			if err := saveAdoption(); err != nil {
+				return err
+			}
 			if err := writeSnapshot(dirs.State, r.dir, src); err != nil {
 				return err
 			}
@@ -231,6 +256,9 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		sayHooksToReview(p, m, pl)
 	}
 	// Last, so agents never run on a profile whose files are not written yet.
+	if err := saveAdoption(); err != nil {
+		return err
+	}
 	if err := writeSnapshot(dirs.State, r.dir, src); err != nil {
 		return err
 	}

@@ -193,8 +193,9 @@ func useState(inUse, dflt bool) string {
 func (a *app) warnInSession(m workspace.Machine, ws profile.Workspace, ag profile.Agent, account any) {
 	name, _ := account.(string)
 	inherited := a.getenv(agent.AccountVar(ag))
-	if name == "" || inherited == "" || a.getenv("SQUADRN_SHIM_DEPTH") == "" || a.getenv("SQUADRN_WORKSPACE") != ws.Name ||
-		filepath.Clean(inherited) == m.Homes().Dir(profile.Account{Name: name, Agent: ag}) {
+	current, known := m.Homes().Named(ag, inherited) // unset is the adopted account, if any
+	if name == "" || (inherited == "" && !known) || a.getenv("SQUADRN_SHIM_DEPTH") == "" || a.getenv("SQUADRN_WORKSPACE") != ws.Name ||
+		(known && current == name) {
 		return
 	}
 	a.printer().WarnLine(msg.Text("use.in_session", map[string]string{"agent": string(ag), "account": name}))

@@ -2,6 +2,7 @@ package hook
 
 import (
 	"context"
+	"slices"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
@@ -27,10 +28,14 @@ func guardBashAt(ctx context.Context, in Input, getenv func(string) string) Resu
 // no project folder, only the cwd.
 func sessionSafety(in Input, getenv func(string) string) profile.Safety {
 	dir, account := getenv("CLAUDE_PROJECT_DIR"), getenv("CLAUDE_CONFIG_DIR")
+	own := dir != "" && account == "" // the user's own ~/.claude (ADR 0079)
 	if dir == "" {
 		dir, account = in.Cwd, getenv("CODEX_HOME")
 	}
 	home, dirs, ok := xdg.AccountSession(account)
+	if own {
+		home, dirs, ok = ownSession(getenv)
+	}
 	if !ok || dir == "" {
 		return profile.SafetyFull
 	}
@@ -42,5 +47,19 @@ func sessionSafety(in Input, getenv func(string) string) profile.Safety {
 	if !ok || ws.Name != getenv("SQUADRN_WORKSPACE") {
 		return profile.SafetyFull
 	}
+	if own && !slices.Contains(ws.Pool(profile.AgentClaude), m.Adopted) { // no pool holds "", for none
+		return profile.SafetyFull
+	}
 	return ws.SafetyLevel()
+}
+
+// ownSession finds squadrn's folders for a session of the user's own ~/.claude, which no account
+// folder leads to: through HOME and the XDG variables, which a repository cannot set either
+// (tried on 2.1.352). It can set SQUADRN_HOME, so with that there is no telling.
+func ownSession(getenv func(string) string) (string, xdg.Dirs, bool) {
+	home, err := xdg.Home(getenv)
+	if err != nil || getenv("SQUADRN_HOME") != "" {
+		return "", xdg.Dirs{}, false
+	}
+	return home, xdg.DirsFor(home, getenv), true
 }

@@ -369,6 +369,9 @@ func (r *runner) launcherCheck(scope string, ws profile.Workspace, acct profile.
 // ideLink warns when the account's ide link is missing: without it the IDE extension cannot
 // talk to sessions of this account.
 func (r *runner) ideLink(scope string, ws profile.Workspace, acct profile.Account) []Check {
+	if r.d.Machine.Homes().Adopts(acct) {
+		return nil // the link would point at itself
+	}
 	path := filepath.Join(r.d.Machine.Homes().Dir(acct), "ide")
 	if _, err := os.Lstat(path); err == nil {
 		return nil

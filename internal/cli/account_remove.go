@@ -49,6 +49,9 @@ func (a *app) runAccountRemove(cmd *cobra.Command, name string, o removeOptions)
 	if len(users) > 0 {
 		return msg.New("account.in_use", map[string]string{"name": name, "workspaces": strings.Join(users, ", ")})
 	}
+	if m.Homes().Adopts(acct) { // else a later account of that name would take over ~/.claude
+		return adopted(name)
+	}
 	path, err := a.profilePath()
 	if err != nil {
 		return err

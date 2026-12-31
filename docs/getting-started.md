@@ -116,6 +116,10 @@ its own folder under `~/.local/share/squadrn/accounts/claude/`. `--auth` default
 there, so that nothing personal reaches a client. For an account of your own, add `--own-setup`, or set the keys
 [`own_setup` and `own_mcp`](profile.md#accountname) later and run `sqd sync`.
 
+**You already use Claude Code?** On Linux, `sqd init` offers to use it as your account, with its sign-in, history and
+plugins, so there is nothing to sign in to. Later, `sqd account adopt personal-claude` does the same and `--undo` takes it
+back. squadrn writes nothing in `~/.claude` ([details](profile.md#your-own-claude-as-an-account)).
+
 You need not know the plan: without `--plan`, the tiers `fast`, `balanced` and `deep` run
 Haiku, Sonnet and Opus. Give `--plan` to choose other models per plan: squadrn then appends
 a tier table for the plan, which you edit.
