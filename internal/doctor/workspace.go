@@ -41,6 +41,12 @@ func (r *runner) workspaces(p *probes) []Check {
 	for _, ws := range r.workspacesInScope() {
 		scope := msg.Text("doctor.scope.workspace", map[string]string{"name": ws.Name})
 		checks := r.folder(scope, ws)
+		switch ws.SafetyLevel() { // a choice, not a problem (ADR 0080)
+		case profile.SafetyBasic:
+			checks = append(checks, line(scope, LevelInfo, "safety", msg.Text("doctor.safety.basic", nil)))
+		case profile.SafetyOff:
+			checks = append(checks, line(scope, LevelInfo, "safety", msg.Text("doctor.safety.off", nil)))
+		}
 		for _, a := range profile.Agents() {
 			checks = append(checks, r.selection(scope, ws, a)...)
 			for i, acct := range poolAccounts(r.d.Machine, ws, a) {

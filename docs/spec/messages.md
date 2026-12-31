@@ -256,6 +256,8 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `doctor.shim.in_session` | `{agents} not checked: this session's PATH leaves out {dir}; run sqd doctor in a new shell` | Dòng `info` của shim khi `doctor` chạy trong phiên do shim khởi động (`SQUADRN_SHIM_DEPTH` có giá trị), thay cho `shim.not_first` và `shim.missing` (ADR-0055) |
 | `doctor.version` | `version {version} (tested range {min} to {max})` | Dòng phiên bản của từng agent |
 | `doctor.version_accepted` | `version {version} (tested up to {max}, accepted below {ceiling})` | Dòng `info` khi phiên bản mới hơn khoảng kiểm thử nhưng dưới `ceiling` (ADR-0032) |
+| `doctor.safety.basic` | `safety is basic: squadrn does not turn the sandbox on` | Dòng `info` của workspace có `safety = "basic"` (ADR-0080) |
+| `doctor.safety.off` | `safety is off: no sandbox, deny rules or guard-bash from squadrn` | Dòng `info` của workspace có `safety = "off"` (ADR-0080) |
 | `doctor.codex_hooks` | `hooks not reviewed yet, so codex skips them: start codex as {account} and run /hooks` | Dòng `info` khi hook của squadrn trong account Codex chưa được duyệt (ADR-0072) |
 | `sync.codex_hooks` | `Codex runs squadrn's hooks once you review them: start codex as {account} and run /hooks.` | `sync` vừa ghi hook của một account Codex mà người dùng chưa duyệt (ADR-0072) |
 | `init.sandbox_blocked` | `this Linux does not let Claude Code's sandbox start, so shell commands may fail; see {help}` | Cảnh báo của `init` khi chạy thử sandbox bị từ chối (ADR-0074) |
@@ -303,6 +305,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `profile.commits` | `{count} new commits:` | `profile pull`, trước danh sách commit |
 | `profile.authors` | `Authors: {authors}` | `profile pull`, sau danh sách commit |
 | `profile.diff` | `Changes:` | `profile pull`, trước diff đầy đủ |
+| `profile.safety_lowered` | `{workspace} goes from {from} to {to} safety` | Cảnh báo sau diff của `profile pull` và `sync`, mỗi workspace bị hạ mức một dòng; workspace mới tính từ `full` (ADR-0080) |
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.tested` | `Tested with Claude Code {claude_min} to {claude_max} and Codex {codex_min} to {codex_max}` | `sqd version`, dòng thứ hai |
 | `version.accepted` | `Accepts Claude Code below {claude_ceiling} and Codex below {codex_ceiling}` | `sqd version`, dòng thứ ba (ADR-0032) |

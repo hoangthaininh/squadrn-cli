@@ -77,7 +77,7 @@ func (c *Claude) StartSecret(a profile.Account) (agent.StartSecret, bool) {
 func (c *Claude) LaunchArgs(a profile.Account, w profile.Workspace) []string {
 	args := c.ownMCP(a)
 	if w.Name != "" { // sqd run --account outside every workspace has no layer of settings
-		args = append(args, "--settings", agent.SettingsFile(c.homes.Dirs, w.Name))
+		args = append(args, "--settings", agent.SettingsFile(c.homes.Dirs, w.Name)) // else see workspace.Machine.SettingsFile
 	}
 	return args
 }

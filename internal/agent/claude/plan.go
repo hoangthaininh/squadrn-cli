@@ -24,14 +24,38 @@ const (
 // Edit and Write on the same path. The secret-resolve rule keeps Claude from printing an
 // API key into the transcript, with squadrn or sqd or any path in front (ADR 0029).
 var denyRules = []string{"Read(.env*)", "Read(*.pem)", "Read(*.key)", "Bash(git push --force *)", "Bash(git push -f *)",
-	"Bash(* internal secret-resolve *)"}
+	resolveRule}
+
+const resolveRule = "Bash(* internal secret-resolve *)"
+
+// denyAt are the deny rules of a safety level (ADR 0080). squadrn's own secrets stay protected at
+// every level.
+func denyAt(level profile.Safety) []string {
+	if level == profile.SafetyOff {
+		return []string{resolveRule}
+	}
+	return slices.Clone(denyRules)
+}
+
+// bypassAt is permissions.disableBypassPermissionsMode of a safety level, "" where it is not set.
+func bypassAt(level profile.Safety) string {
+	if level == profile.SafetyOff {
+		return ""
+	}
+	return "disable"
+}
 
 // Plan returns what sync writes for a Claude account: the managed keys of its settings.json,
 // the Explore subagent of its plan, the ide link, with own_setup the links to the user's own
 // setup, and the workspace layer of every workspace that uses it.
 func (c *Claude) Plan(a profile.Account, p profile.Profile) []state.Change {
 	dir := c.homes.Dir(a)
-	changes := c.accountSettings(a, filepath.Join(dir, "settings.json"))
+	level := p.AccountSafety(a.Name)
+	changes := c.accountSettings(a, filepath.Join(dir, "settings.json"), level)
+	if level.Below(profile.SafetyFull) {
+		changes = append(changes, state.Change{Action: state.ActionCreate, Path: c.homes.Outside(a),
+			Content: marshal(safetySettings(profile.SafetyFull), true), Mode: fileMode, Account: a.Name})
+	}
 	changes = append(changes,
 		state.Change{Action: state.ActionCreate, Path: filepath.Join(dir, "agents", "Explore.md"),
 			Content: explore(p.TierModel(a, profile.TierFast)), Mode: fileMode, Account: a.Name},
@@ -56,17 +80,21 @@ func (c *Claude) Plan(a profile.Account, p profile.Profile) []state.Change {
 // accountSettings is one change per managed key, and one per element of a list, so the
 // manifest tracks each and sync never touches what the user added (spec "Khóa settings.json
 // do sync quản lý"). A key ending in [] is one element of that list.
-func (c *Claude) accountSettings(a profile.Account, path string) []state.Change {
+func (c *Claude) accountSettings(a profile.Account, path string, level profile.Safety) []state.Change {
 	var changes []state.Change
 	add := func(key string, value any) {
 		changes = append(changes, state.Change{Action: state.ActionCreate, Path: path, JSONKey: key,
 			Content: marshal(value, false), Mode: fileMode, Account: a.Name})
 	}
-	for _, r := range denyRules {
+	for _, r := range denyAt(level) {
 		add("permissions.deny[]", r)
 	}
-	add("permissions.disableBypassPermissionsMode", "disable")
-	add("sandbox.enabled", true)
+	if v := bypassAt(level); v != "" {
+		add("permissions.disableBypassPermissionsMode", v)
+	}
+	if level == profile.SafetyFull {
+		add("sandbox.enabled", true)
+	}
 	if !a.OwnSetup {
 		for _, p := range c.excludes() {
 			add("claudeMdExcludes[]", p)
@@ -124,7 +152,7 @@ type workspaceSettings struct {
 	AdvisorModel        string            `json:"advisorModel,omitempty"`
 	Env                 map[string]string `json:"env,omitempty"`
 	Permissions         permissions       `json:"permissions"`
-	Sandbox             sandbox           `json:"sandbox"`
+	Sandbox             *sandbox          `json:"sandbox,omitempty"`
 	ClaudeMdExcludes    []string          `json:"claudeMdExcludes,omitempty"`
 	CrossSessionInbound string            `json:"crossSessionInbound,omitempty"`
 }
@@ -132,11 +160,11 @@ type workspaceSettings struct {
 type permissions struct {
 	Allow                        []string `json:"allow,omitempty"`
 	Deny                         []string `json:"deny"`
-	DisableBypassPermissionsMode string   `json:"disableBypassPermissionsMode"`
+	DisableBypassPermissionsMode string   `json:"disableBypassPermissionsMode,omitempty"`
 }
 
 type sandbox struct {
-	Enabled bool     `json:"enabled"`
+	Enabled bool     `json:"enabled,omitempty"`
 	Network *network `json:"network,omitempty"`
 }
 
@@ -144,26 +172,26 @@ type network struct {
 	AllowedDomains []string `json:"allowedDomains"`
 }
 
+// safetySettings is a settings file with the rules of a safety level and nothing else.
+func safetySettings(level profile.Safety) workspaceSettings {
+	s := workspaceSettings{Schema: schema, Permissions: permissions{Deny: denyAt(level), DisableBypassPermissionsMode: bypassAt(level)}}
+	if level == profile.SafetyFull {
+		s.Sandbox = &sandbox{Enabled: true}
+	}
+	return s
+}
+
 // workspaceLayer is the file loaded with --settings: the workspace's own keys from its
 // [workspace.<name>.agent] table and toolchain presets, plus a copy of the account's safety
-// keys so the file stands alone (spec "Cấu hình agent theo workspace").
+// keys at the workspace's level, so the file stands alone (spec "Cấu hình agent theo workspace").
 func (c *Claude) workspaceLayer(a profile.Account, p profile.Profile, w profile.Workspace) []byte {
 	cfg := w.Agent
-	s := workspaceSettings{
-		Schema: schema,
-		// The shim sets it too, but a background session has the environment of the account's one
-		// background service, and so of the workspace whose session started that.
-		Env:          map[string]string{"SQUADRN_WORKSPACE": w.Name},
-		Model:        cfg.Model,
-		EffortLevel:  cfg.Effort,
-		AdvisorModel: cfg.Advisor,
-		Permissions: permissions{
-			Deny:                         slices.Clone(denyRules),
-			DisableBypassPermissionsMode: "disable",
-		},
-		Sandbox:          sandbox{Enabled: true},
-		ClaudeMdExcludes: c.excludes(),
-	}
+	s := safetySettings(w.SafetyLevel())
+	// The shim sets it too, but a background session has the environment of the account's one
+	// background service, and so of the workspace whose session started that.
+	s.Env = map[string]string{"SQUADRN_WORKSPACE": w.Name}
+	s.Model, s.EffortLevel, s.AdvisorModel = cfg.Model, cfg.Effort, cfg.Advisor
+	s.ClaudeMdExcludes = c.excludes()
 	for _, name := range w.Pool(profile.AgentClaude) {
 		if p.Accounts[name].OwnSetup {
 			s.ClaudeMdExcludes = nil // each other account of the pool still has them in its own file
@@ -191,6 +219,9 @@ func (c *Claude) workspaceLayer(a profile.Account, p profile.Profile, w profile.
 	s.Permissions.Allow = appendNew(s.Permissions.Allow, cfg.Allow...)
 	domains = appendNew(domains, cfg.Domains...)
 	if len(domains) > 0 {
+		if s.Sandbox == nil {
+			s.Sandbox = &sandbox{} // for a sandbox the user turned on
+		}
 		s.Sandbox.Network = &network{AllowedDomains: domains}
 	}
 	return marshal(s, true)

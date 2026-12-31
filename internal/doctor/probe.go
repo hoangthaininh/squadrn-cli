@@ -92,7 +92,7 @@ func (r *runner) probe() *probes {
 		p.installs[profile.Agent(ad.Name())] = res
 		r.spawn(func(ctx context.Context) { res.value, res.err = ad.Detect(ctx) })
 	}
-	if r.d.GOOS == "linux" && slices.Contains(Agents(m), profile.AgentClaude) {
+	if r.d.GOOS == "linux" && slices.Contains(Agents(m), profile.AgentClaude) && m.Profile.UsesSandbox() {
 		r.spawn(func(ctx context.Context) {
 			_, p.sandbox = claude.SandboxBlocked(ctx, func(name string) (string, bool) { return lookPath(name, r.d.Getenv("PATH")) })
 		})

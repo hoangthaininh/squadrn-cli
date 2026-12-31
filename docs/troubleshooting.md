@@ -191,6 +191,9 @@ To undo it, delete `/etc/apparmor.d/bwrap` and the link in `/etc/apparmor.d/disa
 **Fix elsewhere,** such as in a container: see [Claude Code's
 docs](https://code.claude.com/docs/en/sandbox-troubleshooting#commands-run-unsandboxed).
 
+**Or work without the sandbox:** `safety = "basic"` in `[workspace.<name>.agent]` keeps squadrn's other rules
+([Safety levels](profile.md#safety-levels)). doctor stops asking once no workspace has the sandbox.
+
 **Check:** `sqd doctor`
 
 ### `dependency.sandbox_missing`

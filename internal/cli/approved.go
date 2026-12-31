@@ -208,6 +208,15 @@ func snapshotChanges(stateDir, profileDir string, src approvedProfile) ([]fileCh
 	return changes, nil
 }
 
+// snapshotProfile is the profile the last sync approved, nil without one that can be read.
+func snapshotProfile(stateDir, profileDir, home string) *profile.Profile {
+	p, err := profile.Load(state.SnapshotPath(stateDir, profileDir), home)
+	if err != nil {
+		return nil
+	}
+	return p
+}
+
 func splitLines(data []byte) []string {
 	return lines(strings.ReplaceAll(string(data), "\r\n", "\n"))
 }

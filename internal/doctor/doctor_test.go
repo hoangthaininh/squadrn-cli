@@ -413,6 +413,34 @@ func TestRun_FindsEachProblem(t *testing.T) {
 	}
 }
 
+// A workspace below full is an info line, and the sandbox's programs are asked for only while some
+// workspace has the sandbox (ADR 0080).
+func TestRun_SafetyLevels(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.d.GOOS = "linux"
+	lower := func(name string, level profile.Safety) {
+		ws := f.d.Machine.Profile.Workspaces[name]
+		ws.Agent.Safety = level
+		f.d.Machine.Profile.Workspaces[name] = ws
+	}
+	lower("acme", profile.SafetyBasic)
+	if out := dump(f.run(t)); !strings.Contains(out, "dependency.sandbox_missing") {
+		t.Errorf("ci has the sandbox and doctor does not ask for it:\n%s", out)
+	}
+	lower("ci", profile.SafetyOff)
+	checks := f.run(t)
+	if out := dump(checks); strings.Contains(out, "sandbox_") || strings.Contains(out, "sandbox Read rules") {
+		t.Errorf("no workspace has the sandbox and doctor speaks of it:\n%s", out)
+	}
+	for text, workspace := range map[string]string{"safety is basic: ": "acme", "safety is off: ": "ci"} {
+		i := slices.IndexFunc(checks, func(c Check) bool { return strings.Contains(c.Message, text) })
+		if i < 0 || checks[i].Level != LevelInfo || checks[i].Problem != nil || !strings.Contains(checks[i].Scope, workspace) {
+			t.Errorf("want an info line %q of %s in\n%s", text, workspace, dump(checks))
+		}
+	}
+}
+
 // Inside a session the shim started, the shim has taken its folder off PATH, so claude found
 // elsewhere is not a failure: one info line says to check from a new shell (ADR 0055). A
 // shell inside the session that puts the folder back is checked as usual.

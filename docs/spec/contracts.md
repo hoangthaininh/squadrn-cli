@@ -47,6 +47,7 @@ type AgentConfig struct {
     Advisor      string   // model advisor; rỗng: không bật
     CodeMode     bool     // thử nghiệm, mặc định tắt
     CrossSession bool     // cho các phiên của workspace nhắn cho nhau
+    Safety       Safety   // full | basic | off (ADR-0080); rỗng: full
     Allow      []string // quy tắc cho phép thêm vào preset
     Domains    []string // tên miền sandbox thêm vào preset
 }

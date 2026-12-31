@@ -297,9 +297,7 @@ func Resolve(r Request) (Plan, error) {
 		if server { // remote-control takes settings, and no MCP configuration
 			pl.Inserted = slices.DeleteFunc(pl.Inserted, func(s string) bool { return strings.HasPrefix(s, claude.MCPConfigFlag) })
 		}
-		if a == profile.AgentClaude && ws.Name != "" {
-			pl.SettingsFile = agent.SettingsFile(dirs, ws.Name)
-		}
+		pl.SettingsFile = m.SettingsFile(ws, acct)
 		if pl.Secret != nil && !r.Editor {
 			if e := agent.TokenProblem(acct, time.Now()); e != nil && e.Code == "auth.token_ended" {
 				pl.Warning = e

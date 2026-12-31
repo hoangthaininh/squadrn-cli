@@ -69,7 +69,7 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	if err != nil {
 		return msg.IOError(msg.Text("io.read", nil), "squadrn", err)
 	}
-	if err := a.initDependencies(cmd.Context(), dirs, self); err != nil {
+	if err := a.initDependencies(dirs, self); err != nil {
 		return err
 	}
 	path, err := workspace.ProfilePath(dirs, home, a.getenv)
@@ -83,6 +83,8 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 		return err
 	}
 	if o.dryRun {
+		current, _ := profile.Load(path, home) // nil when init would bring the profile
+		a.initSandbox(cmd.Context(), current)
 		p.Plan(plan)
 		p.Line(msg.Text("apply.dry_run", nil))
 		if a.json {
@@ -103,6 +105,7 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	if err != nil {
 		return err
 	}
+	a.initSandbox(cmd.Context(), prof)
 	dir := filepath.Dir(path)
 	var next []string
 	if source == sourceSeeded {
@@ -245,9 +248,8 @@ func (a *app) initSnapshot(ctx context.Context, dirs xdg.Dirs) error {
 	return writeSnapshot(dirs.State, r.dir, src)
 }
 
-// initDependencies stops without git and warns about a missing agent, or on Linux about
-// a sandbox Claude Code could not use: its programs missing, or the system refusing it.
-func (a *app) initDependencies(ctx context.Context, dirs xdg.Dirs, self string) error {
+// initDependencies stops without git and warns about a missing agent.
+func (a *app) initDependencies(dirs xdg.Dirs, self string) error {
 	if _, err := lookPath("git", a.getenv("PATH")); err != nil {
 		return gitMissing()
 	}
@@ -258,27 +260,34 @@ func (a *app) initDependencies(ctx context.Context, dirs xdg.Dirs, self string) 
 			p.WarnLine(msg.Text("init.agent_missing", map[string]string{"name": name, "install_url": c.InstallURL}))
 		}
 	}
-	if runtime.GOOS == "linux" {
-		if programs, install := claude.MissingSandbox(func(name string) bool {
-			_, err := lookPath(name, a.getenv("PATH"))
-			return err == nil
-		}); len(programs) > 0 {
-			if install == "" {
-				install = "xdg-open " + msg.Text("doctor.url.sandbox", nil)
-			}
-			p.WarnLine(msg.Text("init.sandbox_missing", map[string]string{"names": strings.Join(programs, " and "), "install": install}))
-		} else {
-			ctx, cancel := context.WithTimeout(ctx, doctor.DefaultTimeout)
-			defer cancel()
-			if blocked, help := claude.SandboxBlocked(ctx, func(name string) (string, bool) {
-				path, err := lookPath(name, a.getenv("PATH"))
-				return path, err == nil
-			}); blocked {
-				p.WarnLine(msg.Text("init.sandbox_blocked", map[string]string{"help": help}))
-			}
+	return nil
+}
+
+// initSandbox warns on Linux about a sandbox Claude Code could not use: its programs missing, or
+// the system refusing it. It says nothing when prof turns the sandbox on nowhere (ADR 0080).
+func (a *app) initSandbox(ctx context.Context, prof *profile.Profile) {
+	if runtime.GOOS != "linux" || prof != nil && !prof.UsesSandbox() {
+		return
+	}
+	p := a.printer()
+	if programs, install := claude.MissingSandbox(func(name string) bool {
+		_, err := lookPath(name, a.getenv("PATH"))
+		return err == nil
+	}); len(programs) > 0 {
+		if install == "" {
+			install = "xdg-open " + msg.Text("doctor.url.sandbox", nil)
+		}
+		p.WarnLine(msg.Text("init.sandbox_missing", map[string]string{"names": strings.Join(programs, " and "), "install": install}))
+	} else {
+		ctx, cancel := context.WithTimeout(ctx, doctor.DefaultTimeout)
+		defer cancel()
+		if blocked, help := claude.SandboxBlocked(ctx, func(name string) (string, bool) {
+			path, err := lookPath(name, a.getenv("PATH"))
+			return path, err == nil
+		}); blocked {
+			p.WarnLine(msg.Text("init.sandbox_blocked", map[string]string{"help": help}))
 		}
 	}
-	return nil
 }
 
 // profileSource is where init found or got the profile.

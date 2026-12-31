@@ -420,6 +420,43 @@ By hand, in agent view:
 
 Not checked: the macOS Keychain with a signed-in account, Remote Control, and any session that reaches a model.
 
+## Safety levels
+
+On 2026-12-31, on Ubuntu with Claude Code 2.1.352, for ADR 0080. Real sessions in a throwaway home, against a stand-in for
+the Messages API on the same machine that answers with a chosen tool call, so nothing reached a model.
+
+How Claude Code combines the account's `settings.json` and the `--settings` file:
+
+| Tried | In neither | Only in the account's | Only in `--settings` |
+| --- | --- | --- | --- |
+| Reading `.env` with `Read(.env*)` denied | read | refused | refused |
+| `--dangerously-skip-permissions` with `disableBypassPermissionsMode` | runs | asks | asks |
+| A command's network namespace with `sandbox.enabled` | the machine's | its own | its own |
+
+`sandbox.network.allowedDomains` alone does not turn the sandbox on.
+
+What `env` in a repository's `.claude/settings.json` gives a hook:
+
+| Variable | The repository's value reaches the hook |
+| --- | --- |
+| `CLAUDE_PROJECT_DIR`, `CLAUDE_CONFIG_DIR`, `HOME`, `XDG_STATE_HOME`, `XDG_DATA_HOME` | no |
+| `SQUADRN_WORKSPACE` | yes, unless the `--settings` file names it |
+| `SQUADRN_HOME`, `SQUADRN_PROFILE_DIR`, `CODEX_HOME`, `CLAUDE_PLUGIN_ROOT`, `PATH` | yes |
+
+Then squadrn itself, three workspaces on one account and a folder outside them:
+
+| | `off` | `basic` | `full` | Outside |
+| --- | --- | --- | --- | --- |
+| Read `.env` | read | refused | refused | refused |
+| `git push origin +main`, allowed by the user | runs | `guard-bash` | `guard-bash` | `guard-bash` |
+| An allowed command in the sandbox | no | no | yes | yes |
+| `--dangerously-skip-permissions` | runs | asks | asks | asks |
+| `sqd internal secret-resolve`, allowed by the user | `guard-bash` | `guard-bash` | `guard-bash` | `guard-bash` |
+
+A repository in the `full` workspace that names the `off` one in its `env` is still stopped by `guard-bash`.
+
+Not checked: macOS, and a Codex session with a level below `full`.
+
 ## Not yet checked at v0.1.0
 
 The spec asks for every item of "Việc cần xác minh" to run on Fedora and a Mac mini before

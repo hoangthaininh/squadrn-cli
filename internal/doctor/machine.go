@@ -176,7 +176,7 @@ func (r *runner) version(scope string, a profile.Agent, res *result[agent.Instal
 // shared Anthropic profile, and the user's own instructions kept out of every account.
 func (r *runner) claudeMachine(scope, sandboxHelp string) []Check {
 	var out []Check
-	if r.d.GOOS == "linux" {
+	if r.d.GOOS == "linux" && r.d.Machine.Profile.UsesSandbox() {
 		if programs, install := claude.MissingSandbox(func(name string) bool {
 			_, ok := lookPath(name, r.d.Getenv("PATH"))
 			return ok
