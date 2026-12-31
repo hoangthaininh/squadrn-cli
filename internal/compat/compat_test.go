@@ -246,3 +246,33 @@ func TestToolchains_PnpmMatchesTheSpec(t *testing.T) {
 		t.Errorf("pnpm = %+v, want %+v", tc, want)
 	}
 }
+
+// A command that makes a new token, or stops what keeps the old one, must not need the token.
+func TestWorksSignedOut(t *testing.T) {
+	claude, _ := For("claude")
+	for _, tt := range []struct {
+		args string
+		want bool
+	}{
+		{"", false},
+		{"setup-token", true},
+		{"--version", true},
+		{"auth login", true},
+		{"auth logout", true},
+		{"auth status", false},
+		{"auth", false},
+		{"daemon stop --any", true},
+		{"daemon start", false},
+		{"-p setup-token", false},
+		{"-p --version", false},
+		{"--bg-spare", false},
+	} {
+		if got := claude.WorksSignedOut(strings.Fields(tt.args)); got != tt.want {
+			t.Errorf("WorksSignedOut(%q) = %v", tt.args, got)
+		}
+	}
+	codex, _ := For("codex")
+	if codex.WorksSignedOut([]string{"login"}) {
+		t.Error("codex takes no token, so nothing is exempt")
+	}
+}
