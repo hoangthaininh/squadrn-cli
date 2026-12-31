@@ -150,7 +150,10 @@ type network struct {
 func (c *Claude) workspaceLayer(a profile.Account, p profile.Profile, w profile.Workspace) []byte {
 	cfg := w.Agent
 	s := workspaceSettings{
-		Schema:       schema,
+		Schema: schema,
+		// The shim sets it too, but a background session has the environment of the account's one
+		// background service, and so of the workspace whose session started that.
+		Env:          map[string]string{"SQUADRN_WORKSPACE": w.Name},
 		Model:        cfg.Model,
 		EffortLevel:  cfg.Effort,
 		AdvisorModel: cfg.Advisor,
@@ -170,7 +173,7 @@ func (c *Claude) workspaceLayer(a profile.Account, p profile.Profile, w profile.
 		s.Model = p.TierModel(a, cfg.Tier)
 	}
 	if cfg.CodeMode {
-		s.Env = map[string]string{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"}
+		s.Env["CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"] = "1"
 	}
 	if cfg.CrossSession {
 		s.CrossSessionInbound = "accept"
