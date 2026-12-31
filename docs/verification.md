@@ -364,6 +364,32 @@ not have. `init` said to install `bwrap`, a program and not a package. The scrip
 command of the machine's package manager: `sudo apt-get install bubblewrap socat` on Ubuntu.
 After running it, `doctor` passed the sandbox check.
 
+## An account that is the user's own `~/.claude`
+
+On 2026-12-31, on Ubuntu with Claude Code 2.1.352, for ADR 0079. `scripts/verify-assumptions.sh --with-background` ran the
+first five in a throwaway HOME, with a token that is none and no network, so no session reached a model:
+
+| Check | Result |
+| --- | --- |
+| Background session with `CLAUDE_CONFIG_DIR` unset, `--settings` and `CLAUDE_CODE_PROCESS_WRAPPER` | The hook and the status line of the settings run, and so does the user's own hook. The service and its spare processes go through the launcher |
+| The user's `settings.json` afterwards | Unchanged, byte for byte |
+| Then `claude --bg` without any of it, in another folder | The service stays and the session has none of the workspace's environment, **only because** the test's launcher takes it out of `daemon run` |
+| Then a session of a second workspace with the same account | It has its own workspace, **only because** the settings name it in `env` |
+| A service that a plain `claude` started, then a session with the settings | Claude Code replaces the service with one that goes through the launcher, and keeps the first session |
+
+Without those two measures, the third and the fourth session both had the `SQUADRN_WORKSPACE` of the first. squadrn 0.8.0
+had this fault for two workspaces that share an account: `guard-workspace` refused every prompt of the second one's
+background sessions. #154 fixed it with the second measure.
+
+By hand, in agent view:
+
+- `claude agents` in a parent folder, opened without squadrn, `@<repo>` into the workspace's repository: the session has
+  neither the settings nor the core plugin.
+- The same view with `CLAUDE_CODE_PLUGIN_DIRS` alone: the session has the plugin, and no `SQUADRN_WORKSPACE`.
+- The view opened with the settings and `CLAUDE_CODE_PLUGIN_DIRS`, `@<repo>` into another repository: the session has both.
+
+Not checked: the macOS Keychain with a signed-in account, Remote Control, and any session that reaches a model.
+
 ## Not yet checked at v0.1.0
 
 The spec asks for every item of "Việc cần xác minh" to run on Fedora and a Mac mini before
