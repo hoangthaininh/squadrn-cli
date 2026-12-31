@@ -232,19 +232,11 @@ func (a *app) askWorkspaceName(prof *profile.Profile, suggested string) (string,
 }
 
 // guideWorkspace is the workspace the guide offers: the current folder, named after it,
-// for the only account of the first installed agent the profile has one for. It offers none from
+// for the account sqd workspace add would take, which has to be the only one. It offers none from
 // the home folder or the filesystem root, which hold far more than one project, from a folder a
 // workspace has already, or when the account to use would be a choice.
 func (a *app) guideWorkspace(prof *profile.Profile, installed []profile.Agent) (dir, name string, account profile.Account, ok bool) {
-	if len(installed) == 0 { // a cloned profile, set up before its agents
-		installed = profile.Agents()
-	}
-	var accounts []string
-	for _, ag := range installed {
-		if accounts = accountNames(prof, ag); len(accounts) > 0 {
-			break
-		}
-	}
+	_, accounts := workspaceAgent(prof, installed)
 	if len(accounts) != 1 {
 		return "", "", account, false
 	}

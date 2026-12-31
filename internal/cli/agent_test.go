@@ -74,6 +74,20 @@ func TestInitGuide_OnlyCodex(t *testing.T) {
 	}
 }
 
+// The question of workspace add is about the agent it is for.
+func TestWorkspaceAdd_AsksForACodexAccount(t *testing.T) {
+	env := withoutAgent(t, filepath.Join(t.TempDir(), "app"), "claude")
+	onTerminal(t, env, nil, "init", "--template", "--yes")
+	for _, name := range []string{"alpha", "beta"} {
+		onTerminal(t, env, nil, "account", "add", "codex", name, "--yes")
+	}
+	out, errOut := onTerminal(t, env, []string{"gamma", "beta", "y"}, "workspace", "add", "app")
+	if !strings.Contains(errOut, "Codex account for the workspace (alpha, beta):") ||
+		!strings.Contains(errOut, "gamma is not a Codex account of the profile.") || !strings.Contains(out, `codex = "beta"`) {
+		t.Errorf("stdout:\n%s\nstderr:\n%s", out, errOut)
+	}
+}
+
 // With no agent there is nothing to ask but the shell lines.
 func TestInitGuide_NoAgent(t *testing.T) {
 	env := withoutAgent(t, filepath.Join(t.TempDir(), "app"), "claude", "codex")
@@ -126,7 +140,8 @@ func TestGuideWorkspace(t *testing.T) {
 		{"only Codex", both, []profile.Agent{profile.AgentCodex}, "x"},
 		{"none", both, nil, "c"},
 		{"the account is of the second", map[string]profile.Account{"x": both["x"]}, profile.Agents(), "x"},
-		{"no account for what is here", map[string]profile.Account{"c": both["c"]}, []profile.Agent{profile.AgentCodex}, ""},
+		{"no account for what is here", map[string]profile.Account{"c": both["c"]}, []profile.Agent{profile.AgentCodex}, "c"},
+		{"no account", nil, profile.Agents(), ""},
 		{"a choice", map[string]profile.Account{"c": both["c"], "d": account("d", profile.AgentClaude), "x": both["x"]}, profile.Agents(), ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

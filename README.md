@@ -110,7 +110,7 @@ To do the same in a script, or step by step:
 ```sh
 sqd init --template --yes
 sqd account add claude personal-claude --yes
-cd ~/code && sqd workspace add personal --yes   # this folder, the only Claude account
+cd ~/code && sqd workspace add personal --yes   # this folder, the only account
 sqd sync --yes
 sqd account login personal-claude                 # the agent's own sign-in
 ```

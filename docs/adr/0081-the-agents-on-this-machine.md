@@ -10,6 +10,8 @@ squadrn knows two agents and speaks of both, whatever is installed. On a machine
 - With only Codex installed, init's guide still asks "Add a Claude account now?" and has no question for Codex.
 - `codex` prints `codex is not installed` and exits 4. A shell exits 127 for a command that is not there (POSIX, Shell
   Command Language, "Exit Status for Commands"), and scripts look for that.
+- `sqd workspace add <name>` finds the account by itself only for Claude Code. With one Codex account it still asks for
+  `--codex`.
 - No command says which agents squadrn found.
 - Who installs squadrn first and Claude Code later types `claude` and gets it without squadrn, and nothing says so.
 
@@ -63,6 +65,13 @@ claude  2.1.352  2         ready
   workspace's agent when none is there, as after cloning a team's profile on a new machine.
 - **It offers a sign-in only for an agent that is installed.**
 
+### `sqd workspace add`
+
+- **Without `--claude` or `--codex` it takes the only account of one agent, no longer always Claude Code** (ADR 0044): the
+  first agent the profile has an account for, one that is installed before one that is not. With several accounts of that
+  agent it asks, or names them, as before (ADR 0045). With Claude Code installed and an account for it nothing changes.
+- **init's guide offers a workspace for the same account.**
+
 ### The shim
 
 - **An agent that is not installed and that the profile does not use exits 127,** with a new code, `agent.not_installed`:
@@ -96,6 +105,8 @@ claude  2.1.352  2         ready
   ends with what to install, and later with one line that says how to go on.
 - Scripts that take 4 from the shim for "not installed" see 127 when the profile does not use the agent. The changelog
   says so.
+- On a machine with only Codex, a profile that also has a Claude account now gives a new workspace its Codex account when no
+  flag says otherwise. A script that must have one or the other names it.
 - `command -v codex` still finds the shim on a machine without Codex. A script that needs to know can run it or use
   `sqd agent list --json`.
 - The shim may write one empty file, once. It costs nothing in a workspace, and one lookup outside when the profile has no

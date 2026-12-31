@@ -80,21 +80,21 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 		return msg.New("workspace.exists", map[string]string{"name": name})
 	}
 	if !slices.ContainsFunc(profile.Agents(), func(ag profile.Agent) bool { return o.accounts[ag] != "" }) {
-		// With one Claude account there is nothing to choose (ADR 0044).
-		names := slices.Sorted(slices.Values(accountNames(m.Profile, profile.AgentClaude)))
+		// With one account there is nothing to choose (ADR 0044).
+		self, _ := os.Executable()
+		ag, names := workspaceAgent(m.Profile, a.installedAgents(m.Dirs, self))
 		switch {
 		case len(names) == 1:
-			o.accounts = map[profile.Agent]string{profile.AgentClaude: names[0]}
+			o.accounts = map[profile.Agent]string{ag: names[0]}
 		case len(names) > 1 && !a.yes && a.printer().Interactive():
 			// A choice, so ask it, as the flag would (ADR 0045).
-			picked, err := a.askAccount(cmd, names)
+			picked, err := a.askAccount(cmd, ag, names)
 			if err != nil {
 				return err
 			}
-			o.accounts = map[profile.Agent]string{profile.AgentClaude: picked}
+			o.accounts = map[profile.Agent]string{ag: picked}
 		case len(names) > 1:
-			return usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil),
-				msg.Text("usage.why_workspace_agent_choices", map[string]string{"accounts": strings.Join(names, ", ")}))
+			return whichAccount(cmd, ag, names)
 		default:
 			return usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil), msg.Text("usage.why_workspace_agent", nil))
 		}
@@ -137,6 +137,25 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 	}
 	return a.finishAppend(cmd.Context(), job, repo, o.commit, offer,
 		msg.Text("profile.commit_workspace", map[string]string{"name": name}), "sqd sync")
+}
+
+// workspaceAgent is the agent a new workspace is for when nobody says, with its accounts, sorted:
+// the first the profile has an account for, one installed here before the others (ADR 0081). No
+// names mean a profile without accounts.
+func workspaceAgent(prof *profile.Profile, installed []profile.Agent) (profile.Agent, []string) {
+	for _, ag := range slices.Concat(installed, profile.Agents()) {
+		if names := accountNames(prof, ag); len(names) > 0 {
+			slices.Sort(names)
+			return ag, names
+		}
+	}
+	return "", nil
+}
+
+// whichAccount is the error for a choice between names that only a flag, or a person, can make.
+func whichAccount(cmd *cobra.Command, ag profile.Agent, names []string) error {
+	return usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil), msg.Text("usage.why_workspace_agent_choices",
+		map[string]string{"product": textsOf(ag).Short, "agent": string(ag), "accounts": strings.Join(names, ", ")}))
 }
 
 // workspaceAccount checks the account a flag of workspace add names: it exists and is an
@@ -283,22 +302,21 @@ func homeRelative(dir, home string) string {
 	return dir
 }
 
-// askAccount asks which Claude account a new workspace uses, until the answer is one of
+// askAccount asks which account of agent ag a new workspace uses, until the answer is one of
 // names; Enter gives up with the error the missing flag gives.
-func (a *app) askAccount(cmd *cobra.Command, names []string) (string, error) {
+func (a *app) askAccount(cmd *cobra.Command, ag profile.Agent, names []string) (string, error) {
 	p := a.printer()
-	choices := strings.Join(names, ", ")
+	product, choices := textsOf(ag).Short, strings.Join(names, ", ")
 	for {
-		answer, err := p.Ask(msg.Text("workspace.ask_account", map[string]string{"accounts": choices}))
+		answer, err := p.Ask(msg.Text("workspace.ask_account", map[string]string{"product": product, "accounts": choices}))
 		switch {
 		case err != nil:
 			return "", err
 		case answer == "":
-			return "", usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil),
-				msg.Text("usage.why_workspace_agent_choices", map[string]string{"accounts": choices}))
+			return "", whichAccount(cmd, ag, names)
 		case slices.Contains(names, answer):
 			return answer, nil
 		}
-		p.WarnLine(msg.Text("workspace.unknown_account", map[string]string{"name": answer}))
+		p.WarnLine(msg.Text("workspace.unknown_account", map[string]string{"name": answer, "product": product}))
 	}
 }
