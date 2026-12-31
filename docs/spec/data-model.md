@@ -204,6 +204,9 @@ Preset của các toolchain nằm trong `internal/compat/toolchains.toml` (nhún
   "model": "sonnet",
   "effortLevel": "high",
   "advisorModel": "opus",
+  "env": {
+    "SQUADRN_WORKSPACE": "acme"
+  },
   "permissions": {
     "allow": [
       "Bash(pnpm test *)",
@@ -318,7 +321,7 @@ Hai đường vẫn đi ngoài cả shim lẫn launcher, và được ghi rõ tr
 README cũng ghi ba giới hạn đã biết khác:
 
 - Cấu hình mặc định `~/.claude` ngoài squadrn không có `processWrapper` và không có plugin lõi, nên một phiên cá nhân (mở ngoài mọi workspace hay với `SQUADRN_DISABLE=1`) dispatch bằng `@<repo>` từ agent view vào thư mục của một workspace sẽ đi vòng qua cả launcher lẫn hook `guard-workspace`, và chạy với account cá nhân.
-- Phiên nền (`--bg`) của hai workspace dùng chung một account Claude đi qua cùng một background service, nên có thể thừa kế `SQUADRN_WORKSPACE` của workspace đầu tiên; chưa kiểm chứng (`docs/verification.md` mục 7). Cho tới khi kiểm chứng, khuyến nghị mỗi workspace dùng phiên nền có account riêng.
+- Phiên nền (`--bg`) của hai workspace dùng chung một account Claude đi qua cùng một background service, nên thừa kế môi trường của phiên đã mở service, kể cả `SQUADRN_WORKSPACE`. Vì vậy file tầng workspace tự nêu `SQUADRN_WORKSPACE` trong `env`, và giá trị đó thắng giá trị thừa kế. Đã kiểm với Claude Code 2.1.352: không có khóa này, `guard-workspace` chặn mọi prompt của phiên nền ở workspace thứ hai.
 - Khi stdout không phải terminal, shim thêm `--setting-sources user` (bước 6), nên `claude -p … | jq` không nạp `.claude/settings.json` của project. Đó là chủ ý của làn tự động; thiết lập mà lần chạy cần thì đặt ở workspace trong `squadrn.toml`, vẫn được nạp qua `--settings`.
 
 Shim thay cho `.envrc` (ADR-0003) vì năm lý do: không ghi file nào vào thư mục dự án hay repo khách hàng; không phụ thuộc direnv; repo con có `.envrc` riêng không còn ảnh hưởng vì account được giải lúc chạy; không có bước `direnv allow`; và nâng cấp binary tự dùng plugin đúng phiên bản. Ai vẫn muốn có biến trong shell thì tự thêm `eval "$(sqd env)"` vào `.envrc` của mình; squadrn không tự ghi file đó.

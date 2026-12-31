@@ -23,6 +23,11 @@ breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Background sessions (`claude --bg`) of two workspaces that share a Claude account: those of the second workspace took
+  the name of the first, and every prompt in them was refused. Run `sqd sync` once after updating.
+
 ## [0.8.0] - 2026-12-25
 
 ### Added

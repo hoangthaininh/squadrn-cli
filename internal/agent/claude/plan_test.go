@@ -141,7 +141,8 @@ func TestPlan_WorkspaceLayerOptionalKeys(t *testing.T) {
 	if got["model"] != "sonnet" || got["crossSessionInbound"] != "accept" {
 		t.Errorf("model = %v, crossSessionInbound = %v", got["model"], got["crossSessionInbound"])
 	}
-	if env, _ := got["env"].(map[string]any); env["CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"] != "1" {
+	// The workspace stays named next to it: a background session has no other source for it.
+	if env, _ := got["env"].(map[string]any); env["CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"] != "1" || env["SQUADRN_WORKSPACE"] != "personal" {
 		t.Errorf("env = %v", got["env"])
 	}
 	deny := got["permissions"].(map[string]any)["deny"].([]any)
