@@ -440,6 +440,7 @@ var texts = map[string]text{
 	"token.make":                       {kind: kindSentence, parts: ps("In another terminal, run claude setup-token.")},
 	"token.whose":                      {kind: kindSentence, parts: ps("Approve it in a browser signed in as the owner of {account}: squadrn cannot check whose it is.")},
 	"token.store":                      {kind: kindSentence, parts: ps("Then paste the token here. {program} keeps it at {ref}; squadrn does not see it.")},
+	"token.twice":                      {kind: kindSentence, parts: ps("{program} asks for it twice and shows nothing as you paste. Copy the token as one line.")},
 	"token.replace":                    {kind: kindPrompt, parts: ps("There is a token at {ref} already. Put a new one in its place?")},
 	"token.last_day":                   {kind: kindPrompt, parts: ps("Last day of the token (Enter for {date}):")},
 	"token.last_day_unknown":           {kind: kindPrompt, parts: ps("Last day of the token, such as 2027-12-31 (Enter to leave it out):")},

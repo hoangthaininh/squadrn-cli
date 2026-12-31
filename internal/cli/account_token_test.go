@@ -63,7 +63,7 @@ func TestAccountToken_Guided(t *testing.T) {
 	out, errOut := onTerminal(t, env, []string{"tok-SENTINEL-1", "", "y", "y", "y"}, "account", "token", "acme", secretFlag)
 	year := time.Now().AddDate(1, 0, 0).Format(time.DateOnly)
 	for _, want := range []string{
-		"run claude setup-token", "signed in as the owner of acme:", "+ auth  = \"oauth-token\"", "+ secret_expires = \"" + year + "\"",
+		"run claude setup-token", "signed in as the owner of acme:", "pass asks for it twice", "+ auth  = \"oauth-token\"", "+ secret_expires = \"" + year + "\"",
 		"acme signs in with the token at pass:claude/acme.", "1. sqd run claude --account acme", "2. sqd account logout acme",
 	} {
 		if !strings.Contains(out, want) {

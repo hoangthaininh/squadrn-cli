@@ -267,6 +267,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `token.make` | `In another terminal, run claude setup-token.` | `account token`, `account add` trên terminal, trước khi mở chương trình của kho bí mật (ADR-0078) |
 | `token.whose` | `Approve it in a browser signed in as the owner of {account}: squadrn cannot check whose it is.` | Ngay sau dòng trên (ADR-0078) |
 | `token.store` | `Then paste the token here. {program} keeps it at {ref}; squadrn does not see it.` | Ngay trước khi `pass` hay `security` hỏi token (ADR-0078) |
+| `token.twice` | `{program} asks for it twice and shows nothing as you paste. Copy the token as one line.` | Ngay sau dòng trên: hai lần dán khác nhau thì kho không lưu gì (ADR-0078) |
 | `token.set` | `{account} signs in with the token at {ref}.` | `account token` xong (ADR-0078) |
 | `statusline.token_ended` | `⚠ token ended: sqd account token {account}` | `statusline` khi đã qua `secret_expires`; trước đó 7 ngày là `⚠ token ends {date}: ...` (ADR-0078) |
 | `doctor.plugin.ok` | `squadrn-core {version} loaded, hooks point to {path}` | Dòng `ok` của plugin lõi |

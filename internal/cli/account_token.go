@@ -193,6 +193,7 @@ func (a *app) storeToken(ctx context.Context, acct profile.Account) error {
 	p.Line(msg.Text("token.make", nil))
 	p.Line(msg.Text("token.whose", map[string]string{"account": acct.Name}))
 	p.Line(msg.Text("token.store", map[string]string{"program": args[0], "ref": string(acct.Secret)}))
+	p.Line(msg.Text("token.twice", map[string]string{"program": args[0]}))
 	h := agent.Host{Environ: os.Environ(), Find: exec.LookPath}
 	err := h.Interact(ctx, args[0], args[1:], nil, agent.Terminal{In: a.stdin, Out: a.stdout, Err: a.stderr})
 	return agentErr(err, args[0])
