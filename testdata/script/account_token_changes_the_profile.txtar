@@ -20,7 +20,18 @@ stdout '^  \+ auth  = "oauth-token"'
 stdout '^  \+ secret   = "pass:claude/acme-2"$'
 cmp $HOME/.config/squadrn/profile/squadrn.toml profile.toml
 
-env TOKEN_ACME=sk-ant-oat01-SENTINEL
+# What is there is no token: too short, or two lines in one. The profile stays.
+env MISTAKE=hunter2-SENTINEL
+! exec sqd account token acme-2 --secret env:MISTAKE --yes
+stderr '^error: what is at env:MISTAKE is not a token of claude setup-token$'
+stderr '^  Run: sqd account token acme-2$'
+! stderr SENTINEL
+env MISTAKE='sk-ant-oat01-SENTINEL-0123456789 0123456789-0123456789'
+! exec sqd account token acme-2 --secret env:MISTAKE --yes
+stderr '^error: what is at env:MISTAKE is not a token of claude setup-token$'
+cmp $HOME/.config/squadrn/profile/squadrn.toml profile.toml
+
+env TOKEN_ACME=sk-ant-oat01-SENTINEL-0123456789-0123456789
 exec sqd account token acme-2 --secret env:TOKEN_ACME --expires 2099-12-31 --yes
 stdout '^Next: sqd sync$'
 ! stdout SENTINEL

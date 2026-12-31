@@ -86,6 +86,7 @@ var specCodes = map[string]int{
 	// ADR 0078
 	"auth.stored_login":    3,
 	"auth.token_missing":   1,
+	"auth.token_malformed": 1,
 	"auth.token_expiring":  3,
 	"auth.token_ended":     3,
 	"profile.not_editable": 1,

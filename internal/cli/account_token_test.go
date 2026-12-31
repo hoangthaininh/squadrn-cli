@@ -31,6 +31,9 @@ show) cat "$HOME/.password-store/$2.gpg" ;;
 esac
 `
 
+// fakeToken has the shape of a token.
+const fakeToken = "tok-SENTINEL-0123456789-0123456789-0123456789-"
+
 func tokenMachine(t *testing.T) map[string]string {
 	t.Helper()
 	env := newMachine(t, filepath.Join(t.TempDir(), "acme"))
@@ -60,7 +63,7 @@ func tokenMachine(t *testing.T) map[string]string {
 func TestAccountToken_Guided(t *testing.T) {
 	env := tokenMachine(t)
 	secretFlag := "--secret=pass:claude/acme" // the default on Linux
-	out, errOut := onTerminal(t, env, []string{"tok-SENTINEL-1", "", "y", "y", "y"}, "account", "token", "acme", secretFlag)
+	out, errOut := onTerminal(t, env, []string{fakeToken + "1", "", "y", "y", "y"}, "account", "token", "acme", secretFlag)
 	year := time.Now().AddDate(1, 0, 0).Format(time.DateOnly)
 	for _, want := range []string{
 		"run claude setup-token", "signed in as the owner of acme:", "pass asks for it twice", "+ auth  = \"oauth-token\"", "+ secret_expires = \"" + year + "\"",
@@ -81,7 +84,7 @@ func TestAccountToken_Guided(t *testing.T) {
 	// The renewal's change is the only one, and it was agreed to: sync does not ask about it again.
 	// It is the same command, a new token, the profile changed only when its day does.
 	// The answers are a file here, which squadrn reads ahead, so pass gets this one otherwise.
-	t.Setenv("NEW_TOKEN", "tok-SENTINEL-2")
+	t.Setenv("NEW_TOKEN", fakeToken+"2")
 	out, errOut = onTerminal(t, env, []string{"", "2099-01-31", ""}, "account", "token", "acme")
 	if !strings.Contains(errOut, "There is a token at pass:claude/acme already.") || !strings.Contains(out, "+ secret_expires = \"2099-01-31\"") {
 		t.Errorf("renewal:\n%s\n%s", out, errOut)
@@ -92,7 +95,7 @@ func TestAccountToken_Guided(t *testing.T) {
 	if strings.Contains(out, "account logout") {
 		t.Errorf("renewal names a login to sign out:\n%s", out)
 	}
-	if stored, _ := os.ReadFile(filepath.Join(env["HOME"], ".password-store", "claude", "acme.gpg")); string(stored) != "tok-SENTINEL-2\n" {
+	if stored, _ := os.ReadFile(filepath.Join(env["HOME"], ".password-store", "claude", "acme.gpg")); string(stored) != fakeToken+"2\n" {
 		t.Errorf("the store holds %q", stored)
 	}
 }
@@ -167,5 +170,40 @@ func TestAccountToken_NeedsTheStore(t *testing.T) {
 	var e *msg.Error
 	if err := cmd.Execute(); !errors.As(err, &e) || e.Code != "dependency.missing" {
 		t.Errorf("err = %v, want dependency.missing", err)
+	}
+}
+
+// What was typed is no token, such as the password of the store: the command stops before the
+// profile changes, and the next run offers to replace it.
+func TestAccountToken_NotAToken(t *testing.T) {
+	env := tokenMachine(t)
+	path := filepath.Join(env["HOME"], ".config", "squadrn", "profile", "squadrn.toml")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, stderr := tempFile(t, "out"), tempFile(t, "err")
+	a := &app{stdin: tempFile(t, "in"), stdout: out, stderr: stderr, getenv: func(k string) string { return env[k] },
+		color: "never", isTerminal: func(*os.File) bool { return true }}
+	cmd := a.newRootCmd()
+	cmd.SetArgs([]string{"account", "token", "acme", "--secret=pass:claude/acme"})
+	t.Setenv("NEW_TOKEN", "hunter2-SENTINEL")
+	var e *msg.Error
+	if err := cmd.Execute(); !errors.As(err, &e) || e.Code != "auth.token_malformed" {
+		t.Fatalf("err = %v, want auth.token_malformed", err)
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Errorf("the profile changed:\n%s", after)
+	}
+	said, _ := os.ReadFile(out.Name())
+	warned, _ := os.ReadFile(stderr.Name())
+	if strings.Contains(string(said)+string(warned)+e.Error(), "SENTINEL") {
+		t.Error("what was typed was printed")
+	}
+
+	t.Setenv("NEW_TOKEN", fakeToken+"1")
+	stdout, errOut := onTerminal(t, env, []string{"", "", "y", "y", "y"}, "account", "token", "acme", "--secret=pass:claude/acme") // Enter replaces it
+	if !strings.Contains(stdout, "acme signs in with the token at pass:claude/acme.") {
+		t.Errorf("the second run:\n%s\n%s", stdout, errOut)
 	}
 }

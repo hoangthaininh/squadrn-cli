@@ -85,7 +85,7 @@ func (a *app) runAccountToken(cmd *cobra.Command, name string, o tokenOptions) e
 		if stored, err = a.haveToken(ctx, m, old, acct, guided); err != nil {
 			return err
 		}
-		if err := a.checkResolves(ctx, acct.Secret); err != nil {
+		if err := a.checkResolves(ctx, acct, "sqd account token "+name); err != nil {
 			return err
 		}
 	}
@@ -167,6 +167,10 @@ func (a *app) haveToken(ctx context.Context, m workspace.Machine, old, acct prof
 	}
 	if there {
 		renew := old.Auth == profile.AuthOAuthToken && old.Secret == acct.Secret
+		if !renew { // one that is no token is there to be replaced too
+			var e *msg.Error
+			renew = errors.As(a.checkResolves(ctx, acct, ""), &e) && e.Code == "auth.token_malformed"
+		}
 		again, err := a.printer().Confirm(msg.Text("token.replace", map[string]string{"ref": string(acct.Secret)}), renew)
 		if err != nil || !again {
 			return false, err
@@ -219,28 +223,38 @@ func storeArgs(ref secret.Ref) []string {
 // tokenSteps says how the owner of acct makes a token and stores it where the profile points,
 // for when squadrn cannot ask; then is the command to go on with.
 func (a *app) tokenSteps(acct profile.Account, then string) {
-	var store []string
-	for _, arg := range storeArgs(acct.Secret) {
-		store = append(store, shellWord(arg))
-	}
-	command := strings.Join(store, " ")
-	if acct.Secret.Backend() == secret.BackendEnv {
-		_, name, _ := strings.Cut(string(acct.Secret), ":")
-		command = msg.Text("token.set_env", map[string]string{"name": name})
-	}
 	p := a.printer()
 	p.Line(msg.Text("token.steps", map[string]string{"account": acct.Name}))
-	p.NextSteps([]string{msg.Text("token.setup", nil), command, then})
+	p.NextSteps([]string{msg.Text("token.setup", nil), storeCommand(acct.Secret), then})
 }
 
-// checkResolves reads the secret at ref once and forgets it.
-func (a *app) checkResolves(ctx context.Context, ref secret.Ref) error {
+// storeCommand is what the user types to store a secret at ref.
+func storeCommand(ref secret.Ref) string {
+	if ref.Backend() == secret.BackendEnv {
+		_, name, _ := strings.Cut(string(ref), ":")
+		return msg.Text("token.set_env", map[string]string{"name": name})
+	}
+	var words []string
+	for _, arg := range storeArgs(ref) {
+		words = append(words, shellWord(arg))
+	}
+	return strings.Join(words, " ")
+}
+
+// checkResolves reads the secret of acct once and forgets it. For an oauth-token account it must
+// look like a token: a password typed by mistake would be sent as one, and fail with a 401
+// that does not say why. fix is the command that puts a token in its place.
+func (a *app) checkResolves(ctx context.Context, acct profile.Account, fix string) error {
+	ref := acct.Secret
 	done := a.printer().Progress(msg.Text("secret.progress", map[string]string{"ref": string(ref)}))
 	v, err := resolve(ctx, ref)
-	v.Wipe()
+	defer v.Wipe()
 	done()
-	if err != nil {
+	switch {
+	case err != nil:
 		return unresolved(ref)
+	case acct.Auth == profile.AuthOAuthToken:
+		return agent.TokenShape(v, ref, fix)
 	}
 	return nil
 }

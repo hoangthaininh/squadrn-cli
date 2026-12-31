@@ -53,6 +53,11 @@ stdout '^pass:claude/acme-2 resolves; claude gets it as acme-2 starts\.$'
 stdout '^When the token ends, sqd account token acme-2 puts a new one in its place\.$'
 ! stdout SENTINEL
 ! stdout 'fake claude'
+env PASS_SHORT=1
+! exec sqd account login acme-2
+stderr '^error: what is at pass:claude/acme-2 is not a token of claude setup-token$'
+! stderr hunter2
+env PASS_SHORT=
 env PASS_FAIL=1
 ! exec sqd account login acme-2
 stderr '^error: secret pass:claude/acme-2 could not be resolved$'
@@ -120,7 +125,8 @@ esac
 #!/bin/sh
 echo "pass $*" >> "$WORK/pass.log"
 [ -n "$PASS_FAIL" ] && exit 1
-echo "sk-ant-oat01-SENTINEL"
+[ -n "$PASS_SHORT" ] && echo hunter2 && exit
+echo "sk-ant-oat01-SENTINEL-0123456789-0123456789"
 -- profile.toml --
 schema = 1
 [account.acme-2]

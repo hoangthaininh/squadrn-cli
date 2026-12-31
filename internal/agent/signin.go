@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -107,4 +108,20 @@ func TokenProblem(a profile.Account, now time.Time) *msg.Error {
 // TokenMissing is the error for an account whose token is not where the profile says.
 func TokenMissing(account string, ref secret.Ref) *msg.Error {
 	return msg.New("auth.token_missing", map[string]string{"account": account, "ref": string(ref), "command": "sqd account token " + account})
+}
+
+// minTokenLen is well below the length of a token of claude setup-token, about 108 characters on
+// 2.1.352, and above that of most passwords. The docs give no format, so nothing else about a
+// token is assumed.
+const minTokenLen = 40
+
+// TokenShape is the error for a value at ref that cannot be a token of claude setup-token: too
+// short, or with a character that is not visible ASCII. command is what puts a token in its
+// place. The error says nothing of the value, which may be a password typed by mistake.
+func TokenShape(v secret.Value, ref secret.Ref, command string) error {
+	b := v.Reveal()
+	if len(b) >= minTokenLen && !slices.ContainsFunc(b, func(c byte) bool { return c <= ' ' || c > '~' }) {
+		return nil
+	}
+	return msg.New("auth.token_malformed", map[string]string{"ref": string(ref), "command": command})
 }

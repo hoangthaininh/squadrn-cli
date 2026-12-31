@@ -1242,6 +1242,22 @@ reports it too, and `sqd sync` and `sqd use` warn. The account has `auth = "oaut
 
 **Check:** `sqd doctor`
 
+### `auth.token_malformed`
+
+```text
+error: what is at pass:claude/acme-2 is not a token of claude setup-token
+  It is too short, or has a space or another character that no token has.
+  Run: sqd account token acme-2
+```
+
+Exit code 1, from `sqd account token`, `sqd account add` and `sqd account login`; the profile stays as it was. `pass` and the
+Keychain ask for a "password": they mean the token, and not the password that opens the store.
+
+**Fix:** run `sqd account token <name>` and paste the whole line that `claude setup-token` printed, twice. If you typed
+a password there, and `claude` ran with it, change that password: it was sent to Anthropic in place of the token.
+
+**Check:** `sqd account login <name>`
+
 ### `auth.token_expiring`
 
 ```text

@@ -1,7 +1,7 @@
 # An oauth-token account (ADR 0078) is a Claude subscription whose token stays in the secret
 # store: account add checks what it is given and never prints the value.
 fresh
-env TOKEN_ACME=sk-ant-oat01-SENTINEL
+env TOKEN_ACME=sk-ant-oat01-SENTINEL-0123456789-0123456789
 ! exec sqd account add claude acme-2 --auth oauth-token --yes
 stderr '^error: missing --secret, which an oauth-token account needs$'
 ! exec sqd account add codex acme-2 --auth oauth-token --secret env:TOKEN_ACME --yes
@@ -21,6 +21,15 @@ stderr '^  Run: sqd account add claude acme-2 --auth oauth-token --secret env:NO
 ! exec sqd account add claude acme-2 --auth oauth-token --secret pass:claude/acme-2 --plan max --yes
 stdout '^  2\. pass insert -f claude/acme-2$'
 stderr '^  Run: sqd account add claude acme-2 --auth oauth-token --secret pass:claude/acme-2 --plan max$'
+! grep 'acme-2' $HOME/.config/squadrn/profile/squadrn.toml
+
+# What is there must look like a token. A password typed by mistake is not repeated.
+env MISTAKE=hunter2-SENTINEL
+! exec sqd account add claude acme-2 --auth oauth-token --secret env:MISTAKE --yes
+stderr '^error: what is at env:MISTAKE is not a token of claude setup-token$'
+stderr '^  Run: read -rs MISTAKE && export MISTAKE$'
+! stdout SENTINEL
+! stderr SENTINEL
 ! grep 'acme-2' $HOME/.config/squadrn/profile/squadrn.toml
 
 exec sqd account add claude acme-2 --auth oauth-token --secret env:TOKEN_ACME --expires 2027-12-31 --dry-run

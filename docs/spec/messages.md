@@ -67,6 +67,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `auth.expiring` | 3 | Đăng nhập hết hạn trong vòng 7 ngày (ADR-0023) |
 | `auth.stored_login` | 3 | Thư mục của account `oauth-token` còn một đăng nhập claude.ai; cảnh báo của `doctor` (ADR-0078) |
 | `auth.token_missing` | 1 | Token của account `oauth-token` không có ở chỗ hồ sơ nêu: `claude` không khởi động; cũng là lỗi của `doctor`, cảnh báo của `sync`, `use`, `account show` (ADR-0078) |
+| `auth.token_malformed` | 1 | Thứ cất ở chỗ hồ sơ nêu không thể là token của `claude setup-token`: ngắn hơn 40 ký tự, hay có khoảng trắng hoặc ký tự ngoài ASCII in được. `account token`, `account add` và `account login` dừng, hồ sơ không đổi, giá trị không được in (ADR-0078) |
 | `auth.token_expiring` | 3 | `secret_expires` còn dưới 30 ngày; cảnh báo của `doctor`, `sync`, `use` (ADR-0078) |
 | `auth.token_ended` | 3 | Đã qua ngày `secret_expires`; cảnh báo của `doctor`, `sync`, `use`, và của shim khi mở phiên (ADR-0078) |
 | `auth.plan_mismatch` | 3 | Gói của lần đăng nhập (`subscriptionType`) khác `plan` trong hồ sơ; cảnh báo của `doctor` (ADR-0045) |
@@ -144,6 +145,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `auth.expiring` | `the sign-in of {account} ends on {date}` | Sessions will ask to sign in again after that day. | `sqd account login {account}` |
 | `auth.stored_login` | `{account} signs in with a token, and its folder also holds a login` | A claude started without squadrn would use that login without a word. | `sqd account logout {account}` |
 | `auth.token_missing` | `{account} has no token at {ref}` | An oauth-token account does not start without its token, and /login would not replace it. | `{command}` |
+| `auth.token_malformed` | `what is at {ref} is not a token of claude setup-token` | It is too short, or has a space or another character that no token has. | `{command}` |
 | `auth.token_expiring` | `the token of {account} ends on {date}` | After that day its sessions fail; /login helps only the session it runs in. | `sqd account token {account}` |
 | `auth.token_ended` | `the token of {account} ended on {date}` | Its sessions fail until it has a new one; /login helps only the session it runs in. | `sqd account token {account}` |
 | `auth.plan_mismatch` | `{account} is on the {actual} plan, profile says {expected}` | The plan picks the tier table, so subagents and gates may run models of another plan. | `sqd profile path` |

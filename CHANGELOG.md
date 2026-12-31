@@ -31,7 +31,8 @@ breaking changes.
   status line in the last week. Such an account has no Remote Control and no claude.ai connectors. An older squadrn
   refuses a profile with these keys (ADR 0078).
 - `sqd account token <name>` moves an account you have to such a token, and replaces the token a year later: it has you run
-  `claude setup-token`, lets `pass` or the Keychain take the token, changes the profile and runs sync (ADR 0078).
+  `claude setup-token`, lets `pass` or the Keychain take the token, changes the profile and runs sync. Something
+  that cannot be a token, such as a password typed by mistake, stops it (ADR 0078).
 - `sqd doctor` warns when the folder of such an account also holds a claude.ai login (`auth.stored_login`, ADR 0078).
 
 ### Fixed

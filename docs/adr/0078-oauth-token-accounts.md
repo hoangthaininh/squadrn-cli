@@ -58,6 +58,10 @@ What was tried on Claude Code 2.1.352, with fake tokens, throwaway folders and n
   written, and a form squadrn does not know is `profile.not_editable`.
 - **`sqd account add`** for such an account takes the token the same way, or prints the steps when it cannot ask.
   `sqd account login` only checks that the reference resolves.
+- **What is stored must look like a token.** These three commands stop with `auth.token_malformed` for a value under 40
+  characters, or with a character that is not visible ASCII, before the profile changes. A password typed at the
+  store's prompt would otherwise be sent as the token, and fail with a 401 that does not say why. The error says nothing
+  of the value. The docs give no format, so nothing is assumed about how a token begins.
 - **`sqd account show`, `account list --status` and doctor** say `OAuth token, not checked`; `state` in `--json` is `unknown`, or
   `signed_out` when the secret is not there, and `expires_at` comes from `secret_expires`. To find out whether another
   source would win, they run `claude auth status` with a placeholder in place of the token.

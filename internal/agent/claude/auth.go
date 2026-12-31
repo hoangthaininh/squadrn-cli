@@ -130,7 +130,10 @@ func (c *Claude) Login(ctx context.Context, a profile.Account, t agent.Terminal)
 		if err != nil {
 			return err
 		}
-		v.Wipe()
+		defer v.Wipe()
+		if a.Auth == profile.AuthOAuthToken {
+			return agent.TokenShape(v, a.Secret, "sqd account token "+a.Name)
+		}
 		return nil
 	case profile.AuthWIF:
 		out := t.Out

@@ -88,6 +88,10 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 			}
 			return unresolved(acct.Secret)
 		}
+		var e *msg.Error
+		if errors.As(err, &e) {
+			return e
+		}
 		return agentErr(err, ad.Name())
 	}
 	p := a.printer()

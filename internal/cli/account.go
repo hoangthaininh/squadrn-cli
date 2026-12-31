@@ -258,7 +258,7 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 				return err
 			}
 		}
-		if err := a.checkResolves(cmd.Context(), acct.Secret); err != nil {
+		if err := a.checkResolves(cmd.Context(), acct, storeCommand(acct.Secret)); err != nil {
 			return err
 		}
 	}
