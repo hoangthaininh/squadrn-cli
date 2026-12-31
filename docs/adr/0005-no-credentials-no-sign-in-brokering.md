@@ -48,4 +48,6 @@ The tool's name contains neither vendor's name, and the README states that it is
 
 ## Status
 
-Accepted, 2026-12-02, recorded from the design spec.
+Accepted, 2026-12-02, recorded from the design spec. ADR 0078 makes one exception: the token of an
+`oauth-token` account, which its owner made and stored, is read from the owner's secret store into the
+environment of the official `claude` binary as that starts.

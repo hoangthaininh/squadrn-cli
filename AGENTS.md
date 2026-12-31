@@ -67,5 +67,7 @@ Prefer the better solution, and classify every departure from the spec:
 - Never, whatever the reason: read or copy agent credentials, intermediate sign-in, call model APIs
   with subscription tokens, print or log or store secret values, write files into user repositories,
   add telemetry, weaken checksum or signature checks, break an INV-n invariant.
+  The one exception is ADR 0078: the token of an `oauth-token` account goes from its owner's secret
+  store into the environment of the official `claude` as that starts, and nowhere else.
 - Current official Claude Code and Codex docs outrank the spec on how those agents behave.
   Cite the page and section, follow the docs, and list the spec sections to update.
