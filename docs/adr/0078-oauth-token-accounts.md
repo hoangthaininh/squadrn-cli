@@ -52,7 +52,8 @@ What was tried on Claude Code 2.1.352, with fake tokens, throwaway folders and n
   owner runs `claude setup-token` in another terminal. squadrn opens `pass insert` or `security add-generic-password` on the
   user's terminal, and that program asks for the token: the value never goes through squadrn. Then squadrn shows and
   makes the change to `auth`, `secret` and `secret_expires` in the profile, runs sync, and offers to stop the background
-  service, which keeps the old sign-in. Without a terminal, or with `--yes`, the token must be stored already and only the
+  service, which keeps the old sign-in. A profile that sync would refuse, as one with commits not approved yet, stops the
+  command before it asks for a token. Without a terminal, or with `--yes`, the token must be stored already and only the
   profile changes. The edit follows ADR 0065: other lines stay as they are, the result is read back before it is
   written, and a form squadrn does not know is `profile.not_editable`.
 - **`sqd account add`** for such an account takes the token the same way, or prints the steps when it cannot ask.

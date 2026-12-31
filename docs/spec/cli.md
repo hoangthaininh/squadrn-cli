@@ -125,7 +125,7 @@ Phương thức thực tế khác `auth` trong hồ sơ là lỗi mã 3, vì hai
 Một lệnh cho cả lần chuyển đầu tiên lẫn lần thay token hằng năm (ADR-0078). Account phải là Claude, `subscription` hay `oauth-token`, không `plan = "api"`.
 
 1. Chỗ cất: `--secret`, không thì tham chiếu account đang có, không thì `pass:claude/<tên>` (Linux) hay `keychain:squadrn/<tên>` (macOS).
-2. Trên terminal: token đã có ở đó thì hỏi có thay không (mặc định có khi account đang dùng nó). Cần token mới thì chỉ chạy `claude setup-token` ở terminal khác, rồi mở `pass insert -f` hay `security add-generic-password ... -w` nối thẳng vào terminal; chương trình đó tự hỏi token, squadrn không thấy giá trị. Thiếu `pass` thì `dependency.missing`. Tham chiếu `env:` thì chỉ in các bước.
+2. Trên terminal: hồ sơ mà `sync` sẽ từ chối (`profile.not_approved`, `profile.uncommitted`) thì dừng ngay với lỗi đó, trước khi hỏi token. Token đã có ở đó thì hỏi có thay không (mặc định có khi account đang dùng nó). Cần token mới thì chỉ chạy `claude setup-token` ở terminal khác, rồi mở `pass insert -f` hay `security add-generic-password ... -w` nối thẳng vào terminal; chương trình đó tự hỏi token, squadrn không thấy giá trị. Thiếu `pass` thì `dependency.missing`. Tham chiếu `env:` thì chỉ in các bước.
 3. Không có terminal, hay có `--yes`: token phải có sẵn, không thì in các bước và dừng với `auth.token_missing`, hồ sơ không đổi.
 4. Kiểm tham chiếu giải được; hỏi ngày cuối của token (Enter lấy một năm sau hôm nay khi vừa cất).
 5. Hiện thay đổi, hỏi, rồi chỉ sửa `auth`, `secret`, `secret_expires` trong bảng của account. Kết quả được đọc lại và so với hồ sơ mong đợi trước khi ghi, như `account remove`; dạng không sửa được là `profile.not_editable`. Commit theo cùng quy tắc như `account add`.

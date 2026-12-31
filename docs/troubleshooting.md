@@ -667,8 +667,8 @@ error: checked-out commit 9b1d2e4 is not the one you approved (3f2a9c1)
   Run: sqd profile pull
 ```
 
-Exit code 3 (from `sqd sync`, `account add --commit` and `workspace add --commit`; `sqd doctor`
-reports it as a warning). The profile folder's HEAD is neither the `trusted_commit` in
+Exit code 3 (from `sqd sync`, `sqd account token`, `account add --commit` and `workspace add --commit`;
+`sqd doctor` reports it as a warning). The profile folder's HEAD is neither the `trusted_commit` in
 `config.toml` nor a commit before it: someone committed in the folder, or a plain `git pull`
 moved it, without `sqd profile pull`. Agents and hooks are not affected: they keep running on
 the snapshot the last sync approved.

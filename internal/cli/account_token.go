@@ -71,6 +71,15 @@ func (a *app) runAccountToken(cmd *cobra.Command, name string, o tokenOptions) e
 	}
 	p := a.printer()
 	guided := p.Interactive() && !a.yes && !o.dryRun
+	if guided { // sync follows, so what stops it stops this too, before the owner makes a token
+		r, err := a.profileRepo()
+		if err != nil {
+			return err
+		}
+		if _, err := a.approvedContent(ctx, r); err != nil {
+			return err
+		}
+	}
 	stored := false
 	if !o.dryRun {
 		if stored, err = a.haveToken(ctx, m, old, acct, guided); err != nil {

@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -93,6 +94,61 @@ func TestAccountToken_Guided(t *testing.T) {
 	}
 	if stored, _ := os.ReadFile(filepath.Join(env["HOME"], ".password-store", "claude", "acme.gpg")); string(stored) != "tok-SENTINEL-2\n" {
 		t.Errorf("the store holds %q", stored)
+	}
+}
+
+// Commits nobody approved stop sync, so they stop the command first: no token is asked for or
+// stored, and the profile stays.
+func TestAccountToken_NeedsAnApprovedProfile(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is not installed")
+	}
+	env := tokenMachine(t)
+	link := filepath.Join(strings.Split(env["PATH"], ":")[0], "git")
+	if err := os.Remove(link); err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(git, link); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(env["HOME"], ".config", "squadrn")
+	folder := filepath.Join(config, "profile")
+	run := func(args ...string) string {
+		t.Helper()
+		args = append([]string{"-C", folder, "-c", "user.name=Owner", "-c", "user.email=owner@acme.com", "-c", "commit.gpgsign=false"}, args...)
+		out, err := exec.Command(git, args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	run("init", "-q")
+	run("add", "squadrn.toml")
+	run("commit", "-q", "-m", "one")
+	trusted := run("rev-parse", "HEAD")
+	run("commit", "-q", "--allow-empty", "-m", "two")
+	if err := os.WriteFile(filepath.Join(config, "config.toml"), []byte("trusted_commit = \""+trusted+"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	out := tempFile(t, "out")
+	a := &app{stdin: tempFile(t, "in"), stdout: out, stderr: tempFile(t, "err"), getenv: func(k string) string { return env[k] },
+		color: "never", isTerminal: func(*os.File) bool { return true }}
+	cmd := a.newRootCmd()
+	cmd.SetArgs([]string{"account", "token", "acme", "--secret=pass:claude/acme"})
+	var e *msg.Error
+	if err := cmd.Execute(); !errors.As(err, &e) || e.Code != "profile.not_approved" {
+		t.Errorf("err = %v, want profile.not_approved", err)
+	}
+	if said, _ := os.ReadFile(out.Name()); strings.Contains(string(said), "setup-token") {
+		t.Errorf("it asked for a token:\n%s", said)
+	}
+	if _, err := os.Stat(filepath.Join(env["HOME"], ".password-store")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a token was stored: %v", err)
+	}
+	if changed := run("status", "--porcelain"); changed != "" {
+		t.Errorf("the profile changed: %s", changed)
 	}
 }
 
