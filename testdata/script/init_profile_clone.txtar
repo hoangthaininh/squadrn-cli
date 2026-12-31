@@ -1,5 +1,6 @@
 # init --profile clones the profile, checks it with the files of its commit, pins that
-# commit in config.toml and lists a login for each account.
+# commit in config.toml, names the workspaces with fewer safety rules (ADR 0080) and lists a login
+# for each account.
 fresh
 rm $HOME/.config/squadrn
 rm $WORK/fake/git
@@ -14,6 +15,8 @@ exec git -C $WORK/remote commit -q -m 'add the profile'
 
 exec sqd init --profile file://$WORK/remote --yes
 stdout '^Cloning file://\S+/remote into ~/.config/squadrn/profile\.$'
+stderr 'lab goes from full to basic safety'
+! stderr 'acme goes'
 stdout '^Next steps:$'
 stdout '^  1. sqd account login acme-claude$'
 stdout '^  2. sqd sync$'
@@ -32,5 +35,13 @@ auth  = "subscription"
 fast = "haiku"
 balanced = "sonnet"
 deep = "opus"
+[workspace.acme]
+dir = "~/acme"
+claude = "acme-claude"
+[workspace.lab]
+dir = "~/lab"
+claude = "acme-claude"
+[workspace.lab.agent]
+safety = "basic"
 -- policy.md --
 Acme code stays in Acme accounts.

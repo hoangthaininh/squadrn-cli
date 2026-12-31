@@ -38,6 +38,7 @@ breaking changes.
   `--dangerously-skip-permissions`. Without the key nothing changes. `sqd profile pull` and `sqd sync` name each workspace
   that loses rules, and `sqd workspace show` and `sqd doctor` show the level. An older squadrn refuses a profile
   with this key (ADR 0080).
+- `sqd init --profile <url>` names each workspace of the cloned profile that has fewer safety rules (ADR 0080).
 - `sqd doctor` warns when the folder of such an account also holds a claude.ai login (`auth.stored_login`, ADR 0078).
 
 ### Fixed

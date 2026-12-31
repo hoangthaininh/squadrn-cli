@@ -106,6 +106,9 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 		return err
 	}
 	a.initSandbox(cmd.Context(), prof)
+	if source == sourceCloned { // trusted as it is, so say what a pull would (ADR 0080)
+		a.warnLowered(nil, prof)
+	}
 	dir := filepath.Dir(path)
 	var next []string
 	if source == sourceSeeded {
