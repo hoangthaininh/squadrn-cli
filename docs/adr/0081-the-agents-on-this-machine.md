@@ -63,7 +63,9 @@ claude  2.1.352  2         ready
   same agent, and so does `sqd` alone while the profile has no account. It does not ask about a second one.
 - **The guide ends with an agent that can start:** the first installed one its workspace allows, or how to install the
   workspace's agent when none is there, as after cloning a team's profile on a new machine.
-- **It offers a sign-in only for an agent that is installed.**
+- **It offers a sign-in only for an agent that is installed,** in `Next:` too, and none for an `oauth-token` account: sync
+  says when its token is missing. `sqd` alone names an installed agent of the workspace, or how to install one.
+- **A profile that has accounts but none of Claude Code needs no sandbox,** even with Claude Code installed.
 
 ### `sqd workspace add`
 
@@ -82,7 +84,8 @@ claude  2.1.352  2         ready
     Run: xdg-open https://learn.chatgpt.com/docs/codex/cli
   ```
 
-  So does `SQUADRN_DISABLE=1 codex`, which asks for what happens without squadrn. An agent the profile uses keeps
+  So does `SQUADRN_DISABLE=1 codex`, which asks for what happens without squadrn; its second line starts with
+  `SQUADRN_DISABLE=1 looks for it past squadrn`, since the profile may well use the agent. An agent the profile uses keeps
   `dependency.missing` and 4, as does a profile that cannot be read. `sqd run`, `sqd which` and the program an editor
   extension starts (ADR 0024) keep 4 too.
 - **It says once that an agent runs without squadrn.** When the approved profile has no account for the agent, the command

@@ -30,7 +30,7 @@ type signIn struct {
 // answers. An account that signs in from CI, or whose agent is missing, slow or unreadable, is
 // not known.
 func (a *app) signIns(ctx context.Context, m workspace.Machine, names []string) (map[string]signIn, error) {
-	if m.Host.Binary == "" {
+	if m.Host.Find == nil {
 		home, err := xdg.Home(a.getenv)
 		if err != nil {
 			return nil, msg.New("state.no_home", nil)

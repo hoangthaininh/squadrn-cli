@@ -110,8 +110,14 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		return err
 	}
 	m := workspace.Machine{Profile: src.prof, Dirs: dirs, Version: Version()}
-	if o.adopt == nil {
+	adopt := o.adopt // what config.toml is to say, nil to leave it
+	if adopt == nil {
 		m = m.Adopt(r.cfg.AdoptClaude)
+		if m.StaleAdoption != "" && a.getenv("SQUADRN_PROFILE_DIR") == "" { // not for a profile only tried out
+			// Else a later account of that name would take ~/.claude over, unasked (ADR 0079).
+			none := ""
+			adopt = &none
+		}
 	} else if m = m.Adopt(*o.adopt); m.StaleAdoption != "" { // the profile changed since the command read it
 		return msg.New("account.cannot_adopt", map[string]string{
 			"name": *o.adopt, "reason": msg.Text("adopt.reason.kind", nil), "command": "sqd account list",
@@ -119,10 +125,10 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 	}
 	// Last, as the snapshot: config.toml says so once the files are there.
 	saveAdoption := func() error {
-		if o.adopt == nil {
+		if adopt == nil {
 			return nil
 		}
-		return config.SetAdoptClaude(r.configPath, home, *o.adopt)
+		return config.SetAdoptClaude(r.configPath, home, *adopt)
 	}
 	agreed := false
 	var ask bool // a local profile changed since the last snapshot: the confirmation approves it
@@ -184,6 +190,9 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 
 	if !agreed || len(pl) > 0 {
 		p.Plan(pl)
+	}
+	if o.adopt == nil && adopt != nil {
+		p.Line(msg.Text("adopt.dropped", map[string]string{"account": m.StaleAdoption}))
 	}
 	var kept []map[string]any
 	for _, n := range notices {

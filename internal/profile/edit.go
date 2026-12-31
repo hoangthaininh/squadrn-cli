@@ -52,9 +52,15 @@ func withKeys(data []byte, table []string, keys []Key) []byte {
 			data = slices.Concat(data[:at.start], []byte(quoted(k.Value)), data[at.end:])
 		case k.Value != "":
 			end := lineEnd(last)
+			newline := "\n"
+			if bytes.Contains(data, []byte("\r\n")) {
+				newline = "\r\n"
+			}
 			line := newKeyLine(data, last, k)
 			if end == len(data) && !bytes.HasSuffix(data, []byte("\n")) {
-				line = "\n" + strings.TrimSuffix(line, "\n")
+				line = newline + line
+			} else {
+				line += newline
 			}
 			data = slices.Concat(data[:end], []byte(line), data[end:])
 		}
@@ -62,7 +68,7 @@ func withKeys(data []byte, table []string, keys []Key) []byte {
 	return data
 }
 
-// newKeyLine is k as a line that lines up with the one offset at stands on.
+// newKeyLine is k as a line, without its ending, that lines up with the one offset at stands on.
 func newKeyLine(data []byte, at int, k Key) string {
 	above := string(data[bytes.LastIndexByte(data[:at], '\n')+1 : at])
 	indent := above[:len(above)-len(strings.TrimLeft(above, " \t"))]
@@ -71,7 +77,7 @@ func newKeyLine(data []byte, at int, k Key) string {
 	if pad := width - len(name); pad > 0 {
 		name += strings.Repeat(" ", pad)
 	}
-	return indent + name + " = " + quoted(k.Value) + "\n"
+	return indent + name + " = " + quoted(k.Value)
 }
 
 // tableKeys finds the keys written under the header of table, and the end of the last value,

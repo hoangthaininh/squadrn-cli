@@ -53,6 +53,10 @@ Settled while building it:
   also carry what an account's `settings.json` has, except `processWrapper` and `claudeMdExcludes`.
 - **An adoption counts only while the profile has a Claude account of that name with `auth = "subscription"`.** Otherwise
   the entry has no effect, and `sqd doctor` warns with `account.adoption_stale`.
+- **`sqd sync` takes such an entry out,** and says so, also with `--dry-run`: a later account of the same name, perhaps
+  another person's from a shared profile, would otherwise be `~/.claude` without anybody being asked. It leaves the entry
+  while `SQUADRN_PROFILE_DIR` names a profile, which may only be tried out. `sqd account add` refuses the name with
+  `account.adoption_stale` until then.
 - **New codes:** `account.adopted` (1), also from `account remove`, since a later account of the same name would take
   `~/.claude` over; `account.cannot_adopt` (1) for a condition; `account.adoption_stale` (3); `launch.no_settings` (1) for
   the prompt `guard-workspace` stops.
