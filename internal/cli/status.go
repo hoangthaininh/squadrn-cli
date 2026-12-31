@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -57,7 +58,12 @@ func (a *app) runStatus(cmd *cobra.Command) error {
 	case !inside:
 		next = "sqd workspace add <name>"
 	case len(runs) > 0:
-		next = runs[0]
+		self, _ := os.Executable()
+		installed := a.installedAgents(m.Dirs, self)
+		next = installStep(runs[0])
+		if i := slices.IndexFunc(runs, func(name string) bool { return slices.Contains(installed, profile.Agent(name)) }); i >= 0 {
+			next = runs[i]
+		}
 	}
 	if next != "" {
 		p.NextSteps([]string{next})

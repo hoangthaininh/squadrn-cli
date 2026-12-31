@@ -21,6 +21,13 @@ stdout 'settings\.adopted\.json'
 exec sqd env
 stdout '^unset CLAUDE_CONFIG_DIR$'
 
+# The commands that ask how it is signed in find the same claude.
+exec sqd account list --status
+stdout '^acme-claude +claude +claude.ai subscription'
+exec sqd account show acme-claude
+stdout '^dir +~/.claude \(your own\)$'
+stdout '^login +claude.ai subscription'
+
 # An inherited account folder does not come along.
 env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/globex-claude
 exec claude hello

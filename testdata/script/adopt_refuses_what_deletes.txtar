@@ -21,23 +21,53 @@ exec sqd account logout globex-claude --yes
 stdout '^fake claude auth logout$'
 stdout '^CLAUDE_CONFIG_DIR=unset '
 
-# Out of the profile, the account is refused all the same: a name in config.toml is enough.
+# An account of that name that comes back before sync would be ~/.claude, unasked.
+cp $HOME/.config/squadrn/profile/squadrn.toml $WORK/with-globex
 cp without-globex $HOME/.config/squadrn/profile/squadrn.toml
-! exec sqd account remove nobody
+! exec sqd account add claude globex-claude --yes
+stderr '^error: config.toml gives ~/.claude to globex-claude, which is no Claude subscription account here$'
+stderr '^  Run: sqd account adopt globex-claude --undo$'
+! grep globex $HOME/.config/squadrn/profile/squadrn.toml
+
+# Sync of a profile without the account ends it, and says so; a dry run or a profile that is only
+# tried out does not.
+exec sqd sync --dry-run
+stdout '^globex-claude no longer has your own ~/.claude: the profile has no such Claude subscription account\.$'
+grep '^claude = "globex-claude"$' $HOME/.config/squadrn/config.toml
+env SQUADRN_PROFILE_DIR=$HOME/.config/squadrn/profile
 exec sqd sync --yes
+! stdout 'no longer has'
+grep '^claude = "globex-claude"$' $HOME/.config/squadrn/config.toml
 ! exec sqd account purge globex-claude --yes
 stderr 'is your own ~/.claude on this machine'
 ! exec sqd doctor
 stdout 'config.toml gives ~/.claude to globex-claude, which is no Claude subscription account here'
-stdout 'sqd account adopt globex-claude --undo'
-exec sqd account adopt globex-claude --undo --yes
+env SQUADRN_PROFILE_DIR=
+exec sqd sync --yes
+stdout 'globex-claude no longer has your own ~/.claude'
 ! grep adopt $HOME/.config/squadrn/config.toml
+exec sqd sync --yes
+! stdout 'no longer has'
+
+# So the same name later is an account like any other, with a folder of its own.
+exec sqd account add claude globex-claude --yes
+exec sqd sync --yes
+exec sqd account show globex-claude
+stdout '^dir +~/.local/share/squadrn/accounts/claude/globex-claude$'
+cp without-globex $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes
 exec sqd account purge globex-claude --yes
 stdout '^Deleted ~/.local/share/squadrn/accounts/claude/globex-claude\.$'
 cmp mine $HOME/.claude/mine
 
 # One that no workspace uses can be taken out of the profile, but not while it is ~/.claude.
 exec sqd account adopt spare-claude --yes
+# Whether another folder holds a sign-in is still asked of the real claude.
+mkdir $HOME/.local/share/squadrn/accounts/claude/old-claude
+env FAKE_LOGGED_IN=false
+exec sqd account purge old-claude --dry-run
+! stdout 'holds the sign-in'
+env FAKE_LOGGED_IN=
 ! exec sqd account remove spare-claude --yes
 stderr 'is your own ~/.claude on this machine'
 grep 'account.spare-claude' $HOME/.config/squadrn/profile/squadrn.toml

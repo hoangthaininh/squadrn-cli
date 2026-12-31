@@ -36,7 +36,7 @@ exec sqd account add claude other --plan pro --yes
 mkdir $WORK/proj/two
 cd $WORK/proj/two
 ! exec sqd workspace add two --yes
-stderr 'missing --claude or --codex'
+stderr '^error: missing --claude$'
 stderr '^  The profile has several Claude accounts; pick one with --claude: other, solo\.$'
 
 # A commit made by hand still needs its approval.

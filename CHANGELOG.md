@@ -34,8 +34,8 @@ breaking changes.
   `claude setup-token`, lets `pass` or the Keychain take the token, changes the profile and runs sync. Something
   that cannot be a token, such as a password typed by mistake, stops it (ADR 0078).
 - `safety = "basic"` or `"off"` in `[workspace.<name>.agent]` gives a workspace fewer of squadrn's safety rules: `basic`
-  does not turn Claude Code's sandbox on, and `off` also drops the deny rules, `guard-bash` and the ban on
-  `--dangerously-skip-permissions`. Without the key nothing changes. `sqd profile pull` and `sqd sync` name each workspace
+  does not turn Claude Code's sandbox on, and `off` also drops the deny rules, the ban on
+  `--dangerously-skip-permissions` and all of `guard-bash` but the rule that keeps squadrn's own secrets. Without the key nothing changes. `sqd profile pull` and `sqd sync` name each workspace
   that loses rules, and `sqd workspace show` and `sqd doctor` show the level. An older squadrn refuses a profile
   with this key (ADR 0080).
 - `sqd account adopt <name>` lets an account use the Claude Code you already have in `~/.claude`, with its sign-in, history,
@@ -56,7 +56,8 @@ breaking changes.
   for it, or with `SQUADRN_DISABLE=1`: what a shell gives for a command that is not there. The new code is
   `agent.not_installed`. An agent your profile uses still gives 4 (ADR 0081).
 - `sqd init` talks only about agents you have or your profile needs. It no longer warns about the others, sets up a Codex
-  account when only Codex is installed, and says what to install when there is no agent yet (ADR 0081).
+  account when only Codex is installed, and says what to install when there is no agent yet. `sqd` alone names an agent
+  that is installed as the next command (ADR 0081).
 - `sqd workspace add <name>` without `--claude` or `--codex` also works with Codex: it takes the only account of the first
   agent your profile has one for, an installed agent first. Before, it looked only for a Claude account (ADR 0081).
 - The `Run:` line for a missing program says `xdg-open` on Linux, where `open` often does not exist.

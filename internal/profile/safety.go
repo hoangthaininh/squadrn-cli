@@ -46,7 +46,8 @@ func (p *Profile) AccountSafety(name string) Safety {
 }
 
 // UsesSandbox reports whether squadrn turns Claude Code's sandbox on anywhere: false once every
-// workspace with a Claude account is below full.
+// workspace with a Claude account is below full, and for a profile that has accounts but none of
+// Claude Code.
 func (p *Profile) UsesSandbox() bool {
 	lowered := false
 	for _, w := range p.Workspaces {
@@ -58,5 +59,9 @@ func (p *Profile) UsesSandbox() bool {
 		}
 		lowered = true
 	}
-	return !lowered
+	claude := len(p.Accounts) == 0 // nobody knows yet
+	for _, acct := range p.Accounts {
+		claude = claude || acct.Agent == AgentClaude
+	}
+	return claude && !lowered
 }

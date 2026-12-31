@@ -363,7 +363,7 @@ error: codex is not installed
 Exit code 127, as a shell gives for a command that is not there. squadrn puts a `claude` and a
 `codex` command on `PATH` whether or not the agent is installed, so that one you install later
 runs with the right account at once. This one is not installed, and your profile has no account
-for it. `SQUADRN_DISABLE=1` gives the same for any agent that is not installed.
+for it. `SQUADRN_DISABLE=1` gives the same for any agent that is not installed, and the second line then says so.
 
 **Fix:** nothing, if you do not want this agent. Otherwise install it from the link on the `Run:`
 line, then add an account for it: `sqd account add codex <name>`.
@@ -1151,10 +1151,11 @@ warning: config.toml gives ~/.claude to personal, which is no Claude subscriptio
   Run: sqd account adopt personal --undo
 ```
 
-Exit code 3 (from `sqd doctor`). `sqd account adopt` noted the account in `config.toml`, and since then the profile
-lost it, or changed how it signs in. squadrn ignores the note until the profile has such an account again.
+Exit code 3 (from `sqd doctor`, and `sqd account add` with that name). `sqd account adopt` noted the account in
+`config.toml`, and since then the profile lost it, or changed how it signs in. squadrn ignores the note, and the next
+`sqd sync` takes it out: otherwise a later account of that name would use your `~/.claude` without asking.
 
-**Fix:** run `sqd account adopt personal --undo`, or put the account back in the profile.
+**Fix:** run `sqd sync`, or `sqd account adopt personal --undo`. To keep it, put the account back in the profile first.
 
 **Check:** `sqd doctor`
 

@@ -30,14 +30,21 @@ func TestUsesSandbox(t *testing.T) {
 		name string
 		ws   map[string]Workspace
 		want bool
+		only []Agent // of the accounts; nil for no account
 	}{
-		{"no workspace yet", nil, true},
-		{"one full", map[string]Workspace{"a": claude(""), "b": claude(SafetyOff)}, true},
-		{"none full", map[string]Workspace{"a": claude(SafetyBasic), "b": claude(SafetyOff)}, false},
-		{"full for codex only", map[string]Workspace{"a": claude(SafetyBasic), "b": codex}, false},
+		{"nothing yet", nil, true, nil},
+		{"no workspace yet", nil, true, []Agent{AgentCodex, AgentClaude}},
+		{"only Codex", map[string]Workspace{"a": codex}, false, []Agent{AgentCodex}},
+		{"one full", map[string]Workspace{"a": claude(""), "b": claude(SafetyOff)}, true, []Agent{AgentClaude}},
+		{"none full", map[string]Workspace{"a": claude(SafetyBasic), "b": claude(SafetyOff)}, false, []Agent{AgentClaude}},
+		{"full for codex only", map[string]Workspace{"a": claude(SafetyBasic), "b": codex}, false, []Agent{AgentClaude, AgentCodex}},
 	}
 	for _, tt := range tests {
-		if got := (&Profile{Workspaces: tt.ws}).UsesSandbox(); got != tt.want {
+		accounts := map[string]Account{}
+		for _, ag := range tt.only {
+			accounts[string(ag)] = Account{Name: string(ag), Agent: ag}
+		}
+		if got := (&Profile{Workspaces: tt.ws, Accounts: accounts}).UsesSandbox(); got != tt.want {
 			t.Errorf("%s: UsesSandbox = %v, want %v", tt.name, got, tt.want)
 		}
 	}

@@ -21,13 +21,15 @@ func (r Request) notInstalled(err error, dirs xdg.Dirs, home string) error {
 	if r.Explicit || r.Editor {
 		return err
 	}
-	if r.Getenv("SQUADRN_DISABLE") != "1" { // with it, the question is what happens without squadrn
+	reason := msg.Text("shim.reason.disabled", nil) // the question is what happens without squadrn
+	if r.Getenv("SQUADRN_DISABLE") != "1" {
+		reason = msg.Text("shim.reason.unused", nil)
 		m, loadErr := workspace.Load(dirs, home, r.Getenv, r.Version)
 		if loadErr != nil || m.Uses(profile.Agent(r.Agent)) {
 			return err
 		}
 	}
-	return msg.New("agent.not_installed", map[string]string{"name": r.Agent, "install_url": installURL(r.Agent)})
+	return msg.New("agent.not_installed", map[string]string{"name": r.Agent, "reason": reason, "install_url": installURL(r.Agent)})
 }
 
 // unmanaged is the command that brings the agent under squadrn, for a session that starts without

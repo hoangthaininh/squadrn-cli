@@ -135,7 +135,10 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 		next = append(next, "sqd account add "+string(installed[0])+" <name>")
 	default:
 		for _, name := range slices.Sorted(maps.Keys(prof.Accounts)) {
-			next = append(next, "sqd account login "+name)
+			// Without its agent there is no sign-in, and sync says when a token is missing.
+			if acct := prof.Accounts[name]; slices.Contains(installed, acct.Agent) && acct.Auth != profile.AuthOAuthToken {
+				next = append(next, "sqd account login "+name)
+			}
 		}
 		next = append(next, "sqd sync")
 	}

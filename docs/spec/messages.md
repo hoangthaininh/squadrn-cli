@@ -33,7 +33,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `account.in_profile` | 1 | `account purge` với account vẫn còn trong hồ sơ |
 | `account.adopted` | 1 | `account purge`, `remove` hoặc `token` với account đang là `~/.claude` của người dùng (ADR-0079) |
 | `account.cannot_adopt` | 1 | `account adopt` khi thiếu một điều kiện: hệ điều hành, loại account, account khác đã nhận, `CLAUDE_CONFIG_DIR` trong shell, chưa đăng nhập claude.ai, khác `identity` (ADR-0079) |
-| `account.adoption_stale` | 3 | `[adopt]` trong `config.toml` nêu một account mà hồ sơ không có, hoặc không phải account Claude `subscription`; cảnh báo của `doctor` (ADR-0079) |
+| `account.adoption_stale` | 3 | `[adopt]` trong `config.toml` nêu một account mà hồ sơ không có, hoặc không phải account Claude `subscription`; cảnh báo của `doctor`, lỗi của `account add` với tên đó (ADR-0079) |
 | `auth.mismatch` | 3 | Phương thức đăng nhập khác `auth` trong hồ sơ |
 | `secret.unresolved` | 3 hoặc 1 | Tham chiếu không giải được; 3 khi `secret check`, 1 khi lệnh cần bí mật đó, kể cả shim và launcher khởi động account `oauth-token` (ADR-0078) |
 | `agent.version_untested` | 1 | Phiên bản agent từ `ceiling` trở lên khi `sync` (với `doctor` chỉ là cảnh báo; ADR-0032) |
@@ -102,7 +102,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `usage.invalid` | `{detail}` | Check the flags for this command. | `sqd {command} --help` |
 | `usage.confirmation_required` | `confirmation needed but {reason}` | Changes to your files need an explicit yes. | `sqd {command_line}` |
 | `dependency.missing` | `{name} is not installed` | squadrn needs {name} to {purpose}. | `{open} {install_url}`; `{open}` là `open` trên macOS, `xdg-open` trên Linux (ADR-0081) |
-| `agent.not_installed` | `{name} is not installed` | Nothing in your profile uses it; squadrn's {name} command is there for when you install it. | `{open} {install_url}` |
+| `agent.not_installed` | `{name} is not installed` | {reason}; squadrn's {name} command is there for when you install it. | `{open} {install_url}` |
 | `dependency.sandbox_missing` | `{names} not installed, which Claude Code's sandbox needs` | Without the sandbox, the commands Claude runs reach the whole machine. | `{install}` |
 | `dependency.sandbox_blocked` | `this Linux does not let Claude Code's sandbox start` | The shell commands Claude runs then fail, or reach the whole machine. | `xdg-open {help}` |
 | `profile.not_found` | `no profile found at {path}` | squadrn needs a profile that maps workspaces to accounts; sqd init clones your team's or starts from a template. | `sqd init` |
@@ -250,6 +250,8 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `io.nothing_changed` | `squadrn stopped there; nothing was changed.` | Câu "vì sao" của `state.io_failed` khi lần chạy chưa ghi gì, như với `--dry-run` (ADR-0042) |
 | `guide.add_account` | `Add a {agent} account now?` | Câu hỏi đầu của phần dẫn dắt trong `init` khi hồ sơ chưa có account (ADR-0044); `{agent}` là `Claude` hay `Codex`, agent đầu tiên có trên máy (ADR-0081) |
 | `init.no_agent` | `No coding agent is installed yet. Install one, then run sqd init again:` | `init` và `sqd agent list` trên máy chưa có agent nào mà hồ sơ chưa có account; tiếp theo là một dòng cho mỗi agent với trang cài đặt (ADR-0081) |
+| `shim.reason.unused` | `Nothing in your profile uses it` | `{reason}` của `agent.not_installed` khi hồ sơ không dùng agent đó (ADR-0081) |
+| `shim.reason.disabled` | `SQUADRN_DISABLE=1 looks for it past squadrn` | `{reason}` của `agent.not_installed` khi có `SQUADRN_DISABLE=1` (ADR-0081) |
 | `shim.unmanaged` | `{agent} runs without squadrn: your profile has no {agent} account. To add one: {command}` | Shim nói một lần trên máy cho mỗi agent, trên stderr, khi mở phiên của agent mà hồ sơ không có account (ADR-0081) |
 | `guide.account_name` | `Name for the account (Enter for {name}):` | Tên account trong phần dẫn dắt của `init` (ADR-0044) |
 | `guide.add_workspace` | `Use {dir} as a workspace, with account {account}?` | Đề nghị dùng thư mục hiện tại làm workspace (ADR-0044) |
@@ -262,6 +264,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `doctor.account_plan` | `account {account}, signed in with {method}, {plan} plan` | Dòng ok của `doctor` khi `claude auth status` cho biết gói (ADR-0045) |
 | `doctor.unused_accounts` | `folders of accounts no longer in the profile: {names}; sqd account purge <name> deletes one` | Dòng info của `doctor` cho thư mục account không còn trong hồ sơ (ADR-0045) |
 | `usage.why_workspace_agent_choices` | `The profile has several {product} accounts; pick one with --{agent}: {accounts}.` | `workspace add` thiếu cờ account khi hồ sơ có nhiều account của agent mặc định (ADR-0045, ADR-0081) |
+| `usage.missing_workspace_account` | `missing --{agent}` | Dòng đầu của lỗi đó khi hồ sơ chỉ có account của một agent |
 | `workspace.ask_account` | `{product} account for the workspace ({accounts}):` | `workspace add` trên terminal hỏi chọn account (ADR-0045) |
 | `workspace.unknown_account` | `{name} is not a {product} account of the profile.` | Trả lời không phải account của agent đó trong hồ sơ, hỏi lại (ADR-0045) |
 | `doctor.scope.machine` | `machine` | Tiêu đề phạm vi máy của `doctor` |
@@ -293,6 +296,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `adopt.reason.signed_out` | `no claude.ai sign-in is there` | Lý do của `account.cannot_adopt` (ADR-0079) |
 | `adopt.reason.identity` | `{actual} is signed in there, the profile says {expected}` | Lý do của `account.cannot_adopt` (ADR-0079) |
 | `account.own_dir` | `{dir} (your own)` | Cột `DIR` của `account list` và dòng `dir` của `account show` với account nhận `~/.claude` (ADR-0079) |
+| `adopt.dropped` | `{account} no longer has your own ~/.claude: the profile has no such Claude subscription account.` | `sync` bỏ `[adopt]` khi hồ sơ không còn account đó (ADR-0079) |
 | `workspace.own_claude` | `Sessions there use your own ~/.claude, with your instructions, skills and plugins.` | `workspace add` với account nhận `~/.claude` (ADR-0079) |
 | `doctor.account` | `account {account}, signed in with {method}` | Dòng `ok` của account |
 | `doctor.account_token` | `account {account}, starts with an OAuth token; whether it still works is not checked` | Dòng `info` của account `oauth-token` (ADR-0078) |

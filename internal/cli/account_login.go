@@ -334,7 +334,7 @@ func logoutCommand(p *ui.Printer, ag profile.Agent, dir string) string {
 // deleting the folder leaves behind. Only an answer of the agent that it is signed out
 // skips the hint; a missing agent, an error or no answer in time keeps it.
 func (a *app) maySignIn(ctx context.Context, m *workspace.Machine, acct profile.Account) bool {
-	if m.Host.Binary == "" {
+	if m.Host.Find == nil {
 		home, err := xdg.Home(a.getenv)
 		if err != nil {
 			return true

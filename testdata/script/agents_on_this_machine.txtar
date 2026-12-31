@@ -65,6 +65,7 @@ exec sqd account add codex other --yes
 mkdir $WORK/proj/two
 cd $WORK/proj/two
 ! exec sqd workspace add two --yes
+stderr '^error: missing --codex$'
 stderr '^  The profile has several Codex accounts; pick one with --codex: mine, other\.$'
 
 # A profile shared with people who use Claude Code: here it is still Codex.
@@ -88,6 +89,11 @@ stdout '^exit 4$'
 stderr 'squadrn needs codex to run your sessions\.$'
 exec sh -c 'SQUADRN_DISABLE=1 codex; echo "exit $?"'
 stdout '^exit 127$'
+stderr '^  SQUADRN_DISABLE=1 looks for it past squadrn; squadrn''s codex command is there'
+! stderr 'Nothing in your profile'
+exec sqd
+stdout '^codex runs with account mine of workspace app\.$'
+stdout '^Next: (xdg-)?open https://'
 exec sh -c 'claude; echo "exit $?"'
 stdout '^exit 127$'
 exec sqd init --yes
@@ -104,6 +110,38 @@ stdout '"needed": true'
 stdout '"needed": false'
 stdout '"binary": null'
 
+# A team's profile on a new machine: no sign-in to an agent that is not there, nor to a token.
+env GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@acme.com GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@acme.com
+exec git init -q $WORK/team
+cp $WORK/team.toml $WORK/team/squadrn.toml
+exec git -C $WORK/team add .
+exec git -C $WORK/team commit -q -m 'add the profile'
+cp $WORK/bin-claude $WORK/fake/claude
+chmod 0755 $WORK/fake/claude
+env FIRST=$HOME
+env HOME=$WORK/second
+mkdir $HOME
+env PATH=$HOME/.local/share/squadrn/shims:$WORK/only:$WORK/fake
+exec sqd init --profile file://$WORK/team --yes
+stdout '^  1. sqd account login person$'
+stdout '^  2. sqd sync$'
+
+# sqd alone names the agent of the workspace that can start.
+mkdir $HOME/app
+cd $HOME/app
+exec sqd
+stdout '^claude runs with account person of workspace app\.$'
+stdout '^Next: claude$'
+rm $WORK/fake/claude
+cp $WORK/codex $WORK/fake/codex
+chmod 0755 $WORK/fake/codex
+exec sqd
+stdout '^Next: codex$'
+rm $WORK/fake/codex
+env HOME=$FIRST
+env PATH=$HOME/.local/share/squadrn/shims:$WORK/only:$WORK/fake
+cd $WORK/proj/app
+
 # A profile that cannot be read: nobody knows whether it needs the agent.
 cp $WORK/broken $HOME/.config/squadrn/config.toml
 exec sh -c 'claude; echo "exit $?"'
@@ -111,6 +149,25 @@ stdout '^exit 4$'
 
 -- broken --
 usage_warn = "x"
+-- bin-claude --
+#!/bin/sh
+[ "$1" = --version ] && echo "$CLAUDE_MIN (Claude Code)"
+-- team.toml --
+schema = 1
+[account.person]
+agent = "claude"
+auth  = "subscription"
+[account.token]
+agent  = "claude"
+auth   = "oauth-token"
+secret = "env:TEAM_TOKEN"
+[account.other]
+agent = "codex"
+auth  = "subscription"
+[workspace.app]
+dir    = "~/app"
+claude = ["person", "token"]
+codex  = "other"
 -- codex --
 #!/bin/sh
 [ "$1" = --version ] && echo "codex-cli $CODEX_MIN" && exit 0

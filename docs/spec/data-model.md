@@ -273,7 +273,7 @@ default_timeout = "120s"            # dùng khi workspace không đặt gate.tim
 claude = "personal"                 # account dùng thẳng ~/.claude; sqd account adopt ghi (ADR-0079)
 ```
 
-`[adopt]` nằm ở đây chứ không ở hồ sơ, vì hồ sơ dùng chung và máy khác không được lấy đăng nhập cá nhân của người khác. Mục này chỉ có hiệu lực khi hồ sơ có account Claude `subscription` tên đó; không thì `doctor` cảnh báo `account.adoption_stale`.
+`[adopt]` nằm ở đây chứ không ở hồ sơ, vì hồ sơ dùng chung và máy khác không được lấy đăng nhập cá nhân của người khác. Mục này chỉ có hiệu lực khi hồ sơ có account Claude `subscription` tên đó; không thì `doctor` cảnh báo `account.adoption_stale`, `account add` từ chối tên đó, và `sync` bỏ mục này rồi báo `adopt.dropped`, trừ khi có `SQUADRN_PROFILE_DIR` (ADR-0079).
 
 Khóa nào ngoài các khóa trên, kể cả trong bảng `[gate]`, là lỗi `config.invalid` nêu tên khóa và dòng của nó: gõ nhầm `require_sign = true` không được âm thầm tắt việc kiểm chữ ký (ADR-0029). `[ui].color` và `[log].level` từng được nhận mà không được đọc; nay chúng là lỗi với lý do riêng (`ui on line 1 is no longer read; delete it and use --color or NO_COLOR`), vì màu chỉ theo `--color` và `NO_COLOR` (ADR-0038).
 

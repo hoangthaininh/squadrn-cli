@@ -88,13 +88,13 @@ func (a *app) runWorkspaceAdd(cmd *cobra.Command, name string, o workspaceAddOpt
 			o.accounts = map[profile.Agent]string{ag: names[0]}
 		case len(names) > 1 && !a.yes && a.printer().Interactive():
 			// A choice, so ask it, as the flag would (ADR 0045).
-			picked, err := a.askAccount(cmd, ag, names)
+			picked, err := a.askAccount(cmd, m.Profile, ag, names)
 			if err != nil {
 				return err
 			}
 			o.accounts = map[profile.Agent]string{ag: picked}
 		case len(names) > 1:
-			return whichAccount(cmd, ag, names)
+			return whichAccount(cmd, m.Profile, ag, names)
 		default:
 			return usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil), msg.Text("usage.why_workspace_agent", nil))
 		}
@@ -153,8 +153,12 @@ func workspaceAgent(prof *profile.Profile, installed []profile.Agent) (profile.A
 }
 
 // whichAccount is the error for a choice between names that only a flag, or a person, can make.
-func whichAccount(cmd *cobra.Command, ag profile.Agent, names []string) error {
-	return usageWhy(cmd, msg.Text("usage.missing_workspace_agent", nil), msg.Text("usage.why_workspace_agent_choices",
+func whichAccount(cmd *cobra.Command, prof *profile.Profile, ag profile.Agent, names []string) error {
+	missing := msg.Text("usage.missing_workspace_account", map[string]string{"agent": string(ag)})
+	if len(names) < len(prof.Accounts) { // an account of another agent would do too
+		missing = msg.Text("usage.missing_workspace_agent", nil)
+	}
+	return usageWhy(cmd, missing, msg.Text("usage.why_workspace_agent_choices",
 		map[string]string{"product": textsOf(ag).Short, "agent": string(ag), "accounts": strings.Join(names, ", ")}))
 }
 
@@ -304,7 +308,7 @@ func homeRelative(dir, home string) string {
 
 // askAccount asks which account of agent ag a new workspace uses, until the answer is one of
 // names; Enter gives up with the error the missing flag gives.
-func (a *app) askAccount(cmd *cobra.Command, ag profile.Agent, names []string) (string, error) {
+func (a *app) askAccount(cmd *cobra.Command, prof *profile.Profile, ag profile.Agent, names []string) (string, error) {
 	p := a.printer()
 	product, choices := textsOf(ag).Short, strings.Join(names, ", ")
 	for {
@@ -313,7 +317,7 @@ func (a *app) askAccount(cmd *cobra.Command, ag profile.Agent, names []string) (
 		case err != nil:
 			return "", err
 		case answer == "":
-			return "", whichAccount(cmd, ag, names)
+			return "", whichAccount(cmd, prof, ag, names)
 		case slices.Contains(names, answer):
 			return answer, nil
 		}

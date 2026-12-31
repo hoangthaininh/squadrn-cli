@@ -261,6 +261,9 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 	if _, ok := m.Profile.Accounts[name]; ok {
 		return msg.New("account.exists", map[string]string{"name": name})
 	}
+	if name == m.StaleAdoption && workspace.Adoptable(acct) && !o.adopt { // it would be ~/.claude, unasked
+		return msg.New("account.adoption_stale", map[string]string{"name": name})
+	}
 	p := a.printer()
 	if acct.Auth.NeedsSecret() {
 		if acct.Auth == profile.AuthOAuthToken {

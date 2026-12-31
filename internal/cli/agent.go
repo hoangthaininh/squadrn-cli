@@ -206,7 +206,7 @@ func (a *app) firstAccount(dirs xdg.Dirs) string {
 // installStep is the command that shows how to install the agent name.
 func installStep(name string) string {
 	c, _ := compat.For(name)
-	command, _ := msg.RunParts(msg.New("agent.not_installed", map[string]string{"name": name, "install_url": c.InstallURL}))
+	command, _ := msg.RunParts(msg.New("dependency.missing", map[string]string{"name": name, "purpose": "", "install_url": c.InstallURL}))
 	return command
 }
 
