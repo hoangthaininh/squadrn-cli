@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
 )
@@ -48,7 +47,7 @@ func (c *Claude) ownSetup(a profile.Account) []state.Change {
 	if !a.OwnSetup {
 		return nil
 	}
-	from, to := filepath.Join(c.host.Home, ".claude"), agent.AccountDir(c.dirs, a)
+	from, to := filepath.Join(c.host.Home, ".claude"), c.homes.Dir(a)
 	var changes []state.Change
 	link := func(rel string) {
 		changes = append(changes, state.Change{Action: state.ActionCreate, Path: filepath.Join(to, rel),

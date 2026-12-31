@@ -174,7 +174,7 @@ func newFixture(t *testing.T) *fixture {
 		return "", os.ErrNotExist
 	}}
 	for _, name := range []string{"acme-claude", "ci-claude"} {
-		dir := agent.AccountDir(dirs, m.Profile.Accounts[name])
+		dir := agent.Homes{Dirs: dirs}.Dir(m.Profile.Accounts[name])
 		settings := map[string]any{
 			"processWrapper":   self + " internal launch",
 			"claudeMdExcludes": []string{filepath.Join(home, ".claude", "CLAUDE.md"), filepath.Join(home, ".claude", "rules") + "/**"},
@@ -189,7 +189,7 @@ func newFixture(t *testing.T) *fixture {
 	for _, ws := range []string{"acme", "ci"} {
 		write(agent.SettingsFile(dirs, ws), "{}\n", 0o600)
 	}
-	write(filepath.Join(agent.AccountDir(dirs, m.Profile.Accounts["acme-codex"]), "config.toml"), "model = \"gpt\"\n", 0o600)
+	write(filepath.Join(agent.Homes{Dirs: dirs}.Dir(m.Profile.Accounts["acme-codex"]), "config.toml"), "model = \"gpt\"\n", 0o600)
 	files, err := shim.PluginFiles(self)
 	if err != nil {
 		t.Fatal(err)
@@ -306,29 +306,29 @@ func TestRun_FindsEachProblem(t *testing.T) {
 		}, code: "auth.shared_profile", level: LevelWarn},
 		{name: "instructions", setup: func(t *testing.T, f *fixture) {
 			mustWrite(t, filepath.Join(f.home, ".claude", "CLAUDE.md"), "me")
-			mustWrite(t, filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json"),
+			mustWrite(t, filepath.Join(agent.Homes{Dirs: f.d.Dirs}.Dir(f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json"),
 				`{"processWrapper": "`+filepath.Join(shared, "squadrn")+` internal launch"}`)
 		}, code: "instructions.not_excluded", level: LevelWarn, text: "~/.claude/CLAUDE.md is not in claudeMdExcludes of account ci-claude"},
 		{name: "wrapper", setup: func(t *testing.T, f *fixture) {
-			mustWrite(t, filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json"),
+			mustWrite(t, filepath.Join(agent.Homes{Dirs: f.d.Dirs}.Dir(f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json"),
 				`{"processWrapper": "/opt/corp/launch", "claudeMdExcludes": []}`)
 		}, code: "launch.wrapper_invalid", level: LevelFail, text: "processWrapper runs /opt/corp/launch"},
 		{name: "settings missing", setup: func(t *testing.T, f *fixture) {
-			must(t, os.Remove(filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json")))
+			must(t, os.Remove(filepath.Join(agent.Homes{Dirs: f.d.Dirs}.Dir(f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json")))
 		}, code: "workspace.not_synced", level: LevelFail, text: "workspace \"ci\" is not set up"},
 		{name: "settings invalid", setup: func(t *testing.T, f *fixture) {
-			mustWrite(t, filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json"), "{not json")
+			mustWrite(t, filepath.Join(agent.Homes{Dirs: f.d.Dirs}.Dir(f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json"), "{not json")
 		}, code: "config.invalid", level: LevelFail, text: "it is not valid JSON"},
 		{name: "ide", setup: func(t *testing.T, f *fixture) {
-			must(t, os.Remove(filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-claude"]), "ide")))
+			must(t, os.Remove(filepath.Join(agent.Homes{Dirs: f.d.Dirs}.Dir(f.d.Machine.Profile.Accounts["acme-claude"]), "ide")))
 		}, code: "workspace.not_synced", level: LevelWarn},
 		{name: "not synced", setup: func(t *testing.T, f *fixture) {
-			must(t, os.RemoveAll(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-codex"])))
+			must(t, os.RemoveAll(agent.Homes{Dirs: f.d.Dirs}.Dir(f.d.Machine.Profile.Accounts["acme-codex"])))
 		}, code: "workspace.not_synced", level: LevelFail},
 		{name: "not synced once", setup: func(t *testing.T, f *fixture) {
-			must(t, os.Remove(filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-claude"]), "ide")))
-			must(t, os.Remove(filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-codex"]), "config.toml")))
-			must(t, os.Remove(filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-claude"]), "settings.json")))
+			must(t, os.Remove(filepath.Join(agent.Homes{Dirs: f.d.Dirs}.Dir(f.d.Machine.Profile.Accounts["acme-claude"]), "ide")))
+			must(t, os.Remove(filepath.Join(agent.Homes{Dirs: f.d.Dirs}.Dir(f.d.Machine.Profile.Accounts["acme-codex"]), "config.toml")))
+			must(t, os.Remove(filepath.Join(agent.Homes{Dirs: f.d.Dirs}.Dir(f.d.Machine.Profile.Accounts["acme-claude"]), "settings.json")))
 		}, code: "workspace.not_synced", level: LevelFail, text: `workspace "acme" is not set up`},
 		{name: "dir missing", setup: func(t *testing.T, f *fixture) {
 			must(t, os.RemoveAll(filepath.Join(f.home, "work", "ci")))
@@ -339,7 +339,7 @@ func TestRun_FindsEachProblem(t *testing.T) {
 			f.d.Machine.Profile.Workspaces["acme"] = ws
 		}, code: "workspace.gate_missing", level: LevelWarn, text: `gate command no-such-checker of workspace "acme" is not on PATH`},
 		{name: "codex config", setup: func(t *testing.T, f *fixture) {
-			mustWrite(t, filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["acme-codex"]), "config.toml"), "model = \n")
+			mustWrite(t, filepath.Join(agent.Homes{Dirs: f.d.Dirs}.Dir(f.d.Machine.Profile.Accounts["acme-codex"]), "config.toml"), "model = \n")
 		}, code: "config.invalid", level: LevelFail, text: "it is not valid TOML"},
 		{name: "hooks", setup: func(t *testing.T, f *fixture) {
 			files, _ := shim.PluginFiles("/opt/gone/squadrn")
@@ -534,7 +534,7 @@ func TestRun_NotesAStatusLineOfTheUsersOwn(t *testing.T) {
 	if got := dump(f.run(t)); strings.Contains(got, "statusLine") {
 		t.Fatalf("sync's statusLine is reported:\n%s", got)
 	}
-	settings := filepath.Join(agent.AccountDir(f.d.Dirs, f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json")
+	settings := filepath.Join(agent.Homes{Dirs: f.d.Dirs}.Dir(f.d.Machine.Profile.Accounts["ci-claude"]), "settings.json")
 	b, err := os.ReadFile(settings)
 	must(t, err)
 	mustWrite(t, settings, strings.Replace(string(b), " statusline\"", " status.sh\"", 1))
@@ -662,7 +662,7 @@ func TestRun_ShowsThePlanOfTheSignIn(t *testing.T) {
 // it; an info line, not a problem.
 func TestRun_NamesUnusedAccountFolders(t *testing.T) {
 	f := newFixture(t)
-	old := agent.AccountDir(f.d.Dirs, profile.Account{Name: "old-claude", Agent: profile.AgentClaude})
+	old := agent.Homes{Dirs: f.d.Dirs}.Dir(profile.Account{Name: "old-claude", Agent: profile.AgentClaude})
 	if err := os.MkdirAll(old, 0o700); err != nil {
 		t.Fatal(err)
 	}

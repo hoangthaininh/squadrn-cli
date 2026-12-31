@@ -9,7 +9,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
@@ -183,7 +182,7 @@ func (a *app) removedAccounts(*cobra.Command, []string, string) ([]cobra.Complet
 	seen := map[string]bool{}
 	var out []cobra.Completion
 	for _, ag := range profile.Agents() {
-		parent := filepath.Dir(agent.AccountDir(m.Dirs, profile.Account{Name: "x", Agent: ag}))
+		parent := filepath.Join(m.Homes().Root(), string(ag))
 		entries, err := os.ReadDir(parent)
 		if err != nil {
 			continue

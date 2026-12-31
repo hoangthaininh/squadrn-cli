@@ -238,7 +238,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 // sayHooksToReview tells the user, when pl wrote a Codex account's hooks, that Codex skips
 // them until they are reviewed there: squadrn never does that for the user (ADR 0072).
 func sayHooksToReview(p *ui.Printer, m workspace.Machine, pl state.Plan) {
-	c := codex.New(m.Dirs, m.Profile.Tiers.Codex, m.Host)
+	c := codex.New(m.Homes(), m.Profile.Tiers.Codex, m.Host)
 	for _, change := range pl {
 		if change.Action == state.ActionDelete || filepath.Base(change.Path) != codex.HooksFile || change.Account == "" {
 			continue

@@ -74,8 +74,8 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(agent.AccountDir(m.Dirs, acct), 0o700); err != nil {
-		return msg.IOError(msg.Text("io.create", nil), agent.AccountDir(m.Dirs, acct), err)
+	if err := os.MkdirAll(m.Homes().Dir(acct), 0o700); err != nil {
+		return msg.IOError(msg.Text("io.create", nil), m.Homes().Dir(acct), err)
 	}
 	t := agent.Terminal{In: a.stdin, Out: a.stdout, Err: a.stderr}
 	if err := ad.Login(cmd.Context(), acct, t); err != nil {
@@ -242,7 +242,7 @@ func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) err
 	if profile.ValidName(name) {
 		for _, ag := range profile.Agents() {
 			acct := profile.Account{Name: name, Agent: ag}
-			if _, err := os.Lstat(agent.AccountDir(m.Dirs, acct)); err == nil {
+			if _, err := os.Lstat(m.Homes().Own(acct)); err == nil {
 				found = append(found, acct)
 			}
 		}
@@ -264,7 +264,7 @@ func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) err
 	}
 	var shown, folders []string
 	for _, acct := range found {
-		dir := agent.AccountDir(m.Dirs, acct)
+		dir := m.Homes().Own(acct)
 		shown = append(shown, p.Path(dir))
 		folders = append(folders, dir)
 		if a.maySignIn(ctx, &m, acct) {
@@ -287,7 +287,7 @@ func (a *app) runAccountPurge(ctx context.Context, name string, dryRun bool) err
 		return ui.ErrDeclined
 	}
 	for _, acct := range found {
-		dir := agent.AccountDir(m.Dirs, acct)
+		dir := m.Homes().Own(acct)
 		if acct.Agent == profile.AgentClaude {
 			a.stopSupervisors(ctx, p, []string{dir}, m.Dirs)
 		}

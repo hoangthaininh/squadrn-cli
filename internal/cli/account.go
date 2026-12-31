@@ -72,7 +72,7 @@ func (a *app) runAccountList(ctx context.Context, status bool) error {
 			acct := m.Profile.Accounts[name]
 			entry := map[string]any{
 				"name": acct.Name, "agent": acct.Agent, "plan": nullable(acct.Plan), "auth": acct.Auth,
-				"config_dir": agent.AccountDir(m.Dirs, acct),
+				"config_dir": m.Homes().Dir(acct),
 			}
 			if status {
 				entry["status"] = signIns[name].json(false)
@@ -98,7 +98,7 @@ func (a *app) runAccountList(ctx context.Context, status bool) error {
 	}
 	for _, name := range names {
 		acct := m.Profile.Accounts[name]
-		rows = append(rows, []string{acct.Name, string(acct.Agent), orNone(acct.Plan, none), string(acct.Auth), p.Path(agent.AccountDir(m.Dirs, acct))})
+		rows = append(rows, []string{acct.Name, string(acct.Agent), orNone(acct.Plan, none), string(acct.Auth), p.Path(m.Homes().Dir(acct))})
 	}
 	p.Table([]string{msg.Text("field.name", nil), msg.Text("field.agent", nil), msg.Text("field.plan", nil), msg.Text("field.auth", nil), msg.Text("field.dir", nil)}, rows)
 	return nil
@@ -142,7 +142,7 @@ func (a *app) runAccountShow(cmd *cobra.Command, name string) error {
 			used = append(used, wsName)
 		}
 	}
-	dir := agent.AccountDir(m.Dirs, acct)
+	dir := m.Homes().Dir(acct)
 	p := a.printer()
 	if a.json {
 		return p.JSON(a.command, map[string]any{"account": map[string]any{
@@ -287,7 +287,7 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 	if err := a.editProfile(func() error { return profile.AppendTable(path, table, a.getenv) }); err != nil {
 		return err
 	}
-	dir := agent.AccountDir(m.Dirs, acct)
+	dir := m.Homes().Dir(acct)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return msg.IOError(msg.Text("io.create", nil), dir, err)
 	}

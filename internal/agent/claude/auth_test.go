@@ -37,7 +37,7 @@ func fake(t *testing.T, env ...string) (*Claude, string) {
 	t.Helper()
 	path := agenttest.Fake(t, "claude", fakeClaude)
 	host := agent.Host{Find: agenttest.Find(path), Environ: append([]string{"PATH=/usr/bin:/bin", "ANTHROPIC_API_KEY=sk-from-shell"}, env...)}
-	return New(planDirs, "1.0.0", host), path
+	return New(agent.Homes{Dirs: planDirs}, "1.0.0", host), path
 }
 
 var acme = profile.Account{Name: "acme-claude", Agent: profile.AgentClaude, Plan: "team", Auth: profile.AuthSubscription}
@@ -48,7 +48,7 @@ func TestDetect(t *testing.T) {
 	if err != nil || got != (agent.Install{Path: path, Version: "2.1.337"}) {
 		t.Errorf("Detect = %+v, %v", got, err)
 	}
-	missing := New(planDirs, "1.0.0", agent.Host{Find: agenttest.Find("/nowhere/codex")})
+	missing := New(agent.Homes{Dirs: planDirs}, "1.0.0", agent.Host{Find: agenttest.Find("/nowhere/codex")})
 	if _, err := missing.Detect(context.Background()); !errors.Is(err, agent.ErrNotInstalled) {
 		t.Errorf("Detect without claude = %v, want ErrNotInstalled", err)
 	}
@@ -125,7 +125,7 @@ func TestStoredLogin(t *testing.T) {
 
 // The variables sqd env and sqd which print never hold a token; StartSecret names it.
 func TestStartSecret(t *testing.T) {
-	c := New(planDirs, "1.0.0", agent.Host{})
+	c := New(agent.Homes{Dirs: planDirs}, "1.0.0", agent.Host{})
 	for _, auth := range profile.AuthNames() {
 		a := profile.Account{Name: "x", Agent: profile.AgentClaude, Auth: profile.Auth(auth), Secret: "pass:claude/x"}
 		s, ok := c.StartSecret(a)
@@ -200,7 +200,7 @@ func TestLogin_WIFPrintsInstructions(t *testing.T) {
 }
 
 func TestClaude_IsAnAdapter(t *testing.T) {
-	var _ agent.Adapter = New(planDirs, "1.0.0", agent.Host{})
+	var _ agent.Adapter = New(agent.Homes{Dirs: planDirs}, "1.0.0", agent.Host{})
 }
 
 func TestStatus_ReadsAccountFields(t *testing.T) {

@@ -163,11 +163,15 @@ type EnvVar struct {
 }
 func Set(name, value string) EnvVar
 func Unset(name string) EnvVar
-func AccountDir(dirs xdg.Dirs, a profile.Account) string    // Data/accounts/<agent>/<tên>
+// Homes là nơi duy nhất biết thư mục của account. Lệnh dọn hay xóa chỉ dùng Root và Own.
+type Homes struct{ Dirs xdg.Dirs }
+func (h Homes) Root() string                                // Data/accounts
+func (h Homes) Own(a profile.Account) string                // thư mục squadrn tạo: Data/accounts/<agent>/<tên>
+func (h Homes) Dir(a profile.Account) string                // thư mục agent dùng; hiện luôn là Own
+func (h Homes) Named(ag profile.Agent, configDir string) (string, bool) // tên account của ag dùng configDir
 func SettingsFile(dirs xdg.Dirs, workspace string) string   // Data/workspaces/<tên>/settings.json
 func CoreDir(dirs xdg.Dirs, version string) string          // Data/core/<phiên-bản>/plugins
 func ShimDir(dirs xdg.Dirs) string                          // Data/shims
-func AccountNamed(dirs xdg.Dirs, configDir string) (string, bool) // tên account Claude sở hữu configDir
 type Terminal struct {
     In       io.Reader
     Out, Err io.Writer

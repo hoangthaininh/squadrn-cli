@@ -228,7 +228,7 @@ func (a *app) uninstallResult(pl state.Plan, applied int, dryRun bool) error {
 // planUninstall works out the whole uninstall from the manifest and the disk. The profile is
 // not read: uninstall works on a machine whose profile is broken or gone.
 func (a *app) planUninstall(dirs xdg.Dirs, m *state.Manifest, o uninstallOptions, hadState bool) (uninstallPlan, error) {
-	u := uninstallPlan{dirs: dirs, accounts: filepath.Join(dirs.Data, "accounts"), state: hadState}
+	u := uninstallPlan{dirs: dirs, accounts: agent.Homes{Dirs: dirs}.Root(), state: hadState}
 	own := map[string]bool{} // paths uninstall handles itself, outside Reconcile
 	var lines []state.Entry
 	for _, e := range m.Entries {

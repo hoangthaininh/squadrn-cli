@@ -4,7 +4,6 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 )
@@ -39,7 +38,7 @@ func (m Machine) CheckSession(dir string, getenv func(string) string) error {
 // accountOf names the session's account for a refusal: the squadrn account of configDir,
 // else the directory itself, or "~/.claude", Claude Code's default, when it is unset.
 func (m Machine) accountOf(configDir string) string {
-	if name, ok := agent.AccountNamed(m.Dirs, configDir); ok {
+	if name, ok := m.Homes().Named(profile.AgentClaude, configDir); ok {
 		return name
 	}
 	if configDir == "" {

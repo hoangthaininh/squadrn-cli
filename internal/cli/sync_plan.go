@@ -161,13 +161,13 @@ func (in syncInput) scope() func(string) bool {
 		layer := agent.SettingsFile(dirs, in.only)
 		var accountDirs []string
 		for _, acct := range in.accounts() {
-			accountDirs = append(accountDirs, agent.AccountDir(dirs, acct))
+			accountDirs = append(accountDirs, in.m.Homes().Own(acct))
 		}
 		return func(p string) bool {
 			return p == layer || slices.ContainsFunc(accountDirs, func(d string) bool { return under(p, d) })
 		}
 	}
-	accounts := filepath.Join(dirs.Data, "accounts")
+	accounts := in.m.Homes().Root()
 	skills := in.skillsDir()
 	return func(p string) bool {
 		return under(p, accounts) || in.isLayer(p) || strings.HasPrefix(p, filepath.Join(skills, skillPrefix))
@@ -181,7 +181,7 @@ func (in syncInput) scope() func(string) bool {
 // layer under its workspace.
 func (in syncInput) order(pl state.Plan) {
 	dirs := in.m.Dirs
-	accounts := filepath.Join(dirs.Data, "accounts")
+	accounts := in.m.Homes().Root()
 	rank := func(c state.Change) int {
 		switch {
 		case under(c.Path, agent.ShimDir(dirs)):

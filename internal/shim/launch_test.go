@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -21,7 +20,7 @@ func (f *fixture) launcher(dir string) (process, *execCall) {
 func TestLaunch_INV10_ComparesWorkspaces(t *testing.T) {
 	f := newFixture(t)
 	f.env["SQUADRN_WORKSPACE"] = "acme"
-	f.env["CLAUDE_CONFIG_DIR"] = agent.AccountDir(f.dirs, accountNamed("acme-claude"))
+	f.env["CLAUDE_CONFIG_DIR"] = f.accountDir(accountNamed("acme-claude"))
 	tests := []struct {
 		dir  string
 		want string
@@ -51,7 +50,7 @@ func TestLaunch_INV10_ComparesWorkspaces(t *testing.T) {
 
 func TestLaunch_INV10_MatchesByAccountWithoutWorkspaceEnv(t *testing.T) {
 	f := newFixture(t)
-	f.env["CLAUDE_CONFIG_DIR"] = agent.AccountDir(f.dirs, accountNamed("acme-claude")) + "/"
+	f.env["CLAUDE_CONFIG_DIR"] = f.accountDir(accountNamed("acme-claude")) + "/"
 	for dir, want := range map[string]string{"work/acme": "", "work/acme-old": "", "code/app": "launch.wrong_workspace"} {
 		pr, _ := f.launcher(dir)
 		if got := codeOrEmpty(pr.launch([]string{"/bin/true"})); got != want {
@@ -70,7 +69,7 @@ func TestLaunch_INV10_MatchesByAccountWithoutWorkspaceEnv(t *testing.T) {
 func TestLaunch_INV8_PeelsNestedLaunchers(t *testing.T) {
 	f := newFixture(t)
 	f.env["SQUADRN_WORKSPACE"] = "acme"
-	f.env["CLAUDE_CONFIG_DIR"] = agent.AccountDir(f.dirs, accountNamed("acme-claude"))
+	f.env["CLAUDE_CONFIG_DIR"] = f.accountDir(accountNamed("acme-claude"))
 	pr, call := f.launcher("work/acme")
 	cmd := []string{f.self, "internal", "launch", f.self, "internal", "launch", "/opt/claude", "-x"}
 
@@ -88,7 +87,7 @@ func TestLaunch_INV8_PeelsNestedLaunchers(t *testing.T) {
 func TestLaunch_BareNameAndErrors(t *testing.T) {
 	f := newFixture(t)
 	f.env["SQUADRN_WORKSPACE"] = "acme"
-	f.env["CLAUDE_CONFIG_DIR"] = agent.AccountDir(f.dirs, accountNamed("acme-claude"))
+	f.env["CLAUDE_CONFIG_DIR"] = f.accountDir(accountNamed("acme-claude"))
 	pr, call := f.launcher("work/acme")
 	if err := pr.launch([]string{"sh", "-c", "true"}); err != nil || !filepath.IsAbs(call.path) {
 		t.Fatalf("bare name: %v, exec %q", err, call.path)
@@ -119,7 +118,7 @@ func codeOrEmpty(err error) string {
 func TestLaunch_INV10_FindsProfileThroughAccountWithOtherHome(t *testing.T) {
 	f := newFixture(t)
 	f.write(filepath.Join(f.dirs.Data, xdg.AnchorFile), string(xdg.AnchorFor(f.home, f.dirs).Marshal()), 0o600)
-	f.env["CLAUDE_CONFIG_DIR"] = agent.AccountDir(f.dirs, accountNamed("acme-claude"))
+	f.env["CLAUDE_CONFIG_DIR"] = f.accountDir(accountNamed("acme-claude"))
 	f.env["HOME"] = t.TempDir()
 	for dir, want := range map[string]string{"elsewhere": "", "work/acme/api": "", "code/app": "launch.wrong_workspace"} {
 		pr, _ := f.launcher(dir)

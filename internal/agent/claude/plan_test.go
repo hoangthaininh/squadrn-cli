@@ -19,7 +19,7 @@ var planDirs = xdg.Dirs{Data: "/home/you/.local/share/squadrn"}
 func plan(t *testing.T, account string) []state.Change {
 	t.Helper()
 	p := agenttest.Profile(t)
-	c := New(planDirs, "1.0.0", agent.Host{Home: agenttest.Home, Binary: agenttest.Binary})
+	c := New(agent.Homes{Dirs: planDirs}, "1.0.0", agent.Host{Home: agenttest.Home, Binary: agenttest.Binary})
 	return c.Plan(p.Accounts[account], *p)
 }
 
@@ -101,7 +101,7 @@ func TestPlan_EveryJSONElementIsItsOwnChange(t *testing.T) {
 }
 
 func TestPlan_APIKeyAccountGetsAHelper(t *testing.T) {
-	c := New(planDirs, "1.0.0", agent.Host{Home: agenttest.Home, Binary: "/opt/my tools/squadrn"})
+	c := New(agent.Homes{Dirs: planDirs}, "1.0.0", agent.Host{Home: agenttest.Home, Binary: "/opt/my tools/squadrn"})
 	a := profile.Account{Name: "ci", Agent: profile.AgentClaude, Plan: "api", Auth: profile.AuthAPIKey, Secret: "pass:anthropic/ci"} //nolint:gosec // a reference, not a secret
 	p := profile.Profile{Tiers: profile.Tiers{Claude: map[string]map[profile.Tier]string{"api": {profile.TierFast: "haiku"}}}}
 	got := merge(t, c.Plan(a, p), filepath.Join(planDirs.Data, "accounts/claude/ci/settings.json"))

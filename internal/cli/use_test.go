@@ -26,7 +26,7 @@ func TestPickTranscript_ListsAndTakesTheAnswer(t *testing.T) {
 	getenv := func(k string) string { return env[k] }
 	before := profile.Account{Name: "acme-1", Agent: profile.AgentClaude}
 	project, _ := claude.ProjectDirName(cwd)
-	folder := filepath.Join(agent.AccountDir(xdg.DirsFor(home, getenv), before), "projects", project)
+	folder := filepath.Join(agent.Homes{Dirs: xdg.DirsFor(home, getenv)}.Dir(before), "projects", project)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestPickTranscript_ListsAndTakesTheAnswer(t *testing.T) {
 			t.Fatal(err)
 		}
 		a := &app{stdin: in, stdout: stdout, stderr: stderr, getenv: getenv, color: "never", isTerminal: func(*os.File) bool { return true }}
-		got, err := a.pickTranscript(a.newUseCmd(), before)
+		got, err := a.pickTranscript(a.newUseCmd(), agent.Homes{Dirs: xdg.DirsFor(home, getenv)}.Dir(before), before.Name)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -45,7 +45,7 @@ func TestOwnSetup_NamesWhatIsThere(t *testing.T) {
 // Only an account that asks for it gets the links, and only it reads the user's instructions.
 func TestPlan_OwnSetup(t *testing.T) {
 	home := ownHome(t)
-	c := New(xdg.Dirs{Data: "/data"}, "1.0.0", agent.Host{Home: home, Binary: "/bin/squadrn"})
+	c := New(agent.Homes{Dirs: xdg.Dirs{Data: "/data"}}, "1.0.0", agent.Host{Home: home, Binary: "/bin/squadrn"})
 	mine := profile.Account{Name: "mine", Agent: profile.AgentClaude, OwnSetup: true}
 	client := profile.Account{Name: "client", Agent: profile.AgentClaude}
 	p := profile.Profile{
@@ -59,7 +59,7 @@ func TestPlan_OwnSetup(t *testing.T) {
 	links, excluded := map[string]string{}, map[string]bool{}
 	for _, a := range []profile.Account{mine, client} {
 		for _, ch := range c.Plan(a, p) {
-			rel, err := filepath.Rel(agent.AccountDir(c.dirs, a), ch.Path)
+			rel, err := filepath.Rel(c.homes.Dir(a), ch.Path)
 			if err == nil && ch.Symlink != "" && rel != "ide" {
 				links[a.Name+"/"+rel] = strings.TrimPrefix(ch.Symlink, home+"/.claude/")
 			}
@@ -86,7 +86,7 @@ func TestLaunchArgs_OwnMcp(t *testing.T) {
 	home := ownHome(t)
 	w := profile.Workspace{Name: "own"}
 	args := func(home string, a profile.Account) string {
-		return strings.Join(New(xdg.Dirs{Data: "/data"}, "1.0.0", agent.Host{Home: home}).LaunchArgs(a, w), " ")
+		return strings.Join(New(agent.Homes{Dirs: xdg.Dirs{Data: "/data"}}, "1.0.0", agent.Host{Home: home}).LaunchArgs(a, w), " ")
 	}
 	const settings = "--settings /data/workspaces/own/settings.json"
 	if got := args(home, profile.Account{OwnMcp: true}); got != "--mcp-config="+home+"/.claude.json "+settings {

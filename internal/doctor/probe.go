@@ -180,7 +180,7 @@ func (r *runner) workspacesInScope() []profile.Workspace {
 // "internal launch", runs it once without arguments.
 func (r *runner) launcher(ctx context.Context, acct profile.Account) (launcherState, error) {
 	var st launcherState
-	settings, err := readAccountSettings(agent.AccountDir(r.d.Dirs, acct))
+	settings, err := readAccountSettings(r.d.Machine.Homes().Dir(acct))
 	if err != nil {
 		return st, err
 	}
