@@ -18,7 +18,8 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
-// Removal is tables taken out of a profile, worked out and checked but not written.
+// Removal is a change to a profile, worked out and checked but not written: tables taken out,
+// or keys of a table set.
 type Removal struct {
 	Old, New []byte
 	path     string
@@ -31,6 +32,19 @@ type Removal struct {
 // change to the profile as read; a result that does not read as exactly that is
 // profile.not_removable, so a form this code does not know is refused, never damaged.
 func PlanRemoval(path string, tables [][]string, expect func(*Profile), getenv func(string) string) (Removal, error) {
+	r, err := planChange(path, func(data []byte) []byte { return without(data, tables) }, expect, getenv)
+	if errors.Is(err, errOtherResult) {
+		return Removal{}, msg.New("profile.not_removable", map[string]string{"table": strings.Join(tables[0], "."), "path": path})
+	}
+	return r, err
+}
+
+// errOtherResult is a changed profile that does not read as what was expected of it.
+var errOtherResult = errors.New("the changed profile reads differently than expected")
+
+// planChange reads the profile at path, changes its text and checks that the result reads as
+// the profile that was read and changed by expect.
+func planChange(path string, change func([]byte) []byte, expect func(*Profile), getenv func(string) string) (Removal, error) {
 	home, err := xdg.Home(getenv)
 	if err != nil {
 		return Removal{}, msg.New("state.no_home", nil)
@@ -51,9 +65,9 @@ func PlanRemoval(path string, tables [][]string, expect func(*Profile), getenv f
 		return Removal{}, err
 	}
 	expect(want)
-	r := Removal{Old: old, New: without(old, tables), path: path, target: target, mode: mode}
+	r := Removal{Old: old, New: change(old), path: path, target: target, mode: mode}
 	if got, err := parse(r.New, home, nil); err != nil || !sameProfile(got, want) {
-		return Removal{}, msg.New("profile.not_removable", map[string]string{"table": strings.Join(tables[0], "."), "path": path})
+		return Removal{}, errOtherResult
 	}
 	return r, nil
 }

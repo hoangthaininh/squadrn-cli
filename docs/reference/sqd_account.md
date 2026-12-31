@@ -21,6 +21,7 @@ Commands:
   purge   Delete the folder of an account removed from the profile
   remove  Take an account out of the profile; its folder and sign-in stay
   show    Show one account of the profile and how it is signed in
+  token   Sign a Claude account in with a year-long token, or renew it
 
 Global flags:
       --color when   When to use color: auto, always or never (default auto)
@@ -39,5 +40,6 @@ Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 - [sqd account purge](sqd_account_purge.md)
 - [sqd account remove](sqd_account_remove.md)
 - [sqd account show](sqd_account_show.md)
+- [sqd account token](sqd_account_token.md)
 
 See also: [sqd](sqd.md)

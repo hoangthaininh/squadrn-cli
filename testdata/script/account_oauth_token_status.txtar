@@ -47,19 +47,14 @@ cp real-fake $WORK/fake/claude
 chmod 0755 $WORK/fake/claude
 env FAKE_AUTH_METHOD=oauth_token
 
-# account login signs nobody in: it checks the reference and says how to make a token.
+# account login signs nobody in: it checks the reference.
 exec sqd account login acme-2
 stdout '^pass:claude/acme-2 resolves; claude gets it as acme-2 starts\.$'
-stdout 'as the owner of acme-2\.$'
-stdout '^It lasts a year: '
-stdout '^  1\. claude setup-token$'
-stdout '^  2\. pass insert -f claude/acme-2$'
-stdout '^  3\. sqd run claude --account acme-2 -- daemon stop --any$'
+stdout '^When the token ends, sqd account token acme-2 puts a new one in its place\.$'
 ! stdout SENTINEL
 ! stdout 'fake claude'
 env PASS_FAIL=1
 ! exec sqd account login acme-2
-stdout '^  1\. claude setup-token$'
 stderr '^error: secret pass:claude/acme-2 could not be resolved$'
 env PASS_FAIL=
 
@@ -67,17 +62,48 @@ env PASS_FAIL=
 exec sh -c 'soon=$(date -d "+20 days" +%F 2>/dev/null || date -v+20d +%F); sed "s/2099-12-31/$soon/" "$WORK/profile.toml" > "$HOME/.config/squadrn/profile/squadrn.toml"'
 exec sqd sync --yes
 ! exec sqd doctor
-stdout 'the sign-in of acme-2 ends on 20'
+stdout 'the token of acme-2 ends on 20'
+stdout 'auth.token_expiring  Run: sqd account token acme-2'
+! stdout 'auth.expiring'
+cd $HOME/work/acme
+exec sqd use
+stderr '^warning: the token of acme-2 ends on 20'
+exec sqd use acme-2
+stderr '^warning: the token of acme-2 ends on 20'
+
+# It ended: every place says so before Claude Code, which would only name /login.
+exec sh -c 'sed "s/2099-12-31/2026-01-31/" "$WORK/profile.toml" > "$HOME/.config/squadrn/profile/squadrn.toml"'
+exec sqd sync --yes
+stderr '^warning: the token of acme-2 ended on 2026-01-31$'
+stderr '^  Run: sqd account token acme-2$'
+! exec sqd doctor
+stdout 'the token of acme-2 ended on 2026-01-31'
+exec sqd use --json
+! stderr .
+exec claude hello
+stderr '^warning: the token of acme-2 ended on 2026-01-31$'
+exec claude --version
+! stderr .
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-2 SQUADRN_WORKSPACE=acme
+exec sqd statusline
+stdout '^acme \(acme-2\) · ⚠ token ended: sqd account token acme-2$'
+env CLAUDE_CONFIG_DIR= SQUADRN_WORKSPACE=
 
 # The token is not where the profile says.
 rm $HOME/.password-store/claude/acme-2.gpg
 exec sqd account show acme-2
 stdout '^login +signed out$'
-stderr '^warning: secret pass:claude/acme-2 could not be resolved$'
+stderr '^warning: acme-2 has no token at pass:claude/acme-2$'
 exec sqd account show acme-2 --json
 stdout '"state": "signed_out"'
 ! exec sqd doctor
-stdout 'pass:claude/acme-2 not found'
+stdout 'acme-2 has no token at pass:claude/acme-2'
+exec sqd sync --yes
+stdout '^Next: sqd account token acme-2$'
+stderr '^warning: acme-2 has no token at pass:claude/acme-2$'
+env PASS_FAIL=1
+! exec sqd account login acme-2
+stderr '^error: acme-2 has no token at pass:claude/acme-2$'
 
 -- input --
 not a real secret

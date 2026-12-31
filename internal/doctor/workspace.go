@@ -25,9 +25,6 @@ import (
 // expiringWithin is how close the end of a stored login must be for a warning.
 const expiringWithin = 7 * 24 * time.Hour
 
-// tokenExpiringWithin is expiringWithin for a token, which takes more steps to replace.
-const tokenExpiringWithin = 30 * 24 * time.Hour
-
 // codeModeMin is the first Claude Code version with Code Mode (spec "Kiểm chứng").
 const codeModeMin = "2.1.323"
 
@@ -102,10 +99,18 @@ func (r *runner) spare(scope string, ws profile.Workspace, acct profile.Account,
 	return out
 }
 
-// token is the checks of an account that signs in with a token: that the token is there, and
-// that no login is left in the folder.
+// token is the checks of an account that signs in with a token: that the token is there
+// and not at its end, and that no login is left in the folder.
 func (r *runner) token(scope string, acct profile.Account, ap *accountProbe) []Check {
-	out := secretCheck(scope, acct.Secret, ap.secret)
+	var out []Check
+	if ap.secret.err == nil && !ap.secret.value {
+		out = append(out, problem(scope, LevelFail, string(acct.Agent), agent.TokenMissing(acct.Name, acct.Secret)))
+	} else {
+		out = secretCheck(scope, acct.Secret, ap.secret)
+		if e := agent.TokenProblem(acct, r.d.Now); e != nil {
+			out = append(out, problem(scope, LevelWarn, string(acct.Agent), e))
+		}
+	}
 	if ap.stored.err == nil && ap.stored.value {
 		out = append(out, problem(scope, LevelWarn, string(acct.Agent), msg.New("auth.stored_login", map[string]string{"account": acct.Name})))
 	}
@@ -283,10 +288,10 @@ func (r *runner) signIn(scope string, ws profile.Workspace, acct profile.Account
 			"account": acct.Name, "method": agent.SignInName(acct.Agent, st), "plan": st.Plan,
 		})
 	}
-	within, level := expiringWithin, LevelOK
+	level := LevelOK
 	if st.Unchecked {
 		okLine = msg.Text("doctor.account_token", map[string]string{"account": acct.Name})
-		within, level = tokenExpiringWithin, LevelInfo
+		level = LevelInfo
 	}
 	out = append(out, line(scope, level, area, okLine))
 	// The plan only picks the tier table; a different one runs the wrong tier models.
@@ -295,7 +300,7 @@ func (r *runner) signIn(scope string, ws profile.Workspace, acct profile.Account
 			"account": acct.Name, "actual": st.Plan, "expected": acct.Plan,
 		})))
 	}
-	if !st.Expires.IsZero() && st.Expires.Sub(r.d.Now) < within {
+	if !st.Unchecked && !st.Expires.IsZero() && st.Expires.Sub(r.d.Now) < expiringWithin { // token tells the rest
 		out = append(out, problem(scope, LevelWarn, area, msg.New("auth.expiring", map[string]string{
 			"account": acct.Name, "date": st.Expires.Format(time.DateOnly),
 		})))

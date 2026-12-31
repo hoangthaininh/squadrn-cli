@@ -42,8 +42,9 @@ type AuthStatus struct {
 // reference, never the value: the value is read just before exec, so nothing that prints the
 // environment squadrn sets can show it (ADR 0078, INV-6).
 type StartSecret struct {
-	Var string
-	Ref secret.Ref
+	Account string // whose it is, for the error when it is not there
+	Var     string
+	Ref     secret.Ref
 }
 
 // EnvVar is one variable the shim sets or unsets for an agent.

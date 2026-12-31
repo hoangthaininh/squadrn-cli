@@ -217,6 +217,7 @@ func (a *app) wireCompletion(root *cobra.Command) {
 	args := map[string]cobra.CompletionFunc{
 		"account add":      positional(0, agentChoices),
 		"account login":    positional(0, a.accounts(nil)),
+		"account token":    positional(0, a.accounts(nil)),
 		"account logout":   positional(0, a.accounts(nil)),
 		"account show":     positional(0, a.accounts(nil)),
 		"account remove":   positional(0, a.accounts(nil)),
@@ -230,6 +231,7 @@ func (a *app) wireCompletion(root *cobra.Command) {
 	flags := map[string]map[string]cobra.CompletionFunc{
 		"":              {"color": choices(colorChoices...)},
 		"account add":   {"auth": choices(profile.AuthNames()...), "plan": choices(profile.Plans()...), "secret": secretPrefixes, "expires": freeText},
+		"account token": {"secret": secretPrefixes, "expires": freeText},
 		"workspace add": {"dir": dirPath},
 		"doctor":        {"workspace": a.workspaces},
 		"sync":          {"workspace": a.workspaces},

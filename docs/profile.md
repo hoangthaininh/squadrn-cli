@@ -162,11 +162,21 @@ secret = "pass:claude/personal-2"   # pass:, keychain: or env:, not op://
 secret_expires = "2027-12-31"
 ```
 
-Run `sqd account login <name>` to see the commands that make and store one. When you replace a token, also stop the
-account's background service, which keeps the old one: `sqd run claude --account <name> -- daemon stop --any`.
+`sqd account token <name>` sets this up for an account you have, and replaces its token a year later:
 
-- **Check whose token it is.** Approve `setup-token` in the browser as the right person. Claude Code does not tell squadrn
-  whose token it holds, so a token stored under the wrong account is not noticed. `/status` in a session is the place to look.
+1. It asks you to run `claude setup-token` in another terminal.
+2. `pass` (on macOS the Keychain) asks for the token and keeps it. squadrn does not see it.
+3. squadrn shows the change to `squadrn.toml`, makes it, and runs `sqd sync`.
+4. It offers to stop the account's background service, which keeps the old sign-in. That ends its background sessions.
+
+Try a session, then sign the old login out with `sqd account logout <name>`. The account keeps its folder, so its history and
+settings stay. To go back, set `auth = "subscription"`, delete `secret` and `secret_expires`, and run `sqd sync` and
+`sqd account login <name>`.
+
+- **Check whose token it is before you approve it** in the browser. Nothing tells squadrn afterwards, so a token stored under
+  the wrong account is not noticed.
+- **When it has ended, do not use `/login`,** although Claude Code says so: that helps only the session it runs in. Run
+  `sqd account token <name>`. squadrn warns from 30 days before `secret_expires`, and in the status line from 7 days before.
 - **No Remote Control and no claude.ai connectors** with such a token. Keep `subscription` for accounts that need them.
 - **No token, no session.** When the secret cannot be read, `claude` does not start; it never falls back to another login.
 - **`pass` asks for its passphrase** as often as `gpg-agent` forgets it. A background service cannot ask, so its

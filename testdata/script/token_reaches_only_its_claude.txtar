@@ -4,6 +4,8 @@ machine
 cp profile.toml $HOME/.config/squadrn/profile/squadrn.toml
 approve
 exec mkdir -p $HOME/.local/share/squadrn/accounts/claude/acme-2
+exec mkdir -p $HOME/.password-store/claude
+cp input $HOME/.password-store/claude/acme-2.gpg
 cp fake-agent $WORK/fake/claude
 cp fake-agent $WORK/fake/codex
 cp fake-pass $WORK/fake/pass
@@ -50,6 +52,12 @@ env PASS_FAIL=1
 stderr '^error: secret pass:claude/acme-2 could not be resolved$'
 ! stdout .
 ! stderr SENTINEL
+# Not locked but not there: the error says what puts it there.
+exec mv $HOME/.password-store/claude/acme-2.gpg $WORK/entry
+! exec claude hello
+stderr '^error: acme-2 has no token at pass:claude/acme-2$'
+stderr '^  Run: sqd account token acme-2$'
+exec mv $WORK/entry $HOME/.password-store/claude/acme-2.gpg
 # What makes a new token, or stops the service that keeps the old one, still runs.
 exec claude setup-token
 stdout '^claude token=none args=setup-token$'

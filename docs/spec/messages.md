@@ -28,6 +28,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `account.in_use` | 1 | `account remove` khi còn workspace nêu account đó (ADR-0065) |
 | `account.removal_pending` | 1 | `account purge` với account đã xóa khỏi thư mục hồ sơ nhưng chưa `sync` (ADR-0065) |
 | `profile.not_removable` | 1 | `account remove`, `workspace remove` khi bảng viết ở dạng squadrn không sửa, như bảng inline; file giữ nguyên (ADR-0065) |
+| `profile.not_editable` | 1 | `account token` khi bảng của account viết ở dạng squadrn không sửa, như bảng inline; file giữ nguyên (ADR-0078) |
 | `account.in_profile` | 1 | `account purge` với account vẫn còn trong hồ sơ |
 | `auth.mismatch` | 3 | Phương thức đăng nhập khác `auth` trong hồ sơ |
 | `secret.unresolved` | 3 hoặc 1 | Tham chiếu không giải được; 3 khi `secret check`, 1 khi lệnh cần bí mật đó, kể cả shim và launcher khởi động account `oauth-token` (ADR-0078) |
@@ -63,8 +64,11 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `install.name_conflict` | 3 | `sqd` trên PATH là chương trình khác (ADR-0023) |
 | `auth.signed_out` | 3 | Account chưa đăng nhập (ADR-0023) |
 | `auth.wrong_config_dir` | 3 | `configDirectory` của `claude auth status` khác thư mục account (ADR-0023) |
-| `auth.expiring` | 3 | Đăng nhập hết hạn trong vòng 7 ngày (ADR-0023); với `oauth-token`, `secret_expires` trong vòng 30 ngày (ADR-0078) |
+| `auth.expiring` | 3 | Đăng nhập hết hạn trong vòng 7 ngày (ADR-0023) |
 | `auth.stored_login` | 3 | Thư mục của account `oauth-token` còn một đăng nhập claude.ai; cảnh báo của `doctor` (ADR-0078) |
+| `auth.token_missing` | 1 | Token của account `oauth-token` không có ở chỗ hồ sơ nêu: `claude` không khởi động; cũng là lỗi của `doctor`, cảnh báo của `sync`, `use`, `account show` (ADR-0078) |
+| `auth.token_expiring` | 3 | `secret_expires` còn dưới 30 ngày; cảnh báo của `doctor`, `sync`, `use` (ADR-0078) |
+| `auth.token_ended` | 3 | Đã qua ngày `secret_expires`; cảnh báo của `doctor`, `sync`, `use`, và của shim khi mở phiên (ADR-0078) |
 | `auth.plan_mismatch` | 3 | Gói của lần đăng nhập (`subscriptionType`) khác `plan` trong hồ sơ; cảnh báo của `doctor` (ADR-0045) |
 | `plugin.not_loaded` | 3 | `claude plugin list --json` không có `squadrn-core@inline` đang bật (ADR-0023) |
 | `hook.binary_invalid` | 3 | `hooks.json` của plugin lõi chạy một binary khác squadrn đang chạy (ADR-0023) |
@@ -107,6 +111,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `account.in_use` | `account "{name}" is still used by workspace {workspaces}` | A workspace cannot name an account the profile does not have. | *Take it out of the workspace in squadrn.toml, or run sqd workspace remove, then try again.* |
 | `account.removal_pending` | `account "{name}" is out of the profile, but still in use on this machine` | Sessions use the copy of the profile the last sync approved, and this account left after it. | `sqd sync` |
 | `profile.not_removable` | `squadrn cannot take {table} out of {path}` | It is not written as a [{table}] table of its own, and squadrn edits only that form. | *Delete it from the file yourself, then run sqd sync.* |
+| `profile.not_editable` | `squadrn cannot change {table} in {path}` | It is not written as a [{table}] table with its keys below, and squadrn edits only that form. | *Set auth, secret and secret_expires there yourself, then run sqd sync.* |
 | `account.in_profile` | `account "{name}" is still in the profile` | Remove it from the profile and run sqd sync before purging its directory. | `sqd account remove {name}` |
 | `auth.mismatch` | `{account} is signed in with {actual}, profile says {expected}` | The two methods bill and handle data differently. | `sqd account login {account}` |
 | `secret.unresolved` | `secret {ref} could not be resolved` | The {backend} backend returned an error; no value was printed. | *Unlock the backend or fix the reference in squadrn.toml; sqd secret check tests it.* |
@@ -138,6 +143,9 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `auth.wrong_config_dir` | `claude reads {actual} instead of the directory of {account}` | Something overrides CLAUDE\_CONFIG\_DIR, so sessions would use another sign-in. | `sqd which claude` |
 | `auth.expiring` | `the sign-in of {account} ends on {date}` | Sessions will ask to sign in again after that day. | `sqd account login {account}` |
 | `auth.stored_login` | `{account} signs in with a token, and its folder also holds a login` | A claude started without squadrn would use that login without a word. | `sqd account logout {account}` |
+| `auth.token_missing` | `{account} has no token at {ref}` | An oauth-token account does not start without its token, and /login would not replace it. | `{command}` |
+| `auth.token_expiring` | `the token of {account} ends on {date}` | After that day its sessions fail; /login helps only the session it runs in. | `sqd account token {account}` |
+| `auth.token_ended` | `the token of {account} ended on {date}` | Its sessions fail until it has a new one; /login helps only the session it runs in. | `sqd account token {account}` |
 | `auth.plan_mismatch` | `{account} is on the {actual} plan, profile says {expected}` | The plan picks the tier table, so subagents and gates may run models of another plan. | `sqd profile path` |
 | `plugin.not_loaded` | `squadrn-core is not loaded for {account}` | Its hooks would not guard commands or workspaces; managed settings may block plugin folders. | `sqd sync` |
 | `hook.binary_invalid` | `the hooks of squadrn-core run {path}, which is not this squadrn` | Each hook would fail or run another version of squadrn. | `sqd sync` |
@@ -255,6 +263,12 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `doctor.account_token` | `account {account}, starts with an OAuth token; whether it still works is not checked` | Dòng `info` của account `oauth-token` (ADR-0078) |
 | `account.method.oauth_unchecked` | `OAuth token, not checked` | Cách đăng nhập của account `oauth-token` trong `account show` và `list --status` (ADR-0078) |
 | `login.token_resolves` | `{ref} resolves; claude gets it as {account} starts.` | `account login` của account `oauth-token` khi tham chiếu giải được (ADR-0078) |
+| `login.token_renew` | `When the token ends, sqd account token {account} puts a new one in its place.` | Ngay sau dòng trên (ADR-0078) |
+| `token.make` | `In another terminal, run claude setup-token.` | `account token`, `account add` trên terminal, trước khi mở chương trình của kho bí mật (ADR-0078) |
+| `token.whose` | `Approve it in a browser signed in as the owner of {account}: squadrn cannot check whose it is.` | Ngay sau dòng trên (ADR-0078) |
+| `token.store` | `Then paste the token here. {program} keeps it at {ref}; squadrn does not see it.` | Ngay trước khi `pass` hay `security` hỏi token (ADR-0078) |
+| `token.set` | `{account} signs in with the token at {ref}.` | `account token` xong (ADR-0078) |
+| `statusline.token_ended` | `⚠ token ended: sqd account token {account}` | `statusline` khi đã qua `secret_expires`; trước đó 7 ngày là `⚠ token ends {date}: ...` (ADR-0078) |
 | `doctor.plugin.ok` | `squadrn-core {version} loaded, hooks point to {path}` | Dòng `ok` của plugin lõi |
 | `doctor.org` | `workspace {workspace} runs on an account of {org}` | Dòng `info` khi tổ chức khác `client` |
 | `doctor.gateway_sign_in` | `managed settings sign you in to your company's LLM gateway, so every account goes through it` | Dòng `info` của máy khi file managed settings đặt `inferenceIdpOidc` (ADR-0050) |

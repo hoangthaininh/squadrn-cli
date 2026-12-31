@@ -129,7 +129,7 @@ func TestStartSecret(t *testing.T) {
 	for _, auth := range profile.AuthNames() {
 		a := profile.Account{Name: "x", Agent: profile.AgentClaude, Auth: profile.Auth(auth), Secret: "pass:claude/x"}
 		s, ok := c.StartSecret(a)
-		if want := a.Auth == profile.AuthOAuthToken; ok != want || ok && s != (agent.StartSecret{Var: tokenVar, Ref: "pass:claude/x"}) {
+		if want := a.Auth == profile.AuthOAuthToken; ok != want || ok && s != (agent.StartSecret{Account: "x", Var: tokenVar, Ref: "pass:claude/x"}) {
 			t.Errorf("%s: StartSecret = %+v, %v", auth, s, ok)
 		}
 		if a.Auth == profile.AuthWIF {

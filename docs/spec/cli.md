@@ -19,6 +19,7 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd use [account\|--next] [--agent claude\|codex] [--reset] [--continue [--pick]]` | Chọn account của workspace thư mục hiện tại trong pool của nó, chỉ trên máy này, ghi `selected.json` trong thư mục state, không sửa hồ sơ. Không đối số: liệt kê pool từng agent với cột `5H`, `7D` từ số đo đã lưu như `sqd usage`, đánh dấu account đang dùng và mặc định, cùng `limited until <giờ>` cho account đang bị đánh dấu (ADR-0046). Agent suy ra từ account; account ngoài pool là lỗi dùng sai kèm gợi ý tên gần nhất. `--reset` quay về mặc định, hay với `pick = "least-used"` về chọn tự động (`use.reset_least_used`, ADR-0046). `--next` đổi sang account Claude tốt nhất còn lại theo quy tắc xếp hạng, không còn thì `workspace.no_spare_account`, và với `least-used` thì bỏ lựa chọn của người dùng để squadrn tự chọn tiếp; đổi sang account đang hết hạn mức thì vẫn đổi và cảnh báo `use.limited`; với `least-used`, in `use.until_limit` vì lựa chọn hết hiệu lực khi account đó hết hạn mức (ADR-0063). `--continue` sau khi đổi chạy `claude --resume <đường-dẫn> --fork-session` theo đường của `sqd run` (ADR-0053), với transcript mới nhất của thư mục hiện tại trong thư mục account dùng trước đó, hay với `least-used` là mới nhất trong mọi account của pool (ADR-0063); không thấy thì `session.no_transcript`; Codex báo `session.resume_unsupported` (ADR-0039). `--pick` cùng `--continue` liệt kê tối đa 10 transcript ấy, mới ghi trước, chỉ từ tên file, giờ sửa và cỡ, rồi hỏi chọn số nào (Enter là 1) trước khi đổi; thiếu `--continue` hay không có terminal là lỗi dùng sai và account giữ nguyên (ADR-0049) | Có, chỉ `selected.json` |
 | `sqd version` | In phiên bản, khoảng phiên bản agent đã kiểm thử và ngưỡng chấp nhận (`ceiling`), và lệnh cập nhật đúng với cách đã cài | Không |
 | `sqd workspace add <tên> [--dir <đường-dẫn>] [--claude <account>] [--codex <account>]` | Nối workspace vào hồ sơ, kèm account của từng agent (ít nhất một trong hai cờ, ADR-0031) và toolchains suy từ lockfile | Có |
+| `sqd account token <tên>` `[--secret <ref>] [--expires <ngày>] [--dry-run] [--commit] [--yes]` | Cho account Claude đăng nhập bằng token của `claude setup-token`, hoặc thay token cũ: cất token, đổi `auth`, `secret`, `secret_expires` trong hồ sơ, rồi `sync` (ADR-0078) | Có, sau khi hỏi |
 | `sqd account remove <tên>`, `sqd workspace remove <tên>` `[--dry-run] [--commit] [--yes]` | Hiện các dòng sẽ xóa khỏi `squadrn.toml`, hỏi, rồi xóa; mọi dòng khác giữ nguyên; thư mục và đăng nhập ở lại tới `account purge` (ADR-0065) | Có, chỉ `squadrn.toml` |
 | `sqd workspace list \| show <tên>` | Xem workspace | Không |
 | `sqd account add <agent> <tên> [--auth <kiểu>] [--plan <gói>] [--secret <tham-chiếu>] [--dry-run]` | Nối account vào hồ sơ, tạo thư mục account | Có |
@@ -94,7 +95,7 @@ Lệnh không viết lại `squadrn.toml`, vì viết lại sẽ mất chú thí
 
 1. Kiểm tên, `agent`, `--auth` (mặc định `subscription`, ADR-0044), `--plan` (tùy chọn, có thì là một trong các gói; `--auth wif` của Claude cần `--plan api`; ADR-0044), `--secret` (bắt buộc với `api-key` và `oauth-token`, phải là tham chiếu), `--expires` (chỉ với `oauth-token`, ghi thành `secret_expires`; ADR-0078). Cờ sai là `usage.invalid` (thoát 2), không bao giờ là vấn đề của hồ sơ (ADR-0031).
 2. Từ chối nếu tên đã có (`account.exists`, thoát 1).
-3. Với `api-key` và `oauth-token`: kiểm tham chiếu giải được, không in giá trị.
+3. Với `api-key` và `oauth-token`: kiểm tham chiếu giải được, không in giá trị. Token chưa có: trên terminal thì mời cất ngay như `account token`; không có terminal thì in các bước và dừng với `auth.token_missing` (ADR-0078).
 4. In bảng TOML sẽ nối và hỏi (hoặc nhận `--yes`). Account Claude có gói mà hồ sơ chưa có bảng `tier.claude.<gói>` thì nối thêm bảng đó trong cùng lần nối, với model của hồ sơ mẫu (`fast = "haiku"`, `balanced = "sonnet"`, `deep = "opus"` cho mọi gói, kể cả `pro`, vì model mặc định của Claude Code trên mọi gói là Opus, ADR-0044), vì quy tắc kiểm bắt mọi gói đang dùng phải có bảng bậc; không có bước này thì lệnh mà hồ sơ mẫu gợi ý hỏng ngay trên hồ sơ mới (ADR-0027).
 5. Nối bảng qua `profile.AppendTable`: kiểm toàn bộ hồ sơ sau khi nối trước khi ghi; không hợp lệ thì báo lỗi và không chạm file, nên không cần bản sao lưu. Ghi nguyên tử, xuyên qua liên kết; file bị lưu trong lúc kiểm thì giữ nguyên và báo `state.file_changed` (ADR-0013).
 6. Tạo thư mục tài khoản quyền 0700.
@@ -111,13 +112,24 @@ Công cụ không làm trung gian đăng nhập: nó chỉ đặt biến môi tr
 | --- | --- | --- |
 | Claude, `subscription` | Chạy `claude auth login` với `CLAUDE_CONFIG_DIR` của account và không có `ANTHROPIC_API_KEY`, thêm `--console` khi `plan = "api"` (đăng nhập Claude Console) và `--email <identity>` khi account có `identity`; việc đăng nhập hoàn tất trong luồng của chính Anthropic ([CLI reference](https://code.claude.com/docs/en/cli-reference)) | `claude auth status` thoát mã 0, báo đúng phương thức, và email khớp `identity` nếu account có khóa này (lệch là lỗi mã 3) |
 | Claude, `api-key` | Không có bước đăng nhập; `sync` đặt `apiKeyHelper`; lệnh chỉ kiểm tham chiếu giải được | Kết quả kiểm tham chiếu |
-| Claude, `oauth-token` | Không có bước đăng nhập; lệnh kiểm tham chiếu giải được, rồi in cách tạo token (`claude setup-token`), cất vào kho và dừng background service đang giữ token cũ; squadrn không chạy lệnh nào trong đó (ADR-0078) | Kết quả kiểm tham chiếu; không giải được thì `secret.unresolved`, thoát 1 |
+| Claude, `oauth-token` | Không có bước đăng nhập; lệnh chỉ kiểm tham chiếu giải được; tạo và thay token là việc của `sqd account token` (ADR-0078) | Kết quả kiểm tham chiếu; không có token thì `auth.token_missing`, có mà không đọc được thì `secret.unresolved`, đều thoát 1 |
 | Codex, `subscription` | Chạy `codex login` với `CODEX_HOME` của account | `codex login status` phải báo đăng nhập bằng ChatGPT |
 | Codex, `api-key` | Giải tham chiếu, chuyển giá trị qua stdin vào `codex login --with-api-key` | `codex login status` phải báo đăng nhập bằng API key |
 | Claude, `wif` | Không có bước đăng nhập; account chỉ dùng trong CI, nơi job cung cấp các biến Workload Identity Federation; lệnh in hướng dẫn tạo federation rule | doctor trong CI kiểm đủ biến WIF |
 | Codex, `wif` | Không có bước đăng nhập; Codex chọn WIF khi có `OPENAI_FEDERATION_RULE_ID` và `OPENAI_IDENTITY_TOKEN_FILE` ([OpenAI: Workload identity federation](https://developers.openai.com/api/docs/guides/workload-identity-federation)) | doctor kiểm đủ hai biến và file token tồn tại; output của `codex login status` với WIF chưa có trong docs (mục Việc cần xác minh) |
 
 Phương thức thực tế khác `auth` trong hồ sơ là lỗi mã 3, vì hai cách đăng nhập áp dụng chính sách dữ liệu và tính phí khác nhau ([Codex auth](https://learn.chatgpt.com/docs/auth.md)).
+
+### `sqd account token <tên>`
+
+Một lệnh cho cả lần chuyển đầu tiên lẫn lần thay token hằng năm (ADR-0078). Account phải là Claude, `subscription` hay `oauth-token`, không `plan = "api"`.
+
+1. Chỗ cất: `--secret`, không thì tham chiếu account đang có, không thì `pass:claude/<tên>` (Linux) hay `keychain:squadrn/<tên>` (macOS).
+2. Trên terminal: token đã có ở đó thì hỏi có thay không (mặc định có khi account đang dùng nó). Cần token mới thì chỉ chạy `claude setup-token` ở terminal khác, rồi mở `pass insert -f` hay `security add-generic-password ... -w` nối thẳng vào terminal; chương trình đó tự hỏi token, squadrn không thấy giá trị. Thiếu `pass` thì `dependency.missing`. Tham chiếu `env:` thì chỉ in các bước.
+3. Không có terminal, hay có `--yes`: token phải có sẵn, không thì in các bước và dừng với `auth.token_missing`, hồ sơ không đổi.
+4. Kiểm tham chiếu giải được; hỏi ngày cuối của token (Enter lấy một năm sau hôm nay khi vừa cất).
+5. Hiện thay đổi, hỏi, rồi chỉ sửa `auth`, `secret`, `secret_expires` trong bảng của account. Kết quả được đọc lại và so với hồ sơ mong đợi trước khi ghi, như `account remove`; dạng không sửa được là `profile.not_editable`. Commit theo cùng quy tắc như `account add`.
+6. Trên terminal thì chạy tiếp `sync` (không hỏi lại đúng thay đổi vừa được đồng ý; hồ sơ còn thay đổi khác, hay có file phải ghi, thì vẫn hiện và hỏi), hỏi có dừng background service đang giữ đăng nhập cũ không (mặc định không, vì các phiên nền của nó sẽ kết thúc), rồi in bước tiếp theo: mở thử một phiên và, với account vừa chuyển từ `subscription`, `sqd account logout <tên>`. Với `--yes` hay `--json` thì chỉ in `sqd sync`.
 
 ### `sqd profile pull`
 

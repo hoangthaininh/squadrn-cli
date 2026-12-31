@@ -27,9 +27,11 @@ breaking changes.
 
 - `auth = "oauth-token"`: a Claude account can sign in with a token from `claude setup-token`, which lasts a year, kept in
   `pass`, the macOS Keychain or an environment variable. squadrn reads it as `claude` starts and gives it to nothing
-  else. `secret_expires` lets `sqd doctor` warn 30 days before it ends, and `sqd account login` shows how to make one. Such
-  an account has no Remote Control and no claude.ai connectors. An older squadrn refuses a profile with these keys
-  (ADR 0078).
+  else. `secret_expires` notes its last day: `sqd doctor`, `sqd sync` and `sqd use` warn 30 days before it, and the
+  status line in the last week. Such an account has no Remote Control and no claude.ai connectors. An older squadrn
+  refuses a profile with these keys (ADR 0078).
+- `sqd account token <name>` moves an account you have to such a token, and replaces the token a year later: it has you run
+  `claude setup-token`, lets `pass` or the Keychain take the token, changes the profile and runs sync (ADR 0078).
 - `sqd doctor` warns when the folder of such an account also holds a claude.ai login (`auth.stored_login`, ADR 0078).
 
 ### Fixed

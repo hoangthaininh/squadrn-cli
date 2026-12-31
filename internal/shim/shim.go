@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/term"
 
@@ -140,6 +141,7 @@ type Plan struct {
 	PickedBy     string             // how Account was picked, one of workspace's Picked constants
 	PickScore    float64            // the used percent behind a least-used pick
 	Vars         []agent.EnvVar     // the variables set or unset for the workspace
+	Warning      *msg.Error         // printed before a session opens: its token has ended
 	Secret       *agent.StartSecret // what run reads and adds to Env just before exec; nil for none
 	Inserted     []string           // the arguments put right after the agent's name, or a server's (ADR 0061)
 	SettingsFile string             // the workspace layer of Claude settings, when loaded
@@ -169,9 +171,12 @@ func (pr process) run() error {
 	}
 	env := pl.Env
 	if pl.Secret != nil {
-		if env, err = withSecret(env, *pl.Secret, secret.For); err != nil {
+		if env, err = withSecret(env, *pl.Secret, pr.Getenv, secret.For); err != nil {
 			return err
 		}
+	}
+	if pl.Warning != nil {
+		ui.New(os.Stdout, os.Stderr, ui.Options{Color: "auto", Getenv: pr.Getenv}).Warn(pl.Warning)
 	}
 	if err := pr.exec(pl.Binary, pl.Argv, env); err != nil {
 		return msg.IOError(msg.Text("io.run", nil), pl.Binary, err)
@@ -294,6 +299,11 @@ func Resolve(r Request) (Plan, error) {
 		}
 		if a == profile.AgentClaude && ws.Name != "" {
 			pl.SettingsFile = agent.SettingsFile(dirs, ws.Name)
+		}
+		if pl.Secret != nil && !r.Editor {
+			if e := agent.TokenProblem(acct, time.Now()); e != nil && e.Code == "auth.token_ended" {
+				pl.Warning = e
+			}
 		}
 		// Step 6: without a terminal, as in scripts, only the user's own settings load.
 		if a == profile.AgentClaude && !r.StdoutTTY && !r.Editor && !server {

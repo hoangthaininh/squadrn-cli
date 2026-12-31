@@ -43,23 +43,36 @@ What was tried on Claude Code 2.1.352, with fake tokens, throwaway folders and n
   a session does the same with its usual time limit, since Claude Code keeps the token from the commands it runs.
 - **Outside every workspace the shim adds nothing** (INV-1), also in a shell that took `sqd env` or in a session that
   went there. `sqd run claude --account <name>` gives the token anywhere.
-- **No token, no start.** `secret.unresolved`, exit 1. The login left in the folder is never used instead.
+- **No token, no start.** `auth.token_missing` when it is not there, `secret.unresolved` when it is there and cannot be
+  read, both exit 1: the one needs a new token, the other an unlocked store. The login left in the folder is never used instead.
 - **Commands that must work without it** get none: `setup-token`, `auth login`, `auth logout`, `update`, `upgrade`, `install`,
   `doctor`, `daemon stop`, `daemon status`, `--version` and `--help`. Otherwise nobody could make a new token, or stop the
   service that holds the old one, once that is gone.
-- **`sqd account login`** checks that the reference resolves, and prints how to make and store a token, and how to stop the
-  background service, which keeps the old one.
+- **`sqd account token <name>`** moves a `subscription` account to a token, and replaces a token, in one command. The
+  owner runs `claude setup-token` in another terminal. squadrn opens `pass insert` or `security add-generic-password` on the
+  user's terminal, and that program asks for the token: the value never goes through squadrn. Then squadrn shows and
+  makes the change to `auth`, `secret` and `secret_expires` in the profile, runs sync, and offers to stop the background
+  service, which keeps the old sign-in. Without a terminal, or with `--yes`, the token must be stored already and only the
+  profile changes. The edit follows ADR 0065: other lines stay as they are, the result is read back before it is
+  written, and a form squadrn does not know is `profile.not_editable`.
+- **`sqd account add`** for such an account takes the token the same way, or prints the steps when it cannot ask.
+  `sqd account login` only checks that the reference resolves.
 - **`sqd account show`, `account list --status` and doctor** say `OAuth token, not checked`; `state` in `--json` is `unknown`, or
   `signed_out` when the secret is not there, and `expires_at` comes from `secret_expires`. To find out whether another
   source would win, they run `claude auth status` with a placeholder in place of the token.
-- **doctor** also looks for the secret without opening it, warns 30 days before `secret_expires` (`auth.expiring`), and
-  warns with `auth.stored_login` about a login still in the folder.
+- **doctor** also looks for the secret without opening it, warns 30 days before `secret_expires`
+  (`auth.token_expiring`) and after it (`auth.token_ended`), and warns with `auth.stored_login` about a login still in the
+  folder. `sqd sync` and `sqd use` give the same warnings about the token, so nobody learns of it from a failed session.
+- **When it has ended,** Claude Code says "Please run /login" (Errors, "OAuth token revoked or expired"). That helps one
+  session: the next one gets the same dead token. So the shim warns as a session opens, and the status line, from 7 days
+  before the end, names `sqd account token`. The day is a note and may be wrong, so nothing is refused because of it.
 
 ## Consequences
 
 - One sign-in a year for each account. Accounts that need Remote Control or connectors stay on `subscription`.
 - **A token stored under the wrong account is not noticed.** The status names no email, so `identity` is not compared.
-  With accounts of several clients this is the main risk; `/status` in a session is the place to look.
+  With accounts of several clients this is the main risk. The docs say that `/status` shows that such a token is in use, not
+  whose it is, so the time to check is in the browser, before approving it.
 - Starting such an account runs a program, which the shim otherwise never does: its 10 ms budget does not hold for these
   accounts. With `pass`, how often a passphrase is asked is up to `gpg-agent`.
 - The token is in the environment of the `claude` process, where programs of the same user can read it, as they
@@ -71,6 +84,10 @@ What was tried on Claude Code 2.1.352, with fake tokens, throwaway folders and n
   and whether a background session reaches a model.
 
 ## Rejected
+
+- **squadrn running `claude setup-token` and storing what it prints.** The token would go through squadrn, which is what
+  ADR 0005 and the terms rule out.
+- **Refusing to start after `secret_expires`.** It is a day somebody typed.
 
 - **The token in `Env`.** `sqd env` and `sqd which --json` print what is in it (INV-6).
 - **Reading it in the launcher every time.** One background session may run the launcher three times in a row.

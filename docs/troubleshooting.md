@@ -1114,6 +1114,22 @@ as `acme = {dir = "…"}` under `[workspace]`. The file is as it was.
 
 **Check:** `sqd sync --dry-run`
 
+### `profile.not_editable`
+
+```text
+error: squadrn cannot change account.acme-2 in ~/.config/squadrn/profile/squadrn.toml
+  It is not written as a [account.acme-2] table with its keys below, and squadrn edits only that form.
+  Set auth, secret and secret_expires there yourself, then run sqd sync.
+```
+
+Exit code 1, from `sqd account token`. The account is written another way, such as `acme-2 = {agent = "claude"}` under
+`[account]`. The file is as it was, and a token you just stored stays in the store.
+
+**Fix:** open the file `sqd profile path` names, set the three keys (see [the profile](profile.md#a-token-that-lasts-a-year)),
+then run `sqd sync`.
+
+**Check:** `sqd sync --dry-run`
+
 ### `account.in_profile`
 
 ```text
@@ -1204,11 +1220,56 @@ warning: the sign-in of acme-claude ends on 2026-12-14
   Run: sqd account login acme-claude
 ```
 
-Exit code 3 (from `sqd doctor`). The sign-in ends within seven days, or the token of an
-`oauth-token` account within thirty, by the `secret_expires` you noted. For a token the
-command prints how to replace it.
+Exit code 3 (from `sqd doctor`). The sign-in ends within seven days.
 
 **Fix:** sign in again before that day.
+
+**Check:** `sqd doctor`
+
+### `auth.token_missing`
+
+```text
+error: acme-2 has no token at pass:claude/acme-2
+  An oauth-token account does not start without its token, and /login would not replace it.
+  Run: sqd account token acme-2
+```
+
+Exit code 1 when `claude` starts, and from `sqd account add`, `sqd account token` and `sqd account login`; `sqd doctor`
+reports it too, and `sqd sync` and `sqd use` warn. The account has `auth = "oauth-token"`, and there is nothing where its
+`secret` points on this machine. The secret store is not part of the profile: each machine needs the token.
+
+**Fix:** run `sqd account token <name>`. If the token is stored under another name, correct `secret` in the profile.
+
+**Check:** `sqd doctor`
+
+### `auth.token_expiring`
+
+```text
+warning: the token of acme-2 ends on 2027-12-31
+  After that day its sessions fail; /login helps only the session it runs in.
+  Run: sqd account token acme-2
+```
+
+Exit code 3 (from `sqd doctor`); `sqd sync` and `sqd use` warn too. The `secret_expires` you noted is less than
+thirty days away.
+
+**Fix:** run `sqd account token <name>` to store a new one.
+
+**Check:** `sqd doctor`
+
+### `auth.token_ended`
+
+```text
+warning: the token of acme-2 ended on 2027-12-31
+  Its sessions fail until it has a new one; /login helps only the session it runs in.
+  Run: sqd account token acme-2
+```
+
+Exit code 3 (from `sqd doctor`); `sqd sync`, `sqd use` and `claude` itself warn too, and the session starts all the same.
+Claude Code then says "Please run /login". That signs in one session; the next one gets the ended token again.
+
+**Fix:** run `sqd account token <name>`. If the token still works, correct `secret_expires` with
+`sqd account token <name> --expires <day>`.
 
 **Check:** `sqd doctor`
 
@@ -1276,7 +1337,7 @@ locked, or the backend program (`pass`, `security`, `op`) is missing or asked fo
 squadrn never prints the value.
 
 For an account with `auth = "oauth-token"`, `claude` itself stops with this error, since it has no other
-sign-in to use. In a background session there is nobody to type a passphrase, so a locked `pass` store fails
+sign-in to use. The token is there; a missing one is [`auth.token_missing`](#authtoken_missing). In a background session there is nobody to type a passphrase, so a locked `pass` store fails
 at once: open it in a terminal (`pass show <name> >/dev/null`), then try again.
 
 **Fix:** read the entry with the backend yourself (`pass show openai/acme-ci`,

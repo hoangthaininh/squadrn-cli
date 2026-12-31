@@ -66,6 +66,9 @@ func (a *app) runStatusline(now time.Time) {
 	}
 	p := a.printer()
 	parts := []string{msg.Text("statusline.line", map[string]string{"workspace": ws, "account": account})}
+	if part, ok := a.tokenPart(dirs, home, account, now); ok {
+		parts = append(parts, part)
+	}
 	if seen {
 		parts = append(parts, windowParts(reading, warn, now, p.Alert)...)
 		if stored, ok, err := ratelimit.NewStore(dirs.State).Load(account); err == nil && ok {
@@ -157,6 +160,31 @@ func (a *app) switchSuggestion(dirs xdg.Dirs, home, wsName, current string, now 
 		return "", false
 	}
 	return msg.Text("statusline.suggest", map[string]string{"account": spare.Account, "percent": percent(spare.Score)}), true
+}
+
+// tokenShownWithin is how long before its last day the status line names a token; doctor and
+// sqd use start earlier.
+const tokenShownWithin = 7 * 24 * time.Hour
+
+// tokenPart is the status line part about the token of the session's account once it ended or
+// ends within days: Claude Code itself then says to run /login, which helps only that one
+// session (ADR 0078).
+func (a *app) tokenPart(dirs xdg.Dirs, home, account string, now time.Time) (string, bool) {
+	m, err := workspace.Load(dirs, home, a.getenv, Version())
+	if err != nil {
+		return "", false
+	}
+	acct := m.Profile.Accounts[account]
+	e := agent.TokenProblem(acct, now)
+	switch {
+	case e == nil:
+		return "", false
+	case e.Code == "auth.token_ended":
+		return a.printer().Alert(msg.Text("statusline.token_ended", map[string]string{"account": account})), true
+	case acct.TokenEnd().Sub(now) >= tokenShownWithin:
+		return "", false
+	}
+	return a.printer().Alert(msg.Text("statusline.token_ends", map[string]string{"account": account, "date": acct.SecretExpires})), true
 }
 
 // percent shows a used percentage as a whole number, rounded down so a window shows 100%

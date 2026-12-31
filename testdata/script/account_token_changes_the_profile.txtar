@@ -1,0 +1,101 @@
+# sqd account token without a terminal: the token is in the store already, and the account's
+# keys change in the profile, every other line staying as it was (ADR 0078).
+fresh
+cp profile.toml $HOME/.config/squadrn/profile/squadrn.toml
+env NO_COLOR=1
+exec sqd sync --yes
+
+# No token there: the steps, and nothing changes.
+! exec sqd account token acme-2 --secret pass:claude/acme-2 --yes
+stdout '^  1\. claude setup-token$'
+stdout '^  2\. pass insert -f claude/acme-2$'
+stdout '^  3\. sqd account token acme-2$'
+stderr '^error: acme-2 has no token at pass:claude/acme-2$'
+cmp $HOME/.config/squadrn/profile/squadrn.toml profile.toml
+
+# A dry run shows the change and asks for no token.
+exec sqd account token acme-2 --secret pass:claude/acme-2 --expires 2099-12-31 --dry-run
+stdout '^  - auth  = "subscription"'
+stdout '^  \+ auth  = "oauth-token"'
+stdout '^  \+ secret   = "pass:claude/acme-2"$'
+cmp $HOME/.config/squadrn/profile/squadrn.toml profile.toml
+
+env TOKEN_ACME=sk-ant-oat01-SENTINEL
+exec sqd account token acme-2 --secret env:TOKEN_ACME --expires 2099-12-31 --yes
+stdout '^Next: sqd sync$'
+! stdout SENTINEL
+cmp $HOME/.config/squadrn/profile/squadrn.toml want.toml
+exec sqd sync --yes
+
+# Once more: nothing to change. A new day changes only that.
+exec sqd account token acme-2 --yes --json
+stdout '"edited": false'
+exec sqd account token acme-2 --expires 2100-06-30 --yes --json
+stdout '"edited": true'
+stdout '\+ secret_expires = \\"2100-06-30\\"'
+! stdout SENTINEL
+grep '^secret_expires = "2100-06-30"$' $HOME/.config/squadrn/profile/squadrn.toml
+
+# Accounts that sign in otherwise, and what is no reference.
+! exec sqd account token acme-codex
+stderr '^error: --auth oauth-token is only for Claude accounts$'
+! exec sqd account token ci
+stderr '^error: account "ci" signs in with api-key$'
+! exec sqd account token acme-2 --secret op://Dev/Claude/token
+stderr 'cannot hold a token that claude starts with$'
+! exec sqd account token acme-2 --expires soon
+stderr '^error: "soon" is not a day$'
+! exec sqd account token nobody
+stderr '^error: unknown account "nobody"$'
+! exec grep -rl SENTINEL $HOME
+
+-- profile.toml --
+schema = 1
+
+# The spare one.
+[account.acme-2]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"   # signed in by hand
+identity = "dev@acme.com"
+
+[account.acme-codex]
+agent = "codex"
+auth  = "subscription"
+[account.ci]
+agent = "claude"
+auth = "api-key"
+secret = "env:CI_KEY"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "acme-2"
+-- want.toml --
+schema = 1
+
+# The spare one.
+[account.acme-2]
+agent = "claude"
+plan  = "max"
+auth  = "oauth-token"   # signed in by hand
+identity = "dev@acme.com"
+secret   = "env:TOKEN_ACME"
+secret_expires = "2099-12-31"
+
+[account.acme-codex]
+agent = "codex"
+auth  = "subscription"
+[account.ci]
+agent = "claude"
+auth = "api-key"
+secret = "env:CI_KEY"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "acme-2"

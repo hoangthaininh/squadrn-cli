@@ -126,7 +126,7 @@ func warnSignIn(p *ui.Printer, acct profile.Account, s signIn, personal bool) {
 		return
 	}
 	if s.noSecret {
-		p.Warn(unresolved(acct.Secret))
+		p.Warn(agent.TokenMissing(acct.Name, acct.Secret))
 		return
 	}
 	e := agent.SignInProblem(acct, s.AuthStatus)

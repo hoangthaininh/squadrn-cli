@@ -70,7 +70,7 @@ func (c *Claude) StartSecret(a profile.Account) (agent.StartSecret, bool) {
 	if a.Auth != profile.AuthOAuthToken || a.Secret == "" {
 		return agent.StartSecret{}, false
 	}
-	return agent.StartSecret{Var: tokenVar, Ref: a.Secret}, true
+	return agent.StartSecret{Account: a.Name, Var: tokenVar, Ref: a.Secret}, true
 }
 
 // LaunchArgs loads the workspace layer of settings for a session, and the user's own MCP

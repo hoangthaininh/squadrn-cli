@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -83,7 +82,9 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 		var secretErr *secret.Error
 		if errors.As(err, &secretErr) {
 			if acct.Auth == profile.AuthOAuthToken {
-				a.tokenSteps(acct)
+				if there, err := secret.Present(cmd.Context(), acct.Secret, a.getenv, m.Host.Home); err == nil && !there {
+					return agent.TokenMissing(name, acct.Secret)
+				}
 			}
 			return unresolved(acct.Secret)
 		}
@@ -103,7 +104,7 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 	case acct.Auth == profile.AuthOAuthToken:
 		// Nothing to sign in: the token comes from claude setup-token, which only its owner runs.
 		p.Line(msg.Text("login.token_resolves", map[string]string{"account": name, "ref": string(acct.Secret)}))
-		a.tokenSteps(acct)
+		p.Line(msg.Text("login.token_renew", map[string]string{"account": name}))
 		return nil
 	}
 	st, err := ad.Status(cmd.Context(), acct)
@@ -115,27 +116,6 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 	}
 	p.Line(msg.Text("login.done", map[string]string{"account": name, "method": agent.SignInName(acct.Agent, st)}))
 	return nil
-}
-
-// tokenSteps says how the owner of acct makes a token and stores it where the profile points.
-// squadrn runs none of it (ADR 0078). The last step ends the background service, which keeps
-// the token it was started with.
-func (a *app) tokenSteps(acct profile.Account) {
-	_, loc, _ := strings.Cut(string(acct.Secret), ":")
-	var store string
-	switch acct.Secret.Backend() {
-	case secret.BackendPass:
-		store = msg.Text("login.store.pass", map[string]string{"name": shellWord(loc)})
-	case secret.BackendKeychain:
-		service, item, _ := strings.Cut(loc, "/")
-		store = msg.Text("login.store.keychain", map[string]string{"service": shellWord(service), "name": shellWord(item)})
-	case secret.BackendEnv:
-		store = msg.Text("login.store.env", map[string]string{"name": loc})
-	}
-	p := a.printer()
-	p.Line(msg.Text("login.token_new", map[string]string{"account": acct.Name}))
-	p.Line(msg.Text("login.token_lasts", nil))
-	p.NextSteps([]string{msg.Text("login.token_make", nil), store, msg.Text("login.token_restart", map[string]string{"account": acct.Name})})
 }
 
 // runAccountLogout runs the agent's official sign-out in the account's folder.

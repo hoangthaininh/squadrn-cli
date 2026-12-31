@@ -43,7 +43,7 @@ func (pr process) launch(args []string) error {
 	}
 	env := pr.Environ
 	if s := missingSecret(m, pr.Getenv, args[1:]); s != nil {
-		if env, err = withSecret(env, *s, secret.ForUnattended); err != nil {
+		if env, err = withSecret(env, *s, pr.Getenv, secret.ForUnattended); err != nil {
 			return err
 		}
 	}

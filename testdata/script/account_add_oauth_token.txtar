@@ -15,7 +15,12 @@ stderr '^error: "soon" is not a day$'
 ! exec sqd account add claude acme-2 --expires 2027-12-31 --yes
 stderr '^error: --expires is only for oauth-token accounts, not subscription$'
 ! exec sqd account add claude acme-2 --auth oauth-token --secret env:NOT_THERE --yes
-stderr '^error: secret env:NOT_THERE could not be resolved$'
+stdout '^  1\. claude setup-token$'
+stderr '^error: acme-2 has no token at env:NOT_THERE$'
+stderr '^  Run: sqd account add claude acme-2 --auth oauth-token --secret env:NOT_THERE$'
+! exec sqd account add claude acme-2 --auth oauth-token --secret pass:claude/acme-2 --plan max --yes
+stdout '^  2\. pass insert -f claude/acme-2$'
+stderr '^  Run: sqd account add claude acme-2 --auth oauth-token --secret pass:claude/acme-2 --plan max$'
 ! grep 'acme-2' $HOME/.config/squadrn/profile/squadrn.toml
 
 exec sqd account add claude acme-2 --auth oauth-token --secret env:TOKEN_ACME --expires 2027-12-31 --dry-run

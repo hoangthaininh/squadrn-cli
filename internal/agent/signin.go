@@ -2,9 +2,11 @@ package agent
 
 import (
 	"strings"
+	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/secret"
 )
 
 // SignInProblem compares how a is signed in with the profile, as account login does after
@@ -80,4 +82,29 @@ func MethodName(a profile.Agent, m profile.Auth) string {
 		}
 	}
 	return msg.Text("doctor.method.other", nil)
+}
+
+// tokenExpiringWithin is how long before its last day a token is worth a warning.
+const tokenExpiringWithin = 30 * 24 * time.Hour
+
+// TokenProblem is what the day its owner noted says about the token of an oauth-token account
+// at now: that it ended, that it ends soon, or nil. Nothing else tells when a token ends
+// (ADR 0078).
+func TokenProblem(a profile.Account, now time.Time) *msg.Error {
+	end := a.TokenEnd()
+	if a.Auth != profile.AuthOAuthToken || end.IsZero() {
+		return nil
+	}
+	switch {
+	case !now.Before(end.AddDate(0, 0, 1)):
+		return msg.New("auth.token_ended", map[string]string{"account": a.Name, "date": a.SecretExpires})
+	case end.Sub(now) < tokenExpiringWithin:
+		return msg.New("auth.token_expiring", map[string]string{"account": a.Name, "date": a.SecretExpires})
+	}
+	return nil
+}
+
+// TokenMissing is the error for an account whose token is not where the profile says.
+func TokenMissing(account string, ref secret.Ref) *msg.Error {
+	return msg.New("auth.token_missing", map[string]string{"account": account, "ref": string(ref), "command": "sqd account token " + account})
 }

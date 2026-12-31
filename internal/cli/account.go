@@ -31,7 +31,7 @@ func (a *app) newAccountCmd() *cobra.Command {
 		},
 	}
 	cmd.AddCommand(a.newAccountListCmd(), a.newAccountShowCmd(), a.newAccountAddCmd(),
-		a.newAccountLoginCmd(), a.newAccountLogoutCmd(), a.newAccountRemoveCmd(), a.newAccountPurgeCmd())
+		a.newAccountLoginCmd(), a.newAccountTokenCmd(), a.newAccountLogoutCmd(), a.newAccountRemoveCmd(), a.newAccountPurgeCmd())
 	return cmd
 }
 
@@ -253,12 +253,13 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 	}
 	p := a.printer()
 	if acct.Auth.NeedsSecret() {
-		done := p.Progress(msg.Text("secret.progress", map[string]string{"ref": string(acct.Secret)}))
-		v, err := resolve(cmd.Context(), acct.Secret)
-		v.Wipe()
-		done()
-		if err != nil {
-			return unresolved(acct.Secret)
+		if acct.Auth == profile.AuthOAuthToken {
+			if err := a.newAccountToken(cmd.Context(), m, acct, o); err != nil {
+				return err
+			}
+		}
+		if err := a.checkResolves(cmd.Context(), acct.Secret); err != nil {
+			return err
 		}
 	}
 	path, err := a.profilePath()
@@ -336,6 +337,29 @@ func accountFromFlags(cmd *cobra.Command, ag profile.Agent, name string, o accou
 	return acct, nil
 }
 
+// newAccountToken makes sure an oauth-token account to add has its token: on a terminal the
+// user stores it now, else the steps are printed and nothing is added.
+func (a *app) newAccountToken(ctx context.Context, m workspace.Machine, acct profile.Account, o accountAddOptions) error {
+	there, err := secret.Present(ctx, acct.Secret, a.getenv, m.Host.Home)
+	if err != nil || there {
+		return nil // checkResolves tells what is wrong
+	}
+	if a.printer().Interactive() && !a.yes && !o.dryRun && acct.Secret.Backend() != secret.BackendEnv {
+		return a.storeToken(ctx, acct)
+	}
+	again := "sqd account add claude " + acct.Name + " --auth " + o.auth + " --secret " + shellWord(o.secret)
+	if o.plan != "" {
+		again += " --plan " + o.plan
+	}
+	if o.secretExpires != "" {
+		again += " --expires " + o.secretExpires
+	}
+	a.tokenSteps(acct, again)
+	e := agent.TokenMissing(acct.Name, acct.Secret)
+	e.Args["command"] = again
+	return e
+}
+
 // consoleAccount is another Claude account that signs in to the Claude Console without an
 // API key, when acct is one too: Claude Code keeps that sign-in outside the configuration
 // folder, so two of them cannot be kept apart (Authentication docs).
@@ -401,8 +425,9 @@ func tomlString(s string) string {
 type appendJob struct {
 	kind, name, path, table string // kind: "account" or "workspace"
 	dryRun                  bool
-	asked                   bool // the user agreed already, in init's guide
-	removes                 bool // table is what account remove or workspace remove takes out
+	asked                   bool     // the user agreed already, in init's guide
+	removes                 bool     // table is what account remove or workspace remove takes out
+	diff                    []string // the lines account token changes, in place of table
 }
 
 // appendResult prints the JSON result of an append or a removal: what it would change on a
@@ -412,10 +437,16 @@ func (a *app) appendResult(job appendJob, appended, committed bool, next []strin
 	if job.removes {
 		did = "removed"
 	}
-	return a.printer().JSON(a.command, map[string]any{
+	data := map[string]any{
 		job.kind: job.name, "profile": job.path, "table": job.table,
 		did: appended, "committed": committed, "dry_run": job.dryRun, "next": nonNil(next),
-	}, nil)
+	}
+	if job.diff != nil {
+		delete(data, "table")
+		delete(data, did)
+		data["diff"], data["edited"] = job.diff, appended
+	}
+	return a.printer().JSON(a.command, data, nil)
 }
 
 // editProfile runs write, which changes squadrn.toml, under the state lock: the check that the

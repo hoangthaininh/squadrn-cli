@@ -12,15 +12,17 @@ import (
 
 // syncNext ends a sync that left the machine in line with the profile with what to run
 // next: sqd account login for each account the synced workspaces use that is not signed in,
-// else sqd doctor. Each installed agent is asked how its accounts are signed in, in parallel
+// sqd account token for each whose token is not there or ended, else sqd doctor. Each installed agent is asked how its accounts are signed in, in parallel
 // and with the doctor's deadline; an account whose answer cannot be read is not listed. JSON
 // and quiet modes print no hint, so they ask nothing.
 func (a *app) syncNext(ctx context.Context, m workspace.Machine, only string, installs map[string]agent.Install, signedOutTo *[]string) {
 	if a.json || a.quiet {
 		return
 	}
+	inUse := accountsInUse(m.Profile, only)
+	needToken := a.warnTokens(ctx, m, inUse)
 	var names []string
-	for _, name := range accountsInUse(m.Profile, only) {
+	for _, name := range inUse {
 		acct := m.Profile.Accounts[name]
 		if _, ok := installs[string(acct.Agent)]; ok && signsIn(acct) {
 			names = append(names, name)
@@ -40,6 +42,9 @@ func (a *app) syncNext(ctx context.Context, m workspace.Machine, only string, in
 	if signedOutTo != nil {
 		*signedOutTo = out
 		return
+	}
+	for _, name := range needToken {
+		next = append(next, "sqd account token "+name)
 	}
 	if len(next) == 0 {
 		next = []string{"sqd doctor"}

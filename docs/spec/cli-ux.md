@@ -206,6 +206,7 @@ Mọi khóa JSON dùng snake\_case, thống nhất với khóa TOML.
 | `init`, `self uninstall` | Cùng khóa với `sync` (`changes`, `applied`, `kept`, `dry_run`); `init` thêm `next`: mảng lệnh nên chạy tiếp. Kế hoạch của `init` liệt kê thư mục, hồ sơ (clone hay mẫu), shim và file khởi động shell mà nó đề nghị sửa; dòng người dùng từ chối thì không được thêm (ADR-0042) |
 | `account add`, `workspace add` | `account` hoặc `workspace` (tên), `profile` (đường dẫn `squadrn.toml`), `table` (bảng TOML nối vào), `appended`, `committed`, `dry_run`, `next` (ADR-0042) |
 | `account purge` | `account`, `folders`: mảng thư mục tìm thấy, `deleted`, `dry_run` (ADR-0042) |
+| `account token` | `account`, `profile`, `diff` (các dòng bớt và thêm), `edited`, `committed`, `dry_run`, `next` (ADR-0078) |
 | `account remove`, `workspace remove` | `account` hay `workspace`, `profile`, `table` (các dòng xóa), `removed`, `committed`, `dry_run`, `next` (ADR-0065) |
 | `ide vscode install`, `ide vscode uninstall` | `files`: mảng file settings sửa (hay sẽ sửa với `--dry-run`), `applied`, `dry_run` (ADR-0042) |
 | `profile pull` | `commit` (commit đích, `null` khi không có), `commits`: mảng commit đem ra duyệt, `approved`, `dry_run`; `--dry-run` vẫn fetch, chỉ dời ref của remote, không duyệt và không dời nhánh (ADR-0042) |

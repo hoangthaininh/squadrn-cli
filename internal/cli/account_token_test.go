@@ -1,0 +1,115 @@
+package cli
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
+)
+
+// fakeService is fakeAgents with a background service that runs until it is stopped.
+const fakeService = `#!/bin/sh
+root=$(dirname "$(dirname "$0")")
+case "$1 $2" in
+"--version ") echo "2.1.346 (Claude Code)" ;;
+"auth status") echo '{"loggedIn": true, "authMethod": "claude.ai"}' ;;
+"daemon status") [ ! -e "$root/stopped" ] ;;
+"daemon stop") echo "$CLAUDE_CONFIG_DIR" > "$root/stopped" ;;
+esac
+`
+
+// fakeStore is a pass that takes the value from the terminal, as pass insert does.
+const fakeStore = `#!/bin/sh
+case "$1" in
+insert) value=$NEW_TOKEN; [ -n "$value" ] || read -r value; f="$HOME/.password-store/$3.gpg"; mkdir -p "$(dirname "$f")"; echo "$value" > "$f" ;;
+show) cat "$HOME/.password-store/$2.gpg" ;;
+esac
+`
+
+func tokenMachine(t *testing.T) map[string]string {
+	t.Helper()
+	env := newMachine(t, filepath.Join(t.TempDir(), "acme"))
+	bin := strings.Split(env["PATH"], ":")[0]
+	for name, body := range map[string]string{"claude": fakeService, "pass": fakeStore} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o700); err != nil { //nolint:gosec // a test stand-in
+			t.Fatal(err)
+		}
+	}
+	// The store's program runs in this process's environment, not in the map.
+	t.Setenv("HOME", env["HOME"])
+	t.Setenv("PATH", env["PATH"])
+	folder := filepath.Join(env["HOME"], ".config", "squadrn", "profile")
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cwd, _ := os.Getwd()
+	doc := "schema = 1\n[account.acme]\nagent = \"claude\"\nauth  = \"subscription\"\n[workspace.acme]\ndir = \"" + cwd + "\"\nclaude = \"acme\"\n"
+	if err := os.WriteFile(filepath.Join(folder, "squadrn.toml"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return env
+}
+
+// On a terminal one command does it all: the store's program takes the token, the profile
+// changes, sync applies it, and the service with the old sign-in ends. The token shows nowhere.
+func TestAccountToken_Guided(t *testing.T) {
+	env := tokenMachine(t)
+	secretFlag := "--secret=pass:claude/acme" // the default on Linux
+	out, errOut := onTerminal(t, env, []string{"tok-SENTINEL-1", "", "y", "y", "y"}, "account", "token", "acme", secretFlag)
+	year := time.Now().AddDate(1, 0, 0).Format(time.DateOnly)
+	for _, want := range []string{
+		"run claude setup-token", "signed in as the owner of acme:", "+ auth  = \"oauth-token\"", "+ secret_expires = \"" + year + "\"",
+		"acme signs in with the token at pass:claude/acme.", "1. sqd run claude --account acme", "2. sqd account logout acme",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout lacks %q:\n%s\nstderr:\n%s", want, out, errOut)
+		}
+	}
+	if strings.Contains(out+errOut, "SENTINEL") {
+		t.Error("the token was printed")
+	}
+	stopped, err := os.ReadFile(filepath.Join(filepath.Dir(env["HOME"]), "stopped"))
+	if err != nil || !strings.HasSuffix(strings.TrimSpace(string(stopped)), "accounts/claude/acme") {
+		t.Errorf("daemon stop ran for %q, %v", stopped, err)
+	}
+
+	// The renewal's change is the only one, and it was agreed to: sync does not ask about it again.
+	// It is the same command, a new token, the profile changed only when its day does.
+	// The answers are a file here, which squadrn reads ahead, so pass gets this one otherwise.
+	t.Setenv("NEW_TOKEN", "tok-SENTINEL-2")
+	out, errOut = onTerminal(t, env, []string{"", "2099-01-31", ""}, "account", "token", "acme")
+	if !strings.Contains(errOut, "There is a token at pass:claude/acme already.") || !strings.Contains(out, "+ secret_expires = \"2099-01-31\"") {
+		t.Errorf("renewal:\n%s\n%s", out, errOut)
+	}
+	if strings.Contains(out, "Changes to approve") {
+		t.Errorf("sync asked about the same change again:\n%s", out)
+	}
+	if strings.Contains(out, "account logout") {
+		t.Errorf("renewal names a login to sign out:\n%s", out)
+	}
+	if stored, _ := os.ReadFile(filepath.Join(env["HOME"], ".password-store", "claude", "acme.gpg")); string(stored) != "tok-SENTINEL-2\n" {
+		t.Errorf("the store holds %q", stored)
+	}
+}
+
+// Without pass there is nothing to store the token with, and the profile stays.
+func TestAccountToken_NeedsTheStore(t *testing.T) {
+	env := tokenMachine(t)
+	bin := strings.Split(env["PATH"], ":")[0]
+	if err := os.Remove(filepath.Join(bin, "pass")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin) // the machine may have a real pass
+	a := &app{stdin: tempFile(t, "in"), stdout: tempFile(t, "out"), stderr: tempFile(t, "err"), getenv: func(k string) string { return env[k] },
+		color: "never", isTerminal: func(*os.File) bool { return true }}
+	cmd := a.newRootCmd()
+	cmd.SetArgs([]string{"account", "token", "acme", "--secret=pass:claude/acme"})
+	var e *msg.Error
+	if err := cmd.Execute(); !errors.As(err, &e) || e.Code != "dependency.missing" {
+		t.Errorf("err = %v, want dependency.missing", err)
+	}
+}

@@ -2,6 +2,7 @@ package shim
 
 import (
 	"context"
+	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/compat"
@@ -9,6 +10,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
 // An account that signs in with a token gets it here and nowhere else (ADR 0078): a Plan, and
@@ -47,9 +49,12 @@ func missingSecret(m workspace.Machine, getenv func(string) string, args []strin
 	return s
 }
 
+// presentTimeout bounds the question whether a secret that did not resolve is there at all.
+const presentTimeout = 500 * time.Millisecond
+
 // withSecret returns environ with s set to its value, read through the resolver find returns.
 // Without a value the agent must not start: it would use a login left in the account's folder.
-func withSecret(environ []string, s agent.StartSecret, find func(secret.Ref) (secret.Resolver, error)) ([]string, error) {
+func withSecret(environ []string, s agent.StartSecret, getenv func(string) string, find func(secret.Ref) (secret.Resolver, error)) ([]string, error) {
 	unresolved := msg.New("secret.unresolved", map[string]string{"ref": string(s.Ref), "backend": s.Ref.Backend()})
 	r, err := find(s.Ref)
 	if err != nil {
@@ -57,6 +62,14 @@ func withSecret(environ []string, s agent.StartSecret, find func(secret.Ref) (se
 	}
 	v, err := r.Resolve(context.Background(), s.Ref)
 	if err != nil {
+		// Not there and locked are fixed in different ways, so they are told apart.
+		ctx, cancel := context.WithTimeout(context.Background(), presentTimeout)
+		defer cancel()
+		if home, err := xdg.Home(getenv); err == nil {
+			if there, err := secret.Present(ctx, s.Ref, getenv, home); err == nil && !there {
+				return nil, agent.TokenMissing(s.Account, s.Ref)
+			}
+		}
 		return nil, unresolved
 	}
 	defer v.Wipe()

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -70,7 +71,7 @@ func (a *app) newUseCmd() *cobra.Command {
 			if len(args) == 1 {
 				return a.runUseSwitch(cmd, args[0], o)
 			}
-			return a.runUse(o)
+			return a.runUse(cmd.Context(), o)
 		},
 		ValidArgsFunction: a.completeUse,
 	}
@@ -113,7 +114,7 @@ func useAgents(o useOptions) []profile.Agent {
 
 // runUse lists the pools of the current folder's workspace, or with --reset goes back to the
 // defaults.
-func (a *app) runUse(o useOptions) error {
+func (a *app) runUse(ctx context.Context, o useOptions) error {
 	m, ws, err := a.here()
 	if err != nil {
 		return err
@@ -168,6 +169,7 @@ func (a *app) runUse(o useOptions) error {
 		if inUse, ok := m.Account(ws, ag); ok {
 			a.warnInSession(m, ws, ag, inUse.Name)
 		}
+		a.warnTokens(ctx, m, ws.Pool(ag))
 	}
 	return nil
 }
@@ -360,6 +362,7 @@ func (a *app) switchTo(cmd *cobra.Command, m workspace.Machine, ws profile.Works
 	if !o.resume {
 		a.warnInSession(m, ws, ag, name)
 	}
+	a.warnTokens(cmd.Context(), m, []string{name})
 	if limit, ok := limitCell(reading, now); ok {
 		p.WarnLine(msg.Text("use.limited", map[string]string{"account": name, "limit": limit}))
 	}
