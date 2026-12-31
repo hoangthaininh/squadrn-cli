@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,11 +24,11 @@ import (
 const defaultAccountName = "personal"
 
 // initGuide takes a person on a terminal from a fresh profile to a first session (ADR
-// 0044): a Claude account when the profile has none, the current folder as a workspace,
-// sync, then the sign-ins sync found missing. Each step is a question with the usual
-// command behind it, so the guide never does what a command would not; answering no ends
-// it with the next steps that remain. next is what init would print without the guide.
-func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string) error { //nolint:gocyclo // one question after the other
+// 0044): an account of the first agent in installed when the profile has none, the current
+// folder as a workspace, sync, then the sign-ins sync found missing. Each step is a question
+// with the usual command behind it, so the guide never does what a command would not; answering
+// no ends it with the next steps that remain. next is what init would print without the guide.
+func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, installed []profile.Agent, next []string) error { //nolint:gocyclo // one question after the other
 	// A push of a seeded profile stays the user's to run, whatever the guide does after it.
 	for _, s := range next {
 		if strings.HasPrefix(s, "git -C ") {
@@ -56,14 +57,15 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 	}
 	var adopt *string // the account that becomes the user's own ~/.claude (ADR 0079)
 	adopts, offered := false, false
-	if len(prof.Accounts) == 0 {
+	if len(prof.Accounts) == 0 { // then an agent is installed: init stops before the guide without one
+		ag := installed[0]
 		ok, err := a.offerAdopt(cmd.Context(), profile.Account{Name: defaultAccountName, Agent: profile.AgentClaude, Auth: profile.AuthSubscription}, msg.Text("guide.adopt", nil), true)
 		if err != nil {
 			return err
 		}
 		adopts, offered = ok, true
 		if !adopts {
-			ok, err := p.Confirm(msg.Text("guide.add_account", nil), true)
+			ok, err := p.Confirm(msg.Text("guide.add_account", map[string]string{"agent": textsOf(ag).Short}), true)
 			if err != nil || !ok {
 				return orStop(err, stop, next)
 			}
@@ -76,14 +78,14 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 			adopt = &name
 		}
 		own := false
-		if home, err := xdg.Home(a.getenv); err == nil && !adopts {
+		if home, err := xdg.Home(a.getenv); err == nil && !adopts && ag == profile.AgentClaude {
 			if parts := claude.OwnSetup(home); len(parts) > 0 {
 				if own, err = p.Confirm(msg.Text("guide.own_setup", map[string]string{"parts": strings.Join(parts, ", ")}), false); err != nil {
 					return err
 				}
 			}
 		}
-		if err := a.runAccountAdd(sub("account add"), profile.AgentClaude, name,
+		if err := a.runAccountAdd(sub("account add"), ag, name,
 			accountAddOptions{guided: true, ownSetup: own, adopt: adopts}); err != nil {
 			return err
 		}
@@ -101,8 +103,8 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 			adopt = &acct.Name
 		}
 	}
-	if dir, name, acct, ok := a.guideWorkspace(m.Profile); ok {
-		ok, err := p.Confirm(msg.Text("guide.add_workspace", map[string]string{"dir": p.Path(dir), "account": acct}), true)
+	if dir, name, acct, ok := a.guideWorkspace(m.Profile, installed); ok {
+		ok, err := p.Confirm(msg.Text("guide.add_workspace", map[string]string{"dir": p.Path(dir), "account": acct.Name}), true)
 		if err != nil {
 			return err
 		}
@@ -110,7 +112,7 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 			if name, err = a.askWorkspaceName(m.Profile, name); err != nil {
 				return err
 			}
-			o := workspaceAddOptions{dir: dir, accounts: map[profile.Agent]string{profile.AgentClaude: acct}, guided: true}
+			o := workspaceAddOptions{dir: dir, accounts: map[profile.Agent]string{acct.Agent: acct.Name}, guided: true}
 			if adopts { // what this Claude Code did so far, with less around it (ADR 0080)
 				o.safety = profile.SafetyBasic
 			}
@@ -141,7 +143,7 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 			return err
 		}
 	}
-	return stop([]string{a.firstSession(m.Profile)})
+	return stop([]string{a.firstSession(m.Profile, installed)})
 }
 
 // offerAdopt asks whether acct should be the user's own ~/.claude, when this machine has a Claude
@@ -230,26 +232,34 @@ func (a *app) askWorkspaceName(prof *profile.Profile, suggested string) (string,
 }
 
 // guideWorkspace is the workspace the guide offers: the current folder, named after it,
-// for the profile's only Claude account. It offers none from the home folder or the
-// filesystem root, which hold far more than one project, from a folder a workspace has
-// already, or when the account to use would be a choice.
-func (a *app) guideWorkspace(prof *profile.Profile) (dir, name, account string, ok bool) {
-	accounts := accountNames(prof, profile.AgentClaude)
+// for the only account of the first installed agent the profile has one for. It offers none from
+// the home folder or the filesystem root, which hold far more than one project, from a folder a
+// workspace has already, or when the account to use would be a choice.
+func (a *app) guideWorkspace(prof *profile.Profile, installed []profile.Agent) (dir, name string, account profile.Account, ok bool) {
+	if len(installed) == 0 { // a cloned profile, set up before its agents
+		installed = profile.Agents()
+	}
+	var accounts []string
+	for _, ag := range installed {
+		if accounts = accountNames(prof, ag); len(accounts) > 0 {
+			break
+		}
+	}
 	if len(accounts) != 1 {
-		return "", "", "", false
+		return "", "", account, false
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		return "", "", "", false
+		return "", "", account, false
 	}
 	home, _ := xdg.Home(a.getenv)
 	if cwd == home || filepath.Dir(cwd) == cwd {
-		return "", "", "", false
+		return "", "", account, false
 	}
 	if _, in := prof.WorkspaceFor(cwd); in {
-		return "", "", "", false
+		return "", "", account, false
 	}
-	return cwd, folderName(filepath.Base(cwd)), accounts[0], true
+	return cwd, folderName(filepath.Base(cwd)), prof.Accounts[accounts[0]], true
 }
 
 var notNameChars = regexp.MustCompile(`[^a-z0-9]+`)
@@ -265,20 +275,33 @@ func folderName(base string) string {
 	return name
 }
 
-// firstSession is the command that opens the first session: claude here when the current
-// folder is in a workspace, else in the folder of the first workspace.
-func (a *app) firstSession(prof *profile.Profile) string {
-	if cwd, err := os.Getwd(); err == nil {
-		if _, in := prof.WorkspaceFor(cwd); in {
-			return "claude"
-		}
-	}
-	names := slices.Sorted(func(yield func(string) bool) {
-		for name := range prof.Workspaces {
-			if !yield(name) {
-				return
+// firstSession is the command that opens the first session, with an installed agent of the
+// workspace: here when the current folder is in one, else in the folder of the first workspace.
+// Without such an agent it is how to install one.
+func (a *app) firstSession(prof *profile.Profile, installed []profile.Agent) string {
+	command := func(ws profile.Workspace) (string, bool) {
+		for _, ag := range installed {
+			if ws.Default(ag) != "" {
+				return string(ag), true
 			}
 		}
-	})
-	return "cd " + shellWord(a.printer().Path(prof.Workspaces[names[0]].Dir)) + " && claude"
+		for _, ag := range profile.Agents() {
+			if ws.Default(ag) != "" {
+				return installStep(string(ag)), false
+			}
+		}
+		return "sqd doctor", false // no workspace is without an agent
+	}
+	if cwd, err := os.Getwd(); err == nil {
+		if ws, in := prof.WorkspaceFor(cwd); in {
+			step, _ := command(ws)
+			return step
+		}
+	}
+	first := prof.Workspaces[slices.Min(slices.Collect(maps.Keys(prof.Workspaces)))]
+	step, session := command(first)
+	if !session {
+		return step
+	}
+	return "cd " + shellWord(a.printer().Path(first.Dir)) + " && " + step
 }

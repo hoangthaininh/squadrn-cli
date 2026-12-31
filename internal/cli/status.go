@@ -53,7 +53,7 @@ func (a *app) runStatus(cmd *cobra.Command) error {
 	switch {
 	case next != "":
 	case len(m.Profile.Accounts) == 0:
-		next = "sqd account add claude <name>"
+		next = a.firstAccount(m.Dirs)
 	case !inside:
 		next = "sqd workspace add <name>"
 	case len(runs) > 0:

@@ -391,7 +391,7 @@ func (a *app) newRootCmd() *cobra.Command {
 		return flagError(cmd, err)
 	})
 	root.AddCommand(a.newVersionCmd(), a.newDoctorCmd(), a.newSyncCmd(), a.newEnvCmd(), a.newRunCmd(), a.newUseCmd(), a.newWhichCmd(), a.newStatuslineCmd(),
-		a.newInitCmd(), a.newProfileCmd(), a.newWorkspaceCmd(), a.newAccountCmd(), a.newIDECmd(), a.newSecretCmd(), a.newSelfCmd(), a.newInternalCmd(),
+		a.newInitCmd(), a.newProfileCmd(), a.newWorkspaceCmd(), a.newAgentCmd(), a.newAccountCmd(), a.newIDECmd(), a.newSecretCmd(), a.newSelfCmd(), a.newInternalCmd(),
 		a.newCompletionCmd())
 	root.AddCommand(a.newUsageCmd(), a.newPsCmd())
 	// Every level suggests the same way: "account lst" finds list as "lst" finds nothing else.
@@ -435,7 +435,7 @@ var commandGroups = []struct {
 	names     []string
 }{
 	{"daily", msg.Text("help.group.daily", nil), []string{"run", "use", "which", "doctor", "usage", "ps"}},
-	{"setup", msg.Text("help.group.setup", nil), []string{"init", "sync", "profile", "account", "workspace", "ide", "secret"}},
+	{"setup", msg.Text("help.group.setup", nil), []string{"init", "sync", "profile", "agent", "account", "workspace", "ide", "secret"}},
 	{"other", msg.Text("help.group.other", nil), []string{"env", "completion", "version", "self", "help"}},
 }
 

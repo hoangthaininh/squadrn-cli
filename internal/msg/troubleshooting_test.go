@@ -36,7 +36,7 @@ func TestTroubleshooting_ExitCodesMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := regexp.MustCompile("(?s)### `([a-z_.]+)`\n.*?\nExit code ([0-9])")
+	re := regexp.MustCompile("(?s)### `([a-z_.]+)`\n.*?\nExit code ([0-9]+)")
 	for _, m := range re.FindAllStringSubmatch(string(doc), -1) {
 		if c, ok := codes[m[1]]; ok && m[2] != strconv.Itoa(c.exit) && m[1] != "secret.unresolved" {
 			t.Errorf("%s: docs say exit code %s, catalog %d", m[1], m[2], c.exit)

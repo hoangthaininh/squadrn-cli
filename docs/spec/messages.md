@@ -11,6 +11,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `usage.invalid` | 2 | Sai cờ hoặc đối số |
 | `usage.confirmation_required` | 2 | Cần xác nhận nhưng không có terminal và thiếu `--yes` |
 | `dependency.missing` | 4 | Thiếu `git` hoặc binary agent thật |
+| `agent.not_installed` | 127 | Shim của agent chưa cài mà hồ sơ không có account nào cho nó, hay khi `SQUADRN_DISABLE=1` (ADR-0081) |
 | `dependency.sandbox_missing` | 4 | Linux thiếu `bwrap` hay `socat` của sandbox Claude Code; gợi ý lệnh cài theo trình quản lý gói có trên máy (`apt-get`, `dnf`, `zypper`, `pacman`, `apk`), không có thì `xdg-open` trang tài liệu |
 | `dependency.sandbox_blocked` | 4 | Linux có `bwrap` nhưng không cho sandbox của Claude Code chạy; `doctor` báo, `init` cảnh báo (ADR-0074) |
 | `profile.not_found` | 1 | Không có hồ sơ |
@@ -100,7 +101,8 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | --- | --- | --- | --- |
 | `usage.invalid` | `{detail}` | Check the flags for this command. | `sqd {command} --help` |
 | `usage.confirmation_required` | `confirmation needed but {reason}` | Changes to your files need an explicit yes. | `sqd {command_line}` |
-| `dependency.missing` | `{name} is not installed` | squadrn needs {name} to {purpose}. | `open {install_url}` |
+| `dependency.missing` | `{name} is not installed` | squadrn needs {name} to {purpose}. | `{open} {install_url}`; `{open}` là `open` trên macOS, `xdg-open` trên Linux (ADR-0081) |
+| `agent.not_installed` | `{name} is not installed` | Nothing in your profile uses it; squadrn's {name} command is there for when you install it. | `{open} {install_url}` |
 | `dependency.sandbox_missing` | `{names} not installed, which Claude Code's sandbox needs` | Without the sandbox, the commands Claude runs reach the whole machine. | `{install}` |
 | `dependency.sandbox_blocked` | `this Linux does not let Claude Code's sandbox start` | The shell commands Claude runs then fail, or reach the whole machine. | `xdg-open {help}` |
 | `profile.not_found` | `no profile found at {path}` | squadrn needs a profile that maps workspaces to accounts; sqd init clones your team's or starts from a template. | `sqd init` |
@@ -246,7 +248,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `sync.progress_signin` | `Checking sign-ins` | Dòng tiến độ của `sync` khi hỏi agent về sign-in sau khi apply (ADR-0042) |
 | `pull.progress` | `Fetching the profile from {remote}` | Dòng tiến độ của `profile pull` khi fetch (ADR-0042) |
 | `io.nothing_changed` | `squadrn stopped there; nothing was changed.` | Câu "vì sao" của `state.io_failed` khi lần chạy chưa ghi gì, như với `--dry-run` (ADR-0042) |
-| `guide.add_account` | `Add a Claude account now?` | Câu hỏi đầu của phần dẫn dắt trong `init` khi hồ sơ chưa có account (ADR-0044) |
+| `guide.add_account` | `Add a {agent} account now?` | Câu hỏi đầu của phần dẫn dắt trong `init` khi hồ sơ chưa có account (ADR-0044); `{agent}` là `Claude` hay `Codex`, agent đầu tiên có trên máy (ADR-0081) |
+| `init.no_agent` | `No coding agent is installed yet. Install one, then run sqd init again:` | `init` và `sqd agent list` trên máy chưa có agent nào mà hồ sơ chưa có account; tiếp theo là một dòng cho mỗi agent với trang cài đặt (ADR-0081) |
+| `shim.unmanaged` | `{agent} runs without squadrn: your profile has no {agent} account. To add one: {command}` | Shim nói một lần trên máy cho mỗi agent, trên stderr, khi mở phiên của agent mà hồ sơ không có account (ADR-0081) |
 | `guide.account_name` | `Name for the account (Enter for {name}):` | Tên account trong phần dẫn dắt của `init` (ADR-0044) |
 | `guide.add_workspace` | `Use {dir} as a workspace, with account {account}?` | Đề nghị dùng thư mục hiện tại làm workspace (ADR-0044) |
 | `guide.workspace_name_default` | `Name for the workspace (Enter for {name}):` | Tên workspace, mặc định suy từ tên thư mục (ADR-0044) |

@@ -161,7 +161,7 @@ Sản phẩm, repo và gói là `squadrn-cli`; lệnh gõ hằng ngày là `sqd`
 
 ### Ngữ pháp lệnh
 
-Cấu trúc `sqd <danh-từ> <động-từ> [đối số] [cờ]`, theo cách của `gh` và `kubectl`. Các động từ dùng thường xuyên và không thuộc danh từ nào đứng ở cấp cao nhất: `init`, `doctor`, `sync`, `env`, `which`, `run`, `version`. Danh từ giữ nghĩa đen (`workspace`, `account`), không đổi theo chủ đề phi đội: chủ đề nằm ở tên sản phẩm, còn lệnh phải tự giải thích cho người mới.
+Cấu trúc `sqd <danh-từ> <động-từ> [đối số] [cờ]`, theo cách của `gh` và `kubectl`. Các động từ dùng thường xuyên và không thuộc danh từ nào đứng ở cấp cao nhất: `init`, `doctor`, `sync`, `env`, `which`, `run`, `version`. Danh từ giữ nghĩa đen (`workspace`, `account`, `agent`), không đổi theo chủ đề phi đội: chủ đề nằm ở tên sản phẩm, còn lệnh phải tự giải thích cho người mới.
 
 | Loại | Quy ước | Ví dụ đúng | Tránh |
 | --- | --- | --- | --- |

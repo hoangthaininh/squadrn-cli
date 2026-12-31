@@ -303,6 +303,36 @@ var signedInAgents = strings.Replace(fakeAgents, `echo '{"loggedIn": false}' ;;`
 	`if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then echo '{"loggedIn": false}'
 	else echo '{"loggedIn": true, "authMethod": "claude.ai", "email": "me@example.com"}'; fi ;;`, 1)
 
+func writeProgram(t *testing.T, path, script string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil { //nolint:gosec // a test stand-in
+		t.Fatal(err)
+	}
+}
+
+// withoutAgent is newMachine with only what init needs on PATH, so that an agent of the machine
+// that runs the test stays out, and none of the names.
+func withoutAgent(t *testing.T, dir string, names ...string) map[string]string {
+	t.Helper()
+	env := newMachine(t, dir)
+	bin, _, _ := strings.Cut(env["PATH"], ":")
+	for _, name := range names {
+		if err := os.Remove(filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"git", "sh", "basename", "bwrap", "socat"} {
+		if path, err := exec.LookPath(name); err == nil {
+			if err := os.Symlink(path, filepath.Join(bin, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	env["PATH"] = bin
+	t.Setenv("PATH", bin)
+	return env
+}
+
 // withOwnClaude is newMachine for somebody who used Claude Code before squadrn.
 func withOwnClaude(t *testing.T, dir string) map[string]string {
 	t.Helper()

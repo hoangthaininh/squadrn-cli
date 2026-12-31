@@ -24,6 +24,7 @@ Daily commands:
 
 Setup commands:
   account     Add, sign in, sign out, show, remove and purge accounts
+  agent       Show the coding agents on this machine
   ide         Make editor extensions start agents with the workspace's account
   init        Set up this machine: folders, the profile, the shims and PATH
   profile     Bring in and inspect the shared profile
@@ -48,6 +49,7 @@ Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ## Commands
 
 - [sqd account](sqd_account.md)
+- [sqd agent](sqd_agent.md)
 - [sqd completion](sqd_completion.md)
 - [sqd doctor](sqd_doctor.md)
 - [sqd ide](sqd_ide.md)

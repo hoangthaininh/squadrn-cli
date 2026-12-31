@@ -31,6 +31,7 @@ var specCodes = map[string]int{
 	"account.adoption_stale":      3,
 	"auth.mismatch":               3,
 	"secret.unresolved":           1,
+	"agent.not_installed":         127,
 	"agent.version_untested":      1,
 	"agent.version_unsupported":   1,
 	"agent.version_unreadable":    1,

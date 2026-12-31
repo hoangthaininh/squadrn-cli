@@ -58,7 +58,9 @@ claude  2.1.352  2         ready
 
 - **The guide sets up the first agent that is installed,** in squadrn's order: with Claude Code there all is as today, and
   with only Codex it asks for a Codex account and gives the workspace that one. `Next:` without the guide names the
-  same agent. It does not ask about a second one.
+  same agent, and so does `sqd` alone while the profile has no account. It does not ask about a second one.
+- **The guide ends with an agent that can start:** the first installed one its workspace allows, or how to install the
+  workspace's agent when none is there, as after cloning a team's profile on a new machine.
 - **It offers a sign-in only for an agent that is installed.**
 
 ### The shim
@@ -72,7 +74,8 @@ claude  2.1.352  2         ready
   ```
 
   So does `SQUADRN_DISABLE=1 codex`, which asks for what happens without squadrn. An agent the profile uses keeps
-  `dependency.missing` and 4, as does a profile that cannot be read. `sqd run` and `sqd which` keep 4 too.
+  `dependency.missing` and 4, as does a profile that cannot be read. `sqd run`, `sqd which` and the program an editor
+  extension starts (ADR 0024) keep 4 too.
 - **It says once that an agent runs without squadrn.** When the approved profile has no account for the agent, the command
   opens a session, and stdout and stderr are a terminal, the shim prints one line on stderr and starts the agent as
   always:
@@ -114,4 +117,4 @@ claude  2.1.352  2         ready
 
 ## Status
 
-Proposed. Nothing is built.
+Accepted.

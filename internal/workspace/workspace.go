@@ -154,6 +154,16 @@ func (m Machine) Account(ws profile.Workspace, a profile.Agent) (profile.Account
 	return acct, ok
 }
 
+// Uses reports whether the profile has an account for agent a.
+func (m Machine) Uses(a profile.Agent) bool {
+	for _, acct := range m.Profile.Accounts {
+		if acct.Agent == a {
+			return true
+		}
+	}
+	return false
+}
+
 // Selected returns the account picked with sqd use for a in ws, and whether it is still in
 // the pool; a picked account no longer in it is returned with false and takes no effect.
 func (m Machine) Selected(ws profile.Workspace, a profile.Agent) (string, bool) {

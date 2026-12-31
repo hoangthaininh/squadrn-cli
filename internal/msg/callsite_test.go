@@ -107,6 +107,7 @@ func checkCall(t *testing.T, pos, name string, call *ast.CallExpr) {
 		t.Errorf("%s: %s(%q) must take a map literal or nil so placeholders can be checked", pos, name, key)
 		return
 	}
+	have["open"] = true // RunParts supplies it
 	for _, tmpl := range templates {
 		for _, m := range placeholder.FindAllStringSubmatch(tmpl, -1) {
 			if !have[m[1]] {

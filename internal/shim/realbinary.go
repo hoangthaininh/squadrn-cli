@@ -33,10 +33,14 @@ func RealBinary(name, pathEnv, shimDir, self string) (string, error) {
 }
 
 func missing(name string) error {
-	a, _ := compat.For(name)
 	return msg.New("dependency.missing", map[string]string{
-		"name": name, "purpose": msg.Text("shim.purpose", nil), "install_url": a.InstallURL,
+		"name": name, "purpose": msg.Text("shim.purpose", nil), "install_url": installURL(name),
 	})
+}
+
+func installURL(name string) string {
+	a, _ := compat.For(name)
+	return a.InstallURL
 }
 
 // StripPath removes every entry of pathEnv that is the shim directory, however it is

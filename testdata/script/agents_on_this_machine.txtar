@@ -1,0 +1,99 @@
+# Agents nobody has and the profile does not need are not talked about (ADR 0081).
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git $WORK/fake/claude $WORK/fake/codex $WORK/fake/bwrap $WORK/fake/socat
+mkdir $WORK/only
+exec sh -c 'for p in sqd squadrn sh git env uname grep; do ln -s "$(command -v $p)" "$WORK/only/$p"; done'
+env PATH=$HOME/.local/share/squadrn/shims:$WORK/only:$WORK/fake
+env SHELL=/bin/sh NO_COLOR=1 GIT_CONFIG_NOSYSTEM=1
+
+# Before sqd init, with no agent at all.
+exec sqd agent list
+stdout '^No coding agent is installed yet\. Install one, then run sqd init again:$'
+stdout '^  claude  https://code\.claude\.com/docs/en/setup$'
+stdout '^  codex   https://'
+! stderr .
+exec sqd agent list --all
+stdout '^AGENT +VERSION +ACCOUNTS +STATE$'
+stdout '^claude +- +0 +not installed$'
+stdout '^codex +- +0 +not installed$'
+! stdout 'Next'
+
+# init makes the shims, warns about nothing and says what to install.
+exec sqd init --template --yes
+! stderr .
+stdout '^No coding agent is installed yet\.'
+! stdout 'account add'
+exists $HOME/.local/share/squadrn/shims/codex
+exec sqd init --yes --json
+stdout '"sqd init"'
+! stdout 'account add'
+exec sqd
+stdout '^Next: sqd init$'
+
+# The shim of an agent that is not there exits as a shell does for no such command.
+exec sh -c 'codex --version; echo "exit $?"'
+stdout '^exit 127$'
+stderr '^error: codex is not installed$'
+stderr 'Nothing in your profile uses it; squadrn''s codex command is there for when you install it\.$'
+stderr '^  Run: (xdg-)?open https://'
+exec sh -c 'sqd which codex; echo "exit $?"'
+stdout '^exit 4$'
+
+# Only Codex: every step is about Codex.
+cp codex $WORK/fake/codex
+chmod 0755 $WORK/fake/codex
+exec sqd init --yes
+! stderr .
+stdout '^Next: sqd account add codex <name>$'
+exec sqd
+stdout '^Next: sqd account add codex <name>$'
+exec sqd agent list
+stdout '^codex +'$CODEX_MIN' +0 +no account$'
+! stdout 'claude'
+! stdout 'Next'
+exec sqd account add codex mine --yes
+mkdir $WORK/proj/app
+cd $WORK/proj/app
+exec sqd workspace add app --codex mine --yes
+exec sqd sync --yes
+exec sqd agent list
+stdout '^codex +'$CODEX_MIN' +1 +ready$'
+exec sqd doctor --json
+! stdout 'claude is not installed'
+
+# An agent the profile needs is another matter, for the shim, init and the list.
+rm $WORK/fake/codex
+exec sh -c 'codex; echo "exit $?"'
+stdout '^exit 4$'
+stderr 'squadrn needs codex to run your sessions\.$'
+exec sh -c 'SQUADRN_DISABLE=1 codex; echo "exit $?"'
+stdout '^exit 127$'
+exec sh -c 'claude; echo "exit $?"'
+stdout '^exit 127$'
+exec sqd init --yes
+stderr '^warning: codex is not installed; install it from https://'
+! stderr 'claude'
+exec sqd agent list
+stdout '^codex +- +1 +not installed$'
+stdout '^Next: (xdg-)?open https://'
+! stdout 'claude'
+exec sqd agent list --json
+stdout '"name": "claude"'
+stdout '"state": "not_installed"'
+stdout '"needed": true'
+stdout '"needed": false'
+stdout '"binary": null'
+
+# A profile that cannot be read: nobody knows whether it needs the agent.
+cp $WORK/broken $HOME/.config/squadrn/config.toml
+exec sh -c 'claude; echo "exit $?"'
+stdout '^exit 4$'
+
+-- broken --
+usage_warn = "x"
+-- codex --
+#!/bin/sh
+[ "$1" = --version ] && echo "codex-cli $CODEX_MIN" && exit 0
+[ "$1 $2" = "login status" ] && echo "Logged in using ChatGPT" >&2 && exit 0
+echo "args: $*"

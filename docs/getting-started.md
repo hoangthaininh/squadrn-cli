@@ -81,11 +81,14 @@ fish_add_path "$HOME/.local/share/squadrn/shims"
 ```
 
 On a terminal, `init` then guides you to a first session, one question at a time, Enter
-taking the default: add a Claude account (its name and plan), use the current folder as a
-workspace, apply the profile with `sqd sync`, and sign in. Each answer runs the command this
+taking the default: add an account for Claude Code, or for Codex when only that is installed,
+use the current folder as a workspace, apply the profile with `sqd sync`, and sign in. Each answer runs the command this
 guide describes below, and answering no stops with the commands left to run. With `--yes`
 or in a script, `init` asks nothing and ends with the next steps. If your team already has a
 profile, see [another machine](#another-machine) instead.
+
+You can install the agents before or after squadrn. With none installed, `init` sets up the rest and says
+where to get one; run `sqd init` again afterwards. `sqd agent list` shows the agents squadrn finds.
 
 `init` also offers a line for Tab completion in zsh and bash. Once a new shell is open, Tab
 completes commands, flags, account and workspace names, each with a short description, so
