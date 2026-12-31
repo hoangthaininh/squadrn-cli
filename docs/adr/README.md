@@ -81,7 +81,7 @@ and its consequences. A record that changes an earlier decision says so.
 | 0077 | [Files that are gone, guesses, and shells inside a session](0077-gone-files-guesses-and-shells-in-a-session.md) |
 | 0078 | [A Claude account may sign in with a token from setup-token](0078-oauth-token-accounts.md) |
 | 0079 | [Use the Claude Code that is already set up](0079-use-the-claude-already-here.md) |
-| 0080 | [A workspace may lower its safety rules](0080-safety-levels.md) (proposed) |
+| 0080 | [A workspace may lower its safety rules](0080-safety-levels.md) |
 | 0057 | [A session stays `working` until its turn really ends](0057-session-state-within-a-turn.md) |
 | 0056 | [guard-bash checks everything before a syntax error, and hidden files of home](0056-guard-checks-up-to-the-error.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |

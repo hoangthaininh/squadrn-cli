@@ -39,8 +39,10 @@ safety = "basic"   # full | basic | off; full when not set
   squadrn's with these rules, once the account's own file no longer has them all.
 - **`guard-bash` takes the level from the approved profile,** never from a variable alone. The session's
   `SQUADRN_WORKSPACE` and its project folder must name the same workspace. A repository can set variables in its own
-  `.claude/settings.json`, and must not lower the rules that way. In any doubt, and when the profile cannot be read, the
-  level is `full`.
+  `.claude/settings.json`, and must not lower the rules that way. For the same reason the profile is found through the
+  account's folder and through no other variable. In any doubt, and when the profile cannot be read, the level is `full`.
+- **What `guard-bash` cannot check stays blocked at every level** (too long, too deep, too slow): it could hide a
+  `secret-resolve`.
 - **Codex:** the level decides about `guard-bash` only. Its hook stays as it is in `hooks.json`, so there is nothing to
   review again, and `sandbox_mode` is not touched.
 - **Lowering is said in words.** Where a profile change is approved (`sqd profile pull`, `sqd sync`), a line after
@@ -61,9 +63,13 @@ safety = "basic"   # full | basic | off; full when not set
 - An older squadrn refuses a profile with this key. It matters only once somebody uses it.
 - New code that adds a safety rule must place it in this table, and a test compares the files of a profile without
   the key with those of the version before.
-- **To check on a real Claude Code before building:** that a repository's `env` cannot replace the `CLAUDE_PROJECT_DIR`
-  a hook gets. If it can, `guard-bash` goes by the `cwd` of its input instead, as it has to in Codex. Everything said
-  here about how files combine is from the docs and was not tried.
+- This rests on Claude Code 2.1.352, as tried on Linux (`docs/verification.md`, "Safety levels"): a rule in the
+  account's file or in the `--settings` file is enough on its own, neither can take back what the other says, and
+  `allowedDomains` alone does not turn the sandbox on. A repository's `env` can give a hook `SQUADRN_WORKSPACE`,
+  `SQUADRN_HOME`, `SQUADRN_PROFILE_DIR` and `CODEX_HOME`, and cannot replace `CLAUDE_PROJECT_DIR`, `CLAUDE_CONFIG_DIR`
+  or `HOME`.
+- An account that uses the user's own `~/.claude` (ADR 0079) has no `CLAUDE_CONFIG_DIR`. Its `guard-bash` stays at
+  `full` until that work gives the hook another way to the profile that a repository cannot set.
 
 ## Rejected
 
@@ -78,4 +84,4 @@ safety = "basic"   # full | basic | off; full when not set
 
 ## Status
 
-Proposed. Adds to ADR 0029, ADR 0072, ADR 0074 and ADR 0079.
+Accepted. Adds to ADR 0029, ADR 0072, ADR 0074 and ADR 0079.
