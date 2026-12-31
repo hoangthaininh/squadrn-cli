@@ -44,7 +44,9 @@ used_by  = ["sync", "env", "doctor"]
 | `claude.hooks.terminal-sequence` | Hook không `async` trả `terminalSequence`; Claude Code tự ghi chuỗi OSC 9, 99, 777 hay BEL trong danh sách cho phép, cả với `StopFailure` (ADR-0046) | Hooks reference |
 | `claude.hooks.async` | Hook command có `async: true` chạy nền, không chặn lượt; khi đó không chặn được và không trả `terminalSequence` (ADR-0047) | Hooks reference |
 | `claude.hooks.notification` | `Notification` có `notification_type`; `permission_prompt` và `elicitation_dialog` đến sau khoảng sáu giây không gõ, `idle_prompt` khoảng 60 giây sau phản hồi (ADR-0047) | Hooks reference |
-| `claude.hooks.session-start` | `SessionStart` có `source`: `startup`, `resume`, `clear`, `compact` (compact tự động hay thủ công, kể cả giữa lượt) hoặc `fork` (ADR-0057) | Hooks reference |
+| `claude.hooks.session-start` | `SessionStart` có `source`: `startup`, `resume`, `clear`, `compact` (compact tự động hay thủ công, kể cả giữa lượt) hoặc `fork`, và `session_title` khi phiên được đặt tên (ADR-0057, ADR-0082) | Hooks reference |
+| `claude.hooks.session-start.context` | Chữ thường hook `SessionStart` in ra stdout được thêm vào context của Claude (ADR-0082) | Hooks reference |
+| `claude.hooks.user-prompt-submit` | `UserPromptSubmit` có `session_title` khi phiên được đặt tên (ADR-0082) | Hooks reference |
 | `claude.hooks.common-input` | Đầu vào hook có `session_id`, `transcript_path`, `cwd`, và `agent_id` khi sự kiện đến từ subagent (ADR-0057) | Hooks reference |
 | `claude.managed-settings.files` | File managed settings: `managed-settings.json` và `managed-settings.d/*.json` trong thư mục hệ thống cố định của từng OS (ADR-0050) | Deploy managed settings |
 | `claude.gateway-sign-in` | `inferenceIdpOidc`, chỉ trong managed settings, từ v2.1.347, đăng nhập LLM gateway của công ty (ADR-0050) | Roll out an LLM gateway for your organization |

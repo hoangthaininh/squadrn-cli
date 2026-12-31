@@ -1,0 +1,141 @@
+# sqd ps --peers lists the sessions of this folder's workspace that Claude can message, on any
+# account, by name and address. ListAgents of Claude Code shows only those of one account
+# (ADR 0082).
+fresh
+cp $WORK/pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes
+env TZ=UTC NO_COLOR=1
+socket ONE
+socket TWO
+socket THREE
+mkdir $HOME/work/acme/api $HOME/work/quiet $HOME/work/other
+
+# Sync tells Claude about it where messages are on, and lets it look.
+grep '"Bash\(sqd ps --peers\)"' $HOME/.local/share/squadrn/workspaces/acme/settings.json
+grep 'internal hook note-peers"' $HOME/.local/share/squadrn/workspaces/acme/settings.json
+! grep 'note-peers|--peers' $HOME/.local/share/squadrn/workspaces/quiet/settings.json
+stdin $WORK/start-a.json
+exec squadrn internal hook note-peers
+stdout '^ListAgents shows only sessions of this account\.$'
+stdout 'sqd ps --peers'
+
+cd $HOME/work/acme/api
+exec sqd ps --peers
+stdout '^No other session of acme can be messaged now\.$'
+stdout '^Next: sqd run claude --account acme-claude -- --name <name>$'
+
+# Three sessions: two accounts of acme, and one of another workspace.
+env SQUADRN_WORKSPACE=acme CLAUDE_CODE_MESSAGING_TOKEN=tok-never-stored
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude CLAUDE_CODE_MESSAGING_SOCKET=$ONE
+stdin $WORK/start-a.json
+exec squadrn internal hook track-session
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/spare-claude CLAUDE_CODE_MESSAGING_SOCKET=$TWO
+stdin $WORK/start-b.json
+exec squadrn internal hook track-session
+env SQUADRN_WORKSPACE=other CLAUDE_CODE_MESSAGING_SOCKET=$THREE
+stdin $WORK/start-c.json
+exec squadrn internal hook track-session
+! grep 'tok-never-stored' $HOME/.local/state/squadrn/sessions/0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9.json
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR= CLAUDE_CODE_MESSAGING_TOKEN= CLAUDE_CODE_MESSAGING_SOCKET=
+
+exec sqd ps --peers
+stdout '^NAME +ACCOUNT +FOLDER +STATE +ADDRESS$'
+stdout '^backend +acme-claude +~?/\S+ +idle +uds:'$ONE'$'
+stdout '^- +spare-claude +~?/\S+ +idle +uds:'$TWO'$'
+! stdout $THREE
+
+# The session that asks is not in its own list.
+env CLAUDE_CODE_MESSAGING_SOCKET=$ONE
+exec sqd ps --peers
+! stdout backend
+stdout $TWO
+env CLAUDE_CODE_MESSAGING_SOCKET=
+
+exec sqd ps --peers --json
+stdout '"name": "backend"'
+stdout '"name": null'
+stdout '"address": "uds:'$ONE'"'
+! stdout $THREE
+
+# The list of all sessions has the names too, and the address in JSON.
+exec sqd ps
+stdout '^NAME +WORKSPACE +ACCOUNT +FOLDER +STATE +SINCE$'
+stdout '^backend +acme +acme-claude '
+exec sqd ps --json
+stdout '"address": "uds:'$THREE'"'
+
+# Of two records with one socket the newer has it, and one whose socket is gone, or that ended,
+# takes no messages.
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude CLAUDE_CODE_MESSAGING_SOCKET=$TWO
+exec sh -c 'sed "s|SOCKET|$TWO|;s|TRANSCRIPT|$WORK/pool.toml|" $WORK/crashed.json > $HOME/.local/state/squadrn/sessions/11111111-2222-4333-8444-555555555555.json'
+stdin $WORK/end-a.json
+exec squadrn internal hook track-session
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR= CLAUDE_CODE_MESSAGING_SOCKET=
+exec sqd ps --peers
+stdout -count=1 'uds:'
+stdout '^- +spare-claude '
+rm $TWO
+exec sqd ps --peers
+stdout '^No other session of acme can be messaged now\.$'
+exec sqd ps --json
+! stdout '"address": "uds:'$TWO'"'
+
+# Without cross_session it says what to set. Elsewhere there is no workspace to look in.
+env SQUADRN_WORKSPACE=quiet CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude CLAUDE_CODE_MESSAGING_SOCKET=$ONE
+stdin $WORK/start-d.json
+exec squadrn internal hook track-session
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR= CLAUDE_CODE_MESSAGING_SOCKET=
+exec sqd ps
+stdout '^silent +quiet '
+exec sqd ps --json
+! stdout $ONE
+cd $HOME/work/quiet
+exec sqd ps --peers
+stdout '^Sessions of quiet cannot message each other; set cross_session = true in the profile\.$'
+exec sqd ps --peers --json
+stdout '"sessions": \[\]'
+cd $WORK
+! exec sqd ps --peers
+stderr '^error: no workspace contains '
+! exec sqd ps --peers --all
+stderr '^error: --all and --peers cannot be used together$'
+
+-- start-a.json --
+{"hook_event_name":"SessionStart","source":"startup","session_title":"backend","session_id":"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","cwd":"/nonexistent/work/acme/api"}
+-- end-a.json --
+{"hook_event_name":"SessionEnd","reason":"prompt_input_exit","session_id":"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","cwd":"/nonexistent/work/acme/api"}
+-- start-b.json --
+{"hook_event_name":"SessionStart","source":"startup","session_id":"6f1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","cwd":"/nonexistent/work/acme"}
+-- start-c.json --
+{"hook_event_name":"SessionStart","source":"startup","session_title":"elsewhere","session_id":"7f1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","cwd":"/nonexistent/work/other"}
+-- start-d.json --
+{"hook_event_name":"SessionStart","source":"startup","session_title":"silent","session_id":"8f1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","cwd":"/nonexistent/work/quiet"}
+-- crashed.json --
+{"session_id":"11111111-2222-4333-8444-555555555555","agent":"claude","workspace":"acme","account":"acme-claude","name":"crashed","address":"uds:SOCKET","cwd":"/nonexistent/work/acme","transcript_path":"TRANSCRIPT","state":"idle","started":"2020-01-01T00:00:00Z","since":"2020-01-01T00:00:00Z","updated":"2020-01-01T00:00:00Z"}
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[account.spare-claude]
+agent = "claude"
+plan  = "max"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "spare-claude"]
+[workspace.acme.agent]
+cross_session = true
+[workspace.other]
+dir    = "~/work/other"
+claude = "spare-claude"
+[workspace.other.agent]
+cross_session = true
+[workspace.quiet]
+dir    = "~/work/quiet"
+claude = "acme-claude"
+[tier.claude.max]
+fast = "haiku"
+balanced = "sonnet"
+deep = "opus"

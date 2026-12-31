@@ -11,13 +11,19 @@ import (
 // TrackSession records what a session of a squadrn account is doing, from the events of
 // its turn, so sqd ps can list it (ADR 0047). It runs in the background ("async"), writes
 // nothing to stdout, and always exits 0, so it can never change a session. It stores no
-// prompt, message or tool input.
+// prompt, message or tool input. For sqd ps --peers it stores the session's name and the address
+// of its inbox, never the token that goes with it (ADR 0082).
 const TrackSession = "track-session"
 
 // TrackCodex is TrackSession for Codex, whose events have the same fields (ADR 0073). It has
 // a name of its own because Codex started inside a Claude Code session inherits
 // CLAUDE_CONFIG_DIR too, so the environment does not tell which agent asks.
 const TrackCodex = "track-codex-session"
+
+// NotePeers tells Claude, as a session starts, how to find the sessions of its workspace on
+// other accounts, which ListAgents does not show. Sync writes it into the settings of a workspace
+// with cross_session, and nowhere else (ADR 0082).
+const NotePeers = "note-peers"
 
 func trackSession(in Input, ag profile.Agent, getenv func(string) string) Result {
 	if !session.ValidID(in.SessionID) {
@@ -31,10 +37,14 @@ func trackSession(in Input, ag profile.Agent, getenv func(string) string) Result
 	if !ok {
 		return Result{Exit: ExitAllow} // a session squadrn did not start
 	}
+	name, address := "", ""
+	if ag == profile.AgentClaude { // Codex inside a Claude Code session inherits that one's socket
+		name, address = in.SessionTitle, session.Address(getenv("CLAUDE_CODE_MESSAGING_SOCKET"))
+	}
 	store := session.NewStore(dirs.State)
 	base := session.Session{
 		ID: in.SessionID, Agent: string(ag), Workspace: getenv("SQUADRN_WORKSPACE"),
-		Account: account, Cwd: in.Cwd, Transcript: in.TranscriptPath,
+		Account: account, Cwd: in.Cwd, Transcript: in.TranscriptPath, Name: name, Address: address,
 	}
 	ev := session.Event{
 		Name: in.HookEventName, NotificationType: in.NotificationType, Error: in.Error,

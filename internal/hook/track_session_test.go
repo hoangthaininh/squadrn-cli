@@ -1,7 +1,9 @@
 package hook
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -69,6 +71,62 @@ func TestTrackSession_IgnoresWhatItCannotName(t *testing.T) {
 				t.Errorf("stored %+v", list)
 			}
 		})
+	}
+}
+
+// Where to message a session and its name go with it, and the token of its inbox never does
+// (INV-6, ADR 0082).
+func TestTrackSession_RecordsNameAndAddress(t *testing.T) {
+	m, _ := limitMachine(t)
+	dirs := xdg.DirsFor(m.home, m.getenv)
+	store := session.NewStore(dirs.State)
+	m.env["CLAUDE_CODE_MESSAGING_TOKEN"] = "tok-must-not-be-stored"
+	for _, step := range []struct {
+		in                  map[string]any
+		socket, name, addrs string
+	}{
+		{event("SessionStart", map[string]any{"session_title": "backend"}), "/run/1.sock", "backend", "uds:/run/1.sock"},
+		{event("Stop", nil), "/run/1.sock", "backend", "uds:/run/1.sock"}, // an event without the name keeps it
+		{event("UserPromptSubmit", map[string]any{"session_title": "api"}), "/run/1.sock", "api", "uds:/run/1.sock"},
+		{event("SessionStart", map[string]any{"source": "resume", "session_title": "api"}), "/run/2.sock", "api", "uds:/run/2.sock"},
+		{event("UserPromptSubmit", nil), "relative.sock", "", ""},
+		{event("UserPromptSubmit", nil), "/run/a\nb.sock", "", ""},
+	} {
+		m.env["CLAUDE_CODE_MESSAGING_SOCKET"] = step.socket
+		if code, stdout, stderr := m.main(t, TrackSession, step.in); code != ExitAllow || stdout != "" || stderr != "" {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+		}
+		s, _, err := store.Load(sessionID)
+		if err != nil || s.Name != step.name || s.Address != step.addrs {
+			t.Errorf("%v with %q: name %q, address %q, %v; want %q, %q", step.in["hook_event_name"], step.socket, s.Name, s.Address, err, step.name, step.addrs)
+		}
+		data, err := os.ReadFile(filepath.Join(store.Dir(), sessionID+".json"))
+		if err != nil || strings.Contains(string(data), "tok-must-not") {
+			t.Errorf("the record holds the token, or cannot be read: %v", err)
+		}
+	}
+}
+
+// Codex inside a Claude Code session inherits its variables, and takes no messages itself.
+func TestTrackCodex_HasNoAddress(t *testing.T) {
+	m, _ := limitMachine(t)
+	dirs := xdg.DirsFor(m.home, m.getenv)
+	m.env["CODEX_HOME"] = filepath.Join(dirs.Data, "accounts", "codex", "acme-codex")
+	m.env["CLAUDE_CODE_MESSAGING_SOCKET"] = "/run/1.sock"
+	m.main(t, TrackCodex, event("SessionStart", map[string]any{"source": "startup"}))
+	if s, ok, err := session.NewStore(dirs.State).Load(sessionID); !ok || err != nil || s.Address != "" {
+		t.Errorf("stored %+v, %v, %v", s, ok, err)
+	}
+}
+
+func TestNotePeers_TellsClaudeHowToFindOtherAccounts(t *testing.T) {
+	m, _ := limitMachine(t)
+	code, stdout, stderr := m.main(t, NotePeers, event("SessionStart", nil))
+	if code != ExitAllow || stderr != "" || !strings.Contains(stdout, "sqd ps --peers") || !strings.Contains(stdout, "SendMessage") {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if code, stdout, stderr := m.main(t, NotePeers, "not json"); code != ExitAllow || stdout != "" || stderr != "" {
+		t.Errorf("bad input: exit %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 }
 

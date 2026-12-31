@@ -38,19 +38,19 @@ name set with `--name` or `/rename` as `session_title`, on `SessionStart` and `U
   ```
 
   These are the Claude Code sessions of the current folder's workspace, on any account, that have not ended, are not
-  stale, and whose socket exists. The session that runs the command is left out.
+  stale, and whose socket exists. The session that runs the command is left out. A session without a name shows `-`.
 - **`--json` gets `address`,** null for every session that `--peers` would not list in its own workspace.
 - **Without `cross_session` in the workspace** `--peers` prints one line that says so and names the key, and exits 0.
-  Outside every workspace it is `workspace.not_found`. With no session to list it says how to open one:
-  `sqd run claude --account <name> -- --name <name>`.
+  Outside every workspace it is `workspace.not_found`. With no session to list it says so, and `Next:` is how to open one,
+  with the workspace's first account: `sqd run claude --account acme-1 -- --name <name>`.
 - `--peers` and `--all` together are a usage error: an ended session has no address.
 
 ### Claude knows about it
 
 In a workspace with `cross_session`, and only there, sync adds two things to the workspace's settings file:
 
-- **A `SessionStart` hook that prints one line for Claude:** `ListAgents` shows only sessions of this account; for the
-  others of this workspace run `sqd ps --peers`, and use ADDRESS as `to` in `SendMessage`.
+- **A `SessionStart` hook, `note-peers`, that tells Claude:** `ListAgents` shows only sessions of this account; for the
+  others of this workspace run `sqd ps --peers`, and use ADDRESS as `to` in `SendMessage`. It reads nothing.
 - **The allow rule `Bash(sqd ps --peers)`,** so that the lookup asks nothing.
 
 "Give the API to backend" then works whichever account backend is on, with nothing to copy.
@@ -74,8 +74,8 @@ In a workspace with `cross_session`, and only there, sync adds two things to the
 - Sessions opened before the update have no address until their next prompt. Codex has no such channel and is never listed
   by `--peers`.
 - The address format is what `/status` shows and Claude Code uses in replies; the docs name the `uds:` prefix, but not its
-  use as `to`. A new check in `docs/verification.md` covers it, and `tools/docscheck` tracks the two sections above. If
-  it stops working, `--peers` is what breaks, and nothing else.
+  use as `to`. `docs/verification.md` has what was tried, and `tools/docscheck` tracks the sections on the inbox socket and
+  on the input of both events. If it stops working, `--peers` is what breaks, and nothing else.
 - The spec said that `ListAgents` works across accounts. It does not, and the spec now says so.
 
 ## Rejected
@@ -94,4 +94,4 @@ In a workspace with `cross_session`, and only there, sync adds two things to the
 
 ## Status
 
-Proposed. Nothing is built.
+Accepted.

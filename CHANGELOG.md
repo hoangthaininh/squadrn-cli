@@ -23,6 +23,14 @@ breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- `sqd ps --peers` lists the sessions Claude can message from this folder, on every account of the workspace, by name and
+  address. In a workspace with `cross_session = true` Claude is told about it and may run it without asking, so you can
+  say "give the API to backend" whichever account the session `backend` is on. Claude Code itself lists only the sessions
+  of one account. Run `sqd sync` after updating, and open the sessions again (ADR 0082).
+- `sqd ps` shows the name of a session set with `--name` or `/rename`; `--json` has `name` and `address`.
+
 ## [0.9.0] - 2026-12-31
 
 ### Added
