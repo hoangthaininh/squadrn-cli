@@ -85,8 +85,9 @@ What was tried on Claude Code 2.1.352, with fake tokens, throwaway folders and n
 - An editor or a shell that starts `claude` without the shim gets no token.
 - `--next` and `least-used` work. An account whose status line gives no `rate_limits` ranks among those nothing is known of.
 - A squadrn older than this refuses a profile with these values. Update every machine that shares it first.
-- **Not tried with a real token:** whether the status then names an email, whether the status line has `rate_limits`,
-  and whether a background session reaches a model.
+- Tried with a real token on Linux (docs/verification.md, "Tokens of `claude setup-token`"): sessions and background
+  sessions reach a model, the status line has `rate_limits`, and the status names no email. **Not tried:** the macOS
+  Keychain, and the day a token ends.
 
 ## Rejected
 

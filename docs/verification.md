@@ -381,9 +381,18 @@ blocked (ADR 0078).
   sessions. The value is on no command line and in no file under the home folder. Without the secret, `claude` stops with
   `secret.unresolved`, and `claude --version` and `claude setup-token --help` still run.
 
-**Not checked**, since it needs a real token: whether the status then names an email, whether the status line has
-`rate_limits`, and whether a background session reaches a model. Also not checked: `pass` with
-`--pinentry-mode=error` against a locked key.
+**With a real token** in `pass`, through squadrn, on the same day and version:
+
+- `claude -p` and `claude --bg` both got an answer from the model.
+- `claude auth status` still names no email, organization or plan, and `loginExpiresAt` is `null`.
+- The status line has `rate_limits`: `sqd usage` shows both windows after the background session.
+- Nothing shaped like a token is in the files of squadrn, its accounts and its profile (`.credentials.json` was not opened)
+  or on a command line.
+
+The account's folder also held a claude.ai login then. Claude Code takes the variable before it (Authentication,
+"Authentication precedence"); a run without that login was not tried.
+
+**Not checked:** `pass` with `--pinentry-mode=error` against a locked key, the macOS Keychain, and the day a token ends.
 
 ## An account that is the user's own `~/.claude`
 
