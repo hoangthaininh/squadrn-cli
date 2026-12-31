@@ -37,6 +37,11 @@ func (c *Codex) Env(a profile.Account, _ profile.Workspace) []agent.EnvVar {
 	return vars
 }
 
+// StartSecret is none: Codex keeps its own sign-in.
+func (c *Codex) StartSecret(profile.Account) (agent.StartSecret, bool) {
+	return agent.StartSecret{}, false
+}
+
 // LaunchArgs overrides the model when the workspace sets agent.tier; the value is a TOML
 // string, as -c expects.
 func (c *Codex) LaunchArgs(_ profile.Account, w profile.Workspace) []string {

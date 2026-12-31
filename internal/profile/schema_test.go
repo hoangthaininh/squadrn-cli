@@ -89,7 +89,8 @@ var fieldRules = map[string]map[string]any{
 	"Account.Agent":          {"enum": Agents()},
 	"Account.Plan":           {"description": "Claude: pro, max, ultra, team, enterprise or api. Codex: optional, any value."},
 	"Account.Auth":           {"enum": auths},
-	"Account.Secret":         {"description": "Reference to the API key, such as pass:openai/acme-ci; never the key."},
+	"Account.Secret":         {"description": "Reference to the API key or token, such as pass:openai/acme-ci; never the value."},
+	"Account.SecretExpires":  {"format": "date", "description": "With auth oauth-token: the day the token ends, so sqd doctor can warn before it."},
 	"Account.Identity":       {"format": "email"},
 	"Account.OwnSetup":       {"description": "Claude: use your own skills, agents, commands, rules and CLAUDE.md from ~/.claude."},
 	"Account.OwnMcp":         {"description": "Claude: use the MCP servers you added for all projects."},
@@ -160,8 +161,8 @@ func TestSchema_RequiredKeysFromTheDecoder(t *testing.T) {
 }
 
 // accountRules are the account rules that span keys, as if/then pairs: a Claude account
-// needs a plan from the list, api-key needs a secret and no other auth takes one, and a
-// Claude account with wif needs plan "api".
+// needs a plan from the list, api-key and oauth-token need a secret and no other auth takes
+// one, oauth-token is for Claude, and a Claude account with wif needs plan "api".
 func accountRules() []any {
 	is := func(values map[string]string) map[string]any {
 		props := map[string]any{}
@@ -170,15 +171,19 @@ func accountRules() []any {
 		}
 		return map[string]any{"properties": props, "required": slices.Sorted(maps.Keys(values))}
 	}
-	claude, apiKey := string(AgentClaude), string(AuthAPIKey)
+	claude, token := string(AgentClaude), string(AuthOAuthToken)
+	withSecret := map[string]any{"enum": []Auth{AuthAPIKey, AuthOAuthToken}}
 	return []any{
 		map[string]any{"if": is(map[string]string{"agent": claude}), "then": map[string]any{
 			"properties": map[string]any{"plan": map[string]any{"enum": plans}},
 		}},
-		map[string]any{"if": is(map[string]string{"auth": apiKey}), "then": map[string]any{"required": []string{"secret"}}},
+		map[string]any{
+			"if":   map[string]any{"properties": map[string]any{"auth": withSecret}, "required": []string{"auth"}},
+			"then": map[string]any{"required": []string{"secret"}},
+		},
 		map[string]any{
 			"if": map[string]any{
-				"properties": map[string]any{"auth": map[string]any{"not": map[string]any{"const": apiKey}}},
+				"properties": map[string]any{"auth": map[string]any{"not": withSecret}},
 				"required":   []string{"auth"},
 			},
 			"then": map[string]any{"not": map[string]any{"required": []string{"secret"}}},
@@ -186,6 +191,13 @@ func accountRules() []any {
 		map[string]any{"if": is(map[string]string{"agent": claude, "auth": string(AuthWIF)}), "then": map[string]any{
 			"required": []string{"plan"}, "properties": map[string]any{"plan": map[string]any{"const": "api"}},
 		}},
+		map[string]any{"if": is(map[string]string{"auth": token}), "then": map[string]any{
+			"properties": map[string]any{
+				"agent":  map[string]any{"const": claude},
+				"plan":   map[string]any{"not": map[string]any{"const": "api"}},
+				"secret": map[string]any{"not": map[string]any{"pattern": "^op://"}},
+			},
+		}, "else": map[string]any{"not": map[string]any{"required": []string{"secret_expires"}}}},
 	}
 }
 

@@ -36,6 +36,12 @@ non_session = [
   "ultrareview", "daemon", "attach", "logs", "stop", "kill", "rm", "respawn",
   "self-hosted-runner", "self-hosted-agent-proxy",
 ]
+# Commands that must work while an account's token is missing or no longer valid: they make a
+# new one, stop the service that keeps the old one, or need no account (ADR 0078).
+no_sign_in = [
+  "--version", "-v", "--help", "-h", "setup-token", "auth login", "auth logout",
+  "update", "upgrade", "install", "doctor", "daemon stop", "daemon status",
+]
 # Subcommands that start a server for sessions and take --settings only after their name, from
 # 2.1.321; an older release stops on it (Remote Control, "Start a Remote Control session").
 server = ["remote-control", "rc"]

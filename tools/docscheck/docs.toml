@@ -39,7 +39,7 @@ url      = "https://code.claude.com/docs/en/authentication.md"
 section  = "Generate a long-lived token"
 verified = "2026-12-09"
 hash     = "sha256:f94a90352368bb0363a6493182128de26d29ceeb0884df9550e0c50bb90abeab"
-used_by  = ["account"]
+used_by  = ["account", "shim", "doctor"]
 
 [[dep]]
 id       = "claude.plugin-dirs-env"

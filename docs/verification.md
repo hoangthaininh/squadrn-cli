@@ -364,6 +364,36 @@ not have. `init` said to install `bwrap`, a program and not a package. The scrip
 command of the machine's package manager: `sudo apt-get install bubblewrap socat` on Ubuntu.
 After running it, `doctor` passed the sandbox check.
 
+## Tokens of `claude setup-token` on Claude Code 2.1.352
+
+**How it was checked:** on Linux, 2026-12-31, with made-up tokens, throwaway `CLAUDE_CONFIG_DIR` folders and the network
+blocked (ADR 0078).
+
+**Results**
+
+- With any value in `CLAUDE_CODE_OAUTH_TOKEN`, `claude auth status` says `loggedIn: true`, `oauth_token` and
+  `loginExpiresAt: null`, and names no email, organization or plan. With an `apiKeyHelper` it says `api_key_helper`.
+- No file in the account's folder held the value afterwards.
+- The background service and its spare sessions have the token of the process that started the service. When that had
+  none, a session sent later from a shell with a token shows `Auth token: none`.
+- Through squadrn, with `secret = "env:..."`: `claude auth status` says `oauth_token`. `claude --bg` with the variables of a
+  session, where Claude Code has taken the token out, starts a background service that has it, and so do its spare
+  sessions. The value is on no command line and in no file under the home folder. Without the secret, `claude` stops with
+  `secret.unresolved`, and `claude --version` and `claude setup-token --help` still run.
+
+**With a real token** in `pass`, through squadrn, on the same day and version:
+
+- `claude -p` and `claude --bg` both got an answer from the model.
+- `claude auth status` still names no email, organization or plan, and `loginExpiresAt` is `null`.
+- The status line has `rate_limits`: `sqd usage` shows both windows after the background session.
+- Nothing shaped like a token is in the files of squadrn, its accounts and its profile (`.credentials.json` was not opened)
+  or on a command line.
+
+The account's folder also held a claude.ai login then. Claude Code takes the variable before it (Authentication,
+"Authentication precedence"); a run without that login was not tried.
+
+**Not checked:** `pass` with `--pinentry-mode=error` against a locked key, the macOS Keychain, and the day a token ends.
+
 ## An account that is the user's own `~/.claude`
 
 On 2026-12-31, on Ubuntu with Claude Code 2.1.352, for ADR 0079. `scripts/verify-assumptions.sh --with-background` ran the

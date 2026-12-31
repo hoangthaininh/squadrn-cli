@@ -29,6 +29,7 @@ type Agent struct {
 	NonSession   []string `toml:"non_session"` // first arguments that never open a session
 	Session      []string `toml:"session"`     // subcommands that open one, whatever a help cache says
 	Server       []string `toml:"server"`      // subcommands that serve sessions, settings after their name
+	NoSignIn     []string `toml:"no_sign_in"`  // commands that work signed out: a first word, or the first two
 	SettingsKeys []string `toml:"settings_keys"`
 	Models       Models   `toml:"models"`
 }
@@ -90,6 +91,16 @@ func (a Agent) IsServer(arg string) bool {
 // command that opens no session.
 func (a Agent) IsNonSession(arg string) bool {
 	return slices.Contains(a.NonSession, arg)
+}
+
+// WorksSignedOut reports whether args run a command that must work without a sign-in, such as
+// the one that makes a new token (ADR 0078).
+func (a Agent) WorksSignedOut(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	return slices.Contains(a.NoSignIn, args[0]) ||
+		len(args) > 1 && slices.Contains(a.NoSignIn, args[0]+" "+args[1])
 }
 
 // Fit is where an agent version stands against the agent's tested range and ceiling.

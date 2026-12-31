@@ -91,7 +91,30 @@ func (r *runner) spare(scope string, ws profile.Workspace, acct profile.Account,
 	if acct.Auth == profile.AuthWIF {
 		return r.wif(scope, area, acct)
 	}
-	return r.signIn(scope, ws, acct, p.accounts[acct.Name].status)
+	ap := p.accounts[acct.Name]
+	out := r.signIn(scope, ws, acct, ap.status)
+	if acct.Auth == profile.AuthOAuthToken { // without its token claude does not start
+		out = append(out, r.token(scope, acct, ap)...)
+	}
+	return out
+}
+
+// token is the checks of an account that signs in with a token: that the token is there
+// and not at its end, and that no login is left in the folder.
+func (r *runner) token(scope string, acct profile.Account, ap *accountProbe) []Check {
+	var out []Check
+	if ap.secret.err == nil && !ap.secret.value {
+		out = append(out, problem(scope, LevelFail, string(acct.Agent), agent.TokenMissing(acct.Name, acct.Secret)))
+	} else {
+		out = secretCheck(scope, acct.Secret, ap.secret)
+		if e := agent.TokenProblem(acct, r.d.Now); e != nil {
+			out = append(out, problem(scope, LevelWarn, string(acct.Agent), e))
+		}
+	}
+	if ap.stored.err == nil && ap.stored.value {
+		out = append(out, problem(scope, LevelWarn, string(acct.Agent), msg.New("auth.stored_login", map[string]string{"account": acct.Name})))
+	}
+	return out
 }
 
 // warnOnly turns the failures of checks into warnings.
@@ -226,7 +249,10 @@ func (r *runner) account(scope string, ws profile.Workspace, acct profile.Accoun
 	case profile.AgentCodex:
 		out = append(out, r.codexConfig(scope, ws, acct)...)
 	}
-	if acct.Auth == profile.AuthAPIKey && acct.Secret != "" {
+	switch {
+	case acct.Auth == profile.AuthOAuthToken:
+		out = append(out, r.token(scope, acct, ap)...)
+	case acct.Auth == profile.AuthAPIKey && acct.Secret != "":
 		out = append(out, secretCheck(scope, acct.Secret, ap.secret)...)
 	}
 	return out
@@ -262,14 +288,19 @@ func (r *runner) signIn(scope string, ws profile.Workspace, acct profile.Account
 			"account": acct.Name, "method": agent.SignInName(acct.Agent, st), "plan": st.Plan,
 		})
 	}
-	out = append(out, line(scope, LevelOK, area, okLine))
+	level := LevelOK
+	if st.Unchecked {
+		okLine = msg.Text("doctor.account_token", map[string]string{"account": acct.Name})
+		level = LevelInfo
+	}
+	out = append(out, line(scope, level, area, okLine))
 	// The plan only picks the tier table; a different one runs the wrong tier models.
 	if acct.Plan != "" && acct.Plan != "api" && st.Plan != "" && acct.Plan != st.Plan {
 		out = append(out, problem(scope, LevelWarn, area, msg.New("auth.plan_mismatch", map[string]string{
 			"account": acct.Name, "actual": st.Plan, "expected": acct.Plan,
 		})))
 	}
-	if !st.Expires.IsZero() && st.Expires.Sub(r.d.Now) < expiringWithin {
+	if !st.Unchecked && !st.Expires.IsZero() && st.Expires.Sub(r.d.Now) < expiringWithin { // token tells the rest
 		out = append(out, problem(scope, LevelWarn, area, msg.New("auth.expiring", map[string]string{
 			"account": acct.Name, "date": st.Expires.Format(time.DateOnly),
 		})))

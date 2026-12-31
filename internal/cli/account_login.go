@@ -81,7 +81,16 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 	if err := ad.Login(cmd.Context(), acct, t); err != nil {
 		var secretErr *secret.Error
 		if errors.As(err, &secretErr) {
+			if acct.Auth == profile.AuthOAuthToken {
+				if there, err := secret.Present(cmd.Context(), acct.Secret, a.getenv, m.Host.Home); err == nil && !there {
+					return agent.TokenMissing(name, acct.Secret)
+				}
+			}
 			return unresolved(acct.Secret)
+		}
+		var e *msg.Error
+		if errors.As(err, &e) {
+			return e
 		}
 		return agentErr(err, ad.Name())
 	}
@@ -95,6 +104,11 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 	case acct.Auth == profile.AuthAPIKey && acct.Agent == profile.AgentClaude:
 		// No sign-in to check: sync gives Claude Code the key through apiKeyHelper.
 		p.Line(msg.Text("login.key_resolves", map[string]string{"account": name, "ref": string(acct.Secret)}))
+		return nil
+	case acct.Auth == profile.AuthOAuthToken:
+		// Nothing to sign in: the token comes from claude setup-token, which only its owner runs.
+		p.Line(msg.Text("login.token_resolves", map[string]string{"account": name, "ref": string(acct.Secret)}))
+		p.Line(msg.Text("login.token_renew", map[string]string{"account": name}))
 		return nil
 	}
 	st, err := ad.Status(cmd.Context(), acct)

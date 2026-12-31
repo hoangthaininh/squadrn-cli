@@ -11,7 +11,7 @@ Kiểu và chữ ký hàm công khai của từng package. Tên trường, tên 
 ```go
 // internal/profile
 type Agent string // "claude" | "codex"
-type Auth string  // "subscription" | "api-key" | "wif"
+type Auth string  // "subscription" | "api-key" | "oauth-token" | "wif"
 type Tier string  // "fast" | "balanced" | "deep"
 
 type Account struct {
@@ -19,7 +19,8 @@ type Account struct {
     Agent  Agent
     Plan   string     // Claude: pro | max | ultra | team | enterprise | api; Codex: tùy chọn
     Auth   Auth
-    Secret   secret.Ref // chỉ có khi Auth == "api-key"
+    Secret   secret.Ref // chỉ có khi Auth là "api-key" hay "oauth-token"
+    SecretExpires string // ngày token hết hạn, YYYY-MM-DD; chỉ với "oauth-token" (ADR-0078)
     Identity string     // email phải khớp claude auth status; rỗng: không kiểm
 }
 
@@ -149,6 +150,11 @@ type Install struct{ Path, Version string }
 type AuthStatus struct {
     LoggedIn bool
     Method   profile.Auth // rỗng khi chưa đăng nhập
+    Unchecked bool        // agent nhận token mà không kiểm (ADR-0078)
+}
+type StartSecret struct { // bí mật agent đọc từ biến môi trường lúc khởi động; chỉ giữ tham chiếu
+    Var string
+    Ref secret.Ref
 }
 type EnvVar struct {
     Name  string

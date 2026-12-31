@@ -34,6 +34,7 @@ type syncOptions struct {
 	// signedOut, when set, receives the accounts left to sign in instead of the next steps
 	// being printed: init's guide offers to sign them in (ADR 0044).
 	signedOut *[]string
+	agreed    []string // a change to squadrn.toml, as its diff, that the user agreed to just now
 }
 
 func (a *app) newSyncCmd() *cobra.Command {
@@ -106,14 +107,20 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		return err
 	}
 	m := workspace.Machine{Profile: src.prof, Dirs: dirs, Version: Version()}
+	agreed := false
 	var ask bool // a local profile changed since the last snapshot: the confirmation approves it
 	if src.local {
 		changes, err := snapshotChanges(dirs.State, r.dir, src)
 		if err != nil {
 			return err
 		}
-		ask = len(changes) > 0
+		// What the user saw and agreed to a moment ago is not asked again; anything else is.
+		agreed = o.agreed != nil && len(changes) == 1 && changes[0].name == workspace.ProfileFile && slices.Equal(changes[0].diff, o.agreed)
+		ask = len(changes) > 0 && !agreed
 		for _, c := range changes {
+			if agreed {
+				break
+			}
 			p.Line(msg.Text("profile.changes", map[string]string{"path": p.Path(filepath.Join(r.dir, c.name))}))
 			for _, line := range c.diff {
 				p.Line(line)
@@ -154,7 +161,9 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 	}
 	in.order(pl)
 
-	p.Plan(pl)
+	if !agreed || len(pl) > 0 {
+		p.Plan(pl)
+	}
 	var kept []map[string]any
 	for _, n := range notices {
 		switch {

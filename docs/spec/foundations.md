@@ -80,7 +80,7 @@ Các ràng buộc dưới đây không thương lượng; mọi quyết định 
 - **Tự động hóa:** Claude Code có `claude setup-token` cho script và CI cá nhân ([Authentication](https://code.claude.com/docs/en/authentication)); Codex khuyên dùng API key cho workflow chạy bằng chương trình như CI/CD ([Codex auth](https://learn.chatgpt.com/docs/auth.md)).
 - **Thương hiệu:** tên công cụ không chứa "Claude", "Anthropic", "Codex" hay "OpenAI"; README ghi rõ công cụ độc lập, không liên kết với hai công ty.
 
-Hệ quả cho mã: công cụ không đọc `.credentials.json` hay `auth.json`, không sao chép token giữa thư mục, không gọi endpoint model, không vá hay bọc lại binary agent.
+Hệ quả cho mã: công cụ không đọc `.credentials.json` hay `auth.json`, không sao chép token giữa thư mục, không gọi endpoint model, không vá hay bọc lại binary agent. Ngoại lệ duy nhất là token của account `oauth-token`: người dùng tự tạo bằng `claude setup-token` và tự cất; squadrn đọc nó từ kho bí mật của chính họ và đặt vào môi trường của binary `claude` chính thức lúc khởi động, không tạo, không lưu, không gửi đi đâu (ADR-0078).
 
 ### Bảo mật
 

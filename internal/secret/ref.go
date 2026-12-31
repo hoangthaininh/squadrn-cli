@@ -107,6 +107,8 @@ type command struct {
 	name      string
 	args      []string
 	firstLine bool // pass keeps the secret on the first line and notes after it
+	// unattended keeps pass from asking for a passphrase and shortens the wait for its output.
+	unattended bool
 }
 
 var errNoCommand = errors.New("the env backend runs no program")

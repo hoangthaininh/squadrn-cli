@@ -206,13 +206,14 @@ Mọi khóa JSON dùng snake\_case, thống nhất với khóa TOML.
 | `init`, `self uninstall` | Cùng khóa với `sync` (`changes`, `applied`, `kept`, `dry_run`); `init` thêm `next`: mảng lệnh nên chạy tiếp. Kế hoạch của `init` liệt kê thư mục, hồ sơ (clone hay mẫu), shim và file khởi động shell mà nó đề nghị sửa; dòng người dùng từ chối thì không được thêm (ADR-0042) |
 | `account add`, `workspace add` | `account` hoặc `workspace` (tên), `profile` (đường dẫn `squadrn.toml`), `table` (bảng TOML nối vào), `appended`, `committed`, `dry_run`, `next` (ADR-0042) |
 | `account purge` | `account`, `folders`: mảng thư mục tìm thấy, `deleted`, `dry_run` (ADR-0042) |
+| `account token` | `account`, `profile`, `diff` (các dòng bớt và thêm), `edited`, `committed`, `dry_run`, `next` (ADR-0078) |
 | `account remove`, `workspace remove` | `account` hay `workspace`, `profile`, `table` (các dòng xóa), `removed`, `committed`, `dry_run`, `next` (ADR-0065) |
 | `ide vscode install`, `ide vscode uninstall` | `files`: mảng file settings sửa (hay sẽ sửa với `--dry-run`), `applied`, `dry_run` (ADR-0042) |
 | `profile pull` | `commit` (commit đích, `null` khi không có), `commits`: mảng commit đem ra duyệt, `approved`, `dry_run`; `--dry-run` vẫn fetch, chỉ dời ref của remote, không duyệt và không dời nhánh (ADR-0042) |
 | `env` | `workspace` (`null` ngoài mọi workspace), `env`: ánh xạ tên biến sang giá trị, hoặc `null` nghĩa là bỏ đặt |
 | `workspace list` | `workspaces`: mảng `{name, dir, claude, codex, pools, in_use}`; agent không có là `null`; `claude`, `codex` là account mặc định, `pools` ánh xạ agent sang mảng pool, `in_use` ánh xạ agent sang account đang dùng trên máy này (ADR-0039) |
 | `workspace show` | `workspace`: `{name, dir, claude, codex, pools, in_use, policy, client, agent, settings_file}`; `agent` gồm `toolchains`, `tier`, `model`, `effort`, `advisor`, `allow`, `domains` (ADR-0015) |
-| `account list` | `accounts`: mảng `{name, agent, plan, auth, config_dir}`; `plan` là `null` khi không đặt; với `--status` thêm `status`: `{state, method, plan, expires_at}`, `state` là `signed_in`, `signed_out` hay `unknown` (ADR-0064) |
+| `account list` | `accounts`: mảng `{name, agent, plan, auth, config_dir}`; `plan` là `null` khi không đặt; với `--status` thêm `status`: `{state, method, plan, expires_at}`, `state` là `signed_in`, `signed_out` hay `unknown` (ADR-0064); account `oauth-token` là `unknown`, hoặc `signed_out` khi bí mật không có (ADR-0078) |
 | `account show` | `account`: `{name, agent, plan, auth, secret, identity, config_dir, workspaces, status}`; `status` như của `account list` cộng `email` và `organization` (ADR-0064); `secret` là tham chiếu, không bao giờ là giá trị; khóa không đặt là `null` |
 | `profile status` | `dir`, `remote`, `branch`, `trusted_commit`, `head` (`null` khi không có), `clean`, `untrusted_commits` (số commit sau `trusted_commit`, `null` khi chưa ghim) |
 | `profile path` | `path` |

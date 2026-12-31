@@ -83,6 +83,13 @@ var specCodes = map[string]int{
 	"session.resume_unsupported": 1,
 	// ADR 0045
 	"auth.plan_mismatch": 3,
+	// ADR 0078
+	"auth.stored_login":    3,
+	"auth.token_missing":   1,
+	"auth.token_malformed": 1,
+	"auth.token_expiring":  3,
+	"auth.token_ended":     3,
+	"profile.not_editable": 1,
 	// ADR 0065
 	"profile.not_removable":   1,
 	"account.in_use":          1,

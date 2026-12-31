@@ -111,7 +111,7 @@ Kiểm bằng fuzz của thư viện chuẩn (`go test -fuzz`): `FuzzGuardBash`,
 
 | Đường | Ngân sách | Ràng buộc thiết kế |
 | --- | --- | --- |
-| Shim, trước khi `exec` | Trung vị dưới 10 ms, p99 dưới 25 ms | Không tiến trình con, không mạng; chỉ đọc bản chụp `squadrn.toml` đã duyệt và `config.toml`, không đọc manifest, không chạy git |
+| Shim, trước khi `exec` | Trung vị dưới 10 ms, p99 dưới 25 ms | Không tiến trình con, không mạng; chỉ đọc bản chụp `squadrn.toml` đã duyệt và `config.toml`, không đọc manifest, không chạy git. Không áp dụng cho account `oauth-token`, vì shim chạy thêm backend bí mật (ADR-0078) |
 | `guard-bash` | Trung vị dưới 10 ms | Không tiến trình con; phân tích lệnh một lần |
 | Lệnh chỉ đọc | Dưới 150 ms | Không mạng |
 | `doctor` | Dưới 3 giây khi không có mạng | Các kiểm tra độc lập chạy song song, mỗi tiến trình con có timeout |

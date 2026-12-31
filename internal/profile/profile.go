@@ -29,6 +29,7 @@ const (
 
 	AuthSubscription Auth = "subscription"
 	AuthAPIKey       Auth = "api-key"
+	AuthOAuthToken   Auth = "oauth-token" //nolint:gosec // the name of a sign-in: a token from claude setup-token (ADR 0078)
 	AuthWIF          Auth = "wif"
 
 	TierFast     Tier = "fast"
@@ -42,16 +43,30 @@ const (
 // apart names it, so that an agent added later gets no other one's behavior by default.
 func Agents() []Agent { return []Agent{AgentClaude, AgentCodex} }
 
+// NeedsSecret reports whether an account with this auth names a secret reference.
+func (a Auth) NeedsSecret() bool { return a == AuthAPIKey || a == AuthOAuthToken }
+
 // Account is one [account.<name>] table.
 type Account struct {
-	Name     string
-	Agent    Agent
-	Plan     string // Claude: pro | max | team | enterprise | api; Codex: optional
-	Auth     Auth
-	Secret   secret.Ref // set only when Auth is "api-key"
-	Identity string     // email that claude auth status must report; empty: not checked
-	OwnSetup bool       // Claude: use the skills, agents and instructions of the user's ~/.claude
-	OwnMcp   bool       // Claude: use the MCP servers the user added for all projects
+	Name   string
+	Agent  Agent
+	Plan   string // Claude: pro | max | team | enterprise | api; Codex: optional
+	Auth   Auth
+	Secret secret.Ref // set only when Auth.NeedsSecret
+	// SecretExpires is the day an oauth-token ends, as YYYY-MM-DD; empty: not noted.
+	SecretExpires string
+	Identity      string // email that claude auth status must report; empty: not checked
+	OwnSetup      bool   // Claude: use the skills, agents and instructions of the user's ~/.claude
+	OwnMcp        bool   // Claude: use the MCP servers the user added for all projects
+}
+
+// TokenEnd is SecretExpires as a time, the start of that day here; zero when not noted.
+func (a Account) TokenEnd() time.Time {
+	t, err := time.ParseInLocation(time.DateOnly, a.SecretExpires, time.Local)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
 }
 
 // Gate is the optional [workspace.<name>.gate] table.

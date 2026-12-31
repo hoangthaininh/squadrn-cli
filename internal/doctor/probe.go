@@ -37,6 +37,7 @@ type accountProbe struct {
 	plugin   result[pluginState]
 	launcher result[launcherState]
 	secret   result[bool]
+	stored   result[bool] // an oauth-token account's folder also holds a login
 }
 
 type pluginState struct{ loaded, known bool }
@@ -54,6 +55,11 @@ type launcherState struct {
 // pluginLister is the part of the Claude adapter doctor uses beyond the Adapter interface.
 type pluginLister interface {
 	PluginLoaded(ctx context.Context, a profile.Account, id string) (loaded, known bool, err error)
+}
+
+// loginFinder is another such part, for accounts that sign in with a token.
+type loginFinder interface {
+	StoredLogin(ctx context.Context, a profile.Account) (bool, error)
 }
 
 // probe starts every probe that runs a program; the caller waits for them.
@@ -109,7 +115,10 @@ func (r *runner) probe() *probes {
 			}
 			r.spawn(func(ctx context.Context) { ap.launcher.value, ap.launcher.err = r.launcher(ctx, acct) })
 		}
-		if acct.Auth == profile.AuthAPIKey && acct.Secret != "" {
+		if f, ok := ad.(loginFinder); ok && acct.Auth == profile.AuthOAuthToken {
+			r.spawn(func(ctx context.Context) { ap.stored.value, ap.stored.err = f.StoredLogin(ctx, acct) })
+		}
+		if acct.Auth.NeedsSecret() && acct.Secret != "" {
 			r.spawn(func(ctx context.Context) {
 				ap.secret.value, ap.secret.err = secret.Present(ctx, acct.Secret, r.d.Getenv, r.d.Home)
 			})
