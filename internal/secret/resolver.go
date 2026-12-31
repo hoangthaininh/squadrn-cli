@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -16,6 +17,13 @@ const Timeout = 30 * time.Second
 
 // timeout is Timeout, shortened by tests.
 var timeout = Timeout
+
+// An unattended resolution ends within unattendedTimeout plus unattendedDelay, two seconds
+// together: Claude Code expects a launcher to reach exec in about three (Corporate launcher).
+const (
+	unattendedTimeout = 1500 * time.Millisecond
+	unattendedDelay   = 500 * time.Millisecond
+)
 
 // maxOutput bounds what is read from a backend; a key is far smaller.
 const maxOutput = 1 << 20
@@ -67,6 +75,18 @@ func For(r Ref) (Resolver, error) {
 	return programResolver{run: runProgram}, nil
 }
 
+// ForUnattended is For where nobody can answer a prompt and little time is left, as in the
+// launcher: it ends within two seconds, and pass fails at once instead of asking for a
+// passphrase gpg-agent does not hold (ADR 0078).
+func ForUnattended(r Ref) (Resolver, error) {
+	res, err := For(r)
+	if p, ok := res.(programResolver); ok {
+		p.unattended = true
+		return p, nil
+	}
+	return res, err
+}
+
 // envResolver reads env: references from the environment of this process.
 type envResolver struct {
 	lookup func(string) (string, bool)
@@ -95,7 +115,8 @@ type runFunc func(ctx context.Context, c command) ([]byte, error)
 
 // programResolver reads pass:, keychain: and op:// references by running their program.
 type programResolver struct {
-	run runFunc
+	run        runFunc
+	unattended bool
 }
 
 func (p programResolver) Resolve(ctx context.Context, r Ref) (Value, error) {
@@ -106,7 +127,11 @@ func (p programResolver) Resolve(ctx context.Context, r Ref) (Value, error) {
 	fail := func(reason error) (Value, error) {
 		return Value{}, &Error{Ref: r, Backend: r.Backend(), Program: c.name, Reason: reason}
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	limit := timeout
+	if p.unattended {
+		c.unattended, limit = true, min(timeout, unattendedTimeout)
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	out, err := p.run(ctx, c)
 	defer clear(out) // the value is copied out below; leave no second copy behind
@@ -125,6 +150,9 @@ func (p programResolver) Resolve(ctx context.Context, r Ref) (Value, error) {
 	return newValue(bytes.Clone(line)), nil
 }
 
+// passOptsVar holds options pass hands to gpg.
+const passOptsVar = "PASSWORD_STORE_GPG_OPTS"
+
 // runProgram runs c with the environment of this process, an empty stdin and stderr thrown
 // away, and returns its stdout. Only stdout carries the value: stderr may echo the reference
 // or a prompt, and is never shown, so nothing a backend prints can leak through squadrn.
@@ -137,6 +165,10 @@ func runProgram(ctx context.Context, c command) ([]byte, error) {
 	out := &capped{limit: maxOutput}
 	cmd.Stdout = out
 	cmd.WaitDelay = time.Second // a backend's child keeping stdout open must not hang us
+	if c.unattended {
+		cmd.WaitDelay = unattendedDelay
+		cmd.Env = append(os.Environ(), passOptsVar+"="+strings.TrimSpace(os.Getenv(passOptsVar)+" --pinentry-mode=error"))
+	}
 	err = cmd.Run()
 	if errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success() {
 		// The program answered and exited; a child it left behind, such as gpg-agent, still

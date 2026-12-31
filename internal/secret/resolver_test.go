@@ -190,6 +190,51 @@ func TestRunProgram(t *testing.T) {
 	}
 }
 
+// Unattended, pass gets the option that makes gpg fail instead of asking, beside the user's
+// own, and a program that hangs is given up in time for the launcher to reach exec.
+func TestForUnattended(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
+	t.Setenv(passOptsVar, "--quiet")
+	resolve := func(find func(Ref) (Resolver, error)) (string, error) {
+		r, err := find("pass:claude/acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := r.Resolve(context.Background(), "pass:claude/acme")
+		if err != nil {
+			return "", err
+		}
+		return string(v.Reveal()), nil
+	}
+	writeProgram(t, dir, "pass", `echo "$PASSWORD_STORE_GPG_OPTS"`)
+	if got, err := resolve(ForUnattended); err != nil || got != "--quiet --pinentry-mode=error" {
+		t.Errorf("unattended options = %q, %v", got, err)
+	}
+	if got, err := resolve(For); err != nil || got != "--quiet" {
+		t.Errorf("options = %q, %v; a person can answer the prompt", got, err)
+	}
+	writeProgram(t, dir, "pass", `sleep 10`)
+	start := time.Now()
+	if _, err := resolve(ForUnattended); !errors.Is(err, ErrTimeout) {
+		t.Errorf("slow = %v", err)
+	}
+	if took := time.Since(start); took > 4*time.Second {
+		t.Errorf("a hanging backend held the launcher for %v", took)
+	}
+	t.Setenv("SQD_TEST_TOKEN", sentinel)
+	r, err := ForUnattended("env:SQD_TEST_TOKEN")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := r.Resolve(context.Background(), "env:SQD_TEST_TOKEN"); err != nil || string(v.Reveal()) != sentinel {
+		t.Errorf("env = %v", err)
+	}
+	if _, err := ForUnattended("sk-ant-oat01-x"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("ForUnattended(value) = %v", err)
+	}
+}
+
 func TestResolve_AppliesItsOwnDeadline(t *testing.T) {
 	old := timeout
 	timeout = 50 * time.Millisecond

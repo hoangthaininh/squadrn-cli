@@ -8,7 +8,7 @@ Làn tự động là mọi lần agent chạy không có người ngồi trư�
 
 | Trường hợp | Claude Code | Codex |
 | --- | --- | --- |
-| Script cá nhân, chạy binary chính thức trên máy của mình | Token từ `claude setup-token`, theo docs Authentication | Account `api-key` riêng |
+| Script cá nhân, chạy binary chính thức trên máy của mình | Account `oauth-token`: token từ `claude setup-token` sau một tham chiếu bí mật (ADR-0078) | Account `api-key` riêng |
 | CI dùng chung, sản phẩm, chạy thay người khác | Account `api-key` (Claude Console), key cấp qua `apiKeyHelper` | Account `api-key`, theo khuyến nghị của docs Codex |
 | Chế độ chạy | `claude -p` với `--permission-mode dontAsk` và `--allowedTools` liệt kê rõ | `codex exec` với profile phù hợp |
 
@@ -34,6 +34,7 @@ Hồ sơ chỉ chứa tham chiếu; công cụ giải tham chiếu ngay trước
 - Chương trình của backend chạy với môi trường của tiến trình, stdin rỗng và stderr bị bỏ: chỉ stdout mang giá trị, và không gì backend in ra lọt qua squadrn. Mỗi lần giải tối đa 30 giây, output tối đa 1 MiB; `pass` lấy dòng đầu, các backend khác bỏ một ký tự xuống dòng cuối; giá trị rỗng là lỗi.
 - `sqd secret check` giải mỗi tham chiếu một lần (một tham chiếu dùng chung cho nhiều account chỉ hỏi mật khẩu một lần), in mỗi account một dòng `ok` hoặc `fail` kèm lý do lấy từ loại lỗi (`pass exited with status 1`, `op is not installed`, `the value is empty`), rồi một dòng tóm tắt đếm tham chiếu, không đếm account; có tham chiếu không giải được thì thoát 3, mỗi tham chiếu đó thêm một lỗi `secret.unresolved` vào JSON. Không in giá trị.
 - `squadrn internal secret-resolve <account>` là lệnh nội bộ cho `apiKeyHelper`: in giá trị không kèm xuống dòng. Nó chỉ ghi vào pipe hay socket, nơi `apiKeyHelper` đọc: stdout là terminal (key hiện lên màn hình) hay file (key nằm trên đĩa) thì từ chối với `usage.invalid` (ADR-0019). Chương trình backend bị ngắt bởi tín hiệu là `ErrInterrupted`. Claude Code chạy helper qua `/bin/sh`, gửi output trong cả `X-Api-Key` và `Authorization: Bearer`, cache 5 phút và chạy lại khi gặp 401 hay 403 ([Settings reference § apiKeyHelper](https://code.claude.com/docs/en/settings-reference.md)); sync quote đường dẫn binary cho shell.
+- Token của account `oauth-token` đi vào biến `CLAUDE_CODE_OAUTH_TOKEN` của đúng tiến trình `claude`, giải ngay trước `exec`. Launcher chỉ giải khi biến đó thiếu, tối đa 2 giây, và gọi `pass` với `PASSWORD_STORE_GPG_OPTS` có `--pinentry-mode=error` để không hỏi mật khẩu. Tham chiếu `op://` bị từ chối với kiểu này, vì `op` có thể ra mạng (INV-9, ADR-0078).
 - Công cụ không tạo hay xoay vòng bí mật; việc đó thuộc người dùng và kho bí mật của họ.
 
 ## Vận hành thực chiến
