@@ -27,8 +27,8 @@ So an account can be the user's own `~/.claude` with nothing written there.
   `statusLine` of the user's stays. `Explore.md` is left out.
 - **The workspace travels in the settings, not only in the environment.** `~/.claude` has one background service for
   every folder, and its sessions inherit `SQUADRN_WORKSPACE` from whoever started it. So the launcher takes
-  `SQUADRN_WORKSPACE`, `SQUADRN_SHIM_DEPTH` and `CLAUDE_CODE_PLUGIN_DIRS` out of the environment of `daemon run`, and the
-  settings of the workspace name it in their `env`.
+  `SQUADRN_WORKSPACE`, `SQUADRN_SHIM_DEPTH` and `CLAUDE_CODE_PLUGIN_DIRS` out of the environment of `daemon run`. The
+  settings of each workspace already name it in their `env` (#154).
 - **The launcher does not stop what is not squadrn's.** With `SQUADRN_WORKSPACE` set it works as before. Without it, a
   profile that cannot be read no longer stops the process: it may be a session outside every workspace, and the
   launcher is not told the folder.
@@ -66,4 +66,4 @@ So an account can be the user's own `~/.claude` with nothing written there.
 
 ## Status
 
-Proposed. Adds to ADR 0003, ADR 0016 and ADR 0076.
+Accepted, not built yet. Adds to ADR 0003, ADR 0016 and ADR 0076.
