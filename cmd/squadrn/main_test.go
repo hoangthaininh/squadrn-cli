@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,9 +52,25 @@ func TestScript(t *testing.T) {
 		Setup: setupRanges,
 		Cmds: map[string]func(*testscript.TestScript, bool, []string){
 			"machine": cmdMachine, "fresh": cmdFresh, "holdlock": cmdHoldLock, "snapshot": cmdSnapshot,
-			"approve": cmdApprove,
+			"approve": cmdApprove, "socket": cmdSocket,
 		},
 	})
+}
+
+// cmdSocket makes a socket and puts its path in $NAME, as a session's inbox is one. Its folder is
+// short, unlike $WORK: a socket's path has about 100 characters at most.
+func cmdSocket(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 1 {
+		ts.Fatalf("usage: socket NAME")
+	}
+	dir, err := os.MkdirTemp("", "sq")
+	ts.Check(err)
+	ts.Defer(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "s")
+	l, err := net.Listen("unix", path)
+	ts.Check(err)
+	ts.Defer(func() { _ = l.Close() })
+	ts.Setenv(args[0], path)
 }
 
 // setupRanges gives scripts the tested range of each agent from agents.toml, so raising

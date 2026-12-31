@@ -60,7 +60,7 @@ squadrn-cli/
       codex/                    # adapter Codex
     secret/                     # Ref, Value, Resolver; bốn backend là file trong package (ADR-0019)
     state/                      # manifest, sao lưu, ghi nguyên tử, khóa tiến trình
-    hook/                       # guard-workspace, guard-bash, gate-typecheck, notify-limit, track-session
+    hook/                       # guard-workspace, guard-bash, gate-typecheck, notify-limit, track-session, note-peers
     doctor/                     # kiểm tra offline
     usage/                      # số đo hạn mức statusline ghi lại cho từng account (ADR-0039)
     spectest/                   # đọc đặc tả cho test, để mã và đặc tả không lệch nhau

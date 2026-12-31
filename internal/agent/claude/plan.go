@@ -169,11 +169,27 @@ type workspaceSettings struct {
 	Sandbox             *sandbox          `json:"sandbox,omitempty"`
 	ClaudeMdExcludes    []string          `json:"claudeMdExcludes,omitempty"`
 	CrossSessionInbound string            `json:"crossSessionInbound,omitempty"`
+
+	Hooks map[string][]hookGroup `json:"hooks,omitempty"`
 	// Only for an adopted account; any other has these in its settings.json.
 	IsolatePeerMachines         bool               `json:"isolatePeerMachines,omitempty"`
 	DisableDeepLinkRegistration string             `json:"disableDeepLinkRegistration,omitempty"`
 	StatusLine                  *statusLineSetting `json:"statusLine,omitempty"`
 }
+
+// hookGroup is one entry of an event under hooks.
+type hookGroup struct {
+	Hooks []hookCommand `json:"hooks"`
+}
+
+type hookCommand struct {
+	Type    string `json:"type"`
+	Command string `json:"command"`
+	Timeout int    `json:"timeout"`
+}
+
+// peersCommand is what Claude runs to find the sessions of other accounts (ADR 0082).
+const peersCommand = "sqd ps --peers"
 
 type permissions struct {
 	Allow                        []string `json:"allow,omitempty"`
@@ -223,6 +239,11 @@ func (c *Claude) workspaceLayer(a profile.Account, p profile.Profile, w profile.
 	}
 	if cfg.CrossSession {
 		s.CrossSessionInbound = "accept"
+		s.Permissions.Allow = append(s.Permissions.Allow, "Bash("+peersCommand+")")
+		binary := shellWord(c.host.Binary)
+		s.Hooks = map[string][]hookGroup{"SessionStart": {{Hooks: []hookCommand{{
+			Type: "command", Command: "[ -x " + binary + " ] || exit 0; exec " + binary + " internal hook note-peers", Timeout: 10,
+		}}}}}
 	} else {
 		// Keeps the agent from finding the machine's other sessions; SendMessage stays,
 		// since it also reaches subagents and teammates (spec "Launcher").

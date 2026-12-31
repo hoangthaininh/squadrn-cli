@@ -3,6 +3,7 @@ package session
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -74,6 +75,36 @@ func TestApply_WritesOnChangeOrAfterAMinute(t *testing.T) {
 	s2, write := Apply(s, true, base, Event{Name: "PostToolUse"}, t0.Add(2*time.Minute))
 	if !write || !s2.Updated.Equal(t0.Add(2*time.Minute)) || !s2.Since.Equal(t0) {
 		t.Errorf("after a minute: write %v, %+v; want updated moved and since kept", write, s2)
+	}
+}
+
+// A session whose record is a day old and whose name is set now is found at once.
+func TestApply_WritesANewNameOrAddressAtOnce(t *testing.T) {
+	base := Session{ID: id, Account: "a", Address: "uds:/run/1"}
+	s, _ := Apply(Session{}, false, base, Event{Name: "UserPromptSubmit"}, t0)
+	base.Name = strings.Repeat("é", maxName+5)
+	s, write := Apply(s, true, base, Event{Name: "UserPromptSubmit"}, t0.Add(time.Second))
+	if !write || s.Name != strings.Repeat("é", maxName) {
+		t.Errorf("name: write %v, %+v", write, s)
+	}
+	if _, write := Apply(s, true, base, Event{Name: "UserPromptSubmit"}, t0.Add(2*time.Second)); write {
+		t.Error("the same long name wrote again")
+	}
+	base.Address = "uds:/run/2"
+	if s, write := Apply(s, true, base, Event{Name: "SessionStart", Source: "compact"}, t0.Add(2*time.Second)); !write || s.Address != "uds:/run/2" {
+		t.Errorf("address: write %v, %+v", write, s)
+	}
+}
+
+func TestReachable_OnlyASocket(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, address := range []string{"", "uds:", "uds:" + file, "uds:" + file + "-gone", file} {
+		if (Session{Address: address}).Reachable() {
+			t.Errorf("%q is reachable", address)
+		}
 	}
 }
 

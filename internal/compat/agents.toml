@@ -22,7 +22,7 @@ ceiling = "2.2.0"
 # claude doctor does not report unknown keys, so this list is what docscheck follows.
 settings_keys = [
   "$schema", "apiKeyHelper", "advisorModel", "claudeMdExcludes", "crossSessionInbound",
-  "disableDeepLinkRegistration", "effortLevel", "env", "isolatePeerMachines", "model",
+  "disableDeepLinkRegistration", "effortLevel", "env", "hooks", "isolatePeerMachines", "model",
   "permissions", "processWrapper", "sandbox", "statusLine",
 ]
 # Arguments that never open a session (checked on Claude Code 2.1.337, 2.1.341 and 2.1.346). Six

@@ -654,6 +654,24 @@ hash     = "sha256:f5aefbfc8000e7bb9786b65219f7cc6f99ce5eab2c3b48f8ab4bcd7f13935
 used_by  = ["track-session"]
 
 [[dep]]
+id       = "claude.hooks.session-start.context"
+behavior = "Plain text a SessionStart hook prints on stdout is added to the context of Claude"
+url      = "https://code.claude.com/docs/en/hooks.md"
+section  = "SessionStart decision control"
+verified = "2026-12-31"
+hash     = "sha256:9240c73e2aff611a9137ff7fbe354ed7149595b59b4468f2dd2300616d387397"
+used_by  = ["note-peers"]
+
+[[dep]]
+id       = "claude.hooks.user-prompt-submit"
+behavior = "UserPromptSubmit carries session_title when the session has a name"
+url      = "https://code.claude.com/docs/en/hooks.md"
+section  = "UserPromptSubmit input"
+verified = "2026-12-31"
+hash     = "sha256:a6372d1af3460c5f50ef6cdc992029ebee8331f83b177bb210de377bc7eafd72"
+used_by  = ["track-session"]
+
+[[dep]]
 id       = "claude.hooks.common-input"
 behavior = "Hook input carries session_id, transcript_path and cwd, and agent_id when the event fires in a subagent"
 url      = "https://code.claude.com/docs/en/hooks.md"

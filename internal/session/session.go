@@ -4,7 +4,12 @@
 package session
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // State is what a session is doing, as its last hook event tells.
@@ -42,12 +47,41 @@ type Session struct {
 	Agent      string    `json:"agent"`
 	Workspace  string    `json:"workspace"` // "" for sqd run --account outside a workspace
 	Account    string    `json:"account"`
+	Name       string    `json:"name,omitempty"`    // set with --name or /rename; "" without one
+	Address    string    `json:"address,omitempty"` // where other sessions send messages; see Address
 	Cwd        string    `json:"cwd"`
 	Transcript string    `json:"transcript_path"`
 	State      State     `json:"state"`
 	Started    time.Time `json:"started"`
 	Since      time.Time `json:"since"` // when State began
 	Updated    time.Time `json:"updated"`
+}
+
+// maxName and maxAddress bound what a record takes from a session.
+const (
+	maxName    = 200
+	maxAddress = 1024
+)
+
+// Address is the inbox socket at path as Claude Code writes the address of a session on this
+// machine, or "" for what is no path of a socket (ADR 0082).
+func Address(path string) string {
+	if !filepath.IsAbs(path) || len(path) > maxAddress || strings.ContainsFunc(path, unicode.IsControl) {
+		return ""
+	}
+	return addressScheme + path
+}
+
+const addressScheme = "uds:"
+
+// Reachable reports whether the socket of s is still there. It does not connect to it.
+func (s Session) Reachable() bool {
+	path, ok := strings.CutPrefix(s.Address, addressScheme)
+	if !ok {
+		return false
+	}
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().Type() == fs.ModeSocket
 }
 
 // Event is the part of a hook input that moves a session from one state to another.
@@ -113,6 +147,7 @@ func Apply(s Session, stored bool, base Session, ev Event, now time.Time) (Sessi
 			state = Working // a session seen first in the middle of a turn
 		}
 		s = base
+		s.Name = shortName(base.Name)
 		s.State, s.Started, s.Since, s.Updated = state, now, now, now
 		return s, true
 	}
@@ -125,6 +160,12 @@ func Apply(s Session, stored bool, base Session, ev Event, now time.Time) (Sessi
 	if base.Transcript != "" {
 		s.Transcript = base.Transcript
 	}
+	renamed := false
+	if ev.Name == "SessionStart" || ev.Name == "UserPromptSubmit" { // the events that carry the name
+		name := shortName(base.Name)
+		renamed = s.Name != name || s.Address != base.Address
+		s.Name, s.Address = name, base.Address
+	}
 	if changes && state != s.State {
 		if s.State == Ended {
 			s.Started = now // resumed with the same id
@@ -132,11 +173,18 @@ func Apply(s Session, stored bool, base Session, ev Event, now time.Time) (Sessi
 		s.State, s.Since, s.Updated = state, now, now
 		return s, true
 	}
-	if now.Sub(s.Updated) >= touchAfter {
+	if renamed || now.Sub(s.Updated) >= touchAfter {
 		s.Updated = now
 		return s, true
 	}
 	return s, false
+}
+
+func shortName(name string) string {
+	if r := []rune(name); len(r) > maxName {
+		return string(r[:maxName])
+	}
+	return name
 }
 
 // LastSign is the last time the session showed it was alive: its last write, or a later

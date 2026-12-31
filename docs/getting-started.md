@@ -371,7 +371,36 @@ home       home-claude   ~/code/app      limited, run: sqd use home-claude-2 --c
 after about six seconds without typing in that session. A session that shows no sign of
 life for six hours is `stale`: it probably closed without saying so. `sqd ps --all` adds
 sessions that ended in the last day, and `watch -n 2 sqd ps` keeps the list on screen.
-squadrn records only the state, the folder and the account, never what you typed.
+squadrn records only the state, the folder, the account, the session's name and where to message it, never what you typed.
+
+### Sessions that work together
+
+Claude Code lets [your sessions message each other](https://code.claude.com/docs/en/cross-session-messaging.md), and
+squadrn turns it off until a workspace asks for it: a message can carry one client's work to another's session. To have one
+session hand work to others, also on other accounts of the workspace's pool, add this to the profile and run `sqd sync`:
+
+```toml
+[workspace.acme.agent]
+cross_session = true
+```
+
+Open each session with a name, in a terminal of its own; `--worktree` keeps their edits apart:
+
+```sh
+sqd run claude --account acme-claude -- --name lead
+sqd run claude --account acme-claude-2 -- --name backend --worktree backend
+```
+
+Then tell the first one "give the API to backend, and tell me when it is done". Claude finds the session with
+`sqd ps --peers`, which you can run too:
+
+```text
+NAME     ACCOUNT        FOLDER       STATE  ADDRESS
+backend  acme-claude-2  ~/work/acme  idle   uds:/run/user/1000/cc-socks/1240905.sock
+```
+
+Each session still asks for permission in its own terminal, and each message counts toward the usage of the account that
+reads it. A session open since before the sync has to be opened again.
 
 Codex sessions show too, from their first prompt, once you have [reviewed squadrn's hooks](#6-sign-in) for the
 account. Codex does not tell squadrn when it stops on a limit, so they are never `limited`.

@@ -247,7 +247,7 @@ Code with `--settings`. Nothing is written into your repositories.
 | `effort` | `low`, `medium`, `high` or `xhigh`. |
 | `advisor` | A stronger model Claude consults at decision points: `fable`, `opus`, `sonnet` or a full name. Deprecated: Claude Code turns the advisor off from January 5, 2027, and `sqd sync` and `sqd doctor` [warn](troubleshooting.md#workspaceadvisor_deprecated). Use one strong `model` instead. |
 | `code_mode` | `true` turns on Claude Code's experimental Code Mode. Its JavaScript runs outside the sandbox; leave it off for client work. |
-| `cross_session` | `true` lets sessions of this workspace message other sessions on the machine. Off by default. |
+| `cross_session` | `true` lets sessions of this workspace message, and take messages from, your other sessions on this machine, also those of other workspaces. Claude finds sessions of the same account by name, and those of this workspace on other accounts with `sqd ps --peers`. Off by default. |
 | `safety` | `full` (the default), `basic` or `off`: how many of squadrn's safety rules the workspace has. |
 
 ### Safety levels

@@ -151,6 +151,16 @@ func TestPlan_WorkspaceLayerOptionalKeys(t *testing.T) {
 			t.Error("ListAgents is denied in a workspace with cross_session")
 		}
 	}
+	// Claude is told how to find the sessions of other accounts, and may look (ADR 0082).
+	content := string(change(t, changes, agent.SettingsFile(planDirs, "personal")).Content)
+	for _, want := range []string{`"SessionStart"`, `internal hook note-peers"`, `"Bash(sqd ps --peers)"`} {
+		if !strings.Contains(content, want) {
+			t.Errorf("personal has no %s:\n%s", want, content)
+		}
+	}
+	if other := string(change(t, changes, agent.SettingsFile(planDirs, "globex")).Content); strings.Contains(other, "peers") {
+		t.Errorf("globex, without cross_session, mentions peers:\n%s", other)
+	}
 	// globex sets nothing: no model key, and ListAgents stays denied.
 	var globex map[string]any
 	if err := json.Unmarshal(change(t, changes, agent.SettingsFile(planDirs, "globex")).Content, &globex); err != nil {

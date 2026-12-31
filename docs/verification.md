@@ -468,6 +468,24 @@ A repository in the `full` workspace that names the `off` one in its `env` is st
 
 Not checked: macOS, and a Codex session with a level below `full`.
 
+## Messages between sessions of several accounts
+
+On 2026-12-31, on Ubuntu with Claude Code 2.1.352, for ADR 0082. Short real sessions with `claude -p` that stayed open,
+outside every workspace with `crossSessionInbound` in `--settings`, and in a workspace with `cross_session = true`:
+
+| Tried | Result |
+| --- | --- |
+| `crossSessionInbound = "accept"` in `--settings`, `"refuse"` in the account's `settings.json` | accepts |
+| `ListAgents`, and `SendMessage` by name, to a session of the same account | listed; delivered and answered |
+| The same to a session of another account | not listed; `No agent named '…' is reachable` |
+| `SendMessage` to `uds:` and the socket of a session of another account | delivered and answered |
+| `SendMessage` to a session with squadrn's default settings | refused, also by address |
+| A session that got work this way and gives it to a subagent | works, and answers |
+| `SessionStart` and `UserPromptSubmit` of a session with `--name` | `session_title` in the input, `CLAUDE_CODE_MESSAGING_SOCKET` set |
+| A `SessionStart` hook in the `--settings` file that prints text | Claude has the text, and ran `sqd ps --peers` first |
+
+Not checked: macOS, and sessions in a terminal.
+
 ## Not yet checked at v0.1.0
 
 The spec asks for every item of "Việc cần xác minh" to run on Fedora and a Mac mini before

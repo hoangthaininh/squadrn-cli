@@ -9,13 +9,15 @@ Usage:
   sqd ps [flags]
 
 Examples:
-  sqd ps         Sessions that are still open
-  sqd ps --all   Also those that ended in the last day
-  sqd ps --json  The same as JSON
+  sqd ps          Sessions that are still open
+  sqd ps --all    Also those that ended in the last day
+  sqd ps --peers  Those Claude can message from this folder
+  sqd ps --json   The same as JSON
 
 Flags:
-      --all    Also list sessions that ended in the last day
-      --json   Print one JSON object for scripts
+      --all     Also list sessions that ended in the last day
+      --json    Print one JSON object for scripts
+      --peers   List the sessions of this workspace that can be messaged
 
 Global flags:
       --color when   When to use color: auto, always or never (default auto)

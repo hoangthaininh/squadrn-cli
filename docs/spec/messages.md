@@ -228,6 +228,10 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `usage.limited_until` | `limited until {time}` | Account bị `notify-limit` đánh dấu, trong `sqd usage`, `sqd use` và statusline; `usage.limited` (`limited`) khi không rõ giờ hết (ADR-0046) |
 | `hook.limit.five_hour` | `{account} hit its 5-hour limit` | Đầu thông báo của `notify-limit`; `hook.limit.seven_day` và `hook.limit.unknown` (`{account} hit a usage limit`) cho cửa sổ 7 ngày và khi không rõ; theo sau là ` until {time}` khi biết giờ reset và ` · sqd use {account} --continue` khi pool còn account khác (ADR-0046) |
 | `ps.none` | `No open sessions. A session shows here once it runs on a squadrn account.` | `sqd ps` khi không có phiên nào để liệt kê (ADR-0047) |
+| `ps.peers_none` | `No other session of {workspace} can be messaged now.` | `sqd ps --peers` khi không có phiên nào; theo sau là `Next: sqd run claude --account <account mặc định> -- --name <name>` (ADR-0082) |
+| `ps.peers_off` | `Sessions of {workspace} cannot message each other; set cross_session = true in the profile.` | `sqd ps --peers` ở workspace không bật `cross_session` (ADR-0082) |
+| `hook.peers.scope` | `ListAgents shows only sessions of this account.` | Dòng đầu hook `note-peers` in cho Claude (ADR-0082) |
+| `hook.peers.how` | `For this workspace on other accounts run sqd ps --peers; ADDRESS is "to" in SendMessage.` | Dòng thứ hai của `note-peers` |
 | `ps.limited_switch` | `limited, run: sqd use {account} --continue` | Cột `STATE` của phiên `limited` trong `sqd ps` khi pool còn account khác (ADR-0047) |
 | `config.problem.percent` | `must be a whole number from 1 to 100` | Lý do của `config.invalid` cho `usage_warn` sai |
 | `config.problem.by_hand` | `is written in a form squadrn does not change; edit it by hand` | Lý do của `config.invalid` khi `[adopt]` viết ở dạng TOML mà `account adopt` không sửa (ADR-0079) |
