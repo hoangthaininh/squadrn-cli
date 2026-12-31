@@ -38,14 +38,14 @@ const pluginDirsVar = "CLAUDE_CODE_PLUGIN_DIRS"
 // Request is one run of the shim, or of sqd run and sqd which, with everything it reads
 // from the operating system, so tests replace it.
 type Request struct {
-	Agent     string   // "claude" or "codex"
-	Args      []string // the user's arguments after the agent's name
-	Environ   []string
-	Getenv    func(string) string
-	Cwd       string
-	Self      string // this executable
-	StdoutTTY bool
-	Version   string // names the core plugin folder of this binary
+	Agent                string   // "claude" or "codex"
+	Args                 []string // the user's arguments after the agent's name
+	Environ              []string
+	Getenv               func(string) string
+	Cwd                  string
+	Self                 string // this executable
+	StdoutTTY, StderrTTY bool
+	Version              string // names the core plugin folder of this binary
 	// Explicit is sqd run: SQUADRN_DISABLE and SQUADRN_SHIM_DEPTH do not apply, and a
 	// directory outside every workspace stops with workspace.not_found unless Account is set.
 	Explicit bool
@@ -110,7 +110,7 @@ func NewRequest(name, version string, args []string) Request {
 	cwd, _ := os.Getwd()
 	return Request{
 		Agent: name, Args: args, Environ: os.Environ(), Getenv: os.Getenv, Cwd: cwd, Self: self,
-		StdoutTTY: term.IsTerminal(int(os.Stdout.Fd())), Version: version,
+		StdoutTTY: term.IsTerminal(int(os.Stdout.Fd())), StderrTTY: term.IsTerminal(int(os.Stderr.Fd())), Version: version,
 	}
 }
 
@@ -142,6 +142,7 @@ type Plan struct {
 	PickScore    float64            // the used percent behind a least-used pick
 	Vars         []agent.EnvVar     // the variables set or unset for the workspace
 	Warning      *msg.Error         // printed before a session opens: its token has ended
+	Hint         string             // the command that adds an account, when the agent runs without squadrn for want of one
 	Secret       *agent.StartSecret // what run reads and adds to Env just before exec; nil for none
 	Inserted     []string           // the arguments put right after the agent's name, or a server's (ADR 0061)
 	SettingsFile string             // the workspace layer of Claude settings, when loaded
@@ -178,6 +179,10 @@ func (pr process) run() error {
 	if pl.Warning != nil {
 		ui.New(os.Stdout, os.Stderr, ui.Options{Color: "auto", Getenv: pr.Getenv}).Warn(pl.Warning)
 	}
+	if pl.Hint != "" && pr.StdoutTTY && pr.StderrTTY && firstTime(pr.dirs(), pr.Agent) {
+		text := msg.Text("shim.unmanaged", map[string]string{"agent": pr.Agent, "command": pl.Hint})
+		ui.New(os.Stdout, os.Stderr, ui.Options{Color: "auto", Getenv: pr.Getenv}).Notice(text)
+	}
 	if err := pr.exec(pl.Binary, pl.Argv, env); err != nil {
 		return msg.IOError(msg.Text("io.run", nil), pl.Binary, err)
 	}
@@ -208,6 +213,9 @@ func Resolve(r Request) (Plan, error) {
 	}
 	pl := Plan{Binary: binary, Argv: append([]string{binary}, r.Args...)}
 	if err != nil {
+		if homeErr == nil {
+			err = r.notInstalled(err, dirs, home)
+		}
 		return pl, err
 	}
 	guard := func(depth int, vars []agent.EnvVar) []string {
@@ -279,6 +287,7 @@ func Resolve(r Request) (Plan, error) {
 		}
 		pl.Vars = m.OutsideEnv(a, r.Args, r.Getenv)
 		pl.Reason, pl.Env = ReasonOutside, guard(1, slices.Clone(pl.Vars))
+		pl.Hint = r.unmanaged(m, dirs)
 		return pl, nil
 	}
 	pl.Workspace = ws

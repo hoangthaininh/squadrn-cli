@@ -214,6 +214,15 @@ func (p *Printer) WarnLine(text string) {
 	_ = p.write(p.err, paint(p.errColor, yellow, msg.Text("warning.label", nil))+" "+msg.Escape(text)+"\n")
 }
 
+// Notice prints one line of text on stderr, where it stays out of what the command prints. Quiet
+// and JSON modes print nothing.
+func (p *Printer) Notice(text string) {
+	if p.opts.JSON || p.opts.Quiet {
+		return
+	}
+	_ = p.write(p.err, msg.Escape(text)+"\n")
+}
+
 // threeParts renders e after label: what happened, why, and the command to run or the note
 // that replaces it, wrapped to the terminal.
 func (p *Printer) threeParts(label string, e *msg.Error) string {

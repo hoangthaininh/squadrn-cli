@@ -13,5 +13,5 @@ stdout '^SQUADRN_SHIM_DEPTH=1$'
 env PATH=$HOME/.local/share/squadrn/shims
 ! exec claude
 stderr '^error: claude is not installed$'
-stderr '^  Run: open https://code.claude.com/docs/en/setup$'
+stderr '^  Run: (xdg-)?open https://code.claude.com/docs/en/setup$'
 ! stdout .

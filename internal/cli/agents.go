@@ -8,6 +8,7 @@ import (
 // agentTexts are the words the commands use for one agent.
 type agentTexts struct {
 	Product string // the agent's own name
+	Short   string // its name in "a <name> account"
 	Column  string // header of its column in a table
 	Row     string // label of its row in a table
 	AddFlag string // help of the flag of sqd workspace add that names its account
@@ -19,12 +20,12 @@ func textsOf(a profile.Agent) agentTexts {
 	switch a {
 	case profile.AgentClaude:
 		return agentTexts{
-			Product: msg.Text("complete.agent.claude", nil), Column: msg.Text("field.claude", nil),
+			Product: msg.Text("complete.agent.claude", nil), Short: msg.Text("agent.short.claude", nil), Column: msg.Text("field.claude", nil),
 			Row: msg.Text("field.row.claude", nil), AddFlag: msg.Text("help.flag.claude", nil),
 		}
 	case profile.AgentCodex:
 		return agentTexts{
-			Product: msg.Text("complete.agent.codex", nil), Column: msg.Text("field.codex", nil),
+			Product: msg.Text("complete.agent.codex", nil), Short: msg.Text("agent.short.codex", nil), Column: msg.Text("field.codex", nil),
 			Row: msg.Text("field.row.codex", nil), AddFlag: msg.Text("help.flag.codex", nil),
 		}
 	}

@@ -68,6 +68,7 @@ Every command with `--json` prints one JSON object on stdout, in the same envelo
 | 3 | A check found a problem (`sqd doctor`, `sqd secret check`, a sign-in check) |
 | 4 | A program squadrn needs is missing |
 | 5 | The workspace's policy blocked the agent |
+| 127 | The agent you typed is not installed, and your profile does not use it |
 | 130 | Interrupted with Ctrl+C, also at a question |
 
 ## Before anything else
@@ -135,12 +136,14 @@ arguments and flags, plus `--yes`.
 ```text
 error: git is not installed
   squadrn needs git to read and update the profile.
-  Run: open https://git-scm.com/downloads
+  Run: xdg-open https://git-scm.com/downloads
 ```
 
 Exit code 4. A program squadrn needs is not on `PATH`: `git`, or the real `claude` or
 `codex` binary that the shim starts. The shim looks for the real binary on `PATH`, skipping
-its own folder, so this error also appears when the only `claude` on `PATH` is the shim.
+its own folder, so this error also appears when the only `claude` on `PATH` is the shim. An agent
+your profile does not use gives [`agent.not_installed`](#agentnot_installed) instead. On macOS the
+`Run:` line says `open`.
 
 **Fix:** install the program from the link on the `Run:` line, then open a new shell so
 `PATH` is read again.
@@ -348,6 +351,24 @@ would sign in with it.
 **Fix:** deactivate or remove the profile with the tool that created it.
 
 **Check:** `sqd doctor`
+
+### `agent.not_installed`
+
+```text
+error: codex is not installed
+  Nothing in your profile uses it; squadrn's codex command is there for when you install it.
+  Run: xdg-open https://learn.chatgpt.com/docs/codex/cli
+```
+
+Exit code 127, as a shell gives for a command that is not there. squadrn puts a `claude` and a
+`codex` command on `PATH` whether or not the agent is installed, so that one you install later
+runs with the right account at once. This one is not installed, and your profile has no account
+for it. `SQUADRN_DISABLE=1` gives the same for any agent that is not installed.
+
+**Fix:** nothing, if you do not want this agent. Otherwise install it from the link on the `Run:`
+line, then add an account for it: `sqd account add codex <name>`.
+
+**Check:** `sqd agent list --all`
 
 ### `agent.version_untested`
 

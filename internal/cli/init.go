@@ -69,9 +69,10 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	if err != nil {
 		return msg.IOError(msg.Text("io.read", nil), "squadrn", err)
 	}
-	if err := a.initDependencies(dirs, self); err != nil {
-		return err
+	if _, err := lookPath("git", a.getenv("PATH")); err != nil {
+		return gitMissing()
 	}
+	installed := a.installedAgents(dirs, self)
 	path, err := workspace.ProfilePath(dirs, home, a.getenv)
 	if err != nil {
 		return err
@@ -84,7 +85,7 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	}
 	if o.dryRun {
 		current, _ := profile.Load(path, home) // nil when init would bring the profile
-		a.initSandbox(cmd.Context(), current)
+		a.initAgents(cmd.Context(), current, installed)
 		p.Plan(plan)
 		p.Line(msg.Text("apply.dry_run", nil))
 		if a.json {
@@ -105,7 +106,7 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	if err != nil {
 		return err
 	}
-	a.initSandbox(cmd.Context(), prof)
+	a.initAgents(cmd.Context(), prof, installed)
 	if source == sourceCloned { // trusted as it is, so say what a pull would (ADR 0080)
 		a.warnLowered(nil, prof)
 	}
@@ -120,8 +121,18 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	switch {
 	case setUp:
 		next = append(next, "sqd doctor")
+	case len(prof.Accounts) == 0 && len(installed) == 0: // an account needs an agent first (ADR 0081)
+		if !a.json {
+			if a.newShell {
+				p.Line(msg.Text("init.new_shell", nil))
+			}
+			a.sayNoAgent()
+			p.NextSteps(next)
+			return nil
+		}
+		next = append(next, "sqd init")
 	case len(prof.Accounts) == 0:
-		next = append(next, "sqd account add claude <name>")
+		next = append(next, "sqd account add "+string(installed[0])+" <name>")
 	default:
 		for _, name := range slices.Sorted(maps.Keys(prof.Accounts)) {
 			next = append(next, "sqd account login "+name)
@@ -134,7 +145,7 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 		return p.JSON(a.command, data, nil)
 	}
 	if !a.yes && p.Interactive() && !setUp {
-		return a.initGuide(cmd, prof, next) // ADR 0044
+		return a.initGuide(cmd, prof, installed, next) // ADR 0044
 	}
 	p.NextSteps(next)
 	return nil
@@ -251,19 +262,19 @@ func (a *app) initSnapshot(ctx context.Context, dirs xdg.Dirs) error {
 	return writeSnapshot(dirs.State, r.dir, src)
 }
 
-// initDependencies stops without git and warns about a missing agent.
-func (a *app) initDependencies(dirs xdg.Dirs, self string) error {
-	if _, err := lookPath("git", a.getenv("PATH")); err != nil {
-		return gitMissing()
-	}
-	p := a.printer()
-	for _, name := range agentNames() {
-		if _, err := shim.RealBinary(name, a.getenv("PATH"), agent.ShimDir(dirs), self); err != nil {
-			c, _ := compat.For(name)
-			p.WarnLine(msg.Text("init.agent_missing", map[string]string{"name": name, "install_url": c.InstallURL}))
+// initAgents warns about what the agents of prof lack here: one that is not installed, and what the
+// sandbox of Claude Code needs. An agent nobody has and prof does not use is no problem (ADR 0081).
+func (a *app) initAgents(ctx context.Context, prof *profile.Profile, installed []profile.Agent) {
+	uses := func(ag profile.Agent) bool { return prof != nil && len(accountNames(prof, ag)) > 0 }
+	for _, ag := range profile.Agents() {
+		if uses(ag) && !slices.Contains(installed, ag) {
+			c, _ := compat.For(string(ag))
+			a.printer().WarnLine(msg.Text("init.agent_missing", map[string]string{"name": string(ag), "install_url": c.InstallURL}))
 		}
 	}
-	return nil
+	if uses(profile.AgentClaude) || slices.Contains(installed, profile.AgentClaude) {
+		a.initSandbox(ctx, prof)
+	}
 }
 
 // initSandbox warns on Linux about a sandbox Claude Code could not use: its programs missing, or

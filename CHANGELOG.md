@@ -45,6 +45,19 @@ breaking changes.
   `[adopt]` (ADR 0079).
 - `sqd init --profile <url>` names each workspace of the cloned profile that has fewer safety rules (ADR 0080).
 - `sqd doctor` warns when the folder of an `oauth-token` account also holds a claude.ai login (`auth.stored_login`, ADR 0078).
+- `sqd agent list` shows the coding agents on this machine, with their version, accounts and state, and those your profile
+  needs but this machine lacks. `--all` adds the others squadrn knows; `--json` always has every one (ADR 0081).
+- The first time you start an agent your profile has no account for, squadrn's command says once that it runs without
+  squadrn, and how to add an account (ADR 0081).
+
+### Changed
+
+- **Breaking:** `claude` or `codex` exits 127 instead of 4 when that agent is not installed and your profile has no account
+  for it, or with `SQUADRN_DISABLE=1`: what a shell gives for a command that is not there. The new code is
+  `agent.not_installed`. An agent your profile uses still gives 4 (ADR 0081).
+- `sqd init` talks only about agents you have or your profile needs. It no longer warns about the others, sets up a Codex
+  account when only Codex is installed, and says what to install when there is no agent yet (ADR 0081).
+- The `Run:` line for a missing program says `xdg-open` on Linux, where `open` often does not exist.
 
 ### Fixed
 

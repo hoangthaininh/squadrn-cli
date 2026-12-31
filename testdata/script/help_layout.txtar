@@ -32,6 +32,7 @@ Daily commands:
 
 Setup commands:
   account     Add, sign in, sign out, show, remove and purge accounts
+  agent       Show the coding agents on this machine
   ide         Make editor extensions start agents with the workspace's account
   init        Set up this machine: folders, the profile, the shims and PATH
   profile     Bring in and inspect the shared profile
