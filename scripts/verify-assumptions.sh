@@ -10,6 +10,7 @@
 #   bash verify-assumptions.sh --out docs/verification.md
 #   bash verify-assumptions.sh --config-dir ~/.claude-work   # add an account to read auth status from (repeatable)
 #   bash verify-assumptions.sh --with-session       # add 2 tests that open a claude -p session, costs a few hundred tokens
+#   bash verify-assumptions.sh --with-background    # add tests of background sessions in a throwaway HOME: minutes, no tokens
 #
 # Output: a markdown file with one section per assumption and a verdict of PASS, FAIL, INFO or MANUAL.
 
@@ -17,14 +18,16 @@ set -u
 
 OUT=""
 WITH_SESSION=0
+WITH_BACKGROUND=0
 CONFIG_DIRS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --out) OUT="$2"; shift 2 ;;
     --with-session) WITH_SESSION=1; shift ;;
+    --with-background) WITH_BACKGROUND=1; shift ;;
     --config-dir) CONFIG_DIRS="$CONFIG_DIRS
 $2"; shift 2 ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -342,6 +345,92 @@ if [ $WITH_SESSION = 1 ] && [ $HAVE_CLAUDE = 1 ]; then
   result session-empty-auth-token MANUAL "read the block above: an auth error means the empty variable takes precedence"
 fi
 
+# 12. An account that is the user's own ~/.claude (ADR 0079): settings given at launch only
+if [ $WITH_BACKGROUND = 1 ] && [ $HAVE_CLAUDE = 1 ]; then
+  BH="$WORK/home"; BL="$WORK/bg-log"; mkdir -p "$BH/.claude" "$BH/in" "$BH/out" "$WORK/plugins" "$BL"
+  BH="$(cd "$BH" && pwd -P)" # macOS: /var is a link, and trust is kept by the real path
+  # Claude Code calls the launcher with its own command line; hooks and the status line leave marks.
+  # The service hosts sessions of every folder and hands them its environment, so the launcher
+  # takes the workspace's out of it, and the layer's env gives each session its own back.
+  cat > "$WORK/launcher" <<EOF
+#!/bin/sh
+echo "\$*" >> "$BL/launcher"
+case "\$*" in *" daemon run "*) unset SQUADRN_WORKSPACE SQUADRN_SHIM_DEPTH CLAUDE_CODE_PLUGIN_DIRS ;; esac
+exec "\$@"
+EOF
+  cat > "$WORK/mark" <<EOF
+#!/bin/sh
+cat > /dev/null
+echo "\$1 config_dir=\${CLAUDE_CONFIG_DIR-unset} plugin_dirs=\${CLAUDE_CODE_PLUGIN_DIRS:+set} workspace=\${SQUADRN_WORKSPACE-unset}" >> "$BL/marks"
+EOF
+  chmod +x "$WORK/launcher" "$WORK/mark"
+  hook() { printf '"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"%s %s"}]}]}' "$WORK/mark" "$1"; }
+  echo "{$(hook own-hook)}" > "$BH/.claude/settings.json"
+  layer() { echo "{\"env\":{\"SQUADRN_WORKSPACE\":\"$1\"},$(hook "$2-hook"),\"statusLine\":{\"type\":\"command\",\"command\":\"$WORK/mark $2-statusline\"}}"; }
+  layer in layer > "$WORK/layer.json"; layer other second > "$WORK/second.json"
+  echo "{\"hasCompletedOnboarding\":true,\"projects\":{\"$BH/in\":{\"hasTrustDialogAccepted\":true},\"$BH/out\":{\"hasTrustDialogAccepted\":true}}}" > "$BH/.claude.json"
+  cp "$BH/.claude/settings.json" "$WORK/own-settings.json"
+  # A HOME of its own, a token that is none and a proxy that is not there: nothing reaches a model.
+  bg() ( # bg <folder> [VAR=value ...] claude args...
+    cd "$1" || exit 1
+    shift
+    run 60 env -i HOME="$BH" PATH="$PATH" USER="${USER:-x}" SHELL=/bin/sh TERM=xterm-256color LANG=C TMPDIR="${TMPDIR:-/tmp}" \
+      SQUADRN_DISABLE=1 CLAUDE_CODE_OAUTH_TOKEN=none HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 "$@" 2>&1
+  )
+  service_pid() { bg "$BH" claude daemon status | sed -n 's/^pid: *//p'; }
+  marks() { # marks <text to wait for> : without a network a session takes up to a minute to start
+    local n=0
+    while [ $n -lt 80 ] && ! grep -q "$1" "$BL/marks" 2>/dev/null; do sleep 1; n=$((n + 1)); done
+    sort -u "$BL/marks" 2>/dev/null
+  }
+  calls() { [ -f "$BL/launcher" ] && grep -c . "$BL/launcher" || echo 0; }
+  as_layer="CLAUDE_CODE_PROCESS_WRAPPER=$WORK/launcher CLAUDE_CODE_PLUGIN_DIRS=$WORK/plugins SQUADRN_WORKSPACE=in"
+  stop_service() { bg "$BH" claude daemon stop --any > /dev/null; }
+  trap 'stop_service; rm -rf "$WORK"' EXIT
+
+  section "launch-layer-background" "A background session with the user's own \`~/.claude\`, \`CLAUDE_CONFIG_DIR\` unset, \`--settings\` and \`CLAUDE_CODE_PROCESS_WRAPPER\` in the environment."
+  # shellcheck disable=SC2086 # as_layer is a list of assignments
+  bg "$BH/in" $as_layer claude --settings "$WORK/layer.json" --bg hello > "$WORK/bg1.txt"
+  marks layer-statusline > "$WORK/marks1.txt"
+  { cat "$WORK/marks1.txt"; echo "launcher calls: $(calls)"; } | codeblock
+  if grep -q '^layer-hook config_dir=unset' "$WORK/marks1.txt" && grep -q '^layer-statusline' "$WORK/marks1.txt" &&
+    grep -q '^own-hook' "$WORK/marks1.txt" && grep -q 'daemon run' "$BL/launcher" 2>/dev/null; then
+    result launch-layer-background PASS "the layer applies, the user's own hook runs, the service goes through the launcher"
+  else result launch-layer-background FAIL "see the marks"; fi
+  if cmp -s "$WORK/own-settings.json" "$BH/.claude/settings.json"; then result launch-layer-writes-nothing PASS "the user's settings.json is as it was"
+  else result launch-layer-writes-nothing FAIL "the user's settings.json changed"; fi
+
+  section "background-plain-after-layer" "Then a plain \`claude --bg\` in another folder, as someone who types claude outside every workspace. Whose environment does its session have, and does the service stay?"
+  before="$(service_pid)"; rm -f "$BL/marks" "$BL/launcher"
+  bg "$BH/out" claude --bg hello > "$WORK/bg2.txt"
+  marks own-hook > "$WORK/marks2.txt"; after="$(service_pid)"
+  { cat "$WORK/marks2.txt"; echo "service: $([ "$before" = "$after" ] && echo 'the same' || echo 'replaced')"; echo "launcher calls: $(calls)"; } | codeblock
+  if grep -q 'plugin_dirs=set\|workspace=in' "$WORK/marks2.txt"; then result background-plain-after-layer FAIL "a plain session has the environment of the workspace's"
+  elif [ -s "$WORK/marks2.txt" ]; then result background-plain-after-layer PASS "a plain session has none of the workspace's environment"
+  else result background-plain-after-layer FAIL "the session did not start"; fi
+
+  section "background-second-workspace" "Then a session of another workspace that uses the same account."
+  rm -f "$BL/marks"
+  # shellcheck disable=SC2086 # as_layer is a list of assignments
+  bg "$BH/out" $as_layer SQUADRN_WORKSPACE=other claude --settings "$WORK/second.json" --bg hello > "$WORK/bg4.txt"
+  marks second-statusline > "$WORK/marks4.txt"
+  grep '^second' "$WORK/marks4.txt" | codeblock
+  if grep -q '^second-hook .*plugin_dirs=set workspace=other' "$WORK/marks4.txt"; then result background-second-workspace PASS "the session has its own workspace"
+  else result background-second-workspace FAIL "the session has another workspace, or none"; fi
+
+  section "background-layer-after-plain" "A service that a plain claude started, then a session with the layer."
+  stop_service; rm -f "$BL/marks" "$BL/launcher"
+  bg "$BH/out" claude --bg hello > "$WORK/bg3.txt"; before="$(service_pid)"
+  # shellcheck disable=SC2086 # as_layer is a list of assignments
+  bg "$BH/in" $as_layer claude --settings "$WORK/layer.json" --bg hello >> "$WORK/bg3.txt"
+  marks layer-statusline > "$WORK/marks3.txt"; after="$(service_pid)"
+  { cat "$WORK/marks3.txt"; echo "service: $([ "$before" = "$after" ] && echo 'the same' || echo 'replaced')"; echo "launcher calls: $(calls)"; } | codeblock
+  if grep -q '^layer-statusline' "$WORK/marks3.txt" && grep -q 'daemon run' "$BL/launcher" 2>/dev/null; then
+    result background-layer-after-plain PASS "Claude Code replaces the service with one that goes through the launcher"
+  else result background-layer-after-plain FAIL "see the marks"; fi
+  stop_service
+fi
+
 # Manual checks
 section "manual" "Assumptions that need a real sign-in or an interactive session; check by hand and record results in docs/verification.md."
 cat <<'EOF' | codeblock
@@ -355,14 +444,16 @@ cat <<'EOF' | codeblock
 8. advisorModel, effortLevel, CLAUDE_CODE_EXPERIMENTAL_CODE_MODE in --settings: check /status.
 9. Real brew upgrade on a Mac mini: compare hook paths after the upgrade.
 10. WIF: claude -p in a GitHub Actions job with ANTHROPIC_FEDERATION_RULE_ID and ANTHROPIC_IDENTITY_TOKEN_FILE.
+11. claude agents outside every workspace, dispatch with @<repo> into one: does anything of the workspace apply?
+12. macOS, signed in to claude.ai in ~/.claude: claude --settings <layer> with CLAUDE_CONFIG_DIR unset keeps the Keychain sign-in.
 EOF
-result manual MANUAL "10 items to check by hand"
+result manual MANUAL "12 items to check by hand"
 
 # Write the report
 {
   echo "# squadrn-cli assumption verification results"
   echo ""
-  echo "Date $TODAY, $OS $ARCH, script verify-assumptions.sh$( [ $WITH_SESSION = 1 ] && echo ' --with-session')."
+  echo "Date $TODAY, $OS $ARCH, script verify-assumptions.sh$( [ $WITH_SESSION = 1 ] && echo ' --with-session')$( [ $WITH_BACKGROUND = 1 ] && echo ' --with-background')."
   echo ""
   echo "| Item | Verdict | Summary |"
   echo "|---|---|---|"
