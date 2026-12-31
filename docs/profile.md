@@ -26,7 +26,7 @@ pre-release such as `v0.1.0-rc.1` included):
 
 Editors with Taplo or the Even Better TOML extension read it and check keys and values as
 you type, including the rules between keys: a Claude account's plan, if set, is one from the list,
-`api-key` needs a `secret` and other sign-ins take none, Claude with `wif` needs plan `api`,
+`api-key` and `oauth-token` need a `secret` and other sign-ins take none, Claude with `wif` needs plan `api`,
 and a tier table needs all three tiers. A build from source names the schema on `main`, which
 may hold rules newer than your release. After an upgrade, change the version in the line to
 check against the new rules.
@@ -124,9 +124,10 @@ or `CODEX_HOME`, so its sign-in, history and settings stay apart from the others
 | Key | Value |
 | --- | --- |
 | `agent` | `claude` or `codex`. Required. |
-| `auth` | `subscription`, `api-key` or `wif`. Required. |
+| `auth` | `subscription`, `api-key`, `oauth-token` or `wif`. Required. |
 | `plan` | Claude: optional, one of `pro`, `max`, `ultra`, `team`, `enterprise` or `api`; `api` is a Claude Console account. Without it, the tiers run `haiku`, `sonnet` and `opus`. Codex: optional free text, for your own notes. |
-| `secret` | Required with `auth = "api-key"` and not allowed otherwise. A [secret reference](#secret-references). |
+| `secret` | Required with `auth = "api-key"` or `"oauth-token"` and not allowed otherwise. A [secret reference](#secret-references). |
+| `secret_expires` | Optional, only with `auth = "oauth-token"`: the last day of the token, such as `2027-12-31`. `sqd doctor` warns from 30 days before it. |
 | `identity` | Optional. The email the agent must report after sign-in; `sqd account login` and `sqd doctor` check it. |
 | `own_setup` | Claude, optional: `true` links your own skills, subagents, commands, output styles, rules and `CLAUDE.md` from `~/.claude` into the account. |
 | `own_mcp` | Claude, optional: `true` loads the MCP servers you added with `claude mcp add --scope user`. |
@@ -142,10 +143,36 @@ How each kind signs in:
 | --- | --- |
 | Claude, `subscription` | `sqd account login <name>` runs `claude auth login` in the account's folder (with `--console` for `plan = "api"`). |
 | Claude, `api-key` | No sign-in. `sqd sync` sets `apiKeyHelper` so Claude Code asks squadrn for the key when it needs it. |
+| Claude, `oauth-token` | You run `claude setup-token` and store the token yourself. squadrn reads it as `claude` starts. See [below](#a-token-that-lasts-a-year). |
 | Claude, `wif` | No sign-in. For CI: the job sets the Workload Identity Federation variables. Only with `plan = "api"`. |
 | Codex, `subscription` | `sqd account login <name>` runs `codex login` in the account's folder. |
 | Codex, `api-key` | `sqd account login <name>` passes the key to `codex login --with-api-key` on stdin. |
 | Codex, `wif` | No sign-in. The job sets `OPENAI_FEDERATION_RULE_ID` and `OPENAI_IDENTITY_TOKEN_FILE`. |
+
+### A token that lasts a year
+
+A `claude auth login` ends after a few weeks. For an account you use only for sessions, a token from
+`claude setup-token` lasts one year:
+
+```toml
+[account.personal-claude-2]
+agent  = "claude"
+auth   = "oauth-token"
+secret = "pass:claude/personal-2"   # pass:, keychain: or env:, not op://
+secret_expires = "2027-12-31"
+```
+
+Run `sqd account login <name>` to see the commands that make and store one. When you replace a token, also stop the
+account's background service, which keeps the old one: `sqd run claude --account <name> -- daemon stop --any`.
+
+- **Check whose token it is.** Approve `setup-token` in the browser as the right person. Claude Code does not tell squadrn
+  whose token it holds, so a token stored under the wrong account is not noticed. `/status` in a session is the place to look.
+- **No Remote Control and no claude.ai connectors** with such a token. Keep `subscription` for accounts that need them.
+- **No token, no session.** When the secret cannot be read, `claude` does not start; it never falls back to another login.
+- **`pass` asks for its passphrase** as often as `gpg-agent` forgets it. A background service cannot ask, so its
+  sessions fail while the key is locked. `default-cache-ttl` and `max-cache-ttl` in `gpg-agent.conf` set how long it stays open.
+- **Outside every workspace** the shim adds no token. Use `sqd run claude --account <name>` there.
+- Every machine that shares the profile needs a squadrn that knows these keys.
 
 Names of accounts and workspaces are 2 to 32 lowercase letters, digits and dashes, starting
 with a letter.

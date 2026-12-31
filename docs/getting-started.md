@@ -191,7 +191,8 @@ sqd account login personal-claude
 
 This runs the agent's own sign-in (`claude auth login` or `codex login`) in the account's
 folder. The browser flow is the agent's; squadrn never sees your password or token. Repeat
-for each account. Accounts with `auth = "api-key"` on Claude need no sign-in.
+for each account. Accounts with `auth = "api-key"` on Claude need no sign-in, and neither do those with
+[a token that lasts a year](profile.md#a-token-that-lasts-a-year).
 
 `sqd account list --status` shows how each account is signed in, with its plan and the day the
 login ends; `sqd account show personal-claude` adds the email and the organization.

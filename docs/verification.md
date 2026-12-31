@@ -364,6 +364,27 @@ not have. `init` said to install `bwrap`, a program and not a package. The scrip
 command of the machine's package manager: `sudo apt-get install bubblewrap socat` on Ubuntu.
 After running it, `doctor` passed the sandbox check.
 
+## Tokens of `claude setup-token` on Claude Code 2.1.352
+
+**How it was checked:** on Linux, 2026-12-31, with made-up tokens, throwaway `CLAUDE_CONFIG_DIR` folders and the network
+blocked (ADR 0078).
+
+**Results**
+
+- With any value in `CLAUDE_CODE_OAUTH_TOKEN`, `claude auth status` says `loggedIn: true`, `oauth_token` and
+  `loginExpiresAt: null`, and names no email, organization or plan. With an `apiKeyHelper` it says `api_key_helper`.
+- No file in the account's folder held the value afterwards.
+- The background service and its spare sessions have the token of the process that started the service. When that had
+  none, a session sent later from a shell with a token shows `Auth token: none`.
+- Through squadrn, with `secret = "env:..."`: `claude auth status` says `oauth_token`. `claude --bg` with the variables of a
+  session, where Claude Code has taken the token out, starts a background service that has it, and so do its spare
+  sessions. The value is on no command line and in no file under the home folder. Without the secret, `claude` stops with
+  `secret.unresolved`, and `claude --version` and `claude setup-token --help` still run.
+
+**Not checked**, since it needs a real token: whether the status then names an email, whether the status line has
+`rate_limits`, and whether a background session reaches a model. Also not checked: `pass` with
+`--pinentry-mode=error` against a locked key.
+
 ## An account that is the user's own `~/.claude`
 
 On 2026-12-31, on Ubuntu with Claude Code 2.1.352, for ADR 0079. `scripts/verify-assumptions.sh --with-background` ran the
