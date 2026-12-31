@@ -83,6 +83,7 @@ and its consequences. A record that changes an earlier decision says so.
 | 0079 | [Use the Claude Code that is already set up](0079-use-the-claude-already-here.md) |
 | 0080 | [A workspace may lower its safety rules](0080-safety-levels.md) |
 | 0081 | [Talk about the agents on this machine](0081-the-agents-on-this-machine.md) |
+| 0082 | [Find the sessions of other accounts](0082-find-the-sessions-of-other-accounts.md) |
 | 0057 | [A session stays `working` until its turn really ends](0057-session-state-within-a-turn.md) |
 | 0056 | [guard-bash checks everything before a syntax error, and hidden files of home](0056-guard-checks-up-to-the-error.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |
