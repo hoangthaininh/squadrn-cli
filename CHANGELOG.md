@@ -57,6 +57,8 @@ breaking changes.
   `agent.not_installed`. An agent your profile uses still gives 4 (ADR 0081).
 - `sqd init` talks only about agents you have or your profile needs. It no longer warns about the others, sets up a Codex
   account when only Codex is installed, and says what to install when there is no agent yet (ADR 0081).
+- `sqd workspace add <name>` without `--claude` or `--codex` also works with Codex: it takes the only account of the first
+  agent your profile has one for, an installed agent first. Before, it looked only for a Claude account (ADR 0081).
 - The `Run:` line for a missing program says `xdg-open` on Linux, where `open` often does not exist.
 
 ### Fixed

@@ -55,7 +55,26 @@ stdout '^codex +'$CODEX_MIN' +0 +no account$'
 exec sqd account add codex mine --yes
 mkdir $WORK/proj/app
 cd $WORK/proj/app
-exec sqd workspace add app --codex mine --yes
+exec sqd workspace add app --yes
+stdout '^  codex = "mine"$'
+! stdout '^  claude'
+
+# Two Codex accounts are a choice.
+cp $HOME/.config/squadrn/profile/squadrn.toml $WORK/one.toml
+exec sqd account add codex other --yes
+mkdir $WORK/proj/two
+cd $WORK/proj/two
+! exec sqd workspace add two --yes
+stderr '^  The profile has several Codex accounts; pick one with --codex: mine, other\.$'
+
+# A profile shared with people who use Claude Code: here it is still Codex.
+cp $WORK/one.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd account add claude theirs --yes
+exec sqd workspace add two --yes --dry-run
+stdout '^  codex = "mine"$'
+! stdout '^  claude'
+cp $WORK/one.toml $HOME/.config/squadrn/profile/squadrn.toml
+cd $WORK/proj/app
 exec sqd sync --yes
 exec sqd agent list
 stdout '^codex +'$CODEX_MIN' +1 +ready$'

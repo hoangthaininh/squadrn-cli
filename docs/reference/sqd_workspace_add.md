@@ -17,7 +17,7 @@ Examples:
 
 Flags:
       --claude account   Claude account of the workspace (default: the only one)
-      --codex account    Codex account of the workspace
+      --codex account    Codex account of the workspace (default without Claude)
       --commit           Commit the change to the profile and approve it
       --dir path         Folder path of the workspace (default: this folder)
       --dry-run          Show changes without making them

@@ -261,9 +261,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `status.help` | `Run sqd --help to see every command.` | Dòng cuối của `sqd` không đối số (ADR-0044) |
 | `doctor.account_plan` | `account {account}, signed in with {method}, {plan} plan` | Dòng ok của `doctor` khi `claude auth status` cho biết gói (ADR-0045) |
 | `doctor.unused_accounts` | `folders of accounts no longer in the profile: {names}; sqd account purge <name> deletes one` | Dòng info của `doctor` cho thư mục account không còn trong hồ sơ (ADR-0045) |
-| `usage.why_workspace_agent_choices` | `The profile has several Claude accounts; pick one with --claude: {accounts}.` | `workspace add` thiếu cờ account khi hồ sơ có nhiều account Claude (ADR-0045) |
-| `workspace.ask_account` | `Claude account for the workspace ({accounts}):` | `workspace add` trên terminal hỏi chọn account (ADR-0045) |
-| `workspace.unknown_account` | `{name} is not a Claude account of the profile.` | Trả lời không phải account Claude của hồ sơ, hỏi lại (ADR-0045) |
+| `usage.why_workspace_agent_choices` | `The profile has several {product} accounts; pick one with --{agent}: {accounts}.` | `workspace add` thiếu cờ account khi hồ sơ có nhiều account của agent mặc định (ADR-0045, ADR-0081) |
+| `workspace.ask_account` | `{product} account for the workspace ({accounts}):` | `workspace add` trên terminal hỏi chọn account (ADR-0045) |
+| `workspace.unknown_account` | `{name} is not a {product} account of the profile.` | Trả lời không phải account của agent đó trong hồ sơ, hỏi lại (ADR-0045) |
 | `doctor.scope.machine` | `machine` | Tiêu đề phạm vi máy của `doctor` |
 | `doctor.scope.workspace` | `workspace {name}` | Tiêu đề phạm vi một workspace, kèm thư mục |
 | `doctor.git.found` | `found {version}` | Dòng `ok` của git |

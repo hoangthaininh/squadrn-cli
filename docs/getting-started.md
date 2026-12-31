@@ -153,8 +153,9 @@ cd ~/code
 sqd workspace add personal
 ```
 
-`--dir` defaults to the current folder, and `--claude` to the profile's Claude account when
-it has only one; otherwise name at least one agent's account with `--claude` or `--codex`.
+`--dir` defaults to the current folder. Without `--claude` or `--codex`, squadrn takes the first agent
+your profile has an account for, one installed here first, and uses its account when there is only one.
+Otherwise it asks; in a script, name the account with the flag.
 
 An agent without an account in the workspace may not run there. squadrn looks for lockfiles
 (`go.mod`, `pnpm-lock.yaml`, …) in the folder and up to two levels below, so a folder of
