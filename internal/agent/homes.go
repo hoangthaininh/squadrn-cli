@@ -25,6 +25,11 @@ func (h Homes) Own(a profile.Account) string {
 // AccountVar.
 func (h Homes) Dir(a profile.Account) string { return h.Own(a) }
 
+// Outside is the settings file with every safety rule for a session of a outside every
+// workspace. It is there only while a workspace with fewer rules shares a, and the account's own
+// settings hold just the rules all its workspaces have (ADR 0080).
+func (h Homes) Outside(a profile.Account) string { return filepath.Join(h.Own(a), "outside.json") }
+
 // Named returns the name of the account of ag whose folder is configDir, the value of ag's
 // AccountVar in a session; false when squadrn knows no such account.
 func (h Homes) Named(ag profile.Agent, configDir string) (string, bool) {

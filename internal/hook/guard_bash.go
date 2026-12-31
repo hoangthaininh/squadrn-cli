@@ -33,6 +33,10 @@ const (
 // guardBash checks tool_input.command whatever the tool: on PreToolUse the Bash matcher also
 // matches Monitor commands (Claude Code docs, Hooks, "Matcher patterns").
 func guardBash(ctx context.Context, in Input) Result {
+	return checkBashCommand(ctx, in, &checker{})
+}
+
+func checkBashCommand(ctx context.Context, in Input, c *checker) Result {
 	command, _ := in.ToolInput["command"].(string)
 	if command == "" {
 		return Result{Exit: ExitAllow}
@@ -40,31 +44,38 @@ func guardBash(ctx context.Context, in Input) Result {
 	if len(command) > maxCommand {
 		return blockBash(msg.Text("hook.bash.too_long", nil))
 	}
-	if ctx.Err() != nil {
+	switch {
+	case !runChecker(ctx, c, command):
 		return blockBash(msg.Text("hook.bash.too_slow", nil))
+	case c.reason != "":
+		return blockBash(c.reason)
+	case c.unparsed:
+		return Result{Exit: ExitAllow, event: msg.Text("hook.log.unparsed", nil)}
 	}
-	done := make(chan *checker, 1)
+	return Result{Exit: ExitAllow}
+}
+
+// runChecker runs c on command and reports whether it ended before ctx did; c is not to be read
+// when it did not.
+func runChecker(ctx context.Context, c *checker, command string) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	done := make(chan struct{})
 	go func() {
-		c := &checker{}
+		defer close(done)
 		defer func() {
 			if recover() != nil {
-				c = &checker{} // a safety net that breaks lets the command through
+				*c = checker{} // a safety net that breaks lets the command through
 			}
-			done <- c
 		}()
 		checkCommand(c, command)
 	}()
 	select {
-	case c := <-done:
-		if c.reason != "" {
-			return blockBash(c.reason)
-		}
-		if c.unparsed {
-			return Result{Exit: ExitAllow, event: msg.Text("hook.log.unparsed", nil)}
-		}
-		return Result{Exit: ExitAllow}
+	case <-done:
+		return true
 	case <-ctx.Done():
-		return blockBash(msg.Text("hook.bash.too_slow", nil))
+		return false
 	}
 }
 
@@ -80,11 +91,21 @@ var checkCommand = (*checker).run
 type checker struct {
 	reason   string // the first rule broken, as text; empty while nothing matched
 	unparsed bool   // part of the command was not valid shell and went unchecked
+	// secretsOnly leaves only the rule that keeps squadrn's own secrets out of a transcript.
+	secretsOnly bool
 }
 
 func (c *checker) run(command string) { c.script(command, 0) }
 
 func (c *checker) block(reason string) {
+	if !c.secretsOnly {
+		c.stop(reason)
+	}
+}
+
+// stop blocks at every safety level: a secret of squadrn's, or a command that cannot be checked
+// for one.
+func (c *checker) stop(reason string) {
 	if c.reason == "" {
 		c.reason = reason
 	}
@@ -98,7 +119,7 @@ func (c *checker) block(reason string) {
 // and the check resumes at the next ;, &, | or newline past it (ADR 0036).
 func (c *checker) script(src string, depth int) {
 	if depth > maxDepth {
-		c.block(msg.Text("hook.bash.too_deep", nil))
+		c.stop(msg.Text("hook.bash.too_deep", nil))
 		return
 	}
 	for resyncs := 0; ; resyncs++ {
@@ -118,7 +139,7 @@ func (c *checker) script(src string, depth int) {
 			return
 		}
 		if resyncs == maxResync {
-			c.block(msg.Text("hook.bash.too_broken", nil))
+			c.stop(msg.Text("hook.bash.too_broken", nil))
 			return
 		}
 		src = src[next:]
@@ -348,10 +369,10 @@ func (c *checker) call(words []*syntax.Word, depth int) {
 		}
 	}
 	if len(cmd.argv) > 0 {
-		if reason := rule(cmd.name, cmd.argv[1:]); reason != "" {
+		if resolvesSecret(cmd) {
+			c.stop(msg.Text("hook.bash.api_key", nil))
+		} else if reason := rule(cmd.name, cmd.argv[1:]); reason != "" {
 			c.block(reason)
-		} else if resolvesSecret(cmd) {
-			c.block(msg.Text("hook.bash.api_key", nil))
 		}
 	}
 }

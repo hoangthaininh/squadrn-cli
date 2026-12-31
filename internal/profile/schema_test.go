@@ -103,6 +103,7 @@ var fieldRules = map[string]map[string]any{
 	"AgentConfig.Toolchains": {"items": map[string]any{"enum": compat.ToolchainNames()}},
 	"AgentConfig.Tier":       {"enum": tiers},
 	"AgentConfig.Effort":     {"enum": efforts},
+	"AgentConfig.Safety":     {"enum": safeties},
 }
 
 // accountsRule is the schema of a workspace's claude or codex key: one account name, or a

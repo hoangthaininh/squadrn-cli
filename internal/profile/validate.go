@@ -429,7 +429,7 @@ func (d *decoder) agentConfig(path []string, v any) AgentConfig {
 	if !ok {
 		return c
 	}
-	d.known(path, m, "toolchains", "tier", "model", "effort", "advisor", "code_mode", "cross_session", "allow", "domains")
+	d.known(path, m, "toolchains", "tier", "model", "effort", "advisor", "code_mode", "cross_session", "safety", "allow", "domains")
 	for i, tc := range d.list(path, m, "toolchains") {
 		if _, ok := compat.ToolchainNamed(tc); ok {
 			c.Toolchains = append(c.Toolchains, tc)
@@ -467,6 +467,13 @@ func (d *decoder) agentConfig(path []string, v any) AgentConfig {
 	}
 	c.CodeMode = d.boolean(path, m, "code_mode")
 	c.CrossSession = d.boolean(path, m, "cross_session")
+	if s, ok := d.str(path, m, "safety"); ok {
+		if slices.Contains(safeties, Safety(s)) {
+			c.Safety = Safety(s)
+		} else {
+			d.add(join(path, "safety"), msg.Text("profile.problem.safety_choice", nil))
+		}
+	}
 	for i, rule := range d.list(path, m, "allow") {
 		switch checkRule(rule) {
 		case ruleInvalid:

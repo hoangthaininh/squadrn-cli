@@ -247,10 +247,29 @@ Code with `--settings`. Nothing is written into your repositories.
 | `advisor` | A stronger model Claude consults at decision points: `fable`, `opus`, `sonnet` or a full name. Deprecated: Claude Code turns the advisor off from January 5, 2027, and `sqd sync` and `sqd doctor` [warn](troubleshooting.md#workspaceadvisor_deprecated). Use one strong `model` instead. |
 | `code_mode` | `true` turns on Claude Code's experimental Code Mode. Its JavaScript runs outside the sandbox; leave it off for client work. |
 | `cross_session` | `true` lets sessions of this workspace message other sessions on the machine. Off by default. |
+| `safety` | `full` (the default), `basic` or `off`: how many of squadrn's safety rules the workspace has. |
 
-The account's safety rules always apply on top: denied reads of `.env*`, `*.pem` and `*.key`,
-no force push, the sandbox on, bypass-permissions mode off, and your personal `~/.claude`
-instructions excluded.
+### Safety levels
+
+| | `full` | `basic` | `off` |
+| --- | --- | --- | --- |
+| The right account, and no prompt for another workspace's folder | yes | yes | yes |
+| Claude cannot print the API keys and tokens squadrn looks after | yes | yes | yes |
+| Denied reads of `.env*`, `*.pem` and `*.key`, no force push, and the hook that stops destructive commands | yes | yes | no |
+| `--dangerously-skip-permissions` refused | yes | yes | no |
+| Claude Code's sandbox turned on | yes | no | no |
+
+Use `basic` where the sandbox gets in the way or cannot run, and `off` for a folder where Claude Code should behave as
+it does without squadrn. "No" means squadrn does not ask for it: a sandbox you turned on yourself stays on. Your own
+settings and the permission mode still decide what Claude may do.
+
+- `sqd profile pull` and `sqd sync` name each workspace that loses rules before you approve the change.
+- `sqd workspace show` and `sqd doctor` show the level.
+- An account keeps every rule outside your workspaces, also when one of its workspaces has fewer.
+- In Codex, `safety` changes the hook only. Its sandbox stays as it is.
+
+Your personal `~/.claude` instructions stay excluded at every level, unless the account has
+[`own_setup`](#accountname).
 
 ## `[workspace.<name>.gate]`
 

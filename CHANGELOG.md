@@ -33,6 +33,11 @@ breaking changes.
 - `sqd account token <name>` moves an account you have to such a token, and replaces the token a year later: it has you run
   `claude setup-token`, lets `pass` or the Keychain take the token, changes the profile and runs sync. Something
   that cannot be a token, such as a password typed by mistake, stops it (ADR 0078).
+- `safety = "basic"` or `"off"` in `[workspace.<name>.agent]` gives a workspace fewer of squadrn's safety rules: `basic`
+  does not turn Claude Code's sandbox on, and `off` also drops the deny rules, `guard-bash` and the ban on
+  `--dangerously-skip-permissions`. Without the key nothing changes. `sqd profile pull` and `sqd sync` name each workspace
+  that loses rules, and `sqd workspace show` and `sqd doctor` show the level. An older squadrn refuses a profile
+  with this key (ADR 0080).
 - `sqd doctor` warns when the folder of such an account also holds a claude.ai login (`auth.stored_login`, ADR 0078).
 
 ### Fixed

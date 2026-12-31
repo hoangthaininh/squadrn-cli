@@ -1,0 +1,84 @@
+# A workspace may have fewer of squadrn's safety rules (ADR 0080). acme and shared use the same
+# account, whose own settings.json every session of it reads.
+fresh
+env P=$HOME/.config/squadrn/profile/squadrn.toml
+env S=$HOME/.local/share/squadrn
+env A=$S/accounts/claude/acme-claude
+exec sqd sync --yes
+! stderr 'safety'
+snapshot full.txt .local/state .local/share/squadrn/accounts/claude/acme-claude/settings.json
+exec sqd workspace show acme --json
+stdout '"safety": "full"'
+
+# off: a line after the diff says so, and nothing is asked twice.
+cp $P full.toml
+exec sh -c 'sed "s/^tier = \"fast\"$/tier = \"fast\"\nsafety = \"off\"/" full.toml > $P'
+! exec sqd sync
+stdout '^  \+ safety = "off"$'
+stderr '^warning: acme goes from full to off safety$'
+exec sqd sync --yes
+
+# The account's file keeps only what acme wants too: the rule for squadrn's own secrets.
+grep 'internal secret-resolve' $A/settings.json
+! grep 'Read\(' $A/settings.json
+! grep 'git push' $A/settings.json
+! grep 'disableBypassPermissionsMode' $A/settings.json
+! grep '"sandbox"' $A/settings.json
+grep 'internal secret-resolve' $S/workspaces/acme/settings.json
+! grep 'Read\(' $S/workspaces/acme/settings.json
+! grep 'disableBypassPermissionsMode' $S/workspaces/acme/settings.json
+! grep '"sandbox"' $S/workspaces/acme/settings.json
+# shared and the other accounts lose nothing.
+grep 'Read\(\.env\*\)' $S/workspaces/shared/settings.json
+grep '"disableBypassPermissionsMode": "disable"' $S/workspaces/shared/settings.json
+grep '"enabled": true' $S/workspaces/shared/settings.json
+grep 'Read\(\.env\*\)' $S/accounts/claude/home-claude/settings.json
+! exists $S/accounts/claude/home-claude/outside.json
+
+# Outside every workspace the account has every rule, from a file of its own.
+mkdir $HOME/elsewhere
+cd $HOME/elsewhere
+exec sqd run claude --account acme-claude
+stdout '^real claude args: --settings \S+/accounts/claude/acme-claude/outside.json '
+grep 'Read\(\.env\*\)' $A/outside.json
+grep '"disableBypassPermissionsMode": "disable"' $A/outside.json
+grep '"enabled": true' $A/outside.json
+exec sqd run claude --account home-claude
+! stdout '--settings'
+# Without that file the session does not start.
+mv $A/outside.json $WORK/outside.json
+! exec sqd run claude --account acme-claude
+stderr '^error: account "acme-claude" is in the profile, but not in use on this machine yet$'
+stderr '^  Run: sqd sync$'
+mv $WORK/outside.json $A/outside.json
+cd $WORK
+
+# It shows where one looks, as a choice and not a problem.
+exec sqd workspace show acme
+stdout '^safety +off$'
+exec sqd workspace show acme --json
+stdout '"safety": "off"'
+exec sqd doctor
+stdout 'info +safety +safety is off: no sandbox, deny rules or guard-bash from squadrn$'
+
+# basic drops only the sandbox. The workspace's domains still reach one the user turned on.
+exec sh -c 'sed "s/^tier = \"fast\"$/tier = \"fast\"\nsafety = \"basic\"\ndomains = [\"example.com\"]/" full.toml > $P'
+exec sqd sync --yes
+! stderr 'safety'
+grep 'Read\(\.env\*\)' $A/settings.json
+grep '"disableBypassPermissionsMode": "disable"' $A/settings.json
+! grep '"sandbox"' $A/settings.json
+grep 'Read\(\.env\*\)' $S/workspaces/acme/settings.json
+grep '"example.com"' $S/workspaces/acme/settings.json
+! grep '"enabled"' $S/workspaces/acme/settings.json
+
+# Back to full, every file is what it was; the account's has its keys in another order.
+cp full.toml $P
+exec sqd sync --yes
+! stderr 'safety'
+snapshot again.txt .local/state .local/share/squadrn/accounts/claude/acme-claude/settings.json
+cmp again.txt full.txt
+grep 'Read\(\.env\*\)' $A/settings.json
+grep '"disableBypassPermissionsMode": "disable"' $A/settings.json
+grep '"enabled": true' $A/settings.json
+! exists $A/outside.json

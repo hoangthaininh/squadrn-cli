@@ -314,6 +314,14 @@
               "model": {
                 "type": "string"
               },
+              "safety": {
+                "enum": [
+                  "full",
+                  "basic",
+                  "off"
+                ],
+                "type": "string"
+              },
               "tier": {
                 "enum": [
                   "fast",

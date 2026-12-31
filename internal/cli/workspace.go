@@ -169,7 +169,8 @@ func workspaceJSON(ws profile.Workspace, settings string) map[string]any {
 		"agent": map[string]any{
 			"toolchains": nonNil(c.Toolchains), "tier": nullable(string(c.Tier)), "model": nullable(c.Model),
 			"effort": nullable(c.Effort), "advisor": nullable(c.Advisor),
-			"allow": nonNil(c.Allow), "domains": nonNil(c.Domains),
+			"safety": string(ws.SafetyLevel()),
+			"allow":  nonNil(c.Allow), "domains": nonNil(c.Domains),
 		},
 		"settings_file": nullable(settings),
 	}
@@ -190,6 +191,7 @@ func showRows(m workspace.Machine, ws profile.Workspace, settings string, path f
 		row(msg.Text("field.model", nil), c.Model),
 		row(msg.Text("field.effort", nil), c.Effort),
 		row(msg.Text("field.advisor", nil), c.Advisor),
+		row(msg.Text("field.safety", nil), string(ws.SafetyLevel())),
 		row(msg.Text("field.allow", nil), strings.Join(c.Allow, ", ")),
 		row(msg.Text("field.domains", nil), strings.Join(c.Domains, ", ")),
 		row(msg.Text("field.settings", nil), path(settings)),

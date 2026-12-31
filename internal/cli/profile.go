@@ -205,6 +205,9 @@ func (a *app) pullProfile(ctx context.Context, dryRun bool) (bool, error) {
 	if err := a.showPull(ctx, r.dir, base, target, commits); err != nil {
 		return false, err
 	}
+	if next := profileAt(ctx, r.dir, target, r.home); next != nil {
+		a.warnLowered(profileAt(ctx, r.dir, base, r.home), next)
+	}
 	if dryRun {
 		p.Line(msg.Text("apply.dry_run", nil))
 		return false, a.pullResult(target, commits, false, true)

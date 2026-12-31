@@ -68,6 +68,15 @@ func Session(getenv func(string) string) (string, Dirs, error) {
 	return home, DirsFor(home, getenv), nil
 }
 
+// AccountSession is Session through configDir, the value of the session's own AccountVar, and
+// nothing else; false when that is no squadrn account folder. For what a repository must not
+// steer: its .claude/settings.json can set SQUADRN_HOME and CODEX_HOME for a hook of Claude Code,
+// and not HOME or CLAUDE_CONFIG_DIR (tried on 2.1.352).
+func AccountSession(configDir string) (string, Dirs, bool) {
+	a, ok := accountAnchor(configDir)
+	return a.Home, a.Dirs(), ok
+}
+
 // accountAnchor reads the anchor of the install that owns the account folder configDir.
 func accountAnchor(configDir string) (Anchor, bool) {
 	if !filepath.IsAbs(configDir) {

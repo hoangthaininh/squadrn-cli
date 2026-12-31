@@ -126,6 +126,9 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 				p.Line(line)
 			}
 		}
+		if ask {
+			a.warnLowered(snapshotProfile(dirs.State, r.dir, home), src.prof)
+		}
 	}
 	if o.workspace != "" {
 		if _, ok := m.Profile.Workspaces[o.workspace]; !ok {

@@ -152,7 +152,26 @@ func (m Machine) LaunchArgs(ws profile.Workspace, a profile.Agent) []string {
 	if !ok {
 		return nil
 	}
-	return m.Adapter(a).LaunchArgs(acct, ws)
+	args := m.Adapter(a).LaunchArgs(acct, ws)
+	if file := m.SettingsFile(ws, acct); ws.Name == "" && file != "" {
+		args = append(args, "--settings", file)
+	}
+	return args
+}
+
+// SettingsFile is the file a session of acct in ws gets with --settings: the workspace layer; for
+// a ws with no name the full safety rules, when the account's own settings lack some of
+// them (ADR 0080); "" for none.
+func (m Machine) SettingsFile(ws profile.Workspace, acct profile.Account) string {
+	switch {
+	case acct.Agent != profile.AgentClaude:
+		return ""
+	case ws.Name != "":
+		return agent.SettingsFile(m.Dirs, ws.Name)
+	case m.Profile.AccountSafety(acct.Name).Below(profile.SafetyFull):
+		return m.Homes().Outside(acct)
+	}
+	return ""
 }
 
 // CheckSynced reports workspace.not_synced when a file the agent needs in ws is missing on
@@ -169,11 +188,14 @@ func (m Machine) CheckSynced(ws profile.Workspace, a profile.Agent) error {
 // CheckAccountSynced is CheckSynced for one account of ws's pools, picked or not.
 func (m Machine) CheckAccountSynced(ws profile.Workspace, acct profile.Account) error {
 	paths := []string{m.Homes().Dir(acct)}
-	if acct.Agent == profile.AgentClaude && ws.Name != "" {
-		paths = append(paths, agent.SettingsFile(m.Dirs, ws.Name))
+	if file := m.SettingsFile(ws, acct); file != "" {
+		paths = append(paths, file)
 	}
 	for _, path := range paths {
 		_, err := os.Stat(path)
+		if errors.Is(err, fs.ErrNotExist) && ws.Name == "" { // sqd run --account outside a workspace
+			return msg.New("account.not_synced", map[string]string{"name": acct.Name})
+		}
 		if errors.Is(err, fs.ErrNotExist) {
 			return msg.New("workspace.not_synced", map[string]string{"workspace": ws.Name, "path": path})
 		}

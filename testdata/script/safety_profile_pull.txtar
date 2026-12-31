@@ -1,0 +1,52 @@
+# profile pull says in words which workspace loses safety rules, after the diff (ADR 0080).
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+exec git init -q $WORK/remote
+cp v1.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote add .
+exec git -C $WORK/remote commit -q -m first
+exec sqd init --profile file://$WORK/remote --yes
+cp v2.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote commit -q -am 'less safety'
+! exec sqd profile pull
+stdout '^\+safety = "off"$'
+stderr '^warning: acme goes from basic to off safety$'
+stderr '^warning: globex goes from full to basic safety$'
+! stderr 'home goes'
+
+-- v1.toml --
+schema = 1
+[account.dev]
+agent = "claude"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "dev"
+[workspace.acme.agent]
+safety = "basic"
+[workspace.home]
+dir    = "~/code"
+claude = "dev"
+[workspace.home.agent]
+safety = "off"
+-- v2.toml --
+schema = 1
+[account.dev]
+agent = "claude"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "dev"
+[workspace.acme.agent]
+safety = "off"
+[workspace.globex]
+dir    = "~/work/globex"
+claude = "dev"
+[workspace.globex.agent]
+safety = "basic"
+[workspace.home]
+dir    = "~/code"
+claude = "dev"

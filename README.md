@@ -41,7 +41,8 @@ What it costs:
 
 - **More to learn:** a profile, workspaces, accounts and `sqd sync`.
 - **Stricter defaults:** Claude Code's sandbox is on, its mode that skips permission prompts is off, and a hook stops
-  commands such as a force push. They suit a client's code more than a weekend project.
+  commands such as a force push. They suit a client's code more than a weekend project, and [each workspace can have
+  fewer](docs/profile.md#safety-levels).
 - **An account starts clean.** Your skills, `CLAUDE.md` and MCP servers in `~/.claude` are not in it unless you [bring
   them in](docs/profile.md#accountname).
 - **A program in front of every session.** It adds about 2 ms to a start, is young, and must keep up with weekly

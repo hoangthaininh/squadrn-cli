@@ -78,7 +78,7 @@ func Run(ctx context.Context, name string, in Input, getenv func(string) string)
 		check := checkWorkspace // read before the goroutine starts
 		return withDeadline(ctx, GuardWorkspace, func() Result { return check(in, getenv) })
 	case GuardBash:
-		return guardBash(ctx, in)
+		return guardBashAt(ctx, in, getenv)
 	case GateTypecheck:
 		return gateTypecheck(ctx, in, getenv)
 	case NotifyLimit:
