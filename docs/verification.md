@@ -483,6 +483,11 @@ outside every workspace with `crossSessionInbound` in `--settings`, and in a wor
 | A session that got work this way and gives it to a subagent | works, and answers |
 | `SessionStart` and `UserPromptSubmit` of a session with `--name` | `session_title` in the input, `CLAUDE_CODE_MESSAGING_SOCKET` set |
 | A `SessionStart` hook in the `--settings` file that prints text | Claude has the text, and ran `sqd ps --peers` first |
+| "Ask backend, my other session, …" in a workspace, `backend` on another account, nothing said about squadrn | 3 of 3: `sqd ps --peers`, the question by address, the right answer |
+
+The words of the note decide. One that only named the command lost to the "no other Claude session is running" of
+`ListAgents`: Claude looked for peers in 0 of 7 sessions (five of Haiku 5.5, two of Sonnet 5.5), and in 7 of 7 once the note
+said to look even then.
 
 Not checked: macOS, and sessions in a terminal.
 

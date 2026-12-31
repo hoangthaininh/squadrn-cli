@@ -91,7 +91,8 @@ func Run(ctx context.Context, name string, in Input, getenv func(string) string)
 	case TrackCodex:
 		return trackSession(in, profile.AgentCodex, getenv)
 	case NotePeers:
-		return Result{Exit: ExitAllow, Stdout: msg.Text("hook.peers.scope", nil) + "\n" + msg.Text("hook.peers.how", nil) + "\n"}
+		return Result{Exit: ExitAllow, Stdout: msg.Text("hook.peers.scope", nil) + "\n" + msg.Text("hook.peers.how", nil) + "\n" +
+			msg.Text("hook.peers.address", nil) + "\n"}
 	default:
 		// The core plugin and the binary come from the same version, so a name this binary
 		// does not know means a broken install; refusing keeps a guard from going silent.
