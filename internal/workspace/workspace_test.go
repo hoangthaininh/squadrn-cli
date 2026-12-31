@@ -321,7 +321,7 @@ codex = "acme-codex"
 		}
 		return fmt.Sprint(err)
 	}
-	claudeDir := agent.AccountDir(m.Dirs, m.Profile.Accounts["acme-claude"])
+	claudeDir := m.Homes().Dir(m.Profile.Accounts["acme-claude"])
 	if got := code(m.CheckSynced(ws, profile.AgentClaude)); got != "workspace.not_synced "+claudeDir {
 		t.Errorf("no account dir: %s", got)
 	}
@@ -334,7 +334,7 @@ codex = "acme-codex"
 	if err := m.CheckSynced(ws, profile.AgentClaude); err != nil {
 		t.Errorf("synced claude: %v", err)
 	}
-	mkdir(t, agent.AccountDir(m.Dirs, m.Profile.Accounts["acme-codex"]))
+	mkdir(t, m.Homes().Dir(m.Profile.Accounts["acme-codex"]))
 	if err := m.CheckSynced(ws, profile.AgentCodex); err != nil {
 		t.Errorf("synced codex needs no settings file: %v", err)
 	}

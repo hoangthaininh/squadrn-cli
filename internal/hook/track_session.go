@@ -26,7 +26,7 @@ func trackSession(in Input, ag profile.Agent, getenv func(string) string) Result
 	if err != nil {
 		return Result{Exit: ExitAllow}
 	}
-	account, ok := agent.AccountOf(dirs, ag, getenv(agent.AccountVar(ag)))
+	account, ok := agent.Homes{Dirs: dirs}.Named(ag, getenv(agent.AccountVar(ag)))
 	if !ok {
 		return Result{Exit: ExitAllow} // a session squadrn did not start
 	}

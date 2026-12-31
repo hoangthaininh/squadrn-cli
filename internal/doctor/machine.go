@@ -208,7 +208,7 @@ func (r *runner) statusLines(scope string) []Check {
 		if acct.Agent != profile.AgentClaude {
 			continue
 		}
-		settings, err := readAccountSettings(agent.AccountDir(r.d.Dirs, acct))
+		settings, err := readAccountSettings(r.d.Machine.Homes().Dir(acct))
 		if err != nil {
 			continue
 		}
@@ -292,7 +292,7 @@ func (r *runner) instructions(scope string) []Check {
 			if acct.Agent != profile.AgentClaude || acct.OwnSetup {
 				continue
 			}
-			settings, err := readAccountSettings(agent.AccountDir(r.d.Dirs, acct))
+			settings, err := readAccountSettings(r.d.Machine.Homes().Dir(acct))
 			if err != nil {
 				continue // a missing account is reported in its workspace
 			}
@@ -408,7 +408,7 @@ func missing(name, purpose, url string) *msg.Error {
 func (r *runner) unusedAccounts(scope string) []Check {
 	var names []string
 	for _, ag := range profile.Agents() {
-		root := filepath.Dir(agent.AccountDir(r.d.Dirs, profile.Account{Name: "x", Agent: ag}))
+		root := filepath.Join(r.d.Machine.Homes().Root(), string(ag))
 		entries, err := os.ReadDir(root)
 		if err != nil {
 			continue

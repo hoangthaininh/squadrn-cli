@@ -23,9 +23,9 @@ func plan(t *testing.T, tiers bool, instructions []byte) map[string]state.Change
 	if !tiers {
 		p.Tiers.Codex = nil
 	}
-	c := New(planDirs, p.Tiers.Codex, agent.Host{Home: agenttest.Home, Binary: agenttest.Binary, Instructions: instructions})
+	c := New(agent.Homes{Dirs: planDirs}, p.Tiers.Codex, agent.Host{Home: agenttest.Home, Binary: agenttest.Binary, Instructions: instructions})
 	got := map[string]state.Change{}
-	home := agent.AccountDir(planDirs, p.Accounts["acme-codex"])
+	home := agent.Homes{Dirs: planDirs}.Dir(p.Accounts["acme-codex"])
 	for _, ch := range c.Plan(p.Accounts["acme-codex"], *p) {
 		rel, err := filepath.Rel(home, ch.Path)
 		if err != nil || strings.HasPrefix(rel, "..") {
@@ -100,7 +100,7 @@ func TestPlan_ConfigKeysAreTheFile(t *testing.T) {
 		if !tiers {
 			p.Tiers.Codex = nil
 		}
-		c := New(planDirs, p.Tiers.Codex, agent.Host{Home: agenttest.Home, Binary: agenttest.Binary})
+		c := New(agent.Homes{Dirs: planDirs}, p.Tiers.Codex, agent.Host{Home: agenttest.Home, Binary: agenttest.Binary})
 		var file map[string]any
 		if err := toml.Unmarshal(c.config(), &file); err != nil {
 			t.Fatal(err)

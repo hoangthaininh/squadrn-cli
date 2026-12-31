@@ -194,7 +194,7 @@ func (a *app) warnInSession(m workspace.Machine, ws profile.Workspace, ag profil
 	name, _ := account.(string)
 	inherited := a.getenv(agent.AccountVar(ag))
 	if name == "" || inherited == "" || a.getenv("SQUADRN_SHIM_DEPTH") == "" || a.getenv("SQUADRN_WORKSPACE") != ws.Name ||
-		filepath.Clean(inherited) == agent.AccountDir(m.Dirs, profile.Account{Name: name, Agent: ag}) {
+		filepath.Clean(inherited) == m.Homes().Dir(profile.Account{Name: name, Agent: ag}) {
 		return
 	}
 	a.printer().WarnLine(msg.Text("use.in_session", map[string]string{"agent": string(ag), "account": name}))
@@ -321,7 +321,7 @@ func (a *app) switchTo(cmd *cobra.Command, m workspace.Machine, ws profile.Works
 	if o.pick {
 		// Asked before switching: with nothing to pick, or no terminal to ask in, the
 		// account in use stays.
-		if chosen, err = a.pickTranscript(cmd, source); err != nil {
+		if chosen, err = a.pickTranscript(cmd, m.Homes().Dir(source), source.Name); err != nil {
 			return err
 		}
 	}
@@ -372,7 +372,7 @@ func (a *app) switchTo(cmd *cobra.Command, m workspace.Machine, ws profile.Works
 	if chosen != "" {
 		return a.resumePath(chosen)
 	}
-	return a.resume(source)
+	return a.resume(m.Homes().Dir(source), source.Name)
 }
 
 // lastUsed is the Claude account whose session in this folder --continue carries on: the one
@@ -386,7 +386,7 @@ func (a *app) lastUsed(m workspace.Machine, ws profile.Workspace, inUse profile.
 	found, newest := inUse, time.Time{}
 	for _, name := range ws.Pool(profile.AgentClaude) {
 		acct := m.Profile.Accounts[name]
-		list, err := a.transcripts(agent.AccountDir(m.Dirs, acct), 1)
+		list, err := a.transcripts(m.Homes().Dir(acct), 1)
 		if err != nil {
 			return inUse, err
 		}
@@ -443,16 +443,11 @@ func notInPool(cmd *cobra.Command, m workspace.Machine, ws profile.Workspace, na
 }
 
 // resume runs claude here on the account now in use with --resume and the newest transcript
-// of this folder in the folder of before, the account used until now: Claude Code resumes the
+// of this folder in dir, the folder of the account used until now, before: Claude Code resumes the
 // session stored at that path (Claude Code docs, Sessions, "Resume a session"). The agent
 // runs the way sqd run does, through the shim's plan.
-func (a *app) resume(before profile.Account) error {
+func (a *app) resume(dir, before string) error {
 	cwd, _ := os.Getwd()
-	home, err := xdg.Home(a.getenv)
-	if err != nil {
-		return msg.New("state.no_home", nil)
-	}
-	dir := agent.AccountDir(xdg.DirsFor(home, a.getenv), before)
 	project := a.getenv("CLAUDE_CODE_PROJECT_DIR_NAME")
 	path, ok, err := claude.NewestTranscript(dir, cwd, project)
 	if !ok && err == nil {
@@ -465,7 +460,7 @@ func (a *app) resume(before profile.Account) error {
 	}
 	if !ok {
 		return msg.New("session.no_transcript", map[string]string{
-			"dir": xdg.Abbreviate(cwd, a.getenv("HOME")), "account": before.Name,
+			"dir": xdg.Abbreviate(cwd, a.getenv("HOME")), "account": before,
 		})
 	}
 	return a.resumePath(path)
@@ -483,33 +478,28 @@ func (a *app) resumePath(path string) error {
 	return shim.Exec(r)
 }
 
-// pickTranscript lists the sessions of this folder in the folder of before, last written
+// pickTranscript lists the sessions of this folder in dir, the folder of before, last written
 // first, and asks which one to resume; Enter takes the first. Only the file names, times and
 // sizes are shown: a transcript's content is never read (ADR 0049).
-func (a *app) pickTranscript(cmd *cobra.Command, before profile.Account) (string, error) {
+func (a *app) pickTranscript(cmd *cobra.Command, dir, before string) (string, error) {
 	p := a.printer()
 	if !p.Interactive() {
 		return "", usageWhy(cmd, msg.Text("usage.pick_no_terminal", nil), msg.Text("usage.why_pick_terminal", nil))
 	}
 	cwd, _ := os.Getwd()
-	home, err := xdg.Home(a.getenv)
-	if err != nil {
-		return "", msg.New("state.no_home", nil)
-	}
-	dir := agent.AccountDir(xdg.DirsFor(home, a.getenv), before)
 	list, err := a.transcripts(dir, pickLimit)
 	if err != nil {
 		return "", err
 	}
 	if len(list) == 0 {
-		return "", msg.New("session.no_transcript", map[string]string{"dir": xdg.Abbreviate(cwd, a.getenv("HOME")), "account": before.Name})
+		return "", msg.New("session.no_transcript", map[string]string{"dir": xdg.Abbreviate(cwd, a.getenv("HOME")), "account": before})
 	}
 	now := time.Now()
 	rows := make([][]string, len(list))
 	for i, t := range list {
 		rows[i] = []string{strconv.Itoa(i + 1), ago(now.Sub(t.ModTime)), sizeText(t.Size), strings.TrimSuffix(filepath.Base(t.Path), ".jsonl")}
 	}
-	p.Line(msg.Text("use.pick_heading", map[string]string{"account": before.Name}))
+	p.Line(msg.Text("use.pick_heading", map[string]string{"account": before}))
 	p.Table([]string{"#", msg.Text("field.written", nil), msg.Text("field.size", nil), msg.Text("field.session", nil)}, rows)
 	for {
 		answer, err := p.Ask(msg.Text("use.pick_question", map[string]string{"count": strconv.Itoa(len(list))}))

@@ -274,7 +274,7 @@ func (r *runner) signIn(scope string, ws profile.Workspace, acct profile.Account
 	}
 	st := res.value
 	var out []Check
-	if acct.Agent == profile.AgentClaude && st.ConfigDir != "" && !samePath(st.ConfigDir, agent.AccountDir(r.d.Dirs, acct)) {
+	if acct.Agent == profile.AgentClaude && st.ConfigDir != "" && !samePath(st.ConfigDir, r.d.Machine.Homes().Dir(acct)) {
 		out = append(out, problem(scope, LevelFail, area, msg.New("auth.wrong_config_dir", map[string]string{
 			"actual": xdg.Abbreviate(st.ConfigDir, r.d.Home), "account": acct.Name,
 		})))
@@ -335,7 +335,7 @@ func (r *runner) launcherCheck(scope string, ws profile.Workspace, acct profile.
 	fail := func(reason string) []Check {
 		return []Check{problem(scope, LevelFail, "launcher", msg.New("launch.wrapper_invalid", map[string]string{"account": acct.Name, "reason": reason}))}
 	}
-	path := filepath.Join(agent.AccountDir(r.d.Dirs, acct), "settings.json")
+	path := filepath.Join(r.d.Machine.Homes().Dir(acct), "settings.json")
 	var syntax *json.SyntaxError
 	var kind *json.UnmarshalTypeError
 	st := res.value
@@ -363,7 +363,7 @@ func (r *runner) launcherCheck(scope string, ws profile.Workspace, acct profile.
 // ideLink warns when the account's ide link is missing: without it the IDE extension cannot
 // talk to sessions of this account.
 func (r *runner) ideLink(scope string, ws profile.Workspace, acct profile.Account) []Check {
-	path := filepath.Join(agent.AccountDir(r.d.Dirs, acct), "ide")
+	path := filepath.Join(r.d.Machine.Homes().Dir(acct), "ide")
 	if _, err := os.Lstat(path); err == nil {
 		return nil
 	}
@@ -386,7 +386,7 @@ func (r *runner) codeMode(scope string, ws profile.Workspace, version string) []
 // codexConfig checks that the account's config.toml is valid TOML; Codex refuses to start
 // otherwise. The reason never quotes the file, which may hold anything.
 func (r *runner) codexConfig(scope string, ws profile.Workspace, acct profile.Account) []Check {
-	path := filepath.Join(agent.AccountDir(r.d.Dirs, acct), "config.toml")
+	path := filepath.Join(r.d.Machine.Homes().Dir(acct), "config.toml")
 	b, err := os.ReadFile(path) //nolint:gosec // squadrn's own account file
 	if errors.Is(err, fs.ErrNotExist) {
 		return []Check{problem(scope, LevelWarn, "codex", msg.New("workspace.not_synced", map[string]string{"workspace": ws.Name, "path": xdg.Abbreviate(path, r.d.Home)}))}
@@ -398,7 +398,7 @@ func (r *runner) codexConfig(scope string, ws profile.Workspace, acct profile.Ac
 		}))}
 	}
 	// Only noted: a machine without a person, such as CI, has nobody to review a hook.
-	c := codex.New(r.d.Dirs, nil, r.d.Machine.Host)
+	c := codex.New(r.d.Machine.Homes(), nil, r.d.Machine.Host)
 	if n, err := c.HooksToReview(filepath.Dir(path)); err == nil && n > 0 {
 		return []Check{line(scope, LevelInfo, "codex", msg.Text("doctor.codex_hooks", map[string]string{"account": acct.Name}))}
 	}

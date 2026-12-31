@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
 )
@@ -20,7 +19,7 @@ const (
 // sync làm với một tài khoản Codex"). Models come from [tier.codex]; without it no model is
 // named and Codex uses its own default.
 func (c *Codex) Plan(a profile.Account, _ profile.Profile) []state.Change {
-	home := agent.AccountDir(c.dirs, a)
+	home := c.homes.Dir(a)
 	file := func(rel string, content []byte) state.Change {
 		return state.Change{Action: state.ActionCreate, Path: filepath.Join(home, rel), Content: content, Mode: fileMode, Account: a.Name}
 	}

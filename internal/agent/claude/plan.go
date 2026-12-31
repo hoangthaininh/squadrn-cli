@@ -30,7 +30,7 @@ var denyRules = []string{"Read(.env*)", "Read(*.pem)", "Read(*.key)", "Bash(git 
 // the Explore subagent of its plan, the ide link, with own_setup the links to the user's own
 // setup, and the workspace layer of every workspace that uses it.
 func (c *Claude) Plan(a profile.Account, p profile.Profile) []state.Change {
-	dir := agent.AccountDir(c.dirs, a)
+	dir := c.homes.Dir(a)
 	changes := c.accountSettings(a, filepath.Join(dir, "settings.json"))
 	changes = append(changes,
 		state.Change{Action: state.ActionCreate, Path: filepath.Join(dir, "agents", "Explore.md"),
@@ -47,7 +47,7 @@ func (c *Claude) Plan(a profile.Account, p profile.Profile) []state.Change {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		changes = append(changes, state.Change{Action: state.ActionCreate, Path: agent.SettingsFile(c.dirs, name),
+		changes = append(changes, state.Change{Action: state.ActionCreate, Path: agent.SettingsFile(c.homes.Dirs, name),
 			Content: c.workspaceLayer(a, p, p.Workspaces[name]), Mode: fileMode, Account: a.Name})
 	}
 	return changes

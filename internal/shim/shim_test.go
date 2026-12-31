@@ -151,7 +151,7 @@ func TestPlan_ResolvesTheWorkspaceAccount(t *testing.T) {
 	for dir, want := range map[string]string{"work/acme/api": "acme-claude", "work/acme-old": "acme-claude", "code/app": "home-claude"} {
 		pr, call := f.process("claude", dir)
 		mustRun(t, pr)
-		if call.env["CLAUDE_CONFIG_DIR"] != agent.AccountDir(f.dirs, accountNamed(want)) {
+		if call.env["CLAUDE_CONFIG_DIR"] != f.accountDir(accountNamed(want)) {
 			t.Errorf("%s: CLAUDE_CONFIG_DIR = %q, want account %s", dir, call.env["CLAUDE_CONFIG_DIR"], want)
 		}
 	}
@@ -237,13 +237,13 @@ func TestPlan_SetsAndUnsetsTheCredentialEnv(t *testing.T) {
 			t.Errorf("%s is still set", k)
 		}
 	}
-	acct := agent.AccountDir(f.dirs, accountNamed("acme-claude"))
+	acct := f.accountDir(accountNamed("acme-claude"))
 	want := map[string]string{
 		"SQUADRN_WORKSPACE":       "acme",
 		"CLAUDE_CONFIG_DIR":       acct,
 		"ANTHROPIC_CONFIG_DIR":    filepath.Join(acct, "anthropic"),
 		"CLAUDE_CODE_PLUGIN_DIRS": agent.CoreDir(f.dirs, "1.0.0") + ":/mine",
-		"CODEX_HOME":              agent.AccountDir(f.dirs, accountNamed("acme-codex")),
+		"CODEX_HOME":              f.accountDir(accountNamed("acme-codex")),
 		"PATH":                    f.bin + ":/usr/bin:/bin",
 		"SQUADRN_SHIM_DEPTH":      "1",
 	}
@@ -276,7 +276,7 @@ func TestPlan_UnsetsTheParentSessionOnAnotherAccount(t *testing.T) {
 			maps.Copy(f.env, parent)
 			f.env["SQUADRN_WORKSPACE"] = tt.workspace
 			if tt.account != "" {
-				f.env["CLAUDE_CONFIG_DIR"] = agent.AccountDir(f.dirs, accountNamed(tt.account))
+				f.env["CLAUDE_CONFIG_DIR"] = f.accountDir(accountNamed(tt.account))
 			}
 			pr, call := f.process("claude", tt.dir)
 			mustRun(t, pr)

@@ -54,6 +54,9 @@ type Machine struct {
 	Now      time.Time
 }
 
+// Homes says where this machine keeps the files of each account.
+func (m Machine) Homes() agent.Homes { return agent.Homes{Dirs: m.Dirs} }
+
 // Adapters returns every agent's adapter, in the order of profile.Agents. It stands in for the spec's
 // agent.All, which agent cannot provide without importing its own subpackages (ADR 0020).
 func (m Machine) Adapters() []agent.Adapter {
@@ -69,9 +72,9 @@ func (m Machine) Adapters() []agent.Adapter {
 func (m Machine) Adapter(a profile.Agent) agent.Adapter {
 	switch a {
 	case profile.AgentClaude:
-		return claude.New(m.Dirs, m.Version, m.Host)
+		return claude.New(m.Homes(), m.Version, m.Host)
 	case profile.AgentCodex:
-		return codex.New(m.Dirs, m.Profile.Tiers.Codex, m.Host)
+		return codex.New(m.Homes(), m.Profile.Tiers.Codex, m.Host)
 	}
 	return nil
 }
@@ -165,7 +168,7 @@ func (m Machine) CheckSynced(ws profile.Workspace, a profile.Agent) error {
 
 // CheckAccountSynced is CheckSynced for one account of ws's pools, picked or not.
 func (m Machine) CheckAccountSynced(ws profile.Workspace, acct profile.Account) error {
-	paths := []string{agent.AccountDir(m.Dirs, acct)}
+	paths := []string{m.Homes().Dir(acct)}
 	if acct.Agent == profile.AgentClaude && ws.Name != "" {
 		paths = append(paths, agent.SettingsFile(m.Dirs, ws.Name))
 	}

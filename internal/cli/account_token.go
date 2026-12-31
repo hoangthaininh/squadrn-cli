@@ -355,7 +355,7 @@ func (a *app) writeToken(cmd *cobra.Command, acct profile.Account, o tokenOption
 // with, when the user agrees, and says what is left to do.
 func (a *app) afterToken(ctx context.Context, m workspace.Machine, old, acct profile.Account, guided bool) error {
 	p := a.printer()
-	dir := agent.AccountDir(m.Dirs, acct)
+	dir := m.Homes().Dir(acct)
 	var next []string
 	if guided && a.serviceRuns(ctx, m, dir) {
 		stop, err := p.Confirm(msg.Text("token.stop_service", map[string]string{"account": acct.Name}), false)

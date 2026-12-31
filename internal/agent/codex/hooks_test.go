@@ -22,7 +22,7 @@ func TestHooks_DefinitionsStayAsReviewed(t *testing.T) {
 		"Stop": track(`"timeout":10,"async":true`), "Interrupt": track(`"timeout":3,"async":true`), "SessionEnd": track(`"timeout":3`),
 		"PreToolUse": `{"matcher":"Bash","hooks":[{"type":"command","command":"test -x '/opt/squadrn' || echo 'error: squadrn hook cannot run, /opt/squadrn is missing; reinstall squadrn and restart the session' >&2; '/opt/squadrn' internal hook guard-bash || exit 2","timeout":10}]}`,
 	}
-	hooks := New(planDirs, nil, agent.Host{Binary: "/opt/squadrn"}).hooks()
+	hooks := New(agent.Homes{Dirs: planDirs}, nil, agent.Host{Binary: "/opt/squadrn"}).hooks()
 	for _, h := range hooks {
 		if got := string(h.json()); got != want[h.event] {
 			t.Errorf("%s:\n%s\nwant\n%s", h.event, got, want[h.event])
@@ -45,7 +45,7 @@ func TestHooks_CommandsInEachShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := func(shell, binary, code string) (int, string) {
-		c := New(planDirs, nil, agent.Host{Binary: binary})
+		c := New(agent.Homes{Dirs: planDirs}, nil, agent.Host{Binary: binary})
 		cmd := exec.Command(shell, "-c", c.hooks()[0].group.Hooks[0].Command)
 		cmd.Env = append(os.Environ(), "CODE="+code)
 		var stderr strings.Builder
@@ -64,7 +64,7 @@ func TestHooks_CommandsInEachShell(t *testing.T) {
 			t.Errorf("%s: block = %d", shell, code)
 		}
 		for _, b := range []string{binary, binary + "-gone"} {
-			c := New(planDirs, nil, agent.Host{Binary: b})
+			c := New(agent.Homes{Dirs: planDirs}, nil, agent.Host{Binary: b})
 			cmd := exec.Command(shell, "-c", c.hooks()[1].group.Hooks[0].Command)
 			cmd.Env = append(os.Environ(), "CODE=2")
 			if out, err := cmd.Output(); err != nil || len(out) != 0 {
@@ -78,7 +78,7 @@ func TestHooks_CommandsInEachShell(t *testing.T) {
 }
 
 func TestHooksToReview(t *testing.T) {
-	c := New(planDirs, nil, agent.Host{Binary: "/opt/squadrn"})
+	c := New(agent.Homes{Dirs: planDirs}, nil, agent.Host{Binary: "/opt/squadrn"})
 	guard := string(c.hooks()[0].json())
 	reviewed := func(i string) string { // HOME stands for the account's folder
 		return "[hooks.state.\"HOME/hooks.json:pre_tool_use:" + i + ":0\"]\ntrusted_hash = \"sha256:1\"\n"

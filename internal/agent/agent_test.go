@@ -10,7 +10,7 @@ import (
 func TestPaths_FollowTheDataLayout(t *testing.T) {
 	d := xdg.Dirs{Data: "/d"}
 	tests := map[string]string{
-		AccountDir(d, profile.Account{Name: "acme-codex", Agent: profile.AgentCodex}): "/d/accounts/codex/acme-codex",
+		Homes{Dirs: d}.Dir(profile.Account{Name: "acme-codex", Agent: profile.AgentCodex}): "/d/accounts/codex/acme-codex",
 		SettingsFile(d, "acme"): "/d/workspaces/acme/settings.json",
 		CoreDir(d, "1.0.0"):     "/d/core/1.0.0/plugins",
 		ShimDir(d):              "/d/shims",

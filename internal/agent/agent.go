@@ -106,11 +106,6 @@ type Adapter interface {
 	Status(ctx context.Context, a profile.Account) (AuthStatus, error)
 }
 
-// AccountDir is the account's own directory, the value of the agent's AccountVar.
-func AccountDir(dirs xdg.Dirs, a profile.Account) string {
-	return filepath.Join(dirs.Data, "accounts", string(a.Agent), a.Name)
-}
-
 // AccountVar is the variable that names agent a's account directory: CLAUDE_CONFIG_DIR or
 // CODEX_HOME.
 func AccountVar(a profile.Agent) string {
@@ -130,25 +125,6 @@ func SettingsFile(dirs xdg.Dirs, workspace string) string {
 // CoreDir is the folder of plugins for one squadrn version: core/<version>/plugins.
 func CoreDir(dirs xdg.Dirs, version string) string {
 	return filepath.Join(dirs.Data, "core", version, "plugins")
-}
-
-// AccountNamed returns the name of the Claude account whose directory is configDir, and
-// false when configDir is not one of squadrn's account directories.
-func AccountNamed(dirs xdg.Dirs, configDir string) (string, bool) {
-	return AccountOf(dirs, profile.AgentClaude, configDir)
-}
-
-// AccountOf is AccountNamed for an account of agent a.
-func AccountOf(dirs xdg.Dirs, a profile.Agent, configDir string) (string, bool) {
-	if configDir == "" {
-		return "", false
-	}
-	clean := filepath.Clean(configDir)
-	parent := filepath.Join(dirs.Data, "accounts", string(a))
-	if filepath.Dir(clean) != parent {
-		return "", false
-	}
-	return filepath.Base(clean), true
 }
 
 // ShimDir holds the links named after the agents that put the shim first on PATH.

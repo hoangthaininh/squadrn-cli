@@ -34,7 +34,7 @@ func startSecret(m workspace.Machine, acct profile.Account, args []string) *agen
 // CLAUDE_CONFIG_DIR, as one started from inside a session does; nil when the token is
 // inherited too.
 func missingSecret(m workspace.Machine, getenv func(string) string, args []string) *agent.StartSecret {
-	name, ok := agent.AccountNamed(m.Dirs, getenv(agent.AccountVar(profile.AgentClaude)))
+	name, ok := m.Homes().Named(profile.AgentClaude, getenv(agent.AccountVar(profile.AgentClaude)))
 	if !ok {
 		return nil
 	}

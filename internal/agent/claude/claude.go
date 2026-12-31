@@ -6,19 +6,18 @@ import (
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
-	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
 // Claude is the adapter for one machine's directories and one squadrn version.
 type Claude struct {
-	dirs    xdg.Dirs
+	homes   agent.Homes
 	version string
 	host    agent.Host
 }
 
 // New returns the adapter; version names the core plugin folder of the running binary.
-func New(dirs xdg.Dirs, version string, host agent.Host) *Claude {
-	return &Claude{dirs: dirs, version: version, host: host}
+func New(homes agent.Homes, version string, host agent.Host) *Claude {
+	return &Claude{homes: homes, version: version, host: host}
 }
 
 // Name is the agent's command name.
@@ -49,12 +48,12 @@ var wifVars = map[string]bool{
 // oauth-token account is unset here too: sqd env and sqd which print these, so StartSecret
 // names it instead.
 func (c *Claude) Env(a profile.Account, _ profile.Workspace) []agent.EnvVar {
-	dir := agent.AccountDir(c.dirs, a)
+	dir := c.homes.Dir(a)
 	vars := []agent.EnvVar{
 		agent.Set("CLAUDE_CONFIG_DIR", dir),
 		agent.Set("ANTHROPIC_CONFIG_DIR", filepath.Join(dir, "anthropic")),
-		{Name: "CLAUDE_CODE_PLUGIN_DIRS", Value: ptr(agent.CoreDir(c.dirs, c.version)), List: true,
-			Stale: filepath.Join(c.dirs.Data, "core")},
+		{Name: "CLAUDE_CODE_PLUGIN_DIRS", Value: ptr(agent.CoreDir(c.homes.Dirs, c.version)), List: true,
+			Stale: filepath.Join(c.homes.Dirs.Data, "core")},
 	}
 	for _, name := range credentialVars {
 		if a.Auth == profile.AuthWIF && wifVars[name] {
@@ -78,7 +77,7 @@ func (c *Claude) StartSecret(a profile.Account) (agent.StartSecret, bool) {
 func (c *Claude) LaunchArgs(a profile.Account, w profile.Workspace) []string {
 	args := c.ownMCP(a)
 	if w.Name != "" { // sqd run --account outside every workspace has no layer of settings
-		args = append(args, "--settings", agent.SettingsFile(c.dirs, w.Name))
+		args = append(args, "--settings", agent.SettingsFile(c.homes.Dirs, w.Name))
 	}
 	return args
 }

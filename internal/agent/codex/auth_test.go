@@ -36,7 +36,7 @@ func fake(t *testing.T, env ...string) (*Codex, string) {
 	t.Helper()
 	path := agenttest.Fake(t, "codex", fakeCodex)
 	host := agent.Host{Find: agenttest.Find(path), Environ: append([]string{"PATH=/usr/bin:/bin", "CODEX_API_KEY=sk-from-shell"}, env...)}
-	return New(planDirs, nil, host), path
+	return New(agent.Homes{Dirs: planDirs}, nil, host), path
 }
 
 var acme = profile.Account{Name: "acme-codex", Agent: profile.AgentCodex, Auth: profile.AuthSubscription}
@@ -119,5 +119,5 @@ func TestLogin_WIFHasNoStep(t *testing.T) {
 }
 
 func TestCodex_IsAnAdapter(t *testing.T) {
-	var _ agent.Adapter = New(planDirs, nil, agent.Host{})
+	var _ agent.Adapter = New(agent.Homes{Dirs: planDirs}, nil, agent.Host{})
 }

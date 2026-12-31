@@ -35,7 +35,7 @@ func notifyLimit(in Input, getenv func(string) string) Result {
 	if err != nil {
 		return Result{Exit: ExitAllow}
 	}
-	account, ok := agent.AccountNamed(dirs, getenv("CLAUDE_CONFIG_DIR"))
+	account, ok := agent.Homes{Dirs: dirs}.Named(profile.AgentClaude, getenv("CLAUDE_CONFIG_DIR"))
 	if !ok {
 		return Result{Exit: ExitAllow} // a session squadrn did not start
 	}

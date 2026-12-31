@@ -77,7 +77,7 @@ func newFixture(t testing.TB) *fixture {
 		{Name: "acme-claude", Agent: profile.AgentClaude}, {Name: "home-claude", Agent: profile.AgentClaude},
 		{Name: "acme-codex", Agent: profile.AgentCodex},
 	} {
-		f.mkdir(agent.AccountDir(f.dirs, a))
+		f.mkdir(f.accountDir(a))
 	}
 	for _, ws := range []string{"acme", "acme-old", "home"} {
 		f.write(agent.SettingsFile(f.dirs, ws), "{}", 0o600)
@@ -87,6 +87,11 @@ func newFixture(t testing.TB) *fixture {
 	}
 	f.env["PATH"] = agent.ShimDir(f.dirs) + ":" + f.bin + ":/usr/bin:/bin"
 	return f
+}
+
+// accountDir is the folder agent a uses.
+func (f *fixture) accountDir(a profile.Account) string {
+	return agent.Homes{Dirs: f.dirs}.Dir(a)
 }
 
 func (f *fixture) getenv(k string) string { return f.env[k] }

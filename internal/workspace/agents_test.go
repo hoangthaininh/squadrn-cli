@@ -28,7 +28,7 @@ func TestAgents_EachIsComplete(t *testing.T) {
 		}
 		acct := profile.Account{Name: "x", Agent: a, Auth: profile.AuthSubscription}
 		sets := slices.ContainsFunc(ad.Env(acct, profile.Workspace{}), func(v agent.EnvVar) bool {
-			return v.Name == agent.AccountVar(a) && v.Value != nil && *v.Value == agent.AccountDir(m.Dirs, acct)
+			return v.Name == agent.AccountVar(a) && v.Value != nil && *v.Value == m.Homes().Dir(acct)
 		})
 		if !sets {
 			t.Errorf("%s: the adapter does not set %q to the account's folder", a, agent.AccountVar(a))
