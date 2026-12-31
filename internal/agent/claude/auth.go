@@ -20,13 +20,40 @@ func (c *Claude) Detect(ctx context.Context) (agent.Install, error) {
 }
 
 // Status runs claude auth status in the account's directory. It prints JSON and exits 0
-// when signed in, 1 when not (CLI reference, claude auth status); it spends no tokens.
+// when signed in, 1 when not (CLI reference, claude auth status); it spends no tokens. An
+// oauth-token account is asked with a placeholder: Claude Code says oauth_token for any value
+// (checked on 2.1.352), so the answer tells whether something else, such as an apiKeyHelper,
+// would be used instead, and the token stays where it is.
 func (c *Claude) Status(ctx context.Context, a profile.Account) (agent.AuthStatus, error) {
+	vars := c.Env(a, profile.Workspace{})
+	if a.Auth != profile.AuthOAuthToken {
+		return c.status(ctx, a, vars)
+	}
+	st, err := c.status(ctx, a, append(vars, agent.Set(tokenVar, placeholder)))
+	if err == nil && st.Method == profile.AuthOAuthToken {
+		st.Unchecked = true
+		st.Email, st.Org, st.Plan = "", "", "" // nothing it says is about the real token
+		st.Expires = a.TokenEnd()
+	}
+	return st, err
+}
+
+// placeholder stands for the token in Status; it is no secret.
+const placeholder = "squadrn-placeholder"
+
+// StoredLogin reports whether the account's folder also holds a claude.ai login, which a
+// claude started without the account's token would use.
+func (c *Claude) StoredLogin(ctx context.Context, a profile.Account) (bool, error) {
+	st, err := c.status(ctx, a, c.Env(a, profile.Workspace{}))
+	return st.Source == "claude.ai", err
+}
+
+func (c *Claude) status(ctx context.Context, a profile.Account, vars []agent.EnvVar) (agent.AuthStatus, error) {
 	path, err := c.host.Locate(c.Name())
 	if err != nil {
 		return agent.AuthStatus{}, err
 	}
-	out, code, err := c.host.Probe(ctx, path, []string{"auth", "status"}, c.Env(a, profile.Workspace{}))
+	out, code, err := c.host.Probe(ctx, path, []string{"auth", "status"}, vars)
 	if err != nil {
 		return agent.AuthStatus{}, err
 	}
@@ -81,8 +108,8 @@ func method(authMethod string, declared profile.Auth) profile.Auth {
 	case "api_key", "api_key_helper":
 		return profile.AuthAPIKey
 	case "oauth_token":
-		if declared == profile.AuthWIF {
-			return profile.AuthWIF
+		if declared == profile.AuthWIF || declared == profile.AuthOAuthToken {
+			return declared
 		}
 		return profile.AuthSubscription
 	}
@@ -90,11 +117,11 @@ func method(authMethod string, declared profile.Auth) profile.Auth {
 }
 
 // Login runs the official sign-in for the account's auth (spec "sqd account login"): claude
-// auth login for a subscription; for an api-key account, only a check that its secret
-// resolves; for WIF, the steps to create a federation rule, since CI signs in by itself.
+// auth login for a subscription; for an api-key or oauth-token account, only a check that its
+// secret resolves; for WIF, the steps to create a federation rule, since CI signs in by itself.
 func (c *Claude) Login(ctx context.Context, a profile.Account, t agent.Terminal) error {
 	switch a.Auth {
-	case profile.AuthAPIKey:
+	case profile.AuthAPIKey, profile.AuthOAuthToken:
 		r, err := secret.For(a.Secret)
 		if err != nil {
 			return err

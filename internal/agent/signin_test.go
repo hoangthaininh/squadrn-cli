@@ -19,6 +19,8 @@ func TestSignInLabel(t *testing.T) {
 		{profile.AgentClaude, in(profile.AuthSubscription, "claude.ai"), "claude.ai subscription", "a claude.ai subscription"},
 		{profile.AgentClaude, in(profile.AuthSubscription, "oauth_token"), "OAuth token", "an OAuth token"},
 		{profile.AgentClaude, in(profile.AuthWIF, "oauth_token"), "Workload Identity Federation", "Workload Identity Federation"},
+		{profile.AgentClaude, in(profile.AuthOAuthToken, "oauth_token"), "OAuth token", "an OAuth token"},
+		{profile.AgentClaude, AuthStatus{LoggedIn: true, Unchecked: true, Method: profile.AuthOAuthToken, Source: "oauth_token"}, "OAuth token, not checked", "an OAuth token"},
 		{profile.AgentClaude, in(profile.AuthAPIKey, "api_key"), "API key", "an API key"},
 		{profile.AgentClaude, in(profile.AuthAPIKey, "api_key_helper"), "API key (apiKeyHelper)", "an API key"},
 		{profile.AgentClaude, in("", "third_party"), "cloud provider", "another method"},

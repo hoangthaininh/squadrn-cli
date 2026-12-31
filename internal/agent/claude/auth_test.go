@@ -18,7 +18,7 @@ import (
 const fakeClaude = `case "$1 $2" in
 "--version ") echo "2.1.337 (Claude Code)" ;;
 "auth status")
-  echo "status $CLAUDE_CONFIG_DIR ${ANTHROPIC_API_KEY-unset}" >> "$LOG"
+  echo "status $CLAUDE_CONFIG_DIR ${ANTHROPIC_API_KEY-unset} token=${CLAUDE_CODE_OAUTH_TOKEN-unset}" >> "$LOG"
   [ "$METHOD" = none ] && { printf '{"loggedIn": false, "authMethod": "none"}\n'; exit 1; }
   [ "$METHOD" = broken ] && { echo "not json"; exit 0; }
   [ "$METHOD" = crash ] && exit 3
@@ -85,6 +85,60 @@ func TestStatus_MapsAuthMethod(t *testing.T) {
 		// Status runs in the account's directory, with the shell's key unset.
 		if log := agenttest.Log(t, path); !strings.Contains(log, "accounts/claude/acme-claude unset") {
 			t.Errorf("auth status ran with %q", log)
+		}
+	}
+}
+
+// An oauth-token account is asked with a placeholder, never with the token: the answer says
+// which source wins, and nothing about whether the token works.
+func TestStatus_OAuthToken(t *testing.T) {
+	t.Setenv("SQD_TEST_TOKEN", "sk-ant-oat01-SENTINEL")
+	a := profile.Account{Name: "acme-2", Agent: profile.AgentClaude, Auth: profile.AuthOAuthToken, Secret: "env:SQD_TEST_TOKEN", SecretExpires: "2027-12-31"} //nolint:gosec // a reference to a test variable, not a secret
+	c, path := fake(t, "METHOD=oauth_token", "CLAUDE_CODE_OAUTH_TOKEN=sk-from-shell")
+	got, err := c.Status(context.Background(), a)
+	want := agent.AuthStatus{LoggedIn: true, Unchecked: true, Method: profile.AuthOAuthToken, Source: "oauth_token", Expires: a.TokenEnd()}
+	if err != nil || got != want {
+		t.Errorf("Status = %+v, %v; want %+v", got, err, want)
+	}
+	if log := agenttest.Log(t, path); !strings.Contains(log, "token="+placeholder) || strings.Contains(log, "sk-") {
+		t.Errorf("auth status ran with %q", log)
+	}
+	c, _ = fake(t, "METHOD=api_key_helper")
+	if got, err := c.Status(context.Background(), a); err != nil || got.Unchecked || got.Method != profile.AuthAPIKey {
+		t.Errorf("with an apiKeyHelper: Status = %+v, %v", got, err)
+	}
+}
+
+// StoredLogin asks without any token, so what answers is the login kept in the folder.
+func TestStoredLogin(t *testing.T) {
+	a := profile.Account{Name: "acme-2", Agent: profile.AgentClaude, Auth: profile.AuthOAuthToken, Secret: "pass:x"}
+	for method, want := range map[string]bool{"claude.ai": true, "none": false, "api_key_helper": false} {
+		c, path := fake(t, "METHOD="+method, "CLAUDE_CODE_OAUTH_TOKEN=sk-from-shell")
+		if got, err := c.StoredLogin(context.Background(), a); err != nil || got != want {
+			t.Errorf("%s: StoredLogin = %v, %v", method, got, err)
+		}
+		if log := agenttest.Log(t, path); !strings.Contains(log, "token=unset") {
+			t.Errorf("auth status ran with %q", log)
+		}
+	}
+}
+
+// The variables sqd env and sqd which print never hold a token; StartSecret names it.
+func TestStartSecret(t *testing.T) {
+	c := New(planDirs, "1.0.0", agent.Host{})
+	for _, auth := range profile.AuthNames() {
+		a := profile.Account{Name: "x", Agent: profile.AgentClaude, Auth: profile.Auth(auth), Secret: "pass:claude/x"}
+		s, ok := c.StartSecret(a)
+		if want := a.Auth == profile.AuthOAuthToken; ok != want || ok && s != (agent.StartSecret{Var: tokenVar, Ref: "pass:claude/x"}) {
+			t.Errorf("%s: StartSecret = %+v, %v", auth, s, ok)
+		}
+		if a.Auth == profile.AuthWIF {
+			continue // CI sets its own variables
+		}
+		for _, v := range c.Env(a, profile.Workspace{}) {
+			if v.Name == tokenVar && v != agent.Unset(tokenVar) {
+				t.Errorf("%s: Env sets %s", auth, tokenVar)
+			}
 		}
 	}
 }

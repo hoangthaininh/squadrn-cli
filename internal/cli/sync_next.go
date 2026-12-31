@@ -65,12 +65,13 @@ func accountsInUse(p *profile.Profile, only string) []string {
 }
 
 // signsIn reports whether sqd account login signs the account in: not a Claude account with
-// an API key, which sync hands the key, nor Workload Identity Federation, set up in CI.
+// an API key or a token, which it gets from the secret store, nor Workload Identity
+// Federation, set up in CI.
 func signsIn(acct profile.Account) bool {
 	switch {
 	case acct.Auth == profile.AuthWIF:
 		return false
-	case acct.Auth == profile.AuthAPIKey && acct.Agent == profile.AgentClaude:
+	case acct.Auth.NeedsSecret() && acct.Agent == profile.AgentClaude:
 		return false
 	}
 	return true

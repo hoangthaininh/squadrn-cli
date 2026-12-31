@@ -24,12 +24,15 @@ func New(dirs xdg.Dirs, version string, host agent.Host) *Claude {
 // Name is the agent's command name.
 func (c *Claude) Name() string { return string(profile.AgentClaude) }
 
+// tokenVar holds a token from claude setup-token.
+const tokenVar = "CLAUDE_CODE_OAUTH_TOKEN" //nolint:gosec // the name of a variable, not a token
+
 // credentialVars choose where Claude Code gets credentials, ahead of the subscription login
 // kept in CLAUDE_CONFIG_DIR (Authentication; WIF reference). A variable set to "" still
 // takes its place, so they are unset, never emptied.
 var credentialVars = []string{
 	"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
-	"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_PROFILE",
+	"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", tokenVar, "ANTHROPIC_PROFILE",
 	"ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_SERVICE_ACCOUNT_ID",
 	"ANTHROPIC_WORKSPACE_ID", "ANTHROPIC_IDENTITY_TOKEN", "ANTHROPIC_IDENTITY_TOKEN_FILE",
 }
@@ -42,7 +45,9 @@ var wifVars = map[string]bool{
 }
 
 // Env points Claude Code at the account's directories and the core plugin of this version,
-// and unsets every credential variable the account's auth does not use.
+// and unsets every credential variable the account's auth does not use. The token of an
+// oauth-token account is unset here too: sqd env and sqd which print these, so StartSecret
+// names it instead.
 func (c *Claude) Env(a profile.Account, _ profile.Workspace) []agent.EnvVar {
 	dir := agent.AccountDir(c.dirs, a)
 	vars := []agent.EnvVar{
@@ -58,6 +63,14 @@ func (c *Claude) Env(a profile.Account, _ profile.Workspace) []agent.EnvVar {
 		vars = append(vars, agent.Unset(name))
 	}
 	return vars
+}
+
+// StartSecret is the token of an oauth-token account.
+func (c *Claude) StartSecret(a profile.Account) (agent.StartSecret, bool) {
+	if a.Auth != profile.AuthOAuthToken || a.Secret == "" {
+		return agent.StartSecret{}, false
+	}
+	return agent.StartSecret{Var: tokenVar, Ref: a.Secret}, true
 }
 
 // LaunchArgs loads the workspace layer of settings for a session, and the user's own MCP

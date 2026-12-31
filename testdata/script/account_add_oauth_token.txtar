@@ -1,0 +1,31 @@
+# An oauth-token account (ADR 0078) is a Claude subscription whose token stays in the secret
+# store: account add checks what it is given and never prints the value.
+fresh
+env TOKEN_ACME=sk-ant-oat01-SENTINEL
+! exec sqd account add claude acme-2 --auth oauth-token --yes
+stderr '^error: missing --secret, which an oauth-token account needs$'
+! exec sqd account add codex acme-2 --auth oauth-token --secret env:TOKEN_ACME --yes
+stderr '^error: --auth oauth-token is only for Claude accounts$'
+! exec sqd account add claude acme-2 --auth oauth-token --plan api --secret env:TOKEN_ACME --yes
+stderr '^error: --auth oauth-token does not go with --plan api$'
+! exec sqd account add claude acme-2 --auth oauth-token --secret op://Dev/Claude/token --yes
+stderr '^error: "op://Dev/Claude/token" cannot hold a token that claude starts with$'
+! exec sqd account add claude acme-2 --auth oauth-token --secret env:TOKEN_ACME --expires soon --yes
+stderr '^error: "soon" is not a day$'
+! exec sqd account add claude acme-2 --expires 2027-12-31 --yes
+stderr '^error: --expires is only for oauth-token accounts, not subscription$'
+! exec sqd account add claude acme-2 --auth oauth-token --secret env:NOT_THERE --yes
+stderr '^error: secret env:NOT_THERE could not be resolved$'
+! grep 'acme-2' $HOME/.config/squadrn/profile/squadrn.toml
+
+exec sqd account add claude acme-2 --auth oauth-token --secret env:TOKEN_ACME --expires 2027-12-31 --dry-run
+stdout 'secret_expires = "2027-12-31"'
+! stdout SENTINEL
+! grep 'acme-2' $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd account add claude acme-2 --auth oauth-token --secret env:TOKEN_ACME --expires 2027-12-31 --yes --json
+! stdout SENTINEL
+! stderr SENTINEL
+grep '^auth           = "oauth-token"$' $HOME/.config/squadrn/profile/squadrn.toml
+grep '^secret         = "env:TOKEN_ACME"$' $HOME/.config/squadrn/profile/squadrn.toml
+grep '^secret_expires = "2027-12-31"$' $HOME/.config/squadrn/profile/squadrn.toml
+! exec grep -rl SENTINEL $HOME

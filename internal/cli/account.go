@@ -188,6 +188,7 @@ func (a *app) findAccount(cmd *cobra.Command, p *profile.Profile, name string) (
 
 type accountAddOptions struct {
 	auth, plan, secret string
+	secretExpires      string
 	dryRun, commit     bool
 	ownSetup           bool
 	guided             bool // init's guide asked already: show the table, do not ask again
@@ -208,6 +209,7 @@ func (a *app) newAccountAddCmd() *cobra.Command {
 	f.StringVar(&o.auth, "auth", "", msg.Text("help.flag.auth", nil))
 	f.StringVar(&o.plan, "plan", "", msg.Text("help.flag.plan", nil))
 	f.StringVar(&o.secret, "secret", "", msg.Text("help.flag.secret", nil))
+	f.StringVar(&o.secretExpires, "expires", "", msg.Text("help.flag.expires", nil))
 	f.BoolVar(&o.ownSetup, "own-setup", false, msg.Text("help.flag.own_setup", nil))
 	f.BoolVar(&o.dryRun, "dry-run", false, msg.Text("help.flag.dry_run", nil))
 	f.BoolVar(&o.commit, "commit", false, msg.Text("help.flag.commit", nil))
@@ -229,7 +231,7 @@ func agentAndName(cmd *cobra.Command, args []string) error {
 }
 
 // runAccountAdd appends an [account.<name>] table to the profile (spec "sqd account add"):
-// check the flags, refuse a name in use, check that an API key's reference resolves, show
+// check the flags, refuse a name in use, check that the secret's reference resolves, show
 // the table, ask, append through profile.AppendTable, then make the account's folder. A
 // Claude plan the profile has no tier table for gets one in the same append (ADR 0027).
 // With --commit, or when accepted on a terminal, the change becomes an approved commit
@@ -250,7 +252,7 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 		return msg.New("account.exists", map[string]string{"name": name})
 	}
 	p := a.printer()
-	if acct.Auth == profile.AuthAPIKey {
+	if acct.Auth.NeedsSecret() {
 		done := p.Progress(msg.Text("secret.progress", map[string]string{"ref": string(acct.Secret)}))
 		v, err := resolve(cmd.Context(), acct.Secret)
 		v.Wipe()
@@ -301,24 +303,35 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 // accountFromFlags checks the flags of account add before anything is read or written, so a
 // mistyped flag is a usage error and never a problem of the profile.
 func accountFromFlags(cmd *cobra.Command, ag profile.Agent, name string, o accountAddOptions) (profile.Account, error) {
-	acct := profile.Account{Name: name, Agent: ag, Plan: o.plan, Auth: profile.Auth(o.auth), Secret: secret.Ref(o.secret), OwnSetup: o.ownSetup}
+	acct := profile.Account{Name: name, Agent: ag, Plan: o.plan, Auth: profile.Auth(o.auth), Secret: secret.Ref(o.secret),
+		SecretExpires: o.secretExpires, OwnSetup: o.ownSetup}
 	switch {
 	case !profile.ValidName(name):
 		return acct, usageWhy(cmd, msg.Text("usage.invalid_name", map[string]string{"name": name}), msg.Text("usage.why_name", nil))
-	case acct.Auth != profile.AuthSubscription && acct.Auth != profile.AuthAPIKey && acct.Auth != profile.AuthWIF:
+	case !slices.Contains(profile.AuthNames(), o.auth):
 		return acct, unknownValue(cmd, "--auth", o.auth, profile.AuthNames(), msg.Text("usage.why_auth", nil))
 	case ag == profile.AgentClaude && o.plan != "" && !profile.ValidPlan(o.plan):
 		return acct, unknownValue(cmd, "--plan", o.plan, profile.Plans(), msg.Text("usage.why_plan", nil))
 	case ag == profile.AgentClaude && acct.Auth == profile.AuthWIF && o.plan != "api":
 		return acct, usageWhy(cmd, msg.Text("usage.wif_plan", nil), msg.Text("usage.why_wif_plan", nil))
-	case acct.Auth == profile.AuthAPIKey && o.secret == "":
-		return acct, usageWhy(cmd, msg.Text("usage.missing_secret", nil), msg.Text("usage.why_secret", nil))
-	case acct.Auth != profile.AuthAPIKey && o.secret != "":
+	case acct.Auth == profile.AuthOAuthToken && ag != profile.AgentClaude:
+		return acct, usageWhy(cmd, msg.Text("usage.oauth_agent", nil), msg.Text("usage.why_oauth", nil))
+	case acct.Auth == profile.AuthOAuthToken && o.plan == "api":
+		return acct, usageWhy(cmd, msg.Text("usage.oauth_plan", nil), msg.Text("usage.why_oauth", nil))
+	case acct.Auth.NeedsSecret() && o.secret == "":
+		return acct, usageWhy(cmd, msg.Text("usage.missing_secret", map[string]string{"auth": o.auth}), msg.Text("usage.why_secret", nil))
+	case !acct.Auth.NeedsSecret() && o.secret != "":
 		return acct, usageWhy(cmd, msg.Text("usage.unexpected_secret", map[string]string{"auth": o.auth}), msg.Text("usage.why_secret", nil))
 	case o.ownSetup && ag != profile.AgentClaude:
 		return acct, usageWhy(cmd, msg.Text("usage.own_setup_agent", nil), msg.Text("usage.why_own_setup", nil))
 	case o.secret != "" && !acct.Secret.Valid():
 		return acct, usageWhy(cmd, msg.Text("usage.invalid_secret", map[string]string{"ref": o.secret}), msg.Text("usage.why_secret", nil))
+	case acct.Auth == profile.AuthOAuthToken && !profile.LocalSecret(acct.Secret):
+		return acct, usageWhy(cmd, msg.Text("usage.secret_network", map[string]string{"ref": o.secret}), msg.Text("usage.why_secret_network", nil))
+	case acct.Auth != profile.AuthOAuthToken && o.secretExpires != "":
+		return acct, usageWhy(cmd, msg.Text("usage.unexpected_expires", map[string]string{"auth": o.auth}), msg.Text("usage.why_oauth", nil))
+	case o.secretExpires != "" && !profile.ValidDay(o.secretExpires):
+		return acct, usageWhy(cmd, msg.Text("usage.invalid_expires", map[string]string{"value": o.secretExpires}), msg.Text("usage.why_expires", nil))
 	}
 	return acct, nil
 }
@@ -352,6 +365,9 @@ func accountTable(acct profile.Account) string {
 	keys = append(keys, [2]string{"auth", string(acct.Auth)})
 	if acct.Secret != "" {
 		keys = append(keys, [2]string{"secret", string(acct.Secret)})
+	}
+	if acct.SecretExpires != "" {
+		keys = append(keys, [2]string{"secret_expires", acct.SecretExpires})
 	}
 	table := tomlTable("account."+acct.Name, keys)
 	if acct.OwnSetup {

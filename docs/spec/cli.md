@@ -23,7 +23,7 @@ Mọi lệnh thay đổi máy hỗ trợ `--dry-run` và chạy lại an toàn. 
 | `sqd workspace list \| show <tên>` | Xem workspace | Không |
 | `sqd account add <agent> <tên> [--auth <kiểu>] [--plan <gói>] [--secret <tham-chiếu>] [--dry-run]` | Nối account vào hồ sơ, tạo thư mục account | Có |
 | `sqd account login \| logout <tên>` | Chạy luồng đăng nhập hoặc đăng xuất chính thức trong đúng thư mục | Agent tự ghi hoặc xóa credentials |
-| `sqd account list [--status] \| show <tên>` | Xem account: agent, gói, kiểu đăng nhập, tham chiếu bí mật (không bao giờ giá trị), `identity`, thư mục account và workspace dùng nó. `show` và `list --status` còn hỏi agent cách đăng nhập thật, gói và ngày hết hạn, cảnh báo khi khác hồ sơ; chỉ `show` in email và tổ chức (ADR-0064) | Không |
+| `sqd account list [--status] \| show <tên>` | Xem account: agent, gói, kiểu đăng nhập, tham chiếu bí mật (không bao giờ giá trị), `identity`, thư mục account và workspace dùng nó. `show` và `list --status` còn hỏi agent cách đăng nhập thật, gói và ngày hết hạn, cảnh báo khi khác hồ sơ; chỉ `show` in email và tổ chức (ADR-0064). Account `oauth-token` hiện `OAuth token, not checked` và ngày trong `secret_expires` (ADR-0078) | Không |
 | `sqd account purge <tên> [--dry-run]` | Xóa thư mục của account đã bỏ khỏi hồ sơ, sau khi người dùng gõ đủ tên account để xác nhận; không còn thư mục thì báo và thoát 0 | Có |
 | `sqd profile pull [--dry-run\|--sync] [--yes]` | Lấy thay đổi hồ sơ, hiển thị diff, chờ chấp thuận, rồi đi tiếp sang `sync` khi có terminal hay `--sync` (ADR-0070) | Có |
 | `sqd profile status \| path` | Xem hồ sơ không dùng mạng: thư mục, remote, nhánh, commit đã tin, HEAD, cây sạch hay không và số commit sau commit đã tin; `path` in đường dẫn tuyệt đối của thư mục hồ sơ, dùng được với `cd` | Không |
@@ -92,9 +92,9 @@ Bốn lệnh thay đổi máy nhiều nhất được đặc tả từng bước
 
 Lệnh không viết lại `squadrn.toml`, vì viết lại sẽ mất chú thích và thứ tự người dùng tự sắp. Nó chỉ **nối thêm** một bảng mới vào cuối file sau khi hiển thị và được đồng ý, không sửa bảng có sẵn. Lệnh commit khi có `--commit`; không có cờ thì commit khi hồ sơ không có remote (hồ sơ chỉ trên máy này, nội dung do chính lệnh ghi và người dùng vừa xem), còn hồ sơ có remote thì hỏi `profile.commit_confirm`; `--yes` không trả lời câu này, vì commit vào hồ sơ nhóm chỉ làm khi có chủ đích (`--commit` hay trả lời có trên terminal) (ADR-0037, ADR-0044).
 
-1. Kiểm tên, `agent`, `--auth` (mặc định `subscription`, ADR-0044), `--plan` (tùy chọn, có thì là một trong các gói; `--auth wif` của Claude cần `--plan api`; ADR-0044), `--secret` (bắt buộc với `api-key`, phải là tham chiếu). Cờ sai là `usage.invalid` (thoát 2), không bao giờ là vấn đề của hồ sơ (ADR-0031).
+1. Kiểm tên, `agent`, `--auth` (mặc định `subscription`, ADR-0044), `--plan` (tùy chọn, có thì là một trong các gói; `--auth wif` của Claude cần `--plan api`; ADR-0044), `--secret` (bắt buộc với `api-key` và `oauth-token`, phải là tham chiếu), `--expires` (chỉ với `oauth-token`, ghi thành `secret_expires`; ADR-0078). Cờ sai là `usage.invalid` (thoát 2), không bao giờ là vấn đề của hồ sơ (ADR-0031).
 2. Từ chối nếu tên đã có (`account.exists`, thoát 1).
-3. Với `api-key`: kiểm tham chiếu giải được, không in giá trị.
+3. Với `api-key` và `oauth-token`: kiểm tham chiếu giải được, không in giá trị.
 4. In bảng TOML sẽ nối và hỏi (hoặc nhận `--yes`). Account Claude có gói mà hồ sơ chưa có bảng `tier.claude.<gói>` thì nối thêm bảng đó trong cùng lần nối, với model của hồ sơ mẫu (`fast = "haiku"`, `balanced = "sonnet"`, `deep = "opus"` cho mọi gói, kể cả `pro`, vì model mặc định của Claude Code trên mọi gói là Opus, ADR-0044), vì quy tắc kiểm bắt mọi gói đang dùng phải có bảng bậc; không có bước này thì lệnh mà hồ sơ mẫu gợi ý hỏng ngay trên hồ sơ mới (ADR-0027).
 5. Nối bảng qua `profile.AppendTable`: kiểm toàn bộ hồ sơ sau khi nối trước khi ghi; không hợp lệ thì báo lỗi và không chạm file, nên không cần bản sao lưu. Ghi nguyên tử, xuyên qua liên kết; file bị lưu trong lúc kiểm thì giữ nguyên và báo `state.file_changed` (ADR-0013).
 6. Tạo thư mục tài khoản quyền 0700.
@@ -111,6 +111,7 @@ Công cụ không làm trung gian đăng nhập: nó chỉ đặt biến môi tr
 | --- | --- | --- |
 | Claude, `subscription` | Chạy `claude auth login` với `CLAUDE_CONFIG_DIR` của account và không có `ANTHROPIC_API_KEY`, thêm `--console` khi `plan = "api"` (đăng nhập Claude Console) và `--email <identity>` khi account có `identity`; việc đăng nhập hoàn tất trong luồng của chính Anthropic ([CLI reference](https://code.claude.com/docs/en/cli-reference)) | `claude auth status` thoát mã 0, báo đúng phương thức, và email khớp `identity` nếu account có khóa này (lệch là lỗi mã 3) |
 | Claude, `api-key` | Không có bước đăng nhập; `sync` đặt `apiKeyHelper`; lệnh chỉ kiểm tham chiếu giải được | Kết quả kiểm tham chiếu |
+| Claude, `oauth-token` | Không có bước đăng nhập; lệnh kiểm tham chiếu giải được, rồi in cách tạo token (`claude setup-token`), cất vào kho và dừng background service đang giữ token cũ; squadrn không chạy lệnh nào trong đó (ADR-0078) | Kết quả kiểm tham chiếu; không giải được thì `secret.unresolved`, thoát 1 |
 | Codex, `subscription` | Chạy `codex login` với `CODEX_HOME` của account | `codex login status` phải báo đăng nhập bằng ChatGPT |
 | Codex, `api-key` | Giải tham chiếu, chuyển giá trị qua stdin vào `codex login --with-api-key` | `codex login status` phải báo đăng nhập bằng API key |
 | Claude, `wif` | Không có bước đăng nhập; account chỉ dùng trong CI, nơi job cung cấp các biến Workload Identity Federation; lệnh in hướng dẫn tạo federation rule | doctor trong CI kiểm đủ biến WIF |

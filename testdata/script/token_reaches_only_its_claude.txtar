@@ -1,0 +1,154 @@
+# The token of an oauth-token account goes from the secret backend into the environment of the
+# claude it is for, and nowhere else (ADR 0078, INV-6). The fakes say whether they got it.
+machine
+cp profile.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+exec mkdir -p $HOME/.local/share/squadrn/accounts/claude/acme-2
+cp fake-agent $WORK/fake/claude
+cp fake-agent $WORK/fake/codex
+cp fake-pass $WORK/fake/pass
+chmod 0755 $WORK/fake/claude
+chmod 0755 $WORK/fake/codex
+chmod 0755 $WORK/fake/pass
+cd $HOME/work/acme
+
+# The account in use signs in with a login: no token, not even one from the shell.
+env CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-STRAY
+exec claude hello
+stdout '^claude token=none args=.*hello$'
+! exists $WORK/pass.log
+
+# The other account of the pool gets its own, from every way to start claude; codex never does.
+exec sqd use acme-2
+exec claude hello
+stdout '^claude token=good args=.*hello$'
+exec codex hello
+stdout '^codex token=none'
+exec sqd run claude -- hello
+stdout '^claude token=good'
+cd $HOME/elsewhere
+exec sqd run claude --account acme-2 -- hello
+stdout '^claude token=good'
+exec sqd run claude --account acme-claude -- hello
+stdout '^claude token=none'
+cd $HOME/code
+exec claude hello
+stdout '^claude token=none'
+cd $HOME/work/acme
+
+# What squadrn prints about the environment names the variable and never the value.
+exec sqd env
+stdout '^unset CLAUDE_CODE_OAUTH_TOKEN$'
+! stdout SENTINEL
+exec sqd which claude --json
+stdout '"CLAUDE_CODE_OAUTH_TOKEN": null'
+! stdout SENTINEL
+
+# No token, no start: exit 1 with the code's sentence, and claude does not run.
+env PASS_FAIL=1
+! exec claude hello
+stderr '^error: secret pass:claude/acme-2 could not be resolved$'
+! stdout .
+! stderr SENTINEL
+# What makes a new token, or stops the service that keeps the old one, still runs.
+exec claude setup-token
+stdout '^claude token=none args=setup-token$'
+exec claude auth login
+stdout '^claude token=none args=auth login$'
+exec claude --version
+stdout '^claude token=none'
+exec sqd run claude --account acme-2 -- daemon stop --any
+stdout '^claude token=none args=daemon stop --any$'
+! exec claude auth status
+stderr 'could not be resolved'
+env PASS_FAIL=
+
+# A claude inside a session: Claude Code keeps the token from the commands it runs, so the
+# shim reads it again; an inherited one is left alone.
+rm $WORK/pass.log
+env CLAUDE_CODE_OAUTH_TOKEN=
+env SQUADRN_SHIM_DEPTH=1 SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-2
+exec claude hello
+stdout '^claude token=good args=hello$'
+exec codex hello
+stdout '^codex token=none'
+
+# Outside every workspace the environment stays as it is (INV-1), in a session or not.
+cd $HOME/elsewhere
+exec claude hello
+stdout '^claude token=none args=hello$'
+env SQUADRN_SHIM_DEPTH= SQUADRN_WORKSPACE=
+exec claude hello
+stdout '^claude token=none args=hello$'
+cd $HOME/work/acme
+env SQUADRN_SHIM_DEPTH=1 SQUADRN_WORKSPACE=acme
+
+# The launcher does the same, without a passphrase prompt, and leaves stdin alone.
+rm $WORK/pass.log
+stdin $WORK/input
+exec squadrn internal launch $WORK/fake/claude --bg-spare read-stdin
+stdout '^claude token=good args=--bg-spare read-stdin$'
+stdout '^stdin: for claude$'
+! stderr .
+grep 'opts=--pinentry-mode=error' $WORK/pass.log
+rm $WORK/pass.log
+env CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-SENTINEL
+exec squadrn internal launch $WORK/fake/claude --bg-spare
+stdout '^claude token=good'
+! exists $WORK/pass.log
+env CLAUDE_CODE_OAUTH_TOKEN= PASS_FAIL=1
+! exec squadrn internal launch $WORK/fake/claude --bg-spare
+stderr '^error: secret pass:claude/acme-2 could not be resolved$'
+! stdout .
+env PASS_FAIL=
+
+# INV-6: not in a file under HOME, nor on the command line of claude, squadrn or the backend.
+! exec grep -rl SENTINEL $HOME
+! exec grep SENTINEL $WORK/cmdline.log
+
+-- input --
+for claude
+-- fake-agent --
+#!/bin/sh
+name=$(basename "$0")
+case "${CLAUDE_CODE_OAUTH_TOKEN:-none}" in
+sk-ant-oat01-SENTINEL) t=good ;;
+none) t=none ;;
+*) t=other ;;
+esac
+echo "$name token=$t args=$*"
+[ -r /proc/$$/cmdline ] && { tr '\0' ' ' < /proc/$$/cmdline; echo; } >> "$WORK/cmdline.log"
+echo "$name $*" >> "$WORK/cmdline.log"
+case "$*" in *read-stdin*) read -r line; echo "stdin: $line" ;; esac
+exit 0
+-- fake-pass --
+#!/bin/sh
+echo "pass $* opts=$PASSWORD_STORE_GPG_OPTS" >> "$WORK/pass.log"
+echo "pass $*" >> "$WORK/cmdline.log"
+[ -r /proc/$PPID/cmdline ] && { tr '\0' ' ' < /proc/$PPID/cmdline; echo; } >> "$WORK/cmdline.log"
+echo "sk-ant-oat01-SENTINEL" >&2
+[ -n "$PASS_FAIL" ] && exit 1
+echo "sk-ant-oat01-SENTINEL"
+echo "note: made by hand"
+-- profile.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+auth  = "subscription"
+[account.acme-2]
+agent  = "claude"
+auth   = "oauth-token"
+secret = "pass:claude/acme-2"
+[account.home-claude]
+agent = "claude"
+auth  = "subscription"
+[account.acme-codex]
+agent = "codex"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = ["acme-claude", "acme-2"]
+codex  = "acme-codex"
+[workspace.home]
+dir    = "~/code"
+claude = "home-claude"

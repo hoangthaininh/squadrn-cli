@@ -29,7 +29,7 @@ var (
 
 	backends = []string{"pass", "keychain", "onepassword", "env"}
 	plans    = []string{"pro", "max", "ultra", "team", "enterprise", "api"}
-	auths    = []Auth{AuthSubscription, AuthAPIKey, AuthWIF}
+	auths    = []Auth{AuthSubscription, AuthAPIKey, AuthOAuthToken, AuthWIF}
 	tiers    = []Tier{TierFast, TierBalanced, TierDeep}
 	efforts  = []string{"low", "medium", "high", "xhigh"} // effortLevel refuses max (Model configuration)
 )
@@ -139,7 +139,7 @@ func (d *decoder) account(name string, v any) (Account, bool) {
 	if !ok {
 		return Account{}, false
 	}
-	d.known(path, m, "agent", "plan", "auth", "secret", "identity", "own_setup", "own_mcp")
+	d.known(path, m, "agent", "plan", "auth", "secret", "secret_expires", "identity", "own_setup", "own_mcp")
 	a := Account{Name: name}
 
 	if s, ok := d.required(path, m, "agent"); ok {
@@ -175,19 +175,42 @@ func (d *decoder) account(name string, v any) (Account, bool) {
 		d.add(join(path, "plan"), msg.Text("profile.problem.wif_plan", nil))
 	}
 
+	if a.Auth == AuthOAuthToken {
+		if a.Agent != "" && a.Agent != AgentClaude {
+			d.add(join(path, "auth"), msg.Text("profile.problem.oauth_agent", nil))
+		}
+		if a.Agent == AgentClaude && a.Plan == "api" {
+			d.add(join(path, "plan"), msg.Text("profile.problem.oauth_plan", nil))
+		}
+	}
+
 	// The value of secret is never put in a message: it may be a pasted key (INV-6).
 	_, hasSecret := m["secret"]
 	switch {
-	case a.Auth == AuthAPIKey:
+	case a.Auth.NeedsSecret():
 		if s, ok := d.required(path, m, "secret"); ok {
-			if secret.Ref(s).Valid() {
-				a.Secret = secret.Ref(s)
-			} else {
+			switch ref := secret.Ref(s); {
+			case !ref.Valid():
 				d.add(join(path, "secret"), msg.Text("profile.problem.secret_ref", nil))
+			case a.Auth == AuthOAuthToken && !LocalSecret(ref):
+				d.add(join(path, "secret"), msg.Text("profile.problem.secret_network", nil))
+			default:
+				a.Secret = ref
 			}
 		}
 	case hasSecret && a.Auth != "":
 		d.add(join(path, "secret"), msg.Text("profile.problem.secret_unused", nil))
+	}
+
+	if s, ok := d.str(path, m, "secret_expires"); ok {
+		switch {
+		case !ValidDay(s):
+			d.add(join(path, "secret_expires"), msg.Text("profile.problem.day", nil))
+		case a.Auth != "" && a.Auth != AuthOAuthToken:
+			d.add(join(path, "secret_expires"), msg.Text("profile.problem.expires_unused", nil))
+		default:
+			a.SecretExpires = s
+		}
 	}
 
 	if s, ok := d.str(path, m, "identity"); ok {
@@ -558,6 +581,16 @@ func validCodexModel(s string) bool { return codexModel.MatchString(s) }
 // ValidPlan reports whether plan is a plan a Claude account may have.
 func ValidPlan(plan string) bool {
 	return slices.Contains(plans, plan)
+}
+
+// LocalSecret reports whether the backend of r answers on this machine. The program of
+// 1Password may go to the network, which nothing the shim or the launcher runs may do (INV-9).
+func LocalSecret(r secret.Ref) bool { return r.Backend() != secret.BackendOnePassword }
+
+// ValidDay reports whether s is a day written as YYYY-MM-DD.
+func ValidDay(s string) bool {
+	_, err := time.Parse(time.DateOnly, s)
+	return err == nil
 }
 
 // ValidName reports whether name may name an account or a workspace.

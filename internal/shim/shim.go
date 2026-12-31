@@ -1,7 +1,8 @@
 // Package shim is the mode the binary runs in when called as claude or codex: it picks the
 // account of the workspace that owns the current directory and replaces itself with the
-// agent's real binary. It never starts a child process, opens the network or reads the
-// manifest; its only write is unpacking the core plugin of its own version.
+// agent's real binary. It never opens the network or reads the manifest; its only write is
+// unpacking the core plugin of its own version, and the only program it runs before the agent
+// is the secret backend of an account that signs in with a token (ADR 0078).
 package shim
 
 import (
@@ -20,6 +21,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/compat"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/secret"
 	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
@@ -135,11 +137,12 @@ type Plan struct {
 	Env          []string
 	Workspace    profile.Workspace
 	Account      string
-	PickedBy     string         // how Account was picked, one of workspace's Picked constants
-	PickScore    float64        // the used percent behind a least-used pick
-	Vars         []agent.EnvVar // the variables set or unset for the workspace
-	Inserted     []string       // the arguments put right after the agent's name, or a server's (ADR 0061)
-	SettingsFile string         // the workspace layer of Claude settings, when loaded
+	PickedBy     string             // how Account was picked, one of workspace's Picked constants
+	PickScore    float64            // the used percent behind a least-used pick
+	Vars         []agent.EnvVar     // the variables set or unset for the workspace
+	Secret       *agent.StartSecret // what run reads and adds to Env just before exec; nil for none
+	Inserted     []string           // the arguments put right after the agent's name, or a server's (ADR 0061)
+	SettingsFile string             // the workspace layer of Claude settings, when loaded
 	Reason       string
 }
 
@@ -164,7 +167,13 @@ func (pr process) run() error {
 			return err
 		}
 	}
-	if err := pr.exec(pl.Binary, pl.Argv, pl.Env); err != nil {
+	env := pl.Env
+	if pl.Secret != nil {
+		if env, err = withSecret(env, *pl.Secret, secret.For); err != nil {
+			return err
+		}
+	}
+	if err := pr.exec(pl.Binary, pl.Argv, env); err != nil {
 		return msg.IOError(msg.Text("io.run", nil), pl.Binary, err)
 	}
 	return nil
@@ -223,6 +232,13 @@ func Resolve(r Request) (Plan, error) {
 			})
 		}
 		pl.Reason, pl.Env = reasonNested, guard(depth, nil)
+		if homeErr == nil && r.Agent == string(profile.AgentClaude) {
+			if m, err := workspace.Load(dirs, home, r.Getenv, r.Version); err == nil {
+				if _, inside := m.Resolve(r.Cwd); inside { // outside, the environment stays as it is (INV-1)
+					pl.Secret = missingSecret(m, r.Getenv, r.Args)
+				}
+			}
+		}
 		return pl, nil
 	}
 	if homeErr != nil {
@@ -268,6 +284,7 @@ func Resolve(r Request) (Plan, error) {
 		pl.PickedBy, pl.PickScore = picked.By, picked.Score
 	}
 	pl.Vars = m.Env(ws)
+	pl.Secret = startSecret(m, acct, r.Args)
 	pl.Reason = ReasonWorkspace
 	server := servesSessions(r.Agent, r.Args)
 	if server || opensSession(r.Agent, r.Args, dirs.State) {

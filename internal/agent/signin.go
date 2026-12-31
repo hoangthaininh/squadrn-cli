@@ -43,6 +43,8 @@ func SignInLabel(a profile.Agent, st AuthStatus) string {
 		return msg.Text("account.method.signed_out", nil)
 	case st.Method == profile.AuthWIF:
 		return msg.Text("doctor.method.wif", nil)
+	case st.Unchecked:
+		return msg.Text("account.method.oauth_unchecked", nil)
 	case st.Source == "oauth_token":
 		return msg.Text("account.method.oauth_token", nil)
 	case st.Source == "api_key_helper":
@@ -65,6 +67,8 @@ func MethodName(a profile.Agent, m profile.Auth) string {
 	switch m {
 	case profile.AuthAPIKey:
 		return msg.Text("doctor.method.api_key", nil)
+	case profile.AuthOAuthToken:
+		return msg.Text("doctor.method.oauth_token", nil)
 	case profile.AuthWIF:
 		return msg.Text("doctor.method.wif", nil)
 	case profile.AuthSubscription:

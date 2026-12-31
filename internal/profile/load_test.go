@@ -269,8 +269,8 @@ func TestLoad_SpecSampleParses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load(spec sample) = %v, problems %+v", err, problemsOrNil(err))
 	}
-	if len(p.Accounts) != 6 || len(p.Workspaces) != 3 {
-		t.Errorf("sample has %d accounts and %d workspaces, want 6 and 3", len(p.Accounts), len(p.Workspaces))
+	if len(p.Accounts) != 7 || len(p.Workspaces) != 3 {
+		t.Errorf("sample has %d accounts and %d workspaces, want 7 and 3", len(p.Accounts), len(p.Workspaces))
 	}
 	if pool := p.Workspaces["personal"].Pool(AgentClaude); len(pool) != 2 || p.Workspaces["personal"].Default(AgentClaude) != pool[0] {
 		t.Errorf("personal pool = %v, default %q", pool, p.Workspaces["personal"].Default(AgentClaude))

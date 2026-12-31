@@ -1204,9 +1204,26 @@ warning: the sign-in of acme-claude ends on 2026-12-14
   Run: sqd account login acme-claude
 ```
 
-Exit code 3 (from `sqd doctor`). The sign-in ends within seven days.
+Exit code 3 (from `sqd doctor`). The sign-in ends within seven days, or the token of an
+`oauth-token` account within thirty, by the `secret_expires` you noted. For a token the
+command prints how to replace it.
 
 **Fix:** sign in again before that day.
+
+**Check:** `sqd doctor`
+
+### `auth.stored_login`
+
+```text
+warning: acme-2 signs in with a token, and its folder also holds a login
+  A claude started without squadrn would use that login without a word.
+  Run: sqd account logout acme-2
+```
+
+Exit code 3 (from `sqd doctor`). The account has `auth = "oauth-token"`, and an earlier
+`claude auth login` left a sign-in in its folder. Sessions squadrn starts use the token.
+
+**Fix:** sign the stored login out. The token is not touched.
 
 **Check:** `sqd doctor`
 
@@ -1257,6 +1274,10 @@ Exit code 3 from `sqd secret check`; 1 from a command that needs the secret. The
 in an account's `secret` key could not be read: the entry does not exist, the store is
 locked, or the backend program (`pass`, `security`, `op`) is missing or asked for a sign-in.
 squadrn never prints the value.
+
+For an account with `auth = "oauth-token"`, `claude` itself stops with this error, since it has no other
+sign-in to use. In a background session there is nobody to type a passphrase, so a locked `pass` store fails
+at once: open it in a terminal (`pass show <name> >/dev/null`), then try again.
 
 **Fix:** read the entry with the backend yourself (`pass show openai/acme-ci`,
 `op read …`), unlock the store or sign in to 1Password, and correct the reference in the

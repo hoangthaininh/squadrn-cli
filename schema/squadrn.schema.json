@@ -38,7 +38,10 @@
             "if": {
               "properties": {
                 "auth": {
-                  "const": "api-key"
+                  "enum": [
+                    "api-key",
+                    "oauth-token"
+                  ]
                 }
               },
               "required": [
@@ -56,7 +59,10 @@
               "properties": {
                 "auth": {
                   "not": {
-                    "const": "api-key"
+                    "enum": [
+                      "api-key",
+                      "oauth-token"
+                    ]
                   }
                 }
               },
@@ -97,6 +103,42 @@
                 "plan"
               ]
             }
+          },
+          {
+            "else": {
+              "not": {
+                "required": [
+                  "secret_expires"
+                ]
+              }
+            },
+            "if": {
+              "properties": {
+                "auth": {
+                  "const": "oauth-token"
+                }
+              },
+              "required": [
+                "auth"
+              ]
+            },
+            "then": {
+              "properties": {
+                "agent": {
+                  "const": "claude"
+                },
+                "plan": {
+                  "not": {
+                    "const": "api"
+                  }
+                },
+                "secret": {
+                  "not": {
+                    "pattern": "^op://"
+                  }
+                }
+              }
+            }
           }
         ],
         "properties": {
@@ -111,6 +153,7 @@
             "enum": [
               "subscription",
               "api-key",
+              "oauth-token",
               "wif"
             ],
             "type": "string"
@@ -132,7 +175,12 @@
             "type": "string"
           },
           "secret": {
-            "description": "Reference to the API key, such as pass:openai/acme-ci; never the key.",
+            "description": "Reference to the API key or token, such as pass:openai/acme-ci; never the value.",
+            "type": "string"
+          },
+          "secret_expires": {
+            "description": "With auth oauth-token: the day the token ends, so sqd doctor can warn before it.",
+            "format": "date",
             "type": "string"
           }
         },

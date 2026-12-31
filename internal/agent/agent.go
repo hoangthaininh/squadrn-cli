@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/secret"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -31,7 +32,18 @@ type AuthStatus struct {
 	// profile's list, such as team; empty when the agent leaves it out (ADR 0045).
 	Plan      string
 	ConfigDir string    // the configuration directory the agent actually uses
-	Expires   time.Time // when a stored login ends; zero when unknown
+	Expires   time.Time // when the sign-in ends; zero when unknown
+	// Unchecked marks a sign-in the agent takes without checking it: a token it is started
+	// with. LoggedIn then says only that nothing else would be used instead (ADR 0078).
+	Unchecked bool
+}
+
+// StartSecret is a secret the agent reads from a variable of its environment. It holds the
+// reference, never the value: the value is read just before exec, so nothing that prints the
+// environment squadrn sets can show it (ADR 0078, INV-6).
+type StartSecret struct {
+	Var string
+	Ref secret.Ref
 }
 
 // EnvVar is one variable the shim sets or unsets for an agent.
@@ -85,6 +97,9 @@ type Adapter interface {
 	Env(a profile.Account, w profile.Workspace) []EnvVar
 	Plan(a profile.Account, p profile.Profile) []state.Change
 	LaunchArgs(a profile.Account, w profile.Workspace) []string
+	// StartSecret is what a signs in with as the agent starts; false for every account that
+	// signs in another way.
+	StartSecret(a profile.Account) (StartSecret, bool)
 	Login(ctx context.Context, a profile.Account, t Terminal) error
 	Logout(ctx context.Context, a profile.Account, t Terminal) error
 	Status(ctx context.Context, a profile.Account) (AuthStatus, error)

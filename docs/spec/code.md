@@ -111,7 +111,8 @@ Mọi khác biệt giữa các agent nằm sau một giao diện; thêm một ag
 type Adapter interface {
     Name() string                                         // "claude", "codex"
     Detect(ctx context.Context) (Install, error)          // đường dẫn, phiên bản; không mở phiên
-    Env(a profile.Account, w profile.Workspace) []EnvVar  // biến shim đặt khi chạy agent
+    Env(a profile.Account, w profile.Workspace) []EnvVar  // biến shim đặt khi chạy agent; không bao giờ có bí mật
+    StartSecret(a profile.Account) (StartSecret, bool)    // bí mật đọc ngay trước exec (ADR-0078)
     Plan(a profile.Account, p profile.Profile) []state.Change // file sẽ ghi khi sync
     LaunchArgs(a profile.Account, w profile.Workspace) []string // đối số shim chèn trước đối số của người dùng
     Login(ctx context.Context, a profile.Account, t Terminal) error // chạy lệnh đăng nhập chính thức

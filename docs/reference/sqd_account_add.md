@@ -15,16 +15,18 @@ Arguments:
 Examples:
   sqd account add claude acme-claude --plan max
   sqd account add codex acme-ci --auth api-key --secret pass:openai/acme-ci
+  sqd account add claude acme-2 --auth oauth-token --secret pass:claude/acme-2
 
 Flags:
-      --auth method   Sign-in method: subscription (default), api-key or wif
+      --auth method   Sign-in method: subscription, api-key, oauth-token or wif
       --commit        Commit the change to the profile and approve it
       --dry-run       Show changes without making them
+      --expires day   The day an oauth-token ends, such as 2027-12-31
       --json          Print one JSON object for scripts
       --own-setup     Use your own skills and CLAUDE.md of ~/.claude there
       --plan plan     Claude plan: pro, max, ultra, team, enterprise, api
   -q, --quiet         Print only errors
-      --secret ref    Secret ref of the API key, such as pass:openai/acme-ci
+      --secret ref    Secret ref of the key or token, such as pass:claude/acme
   -y, --yes           Answer yes to confirmations
 
 Global flags:

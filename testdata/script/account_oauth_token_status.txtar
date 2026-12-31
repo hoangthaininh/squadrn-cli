@@ -1,0 +1,107 @@
+# What squadrn says about an oauth-token account: the token is there or not, and never that it
+# works, since claude auth status takes any value (ADR 0078). Nothing here reads the token.
+fresh
+cp profile.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec mkdir -p $HOME/.password-store/claude
+cp input $HOME/.password-store/claude/acme-2.gpg
+cp fake-pass $WORK/fake/pass
+chmod 0755 $WORK/fake/pass
+env NO_COLOR=1 FAKE_AUTH_METHOD=oauth_token
+exec sqd sync --yes
+! stdout 'account login acme-2'
+
+exec sqd account show acme-2
+stdout '^secret +pass:claude/acme-2$'
+stdout '^login +OAuth token, not checked, until 2099-12-31$'
+stdout '^email +-$'
+! stderr .
+exec sqd account show acme-2 --json
+stdout '"state": "unknown"'
+stdout '"method": "oauth_token"'
+stdout '"expires_at": "(2099-12-3[01]|2100-01-01)T'
+exec sqd account list --status
+stdout '^acme-2 +claude +OAuth token, not checked +- +2099-12-31$'
+
+exec sqd doctor
+stdout 'account acme-2, starts with an OAuth token; whether it still works is not checked'
+! stdout 'auth.stored_login'
+! exists $WORK/pass.log
+
+# Another source would win.
+env FAKE_AUTH_METHOD=api_key_helper
+exec sqd account show acme-2
+stderr '^warning: acme-2 is signed in with an API key, profile says oauth-token$'
+
+# A login left in the folder: claude auth status says claude.ai when it gets no token.
+cp $WORK/fake/claude real-fake
+rm $WORK/fake/claude
+cp with-login $WORK/fake/claude
+chmod 0755 $WORK/fake/claude
+chmod 0755 real-fake
+env FAKE_AUTH_METHOD=
+! exec sqd doctor
+stdout 'acme-2 signs in with a token, and its folder also holds a login'
+stdout 'sqd account logout acme-2'
+rm $WORK/fake/claude
+cp real-fake $WORK/fake/claude
+chmod 0755 $WORK/fake/claude
+env FAKE_AUTH_METHOD=oauth_token
+
+# account login signs nobody in: it checks the reference and says how to make a token.
+exec sqd account login acme-2
+stdout '^pass:claude/acme-2 resolves; claude gets it as acme-2 starts\.$'
+stdout 'as the owner of acme-2\.$'
+stdout '^It lasts a year: '
+stdout '^  1\. claude setup-token$'
+stdout '^  2\. pass insert -f claude/acme-2$'
+stdout '^  3\. sqd run claude --account acme-2 -- daemon stop --any$'
+! stdout SENTINEL
+! stdout 'fake claude'
+env PASS_FAIL=1
+! exec sqd account login acme-2
+stdout '^  1\. claude setup-token$'
+stderr '^error: secret pass:claude/acme-2 could not be resolved$'
+env PASS_FAIL=
+
+# It ends soon.
+exec sh -c 'soon=$(date -d "+20 days" +%F 2>/dev/null || date -v+20d +%F); sed "s/2099-12-31/$soon/" "$WORK/profile.toml" > "$HOME/.config/squadrn/profile/squadrn.toml"'
+exec sqd sync --yes
+! exec sqd doctor
+stdout 'the sign-in of acme-2 ends on 20'
+
+# The token is not where the profile says.
+rm $HOME/.password-store/claude/acme-2.gpg
+exec sqd account show acme-2
+stdout '^login +signed out$'
+stderr '^warning: secret pass:claude/acme-2 could not be resolved$'
+exec sqd account show acme-2 --json
+stdout '"state": "signed_out"'
+! exec sqd doctor
+stdout 'pass:claude/acme-2 not found'
+
+-- input --
+not a real secret
+-- with-login --
+#!/bin/sh
+case "$1 $2" in
+"auth status")
+	m=claude.ai
+	[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && m=oauth_token
+	printf '{"loggedIn": true, "authMethod": "%s", "configDirectory": "%s"}\n' "$m" "$CLAUDE_CONFIG_DIR" ;;
+*) exec "$WORK/real-fake" "$@" ;;
+esac
+-- fake-pass --
+#!/bin/sh
+echo "pass $*" >> "$WORK/pass.log"
+[ -n "$PASS_FAIL" ] && exit 1
+echo "sk-ant-oat01-SENTINEL"
+-- profile.toml --
+schema = 1
+[account.acme-2]
+agent  = "claude"
+auth   = "oauth-token"
+secret = "pass:claude/acme-2"
+secret_expires = "2099-12-31"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "acme-2"

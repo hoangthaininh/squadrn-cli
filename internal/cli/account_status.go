@@ -9,6 +9,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/secret"
 	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
@@ -19,6 +20,9 @@ import (
 type signIn struct {
 	agent.AuthStatus
 	known bool
+	// noSecret is an account whose token is not where the profile says; it counts as signed
+	// out, since claude does not start for it.
+	noSecret bool
 }
 
 // signIns asks the agents, in parallel and with the doctor's deadline, how the accounts named
@@ -47,6 +51,12 @@ func (a *app) signIns(ctx context.Context, m workspace.Machine, names []string) 
 		wg.Go(func() {
 			ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
 			defer cancel()
+			if acct.Auth == profile.AuthOAuthToken {
+				if ok, err := secret.Present(ctx, acct.Secret, a.getenv, m.Host.Home); err == nil && !ok {
+					found[i] = signIn{known: true, noSecret: true}
+					return
+				}
+			}
 			st, err := ad.Status(ctx, acct)
 			found[i] = signIn{AuthStatus: st, known: err == nil}
 		})
@@ -93,6 +103,7 @@ func (s signIn) expires() string {
 func (s signIn) json(personal bool) map[string]any {
 	state := "unknown"
 	switch {
+	case s.Unchecked: // the agent takes any token without looking at it
 	case s.known && s.LoggedIn:
 		state = "signed_in"
 	case s.known:
@@ -112,6 +123,10 @@ func (s signIn) json(personal bool) map[string]any {
 // Without personal, a warning about the person names no email, as json does (ADR 0064).
 func warnSignIn(p *ui.Printer, acct profile.Account, s signIn, personal bool) {
 	if !s.known {
+		return
+	}
+	if s.noSecret {
+		p.Warn(unresolved(acct.Secret))
 		return
 	}
 	e := agent.SignInProblem(acct, s.AuthStatus)

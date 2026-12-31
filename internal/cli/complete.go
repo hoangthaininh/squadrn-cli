@@ -229,7 +229,7 @@ func (a *app) wireCompletion(root *cobra.Command) {
 	}
 	flags := map[string]map[string]cobra.CompletionFunc{
 		"":              {"color": choices(colorChoices...)},
-		"account add":   {"auth": choices(profile.AuthNames()...), "plan": choices(profile.Plans()...), "secret": secretPrefixes},
+		"account add":   {"auth": choices(profile.AuthNames()...), "plan": choices(profile.Plans()...), "secret": secretPrefixes, "expires": freeText},
 		"workspace add": {"dir": dirPath},
 		"doctor":        {"workspace": a.workspaces},
 		"sync":          {"workspace": a.workspaces},

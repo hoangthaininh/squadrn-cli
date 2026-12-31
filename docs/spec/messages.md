@@ -30,7 +30,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `profile.not_removable` | 1 | `account remove`, `workspace remove` khi bảng viết ở dạng squadrn không sửa, như bảng inline; file giữ nguyên (ADR-0065) |
 | `account.in_profile` | 1 | `account purge` với account vẫn còn trong hồ sơ |
 | `auth.mismatch` | 3 | Phương thức đăng nhập khác `auth` trong hồ sơ |
-| `secret.unresolved` | 3 hoặc 1 | Tham chiếu không giải được; 3 khi `secret check`, 1 khi lệnh cần bí mật đó |
+| `secret.unresolved` | 3 hoặc 1 | Tham chiếu không giải được; 3 khi `secret check`, 1 khi lệnh cần bí mật đó, kể cả shim và launcher khởi động account `oauth-token` (ADR-0078) |
 | `agent.version_untested` | 1 | Phiên bản agent từ `ceiling` trở lên khi `sync` (với `doctor` chỉ là cảnh báo; ADR-0032) |
 | `agent.version_unsupported` | 1 | Phiên bản agent cũ hơn `min_version` khi `sync` (với `doctor` chỉ là cảnh báo; ADR-0032) |
 | `agent.version_unreadable` | 1 | Không đọc được phiên bản agent khi `sync` (với `doctor` chỉ là cảnh báo; ADR-0032) |
@@ -63,7 +63,8 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `install.name_conflict` | 3 | `sqd` trên PATH là chương trình khác (ADR-0023) |
 | `auth.signed_out` | 3 | Account chưa đăng nhập (ADR-0023) |
 | `auth.wrong_config_dir` | 3 | `configDirectory` của `claude auth status` khác thư mục account (ADR-0023) |
-| `auth.expiring` | 3 | Đăng nhập hết hạn trong vòng 7 ngày (ADR-0023) |
+| `auth.expiring` | 3 | Đăng nhập hết hạn trong vòng 7 ngày (ADR-0023); với `oauth-token`, `secret_expires` trong vòng 30 ngày (ADR-0078) |
+| `auth.stored_login` | 3 | Thư mục của account `oauth-token` còn một đăng nhập claude.ai; cảnh báo của `doctor` (ADR-0078) |
 | `auth.plan_mismatch` | 3 | Gói của lần đăng nhập (`subscriptionType`) khác `plan` trong hồ sơ; cảnh báo của `doctor` (ADR-0045) |
 | `plugin.not_loaded` | 3 | `claude plugin list --json` không có `squadrn-core@inline` đang bật (ADR-0023) |
 | `hook.binary_invalid` | 3 | `hooks.json` của plugin lõi chạy một binary khác squadrn đang chạy (ADR-0023) |
@@ -136,6 +137,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `auth.signed_out` | `{account} is not signed in` | Sessions in this workspace would ask to sign in. | `sqd account login {account}` |
 | `auth.wrong_config_dir` | `claude reads {actual} instead of the directory of {account}` | Something overrides CLAUDE\_CONFIG\_DIR, so sessions would use another sign-in. | `sqd which claude` |
 | `auth.expiring` | `the sign-in of {account} ends on {date}` | Sessions will ask to sign in again after that day. | `sqd account login {account}` |
+| `auth.stored_login` | `{account} signs in with a token, and its folder also holds a login` | A claude started without squadrn would use that login without a word. | `sqd account logout {account}` |
 | `auth.plan_mismatch` | `{account} is on the {actual} plan, profile says {expected}` | The plan picks the tier table, so subagents and gates may run models of another plan. | `sqd profile path` |
 | `plugin.not_loaded` | `squadrn-core is not loaded for {account}` | Its hooks would not guard commands or workspaces; managed settings may block plugin folders. | `sqd sync` |
 | `hook.binary_invalid` | `the hooks of squadrn-core run {path}, which is not this squadrn` | Each hook would fail or run another version of squadrn. | `sqd sync` |
@@ -250,6 +252,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `account.clean_start` | `It starts clean: your {parts} and MCP servers stay out; own_setup and own_mcp bring them in.` | `account add` khi `~/.claude` có thứ mà account mới không thấy (ADR-0076) |
 | `guide.own_setup` | `Use your own {parts} from ~/.claude in it (not for a client's account)?` | Câu hỏi của `init` khi thêm account đầu tiên, mặc định là không (ADR-0076) |
 | `doctor.account` | `account {account}, signed in with {method}` | Dòng `ok` của account |
+| `doctor.account_token` | `account {account}, starts with an OAuth token; whether it still works is not checked` | Dòng `info` của account `oauth-token` (ADR-0078) |
+| `account.method.oauth_unchecked` | `OAuth token, not checked` | Cách đăng nhập của account `oauth-token` trong `account show` và `list --status` (ADR-0078) |
+| `login.token_resolves` | `{ref} resolves; claude gets it as {account} starts.` | `account login` của account `oauth-token` khi tham chiếu giải được (ADR-0078) |
 | `doctor.plugin.ok` | `squadrn-core {version} loaded, hooks point to {path}` | Dòng `ok` của plugin lõi |
 | `doctor.org` | `workspace {workspace} runs on an account of {org}` | Dòng `info` khi tổ chức khác `client` |
 | `doctor.gateway_sign_in` | `managed settings sign you in to your company's LLM gateway, so every account goes through it` | Dòng `info` của máy khi file managed settings đặt `inferenceIdpOidc` (ADR-0050) |
