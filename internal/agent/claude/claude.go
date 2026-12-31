@@ -52,8 +52,10 @@ func (c *Claude) Env(a profile.Account, _ profile.Workspace) []agent.EnvVar {
 	vars := []agent.EnvVar{
 		agent.Set("CLAUDE_CONFIG_DIR", dir),
 		agent.Set("ANTHROPIC_CONFIG_DIR", filepath.Join(dir, "anthropic")),
-		{Name: "CLAUDE_CODE_PLUGIN_DIRS", Value: ptr(agent.CoreDir(c.homes.Dirs, c.version)), List: true,
-			Stale: filepath.Join(c.homes.Dirs.Data, "core")},
+		c.pluginVar(),
+	}
+	if c.homes.Adopts(a) {
+		vars = c.adoptedEnv()
 	}
 	for _, name := range credentialVars {
 		if a.Auth == profile.AuthWIF && wifVars[name] {
@@ -62,6 +64,12 @@ func (c *Claude) Env(a profile.Account, _ profile.Workspace) []agent.EnvVar {
 		vars = append(vars, agent.Unset(name))
 	}
 	return vars
+}
+
+// pluginVar points Claude Code at the core plugin of this version.
+func (c *Claude) pluginVar() agent.EnvVar {
+	return agent.EnvVar{Name: "CLAUDE_CODE_PLUGIN_DIRS", Value: ptr(agent.CoreDir(c.homes.Dirs, c.version)), List: true,
+		Stale: filepath.Join(c.homes.Dirs.Data, "core")}
 }
 
 // StartSecret is the token of an oauth-token account.
@@ -77,7 +85,7 @@ func (c *Claude) StartSecret(a profile.Account) (agent.StartSecret, bool) {
 func (c *Claude) LaunchArgs(a profile.Account, w profile.Workspace) []string {
 	args := c.ownMCP(a)
 	if w.Name != "" { // sqd run --account outside every workspace has no layer of settings
-		args = append(args, "--settings", agent.SettingsFile(c.homes.Dirs, w.Name)) // else see workspace.Machine.SettingsFile
+		args = append(args, "--settings", c.homes.Layer(a, w.Name)) // else see workspace.Machine.SettingsFile
 	}
 	return args
 }

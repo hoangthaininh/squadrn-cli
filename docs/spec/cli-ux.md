@@ -205,6 +205,7 @@ Mọi khóa JSON dùng snake\_case, thống nhất với khóa TOML.
 | `sync` | `changes`: mảng `{action, path, account}` với `action` là `create`, `modify` hoặc `delete`, `account` là `null` với thay đổi của máy; `applied`: số thay đổi đã áp (0 với `--dry-run` hay khi không có gì); `kept`: mảng `{path, key}` những gì người dùng đã sửa nên được giữ, `key` là `null` với cả file (ADR-0021) |
 | `init`, `self uninstall` | Cùng khóa với `sync` (`changes`, `applied`, `kept`, `dry_run`); `init` thêm `next`: mảng lệnh nên chạy tiếp. Kế hoạch của `init` liệt kê thư mục, hồ sơ (clone hay mẫu), shim và file khởi động shell mà nó đề nghị sửa; dòng người dùng từ chối thì không được thêm (ADR-0042) |
 | `account add`, `workspace add` | `account` hoặc `workspace` (tên), `profile` (đường dẫn `squadrn.toml`), `table` (bảng TOML nối vào), `appended`, `committed`, `dry_run`, `next` (ADR-0042) |
+| `account adopt` | Như `sync`, thêm `adopted`: tên account đang nhận `~/.claude`, `null` khi không có (ADR-0079) |
 | `account purge` | `account`, `folders`: mảng thư mục tìm thấy, `deleted`, `dry_run` (ADR-0042) |
 | `account token` | `account`, `profile`, `diff` (các dòng bớt và thêm), `edited`, `committed`, `dry_run`, `next` (ADR-0078) |
 | `account remove`, `workspace remove` | `account` hay `workspace`, `profile`, `table` (các dòng xóa), `removed`, `committed`, `dry_run`, `next` (ADR-0065) |

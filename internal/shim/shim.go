@@ -255,6 +255,9 @@ func Resolve(r Request) (Plan, error) {
 	if err != nil {
 		return pl, err
 	}
+	if m.Adopted != "" { // its launcher is named in the environment
+		m.Host.Binary = HookBinary(r.Self, r.Getenv("PATH"))
+	}
 	a := profile.Agent(r.Agent)
 	ws, inside := m.Resolve(r.Cwd)
 	if r.Account != "" {
@@ -274,7 +277,8 @@ func Resolve(r Request) (Plan, error) {
 		if r.Explicit {
 			return pl, msg.New("workspace.not_found", map[string]string{"dir": r.Cwd})
 		}
-		pl.Reason, pl.Env = ReasonOutside, guard(1, nil)
+		pl.Vars = m.OutsideEnv(a, r.Args, r.Getenv)
+		pl.Reason, pl.Env = ReasonOutside, guard(1, slices.Clone(pl.Vars))
 		return pl, nil
 	}
 	pl.Workspace = ws

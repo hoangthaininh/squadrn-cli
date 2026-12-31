@@ -20,6 +20,7 @@ Công cụ dùng thư mục theo chuẩn XDG trên cả Linux và macOS, để m
   accounts/claude/<tên>/                 # giá trị CLAUDE_CONFIG_DIR của account
   accounts/codex/<tên>/                  # giá trị CODEX_HOME của account
   workspaces/<tên>/settings.json         # tầng workspace của Claude, shim nạp qua --settings
+  workspaces/<tên>/settings.adopted.json # tầng workspace cho account nhận ~/.claude (ADR-0079)
   core/<phiên-bản>/plugins/squadrn-core/ # plugin lõi, một thư mục cho mỗi phiên bản
   dirs.json                              # home và ba thư mục của bản cài này, sync ghi; 0600 (ADR-0043)
 ~/.local/state/squadrn/
@@ -177,7 +178,7 @@ Cấu hình Claude Code chia hai tầng, để phần an toàn không phụ thu�
 
 `sync` sinh file của tầng workspace từ bảng `[workspace.<tên>.agent]`; shim nạp nó bằng `claude --settings <file>`. Đây là tầng settings chính thức dành cho từng phiên, đứng trên settings của dự án và của người dùng ([Settings](https://code.claude.com/docs/en/settings)), nên không file nào phải ghi vào repo.
 
-File tầng workspace luôn mang đủ các khóa an toàn ở mức `safety` của nó (quy tắc chặn, khóa chế độ bỏ qua quyền, `sandbox.enabled`) và `claudeMdExcludes`. `settings.json` của account mang các khóa của mức thấp nhất trong những workspace có account đó trong pool, vì danh sách chặn của các file được cộng lại và tầng workspace không bớt được; khi mức đó dưới `full`, `sync` ghi thêm `outside.json` đủ luật trong thư mục account, truyền bằng `--settings` cho phiên ngoài mọi workspace (ADR-0080). Docs nói các khóa danh sách như `permissions.allow` được gộp giữa các file chứ không thay nhau ([Settings](https://code.claude.com/docs/en/settings), mục Lists merge instead of overriding), nên chép lại không cần cho hiệu lực; nó được giữ để file tầng workspace tự đủ khi đọc riêng, và để quy tắc an toàn vẫn đứng nếu một bản Claude Code sau đổi cách gộp. Ví dụ dưới là nguyên file, đúng từng byte `sync` ghi (ADR-0020).
+File tầng workspace luôn mang đủ các khóa an toàn ở mức `safety` của nó (quy tắc chặn, khóa chế độ bỏ qua quyền, `sandbox.enabled`) và `claudeMdExcludes`. `settings.json` của account mang các khóa của mức thấp nhất trong những workspace có account đó trong pool, vì danh sách chặn của các file được cộng lại và tầng workspace không bớt được; khi mức đó dưới `full`, `sync` ghi thêm `outside.json` đủ luật trong thư mục account, truyền bằng `--settings` cho phiên ngoài mọi workspace (ADR-0080). Account nhận `~/.claude` không có `settings.json` do `sync` ghi: `settings.adopted.json` của từng workspace có account đó trong pool, và `outside.json` cho `sqd run --account`, mang thêm các khóa còn lại của tầng account, trừ `processWrapper` (đi bằng `CLAUDE_CODE_PROCESS_WRAPPER`) và `claudeMdExcludes`; `statusLine` chỉ có khi `~/.claude/settings.json` chưa có (ADR-0079). Docs nói các khóa danh sách như `permissions.allow` được gộp giữa các file chứ không thay nhau ([Settings](https://code.claude.com/docs/en/settings), mục Lists merge instead of overriding), nên chép lại không cần cho hiệu lực; nó được giữ để file tầng workspace tự đủ khi đọc riêng, và để quy tắc an toàn vẫn đứng nếu một bản Claude Code sau đổi cách gộp. Ví dụ dưới là nguyên file, đúng từng byte `sync` ghi (ADR-0020).
 
 | Toolchain | Nhận diện bằng | Lệnh được phép | Lệnh gate gợi ý | Tên miền mặc định |
 | --- | --- | --- | --- | --- |
@@ -266,7 +267,12 @@ usage_warn     = 85                 # statusline đánh dấu cửa sổ hạn m
 
 [gate]
 default_timeout = "120s"            # dùng khi workspace không đặt gate.timeout; tối đa 180s
+
+[adopt]
+claude = "personal"                 # account dùng thẳng ~/.claude; sqd account adopt ghi (ADR-0079)
 ```
+
+`[adopt]` nằm ở đây chứ không ở hồ sơ, vì hồ sơ dùng chung và máy khác không được lấy đăng nhập cá nhân của người khác. Mục này chỉ có hiệu lực khi hồ sơ có account Claude `subscription` tên đó; không thì `doctor` cảnh báo `account.adoption_stale`.
 
 Khóa nào ngoài các khóa trên, kể cả trong bảng `[gate]`, là lỗi `config.invalid` nêu tên khóa và dòng của nó: gõ nhầm `require_sign = true` không được âm thầm tắt việc kiểm chữ ký (ADR-0029). `[ui].color` và `[log].level` từng được nhận mà không được đọc; nay chúng là lỗi với lý do riêng (`ui on line 1 is no longer read; delete it and use --color or NO_COLOR`), vì màu chỉ theo `--color` và `NO_COLOR` (ADR-0038).
 
@@ -321,6 +327,8 @@ Tầng account vì vậy đặt `processWrapper` trỏ tới `squadrn internal l
 
 1. Giải workspace của thư mục làm việc như shim, với hồ sơ tìm qua account của phiên (mục Mô hình dữ liệu, ADR-0043). Từ chối khi account đang sở hữu `CLAUDE_CONFIG_DIR` không thuộc pool Claude của workspace đó (bất kỳ account nào trong pool, không chỉ account đang được chọn, để phiên mở trước khi `sqd use` đổi account vẫn chạy tiếp; ADR-0039), hoặc khi phiên có biến `SQUADRN_WORKSPACE` (shim đặt, phiên con thừa kế) mà biến này nêu workspace khác. Biến chỉ là lời khai: tiến trình nào cũng đặt được, nên nó không bao giờ thay cho phép so account (ADR-0036). So theo workspace chứ không chỉ theo account, vì nhiều workspace có thể dùng chung một account nhưng mỗi workspace có quyền, tên miền, model và chính sách riêng. Khi từ chối, in một dòng lỗi `launch.wrong_workspace` ra stderr và thoát mã 1; Claude Code không khởi động tiến trình và hiện lý do (INV-10).
 2. Trường hợp còn lại, `exec "$@"` ngay, giữ nguyên đối số, biến môi trường và thư mục làm việc. Riêng account `oauth-token` mà `CLAUDE_CODE_OAUTH_TOKEN` thiếu, như khi background service được khởi động từ lệnh của một phiên, thì launcher đọc token trước, tối đa 2 giây và không hỏi mật khẩu; không được thì cùng hai lỗi như shim (ADR-0078).
+
+Với account nhận `~/.claude` (ADR-0079), launcher được chỉ định bằng biến `CLAUDE_CODE_PROCESS_WRAPPER` thay cho `processWrapper`, và `~/.claude` chỉ có một background service cho mọi thư mục. Khi `CLAUDE_CONFIG_DIR` không đặt, launcher vì vậy làm khác hai điểm: bỏ `SQUADRN_WORKSPACE`, `SQUADRN_SHIM_DEPTH` và `CLAUDE_CODE_PLUGIN_DIRS` khỏi môi trường của `daemon run`, để phiên của thư mục khác không thừa hưởng workspace của phiên đầu tiên; và khi không có `SQUADRN_WORKSPACE`, hồ sơ không đọc được không chặn tiến trình, vì đó có thể là phiên ngoài mọi workspace của người dùng. Hook thì chặt hơn: thư mục thuộc workspace mà thiếu `SQUADRN_WORKSPACE` là phiên không có file tầng workspace, bị chặn với `launch.no_settings`.
 
 Kiểm trên máy thật (Claude Code 2.1.337, `docs/verification.md` mục 7) cho thấy bước 1 không đủ để giữ INV-10: Claude Code gọi launcher cho background service với thư mục làm việc là `$HOME`, và cho các tiến trình phiên "spare" chờ sẵn với thư mục làm việc là `/tmp/cc-daemon-<uid>/<id>/spare`; thư mục của phiên chỉ được gán khi spare được nhận, sau khi launcher đã chạy. Launcher vì vậy giữ bước 1 làm lớp chặn sớm cho tiến trình nào khởi động ngay trong thư mục của nó, còn INV-10 do hook `guard-workspace` của plugin lõi thực thi khi thư mục của phiên đã biết (ADR-0016): trên `UserPromptSubmit`, hook giải workspace của `cwd` trong input và so với workspace của phiên theo cùng quy tắc ở bước 1; khác thì chặn prompt bằng mã thoát 2, lý do là câu của `launch.wrong_workspace`. Phiên vào nhầm workspace vì vậy mở được nhưng không nhận được prompt nào, kể cả tin nhắn từ phiên khác. Launcher và hook dùng chung một hàm so khớp.
 

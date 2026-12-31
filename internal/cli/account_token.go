@@ -65,6 +65,9 @@ func (a *app) runAccountToken(cmd *cobra.Command, name string, o tokenOptions) e
 	if err != nil {
 		return err
 	}
+	if m.Homes().Adopts(old) { // it signs in with what ~/.claude holds
+		return adopted(name)
+	}
 	acct, err := tokenAccount(cmd, old, o)
 	if err != nil {
 		return err

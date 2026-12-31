@@ -48,7 +48,7 @@ func (a *app) runStatusline(now time.Time) {
 	if err != nil {
 		return
 	}
-	account, ok := agent.Homes{Dirs: dirs}.Named(profile.AgentClaude, a.getenv("CLAUDE_CONFIG_DIR"))
+	account, ok := workspace.SessionHomes(dirs, home).Named(profile.AgentClaude, a.getenv("CLAUDE_CONFIG_DIR"))
 	if !ok {
 		return
 	}

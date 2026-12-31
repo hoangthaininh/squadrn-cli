@@ -180,17 +180,22 @@ func (r *runner) workspacesInScope() []profile.Workspace {
 // "internal launch", runs it once without arguments.
 func (r *runner) launcher(ctx context.Context, acct profile.Account) (launcherState, error) {
 	var st launcherState
-	settings, err := readAccountSettings(r.d.Machine.Homes().Dir(acct))
-	if err != nil {
-		return st, err
+	if r.d.Machine.Homes().Adopts(acct) { // named in the environment, not in the user's settings
+		st.argv = []string{r.d.Machine.Host.Binary, "internal", "launch"}
+		st.wrapper = strings.Join(st.argv, " ")
+	} else {
+		settings, err := readAccountSettings(r.d.Machine.Homes().Dir(acct))
+		if err != nil {
+			return st, err
+		}
+		st.wrapper, _ = settings["processWrapper"].(string)
+		st.argv = wrapperArgs(st.wrapper)
 	}
-	st.wrapper, _ = settings["processWrapper"].(string)
-	st.argv = wrapperArgs(st.wrapper)
 	st.ours = len(st.argv) == 3 && sameFile(st.argv[0], r.d.Self) && st.argv[1] == "internal" && st.argv[2] == "launch"
 	if !st.ours {
 		return st, nil
 	}
-	_, err = output(ctx, st.argv, r.d.Machine.Host.Environ)
+	_, err := output(ctx, st.argv, r.d.Machine.Host.Environ)
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		st.exit = exit.ExitCode()

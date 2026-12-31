@@ -206,6 +206,7 @@ var argumentHelp = map[string][]struct{ name, text string }{
 		{"<agent>", msg.Text("help.arg.agent", nil)},
 		{"<name>", msg.Text("help.arg.new_account", nil)},
 	},
+	"account adopt":  {{"<name>", msg.Text("help.arg.account", nil)}},
 	"account login":  {{"<name>", msg.Text("help.arg.account", nil)}},
 	"account token":  {{"<name>", msg.Text("help.arg.account", nil)}},
 	"account logout": {{"<name>", msg.Text("help.arg.account", nil)}},

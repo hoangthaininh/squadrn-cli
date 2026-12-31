@@ -44,7 +44,11 @@ func samePath(a, b string) bool {
 
 // readAccountSettings reads an account's settings.json.
 func readAccountSettings(accountDir string) (map[string]any, error) {
-	b, err := os.ReadFile(filepath.Join(accountDir, "settings.json")) //nolint:gosec // squadrn's own account file
+	return readSettings(filepath.Join(accountDir, "settings.json"))
+}
+
+func readSettings(path string) (map[string]any, error) {
+	b, err := os.ReadFile(path) //nolint:gosec // squadrn's own account file
 	if err != nil {
 		return nil, err
 	}

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -51,6 +52,69 @@ func setKey(data []byte, k Key) []byte {
 		insert = append(insert, '\n')
 	}
 	return slices.Concat(data[:at], insert, data[at:])
+}
+
+var (
+	adoptHeader = regexp.MustCompile(`(?m)^[ \t]*\[[ \t]*adopt[ \t]*\][ \t]*(#.*)?$\n?`)
+	adoptClaude = regexp.MustCompile(`(?m)^[ \t]*claude[ \t]*=.*$\n?`)
+)
+
+// SetAdoptClaude writes claude = "<name>" under [adopt] in config.toml, or with an empty name
+// takes it out, with the table when nothing else is in it; every other byte stays. A file that
+// would not say so afterwards, as one with the key in another TOML form, is left as it is.
+func SetAdoptClaude(path, home, name string) error {
+	data, err := os.ReadFile(path) //nolint:gosec // the config path is the user's own configuration
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return msg.IOError(msg.Text("io.read", nil), path, err)
+	}
+	out := setAdoptClaude(data, name)
+	c, err := parse(out, path, home)
+	if err != nil {
+		return err
+	}
+	if c.AdoptClaude != name {
+		return invalid(path, "adopt.claude "+msg.Text("config.problem.by_hand", nil))
+	}
+	return state.WriteAtomic(path, out, 0o600)
+}
+
+func setAdoptClaude(data []byte, name string) []byte {
+	line := []byte("claude = " + tomlString(name) + "\n")
+	header := adoptHeader.FindIndex(data)
+	if header == nil {
+		if name == "" {
+			return data
+		}
+		if len(data) > 0 {
+			data = append(bytes.TrimRight(slices.Clone(data), "\n"), "\n\n"...)
+		}
+		return slices.Concat(data, []byte("[adopt]\n"), line)
+	}
+	end := len(data)
+	if next := tableHeader.FindIndex(data[header[1]:]); next != nil {
+		end = header[1] + next[0]
+	}
+	before, body, after := data[:header[1]], data[header[1]:end], data[end:]
+	if loc := adoptClaude.FindIndex(body); loc != nil {
+		body = slices.Concat(body[:loc[0]], body[loc[1]:])
+	}
+	switch {
+	case name != "":
+		if !bytes.HasSuffix(before, []byte{'\n'}) {
+			line = slices.Concat([]byte{'\n'}, line)
+		}
+		return slices.Concat(before, line, body, after)
+	case len(bytes.TrimSpace(body)) > 0:
+		return slices.Concat(before, body, after)
+	}
+	before = bytes.TrimRight(data[:header[0]], "\n")
+	if len(before) > 0 {
+		before = append(slices.Clone(before), '\n')
+		if len(after) > 0 {
+			before = append(before, '\n')
+		}
+	}
+	return slices.Concat(before, after)
 }
 
 // tomlString writes s as a TOML basic string. strconv.Quote is not one: TOML has no \x or

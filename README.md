@@ -44,7 +44,8 @@ What it costs:
   commands such as a force push. They suit a client's code more than a weekend project, and [each workspace can have
   fewer](docs/profile.md#safety-levels).
 - **An account starts clean.** Your skills, `CLAUDE.md` and MCP servers in `~/.claude` are not in it unless you [bring
-  them in](docs/profile.md#accountname).
+  them in](docs/profile.md#accountname). For one account of your own, on Linux, squadrn can [use `~/.claude`
+  itself](docs/profile.md#your-own-claude-as-an-account), sign-in and history included.
 - **A program in front of every session.** It adds about 2 ms to a start, is young, and must keep up with weekly
   releases of the agents. `SQUADRN_DISABLE=1 claude` goes around it, and `sqd self uninstall` undoes it.
 

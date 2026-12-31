@@ -30,7 +30,7 @@ func (a *app) newAccountCmd() *cobra.Command {
 			return cmd.Help()
 		},
 	}
-	cmd.AddCommand(a.newAccountListCmd(), a.newAccountShowCmd(), a.newAccountAddCmd(),
+	cmd.AddCommand(a.newAccountListCmd(), a.newAccountShowCmd(), a.newAccountAddCmd(), a.newAccountAdoptCmd(),
 		a.newAccountLoginCmd(), a.newAccountTokenCmd(), a.newAccountLogoutCmd(), a.newAccountRemoveCmd(), a.newAccountPurgeCmd())
 	return cmd
 }
@@ -98,10 +98,19 @@ func (a *app) runAccountList(ctx context.Context, status bool) error {
 	}
 	for _, name := range names {
 		acct := m.Profile.Accounts[name]
-		rows = append(rows, []string{acct.Name, string(acct.Agent), orNone(acct.Plan, none), string(acct.Auth), p.Path(m.Homes().Dir(acct))})
+		rows = append(rows, []string{acct.Name, string(acct.Agent), orNone(acct.Plan, none), string(acct.Auth), dirCell(p, m, acct)})
 	}
 	p.Table([]string{msg.Text("field.name", nil), msg.Text("field.agent", nil), msg.Text("field.plan", nil), msg.Text("field.auth", nil), msg.Text("field.dir", nil)}, rows)
 	return nil
+}
+
+// dirCell is the folder of acct in a table, which says when it is the user's own.
+func dirCell(p *ui.Printer, m workspace.Machine, acct profile.Account) string {
+	dir := p.Path(m.Homes().Dir(acct))
+	if m.Homes().Adopts(acct) {
+		return msg.Text("account.own_dir", map[string]string{"dir": dir})
+	}
+	return dir
 }
 
 func (a *app) newAccountShowCmd() *cobra.Command {
@@ -159,7 +168,7 @@ func (a *app) runAccountShow(cmd *cobra.Command, name string) error {
 		row(msg.Text("field.row.auth", nil), string(acct.Auth)),
 		row(msg.Text("field.secret", nil), string(acct.Secret)),
 		row(msg.Text("field.identity", nil), acct.Identity),
-		row(msg.Text("field.row.dir", nil), p.Path(dir)),
+		row(msg.Text("field.row.dir", nil), dirCell(p, m, acct)),
 		row(msg.Text("field.workspaces", nil), strings.Join(used, ", ")),
 		row(msg.Text("field.login", nil), signed.summary(acct.Agent)),
 		row(msg.Text("field.email", nil), signed.Email),
@@ -191,6 +200,7 @@ type accountAddOptions struct {
 	secretExpires      string
 	dryRun, commit     bool
 	ownSetup           bool
+	adopt              bool // init's guide makes it the user's own ~/.claude, so it does not start clean
 	guided             bool // init's guide asked already: show the table, do not ask again
 }
 
@@ -292,7 +302,7 @@ func (a *app) runAccountAdd(cmd *cobra.Command, ag profile.Agent, name string, o
 		return msg.IOError(msg.Text("io.create", nil), dir, err)
 	}
 	p.Line(msg.Text("account.added", map[string]string{"name": name}))
-	if parts := claude.OwnSetup(m.Host.Home); ag == profile.AgentClaude && !acct.OwnSetup && len(parts) > 0 {
+	if parts := claude.OwnSetup(m.Host.Home); ag == profile.AgentClaude && !acct.OwnSetup && !o.adopt && len(parts) > 0 {
 		p.Line(msg.Text("account.clean_start", map[string]string{"parts": strings.Join(parts, ", ")}))
 	}
 	// The order of the docs: accounts, then the workspaces that use them, sync, login.

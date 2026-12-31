@@ -15,6 +15,7 @@ Examples:
 
 Commands:
   add     Append an account to the profile and make its folder
+  adopt   Let an account use the Claude Code you already have in ~/.claude
   list    List the accounts of the profile
   login   Sign in with the agent's own flow, in the account's folder
   logout  Sign out with the agent's own command, in the account's folder
@@ -34,6 +35,7 @@ Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 ## Commands
 
 - [sqd account add](sqd_account_add.md)
+- [sqd account adopt](sqd_account_adopt.md)
 - [sqd account list](sqd_account_list.md)
 - [sqd account login](sqd_account_login.md)
 - [sqd account logout](sqd_account_logout.md)

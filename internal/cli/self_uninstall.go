@@ -19,6 +19,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/ui"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -66,6 +67,7 @@ type uninstallPlan struct {
 	unread   []string     // editor settings squadrn cannot parse: left as they are
 	trees    []string     // squadrn's own folders, deleted whole
 	claude   []string     // Claude account folders whose background supervisor is stopped
+	adopted  bool         // an account is the user's own ~/.claude: its supervisor is stopped too
 	binary   []string     // the installed binary and its sqd link, deleted last
 	backups  bool         // a file kept because the user changed it has a backup to keep
 	accounts string       // the folder of account folders
@@ -113,6 +115,7 @@ func (a *app) runSelfUninstall(ctx context.Context, o uninstallOptions) error {
 	if err != nil {
 		return err
 	}
+	u.adopted = workspace.SessionHomes(dirs, home).Adopted != ""
 	if u.empty() {
 		p.Line(msg.Text("apply.nothing", nil))
 		if !hadState && !o.dryRun {
@@ -143,6 +146,9 @@ func (a *app) runSelfUninstall(ctx context.Context, o uninstallOptions) error {
 		if !ok {
 			return ui.ErrDeclined
 		}
+	}
+	if u.adopted {
+		u.claude = append(u.claude, "")
 	}
 	a.stopSupervisors(ctx, p, u.claude, dirs)
 	sig, stop := signal.NotifyContext(ctx, os.Interrupt)
@@ -417,6 +423,9 @@ func (u uninstallPlan) showRest(p *ui.Printer, o uninstallOptions) {
 	if len(u.claude) > 0 {
 		p.Line(msg.Text("uninstall.supervisors", map[string]string{"count": strconv.Itoa(len(u.claude))}))
 	}
+	if u.adopted {
+		p.Line(msg.Text("uninstall.own_claude", nil))
+	}
 	if !o.purge && len(u.accountFolders()) > 0 {
 		p.Line(msg.Text("uninstall.keep_accounts", map[string]string{"dir": p.Path(u.accounts)}))
 	}
@@ -447,7 +456,8 @@ func (u uninstallPlan) accountFolders() []string {
 // "claude daemon stop --any" under the account's CLAUDE_CONFIG_DIR, so that no process keeps
 // running the launcher about to be deleted (Claude Code docs, CLI reference). The docs give
 // no exit status for a stop with nothing running, but "claude daemon status" exits 1 then:
-// a failed stop is reported only when status says a supervisor still runs.
+// a failed stop is reported only when status says a supervisor still runs. An empty folder is the
+// user's own ~/.claude, which Claude Code uses with the variable unset (ADR 0079).
 func (a *app) stopSupervisors(ctx context.Context, p *ui.Printer, accounts []string, dirs xdg.Dirs) {
 	if len(accounts) == 0 {
 		return
@@ -458,7 +468,10 @@ func (a *app) stopSupervisors(ctx context.Context, p *ui.Printer, accounts []str
 	}
 	h := agent.Host{Environ: os.Environ()}
 	for _, dir := range accounts {
-		vars := []agent.EnvVar{{Name: "CLAUDE_CONFIG_DIR", Value: &dir}}
+		vars, name := []agent.EnvVar{agent.Set("CLAUDE_CONFIG_DIR", dir)}, filepath.Base(dir)
+		if dir == "" {
+			vars, name = []agent.EnvVar{agent.Unset("CLAUDE_CONFIG_DIR")}, msg.Text("field.default_config_dir", nil)
+		}
 		_, code, err := h.Probe(ctx, claude, []string{"daemon", "stop", "--any"}, vars)
 		if err == nil && code == 0 {
 			continue
@@ -466,7 +479,7 @@ func (a *app) stopSupervisors(ctx context.Context, p *ui.Printer, accounts []str
 		if _, code, err := h.Probe(ctx, claude, []string{"daemon", "status"}, vars); err == nil && code == 1 {
 			continue
 		}
-		p.WarnLine(msg.Text("uninstall.supervisor_running", map[string]string{"account": filepath.Base(dir)}))
+		p.WarnLine(msg.Text("uninstall.supervisor_running", map[string]string{"account": name}))
 	}
 }
 

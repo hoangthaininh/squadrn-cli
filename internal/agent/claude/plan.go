@@ -49,6 +49,9 @@ func bypassAt(level profile.Safety) string {
 // the Explore subagent of its plan, the ide link, with own_setup the links to the user's own
 // setup, and the workspace layer of every workspace that uses it.
 func (c *Claude) Plan(a profile.Account, p profile.Profile) []state.Change {
+	if c.homes.Adopts(a) {
+		return append(c.adoptedPlan(a, p), c.layers(a, p)...)
+	}
 	dir := c.homes.Dir(a)
 	level := p.AccountSafety(a.Name)
 	changes := c.accountSettings(a, filepath.Join(dir, "settings.json"), level)
@@ -63,18 +66,29 @@ func (c *Claude) Plan(a profile.Account, p profile.Profile) []state.Change {
 			Symlink: filepath.Join(c.host.Home, ".claude", "ide"), Account: a.Name},
 	)
 	changes = append(changes, c.ownSetup(a)...)
+	return append(changes, c.layers(a, p)...)
+}
+
+// layers are the settings files of the workspaces whose default account is a.
+func (c *Claude) layers(a profile.Account, p profile.Profile) []state.Change {
+	var changes []state.Change
+	for _, name := range workspaceNames(p, func(w profile.Workspace) bool { return w.Default(profile.AgentClaude) == a.Name }) {
+		changes = append(changes, state.Change{Action: state.ActionCreate, Path: agent.SettingsFile(c.homes.Dirs, name),
+			Content: marshal(c.workspaceLayer(a, p, p.Workspaces[name]), true), Mode: fileMode, Account: a.Name})
+	}
+	return changes
+}
+
+// workspaceNames are the names of the workspaces of p that has accepts, sorted.
+func workspaceNames(p profile.Profile, has func(profile.Workspace) bool) []string {
 	names := make([]string, 0, len(p.Workspaces))
 	for name, w := range p.Workspaces {
-		if w.Default(profile.AgentClaude) == a.Name {
+		if has(w) {
 			names = append(names, name)
 		}
 	}
 	sort.Strings(names)
-	for _, name := range names {
-		changes = append(changes, state.Change{Action: state.ActionCreate, Path: agent.SettingsFile(c.homes.Dirs, name),
-			Content: c.workspaceLayer(a, p, p.Workspaces[name]), Mode: fileMode, Account: a.Name})
-	}
-	return changes
+	return names
 }
 
 // accountSettings is one change per managed key, and one per element of a list, so the
@@ -155,6 +169,10 @@ type workspaceSettings struct {
 	Sandbox             *sandbox          `json:"sandbox,omitempty"`
 	ClaudeMdExcludes    []string          `json:"claudeMdExcludes,omitempty"`
 	CrossSessionInbound string            `json:"crossSessionInbound,omitempty"`
+	// Only for an adopted account; any other has these in its settings.json.
+	IsolatePeerMachines         bool               `json:"isolatePeerMachines,omitempty"`
+	DisableDeepLinkRegistration string             `json:"disableDeepLinkRegistration,omitempty"`
+	StatusLine                  *statusLineSetting `json:"statusLine,omitempty"`
 }
 
 type permissions struct {
@@ -184,7 +202,7 @@ func safetySettings(level profile.Safety) workspaceSettings {
 // workspaceLayer is the file loaded with --settings: the workspace's own keys from its
 // [workspace.<name>.agent] table and toolchain presets, plus a copy of the account's safety
 // keys at the workspace's level, so the file stands alone (spec "Cấu hình agent theo workspace").
-func (c *Claude) workspaceLayer(a profile.Account, p profile.Profile, w profile.Workspace) []byte {
+func (c *Claude) workspaceLayer(a profile.Account, p profile.Profile, w profile.Workspace) workspaceSettings {
 	cfg := w.Agent
 	s := safetySettings(w.SafetyLevel())
 	// The shim sets it too, but a background session has the environment of the account's one
@@ -224,7 +242,7 @@ func (c *Claude) workspaceLayer(a profile.Account, p profile.Profile, w profile.
 		}
 		s.Sandbox.Network = &network{AllowedDomains: domains}
 	}
-	return marshal(s, true)
+	return s
 }
 
 // explore overrides the built-in Explore subagent with the plan's fast model, or leaves

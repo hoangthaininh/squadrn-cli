@@ -1,0 +1,34 @@
+# squadrn before Claude Code or after it: the same machine in the end (ADR 0079).
+[!linux] skip 'macOS does not offer this until the Keychain was tried'
+fresh
+env NO_COLOR=1
+
+# squadrn first, with no claude on the machine.
+rm $WORK/fake/claude
+mkdir $WORK/only
+exec sh -c 'ln -s "$(command -v sqd)" "$(command -v squadrn)" "$(command -v sh)" "$WORK/only/"'
+env WITHOUT=$HOME/.local/share/squadrn/shims:$WORK/only:$WORK/fake
+env PATH=$WITHOUT
+exec sqd sync --yes
+! exec sqd account adopt acme-claude --yes
+stderr '^error: claude is not installed$'
+! exists $HOME/.config/squadrn/config.toml
+
+# Claude Code comes later and is used on its own; adopting it needs nothing else.
+cp claude $WORK/fake/claude
+chmod 0755 $WORK/fake/claude
+exec sqd account adopt acme-claude --yes
+cd $HOME/work/acme
+exec claude hello
+stdout '^args: --settings .*/workspaces/acme/settings\.adopted\.json '
+stdout '^config dir: unset$'
+
+-- claude --
+#!/bin/sh
+case "$1 $2" in
+"--version ") echo "2.1.337 (Claude Code)" ;;
+"--help ") echo "Usage: claude" ;;
+"auth status") echo '{"loggedIn": true, "authMethod": "claude.ai", "email": "dev@acme.com"}' ;;
+"plugin list") echo '[{"id": "squadrn-core@inline", "enabled": true}]' ;;
+*) echo "args: $*"; echo "config dir: ${CLAUDE_CONFIG_DIR-unset}" ;;
+esac

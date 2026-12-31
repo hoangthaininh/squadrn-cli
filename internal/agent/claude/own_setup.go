@@ -44,7 +44,7 @@ func OwnSetup(home string) []string {
 // subagents into the account's folder (ADR 0076). Nothing is copied. settings.json, hooks and
 // plugins stay each account's own.
 func (c *Claude) ownSetup(a profile.Account) []state.Change {
-	if !a.OwnSetup {
+	if !a.OwnSetup { // an adopted account never gets here: it is that setup
 		return nil
 	}
 	from, to := filepath.Join(c.host.Home, ".claude"), c.homes.Dir(a)
@@ -75,7 +75,7 @@ func OwnMCPFile(home string) string { return filepath.Join(home, ".claude.json")
 // ownMCP are the arguments that load those servers in an account with own_mcp. The = keeps the
 // option, which takes several files, from taking the words after it.
 func (c *Claude) ownMCP(a profile.Account) []string {
-	if !a.OwnMcp || c.host.Home == "" {
+	if !a.OwnMcp || c.host.Home == "" || c.homes.Adopts(a) { // an adopted account has them already
 		return nil
 	}
 	path := OwnMCPFile(c.host.Home)

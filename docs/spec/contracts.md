@@ -165,10 +165,17 @@ type EnvVar struct {
 func Set(name, value string) EnvVar
 func Unset(name string) EnvVar
 // Homes là nơi duy nhất biết thư mục của account. Lệnh dọn hay xóa chỉ dùng Root và Own.
-type Homes struct{ Dirs xdg.Dirs }
+type Homes struct {
+    Dirs    xdg.Dirs
+    Home    string // thư mục home, chỉ cần khi Adopted khác rỗng
+    Adopted string // account Claude nhận ~/.claude; rỗng: không có (ADR-0079)
+}
 func (h Homes) Root() string                                // Data/accounts
 func (h Homes) Own(a profile.Account) string                // thư mục squadrn tạo: Data/accounts/<agent>/<tên>
-func (h Homes) Dir(a profile.Account) string                // thư mục agent dùng; hiện luôn là Own
+func (h Homes) Dir(a profile.Account) string                // thư mục agent dùng: Own, hay ~/.claude với account nhận nó
+func (h Homes) Adopts(a profile.Account) bool
+func (h Homes) Layer(a profile.Account, workspace string) string // file --settings của workspace cho account
+func (h Homes) Outside(a profile.Account) string            // Own/outside.json
 func (h Homes) Named(ag profile.Agent, configDir string) (string, bool) // tên account của ag dùng configDir
 func SettingsFile(dirs xdg.Dirs, workspace string) string   // Data/workspaces/<tên>/settings.json
 func CoreDir(dirs xdg.Dirs, version string) string          // Data/core/<phiên-bản>/plugins
@@ -375,6 +382,6 @@ func MainRepo(dir string) (string, bool) // repo gốc của git worktree, chỉ
 func Apply(environ []string, vars []agent.EnvVar) []string
 
 // internal/config
-type Config struct{ ProfileDir string }
+type Config struct{ ProfileDir, AdoptClaude string }
 func Load(path, home string) (Config, error) // file thiếu: giá trị rỗng; sai: msg "config.invalid"
 ```

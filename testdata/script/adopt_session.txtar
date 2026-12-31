@@ -1,0 +1,100 @@
+# What claude gets with an account that is ~/.claude: no CLAUDE_CONFIG_DIR, the launcher in the
+# environment, and the workspace's settings with --settings (ADR 0079).
+[!linux] skip 'macOS does not offer this until the Keychain was tried'
+fresh
+env NO_COLOR=1
+exec sqd sync --yes
+exec sqd account adopt acme-claude --yes
+
+cd $HOME/work/acme/api
+exec claude hello
+stdout 'real claude args: --settings .*/workspaces/acme/settings\.adopted\.json --setting-sources user hello$'
+! stdout '^CLAUDE_CONFIG_DIR='
+! stdout '^ANTHROPIC_CONFIG_DIR='
+stdout '^CLAUDE_CODE_PROCESS_WRAPPER=.*/squadrn internal launch$'
+stdout '^CLAUDE_CODE_PLUGIN_DIRS=.*/squadrn/core/'
+stdout '^SQUADRN_WORKSPACE=acme$'
+exec sqd which claude
+stdout 'acme-claude'
+exec sqd workspace show acme
+stdout 'settings\.adopted\.json'
+exec sqd env
+stdout '^unset CLAUDE_CONFIG_DIR$'
+
+# An inherited account folder does not come along.
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/globex-claude
+exec claude hello
+! stdout '^CLAUDE_CONFIG_DIR='
+env CLAUDE_CONFIG_DIR=
+
+# The settings hold the rules other accounts have in their own settings.json.
+cd $HOME/.local/share/squadrn/workspaces/acme
+grep '"SQUADRN_WORKSPACE": "acme"' settings.adopted.json
+grep '"Read\(\.env\*\)"' settings.adopted.json
+grep '"enabled": true' settings.adopted.json
+grep '"crossSessionInbound": "refuse"' settings.adopted.json
+grep '"isolatePeerMachines": true' settings.adopted.json
+grep '"disableDeepLinkRegistration": "disable"' settings.adopted.json
+grep '"command": ".* statusline"' settings.adopted.json
+! grep 'claudeMdExcludes|processWrapper' settings.adopted.json
+grep 'claudeMdExcludes' settings.json
+
+# Other accounts are as before.
+cd $HOME/work/acme/globex
+exec claude hello
+stdout '^CLAUDE_CONFIG_DIR=.*/accounts/claude/globex-claude$'
+! stdout '^CLAUDE_CODE_PROCESS_WRAPPER='
+stdout '--settings .*/workspaces/globex/settings\.json '
+
+# Outside every workspace claude is left alone, but for the agent view.
+cd $HOME
+exec claude hello
+stdout '^real claude args: hello$'
+! stdout '^CLAUDE_CODE_PLUGIN_DIRS='
+! stdout '^CLAUDE_CODE_PROCESS_WRAPPER='
+exec claude agents
+stdout '^real claude args: agents$'
+stdout '^CLAUDE_CODE_PLUGIN_DIRS=.*/squadrn/core/'
+! stdout '^SQUADRN_WORKSPACE='
+exec sqd run claude --account acme-claude -- hello
+stdout '--settings .*/accounts/claude/acme-claude/outside\.json '
+! stdout '^CLAUDE_CONFIG_DIR='
+
+# A statusLine of the user's own stays: doctor tells of a new one, sync makes room for it.
+exec sqd doctor
+exec mkdir -p $HOME/.claude
+cp $WORK/statusline.json $HOME/.claude/settings.json
+exec sqd doctor
+stdout 'acme-claude hides the statusLine your ~/.claude has now; sqd sync brings it back'
+exec sqd sync --yes
+! grep 'statusLine' $HOME/.local/share/squadrn/workspaces/acme/settings.adopted.json
+exec sqd doctor
+! stdout 'hides the statusLine'
+stdout 'account acme-claude runs its own statusLine'
+
+# One workspace at a time: sync gives back a file that is gone, and leaves the others.
+rm $HOME/.local/share/squadrn/workspaces/acme/settings.adopted.json
+cd $HOME/work/acme/api
+! exec claude hello
+stderr 'settings\.adopted\.json'
+exec sqd sync --workspace globex --yes
+! exists $HOME/.local/share/squadrn/workspaces/acme/settings.adopted.json
+exec sqd sync --workspace acme --yes
+exists $HOME/.local/share/squadrn/workspaces/acme/settings.adopted.json
+exec sqd sync
+stdout '^Nothing to change\.$'
+cd $HOME
+
+# doctor: a shell that sends claude elsewhere.
+env CLAUDE_CONFIG_DIR=/elsewhere
+! exec sqd doctor
+stdout 'CLAUDE_CONFIG_DIR is set in this shell'
+env CLAUDE_CONFIG_DIR=
+
+# Without adoption the agent view outside is left alone too.
+exec sqd account adopt acme-claude --undo --yes
+exec claude agents
+! stdout '^CLAUDE_CODE_PLUGIN_DIRS='
+
+-- statusline.json --
+{"statusLine": {"type": "command", "command": "mine"}}

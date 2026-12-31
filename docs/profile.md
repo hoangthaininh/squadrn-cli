@@ -119,7 +119,8 @@ The template has no `[defaults]` table, and squadrn sets no default for this key
 
 An account is one sign-in of one agent. Each gets its own folder under
 `~/.local/share/squadrn/accounts/<agent>/<name>`, which the agent uses as `CLAUDE_CONFIG_DIR`
-or `CODEX_HOME`, so its sign-in, history and settings stay apart from the others.
+or `CODEX_HOME`, so its sign-in, history and settings stay apart from the others. On one machine, one Claude account can
+be [your own `~/.claude`](#your-own-claude-as-an-account) instead.
 
 | Key | Value |
 | --- | --- |
@@ -382,6 +383,9 @@ usage_warn     = 85         # the status line marks a rate-limit window from thi
 
 [gate]
 default_timeout = "120s"    # at most 180s
+
+[adopt]
+claude = "personal"         # written by sqd account adopt
 ```
 
 `usage_warn` is a whole number from 1 to 100; `sqd statusline` marks a 5-hour or 7-day window
@@ -394,3 +398,20 @@ them, and use `--color` or `NO_COLOR` for color. With
 `require_signed = true`, `sqd init --profile <url>` also checks the signature of the commit it
 pins. `sqd sync` stops, and `sqd doctor` warns, when the profile folder's HEAD is not
 `trusted_commit` or a commit before it; `sqd profile pull` reviews those commits and pins HEAD.
+
+### Your own `~/.claude` as an account
+
+`sqd account adopt <name>` lets a Claude account with a subscription use the Claude Code you already have: its sign-in,
+history, plugins and MCP servers. squadrn writes nothing in `~/.claude`. Each workspace gives its settings as `claude`
+starts, and `claude` outside your workspaces works as before.
+
+- It is noted here, not in the profile, so on another machine the account still has a folder of its own.
+- Your own `CLAUDE.md`, skills and hooks then apply in every workspace with that account. Do not use it for a client's.
+- `sqd account logout` asks first, as it signs Claude Code out on the whole machine. `sqd account purge`, `remove` and
+  `token` refuse, and `sqd self uninstall` leaves the folder.
+- Start `claude` through squadrn. An editor that runs the real `claude` by its path gets none of the workspace's
+  settings; for VS Code and its relatives, run `sqd ide vscode install`.
+- `sqd account adopt <name> --undo` gives the account a folder of its own again, with a sign-in of its own.
+
+It needs a claude.ai sign-in in `~/.claude`, and is not there on macOS yet. An older squadrn on the same machine refuses
+a `config.toml` with `[adopt]`: undo first if you go back to one.

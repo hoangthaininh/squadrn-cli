@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -293,5 +294,113 @@ func TestInitGuide_OwnSetup(t *testing.T) {
 		if got := strings.Contains(out, "own_setup = true"); got != want {
 			t.Errorf("answer %q: own_setup %v, want %v:\n%s", answer, got, want, out)
 		}
+	}
+}
+
+// signedInAgents is fakeAgents with a claude.ai sign-in in the user's own ~/.claude, and none in an
+// account's folder.
+var signedInAgents = strings.Replace(fakeAgents, `echo '{"loggedIn": false}' ;;`,
+	`if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then echo '{"loggedIn": false}'
+	else echo '{"loggedIn": true, "authMethod": "claude.ai", "email": "me@example.com"}'; fi ;;`, 1)
+
+// withOwnClaude is newMachine for somebody who used Claude Code before squadrn.
+func withOwnClaude(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("macOS does not offer this until the Keychain was tried")
+	}
+	env := newMachine(t, dir)
+	bin, _, _ := strings.Cut(env["PATH"], ":")
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(signedInAgents), 0o700); err != nil { //nolint:gosec // a test stand-in
+		t.Fatal(err)
+	}
+	return env
+}
+
+func readAt(t *testing.T, elem ...string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(elem...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// Claude Code first, squadrn later: init offers the one that is there, starts its workspace at
+// basic, and there is nothing to sign in to (ADR 0079, ADR 0080).
+func TestInitGuide_AdoptsTheClaudeThatIsThere(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "app")
+	env := withOwnClaude(t, dir)
+	out, errOut := onTerminal(t, env, []string{
+		"y", "y", // the PATH and completion lines
+		"", "", // use ~/.claude, as account personal
+		"", "", // this folder as workspace app
+		"y", // apply the sync plan
+	}, "init", "--template")
+	if !strings.Contains(errOut, "Use the Claude Code you already have in ~/.claude, with its sign-in and history?") {
+		t.Errorf("no offer:\n%s", errOut)
+	}
+	for _, not := range []string{"Add a Claude account now?", "Sign in to", "for account personal?"} {
+		if strings.Contains(errOut, not) {
+			t.Errorf("asked %q:\n%s", not, errOut)
+		}
+	}
+	if strings.Contains(out, "It starts clean") || strings.Contains(out, "sqd account login") {
+		t.Errorf("stdout:\n%s", out)
+	}
+	config, prof := readAt(t, env["HOME"], ".config/squadrn/config.toml"), readAt(t, env["HOME"], ".config/squadrn/profile/squadrn.toml")
+	if !strings.Contains(config, "[adopt]\nclaude = \"personal\"\n") {
+		t.Errorf("config.toml:\n%s", config)
+	}
+	if !strings.Contains(prof, "[workspace.app.agent]\nsafety = \"basic\"\n") || strings.Contains(prof, "adopt") {
+		t.Errorf("squadrn.toml:\n%s", prof)
+	}
+	if _, err := os.Lstat(filepath.Join(env["HOME"], ".claude")); err == nil {
+		t.Error("init made ~/.claude")
+	}
+}
+
+// No is no: the usual account, asked about once.
+func TestInitGuide_KeepsOwnClaudeApart(t *testing.T) {
+	env := withOwnClaude(t, filepath.Join(t.TempDir(), "app"))
+	_, errOut := onTerminal(t, env, []string{"y", "y", "n", "y", "", "y", "", "y", "n"}, "init", "--template")
+	if n := strings.Count(errOut, "you already have in ~/.claude"); n != 1 {
+		t.Errorf("offered %d times:\n%s", n, errOut)
+	}
+	if strings.Contains(readAt(t, env["HOME"], ".config/squadrn/config.toml"), "adopt") {
+		t.Error("adopted after no")
+	}
+	if strings.Contains(readAt(t, env["HOME"], ".config/squadrn/profile/squadrn.toml"), "safety") {
+		t.Error("a level below full without adoption")
+	}
+}
+
+// --yes never adopts.
+func TestInitGuide_YesNeverAdopts(t *testing.T) {
+	env := withOwnClaude(t, filepath.Join(t.TempDir(), "app"))
+	_, errOut := onTerminal(t, env, nil, "init", "--template", "--yes")
+	if strings.Contains(errOut, "~/.claude") || strings.Contains(readAt(t, env["HOME"], ".config/squadrn/config.toml"), "adopt") {
+		t.Errorf("adopted or offered with --yes:\n%s", errOut)
+	}
+}
+
+// In a profile that is there already the account may be a client's, so the offer names it and Enter
+// says no.
+func TestInitGuide_AsksForTheAccountOfAProfile(t *testing.T) {
+	env := withOwnClaude(t, filepath.Join(t.TempDir(), "app"))
+	dir := filepath.Join(env["HOME"], ".config", "squadrn", "profile")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	doc := "schema = 1\n[account.acme]\nagent = \"claude\"\nauth = \"subscription\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "squadrn.toml"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, errOut := onTerminal(t, env, []string{"y", "y", "", "y", "", "y", "n"}, "init")
+	if !strings.Contains(errOut, "Use the Claude Code you already have in ~/.claude for account acme? [y/N]") {
+		t.Errorf("no offer, or another default:\n%s", errOut)
+	}
+	if strings.Contains(readAt(t, env["HOME"], ".config/squadrn/config.toml"), "adopt") {
+		t.Error("Enter adopted")
 	}
 }

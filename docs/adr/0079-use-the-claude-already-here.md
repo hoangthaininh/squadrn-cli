@@ -17,7 +17,7 @@ So an account can be the user's own `~/.claude` with nothing written there.
 
 - **An account may be the user's own `~/.claude`.** `sqd account adopt <name>` makes it so, and `--undo` takes it back:
   the account then has a folder of its own again and needs a sign-in. `sqd init` offers it when it finds a Claude Code
-  signed in to claude.ai. `--yes` never adopts.
+  signed in to claude.ai. `sqd init --yes` never adopts.
 - **It is noted in `config.toml`,** as `claude = "<name>"` under `[adopt]`, not in the profile. A profile is shared, and
   on a colleague's machine such a key would make their personal sign-in the client's account. The account is in the
   profile like any other; only this machine says where it lives. One account at most.
@@ -43,14 +43,39 @@ So an account can be the user's own `~/.claude` with nothing written there.
 - **Conditions,** all read-only: the real `claude` is there in a supported version, `claude auth status` says a claude.ai
   sign-in, and the shell does not set `CLAUDE_CONFIG_DIR` itself. Otherwise squadrn says which one failed.
 
+Settled while building it:
+
+- **`account adopt` runs sync,** so it has sync's `--dry-run`, `--yes`, `-q` and `--json`; the JSON adds `adopted`, the
+  name of the adopted account or null. `config.toml` is written last, so an interrupted run leaves the account where it
+  was. The settings of its workspaces have every safety rule there too, and the next `sqd sync` puts the rest back.
+- **Two files of settings.** `workspaces/<w>/settings.adopted.json` for each workspace whose pool has the account, next to
+  the `settings.json` its other accounts use, and `outside.json` in the account's own folder for `sqd run --account`. They
+  also carry what an account's `settings.json` has, except `processWrapper` and `claudeMdExcludes`.
+- **An adoption counts only while the profile has a Claude account of that name with `auth = "subscription"`.** Otherwise
+  the entry has no effect, and `sqd doctor` warns with `account.adoption_stale`.
+- **New codes:** `account.adopted` (1), also from `account remove`, since a later account of the same name would take
+  `~/.claude` over; `account.cannot_adopt` (1) for a condition; `account.adoption_stale` (3); `launch.no_settings` (1) for
+  the prompt `guard-workspace` stops.
+- **`account logout` has `--yes`** for the question it asks about this account. It asks nothing about any other.
+- **`sqd init` asks once.** In a new profile Enter says yes, and the workspace made next starts with `safety = "basic"`
+  (ADR 0080), as this is a personal machine. In a profile that has one account already, which may be a client's, the
+  question names it and Enter says no.
+- **After it clones a profile, `sqd init` names the workspaces below `full`,** as `profile pull` does (ADR 0080).
+- **`guard-bash` finds the level through `HOME`** for this account, which a repository cannot set. With `SQUADRN_HOME`
+  set, which a repository can, every rule stays.
+
 ## Consequences
 
 - No second sign-in, and history, plugins and MCP servers stay.
-- Personal instructions and skills are used in each workspace whose pool has the account. `workspace add` says so when
-  the pool also has others.
+- Personal instructions and skills are used in each workspace whose pool has the account. `account adopt` lists those
+  workspaces, and `workspace add` says so.
 - An editor or a script that starts the real `claude` by its path gets none of the workspace's settings. For an account
   with a folder of its own, that folder still has them.
 - `config.toml` with `[adopt]` is refused by an older squadrn on the same machine. The profile is not affected.
+- A trusted repository can name a workspace in the `env` of its `.claude/settings.json`. In a session that `claude agents`
+  opened from outside, that hides the missing settings from `guard-workspace`. A session with the workspace's settings
+  is not affected, as they win.
+- `config.toml` is now read also when `SQUADRN_PROFILE_DIR` is set, so a broken one stops the command there too.
 - Tried with Claude Code 2.1.352 on Linux (docs/verification.md, "An account that is the user's own `~/.claude`").
   **Not tried:** the macOS Keychain, Remote Control, a session that reaches a model. Until somebody has tried the
   Keychain on a signed-in Mac, macOS does not offer this.
@@ -66,4 +91,4 @@ So an account can be the user's own `~/.claude` with nothing written there.
 
 ## Status
 
-Accepted, not built yet. Adds to ADR 0003, ADR 0016 and ADR 0076.
+Accepted. Adds to ADR 0003, ADR 0016 and ADR 0076.

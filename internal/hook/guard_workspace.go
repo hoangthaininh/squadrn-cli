@@ -41,7 +41,7 @@ func guardWorkspace(in Input, getenv func(string) string) Result {
 	if err != nil {
 		return block(err)
 	}
-	if err := m.CheckSession(in.Cwd, getenv); err != nil {
+	if err := m.CheckPrompt(in.Cwd, getenv); err != nil {
 		return block(err)
 	}
 	return Result{Exit: ExitAllow}

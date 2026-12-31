@@ -74,6 +74,9 @@ type Host struct {
 	Binary string
 	// Instructions is the profile's AGENTS.md, nil when the profile has none.
 	Instructions []byte
+	// OwnStatusLine is whether the user's own ~/.claude/settings.json sets a statusLine, which an
+	// adopted account keeps.
+	OwnStatusLine bool
 	// Environ is the environment agent commands start from, before the account's variables.
 	Environ []string
 	// Find returns the agent's real binary, skipping squadrn's shims.

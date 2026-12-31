@@ -35,6 +35,9 @@ type Config struct {
 	RequireSigned bool          // every new profile commit needs a valid signature
 	GateTimeout   time.Duration // [gate].default_timeout; 0 when the file does not set it
 	UsageWarn     int           // 1 to 100; DefaultUsageWarn when the file does not set it
+	// AdoptClaude is [adopt].claude: the Claude account that is the user's own ~/.claude on this
+	// machine; empty for none (ADR 0079). Whether the profile has it is not checked here.
+	AdoptClaude string
 }
 
 // Load reads the file at path; home expands a leading ~. A missing file is the zero Config,
@@ -48,6 +51,11 @@ func Load(path, home string) (Config, error) {
 	if err != nil {
 		return Config{}, msg.IOError(msg.Text("io.read", nil), path, err)
 	}
+	return parse(data, path, home)
+}
+
+// parse is Load for the content of the file at path.
+func parse(data []byte, path, home string) (Config, error) {
 	var raw map[string]any
 	if err := toml.Unmarshal(data, &raw); err != nil {
 		var de *toml.DecodeError
@@ -107,6 +115,19 @@ func Load(path, home string) (Config, error) {
 			c.GateTimeout = d
 		}
 	}
+	if v, ok := raw["adopt"]; ok {
+		adopt, isTable := v.(map[string]any)
+		if !isTable {
+			return Config{}, invalid(path, "adopt "+msg.Text("profile.problem.not_table", nil))
+		}
+		if v, ok := adopt["claude"]; ok {
+			s, isString := v.(string)
+			if !isString {
+				return Config{}, invalid(path, "adopt.claude "+msg.Text("profile.problem.not_string", nil))
+			}
+			c.AdoptClaude = s
+		}
+	}
 	if v, ok := raw["usage_warn"]; ok {
 		n, isInt := v.(int64)
 		if !isInt || n < 1 || n > 100 {
@@ -129,6 +150,9 @@ type known struct {
 	Gate          struct {
 		DefaultTimeout any `toml:"default_timeout"`
 	} `toml:"gate"`
+	Adopt struct {
+		Claude any `toml:"claude"`
+	} `toml:"adopt"`
 }
 
 // unknownKey names the first key config.toml does not know, with its line, or "" when there

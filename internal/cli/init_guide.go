@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/ui"
+	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
@@ -25,7 +27,7 @@ const defaultAccountName = "personal"
 // sync, then the sign-ins sync found missing. Each step is a question with the usual
 // command behind it, so the guide never does what a command would not; answering no ends
 // it with the next steps that remain. next is what init would print without the guide.
-func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string) error {
+func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string) error { //nolint:gocyclo // one question after the other
 	// A push of a seeded profile stays the user's to run, whatever the guide does after it.
 	for _, s := range next {
 		if strings.HasPrefix(s, "git -C ") {
@@ -52,17 +54,29 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 		p.NextSteps(all)
 		return nil
 	}
+	var adopt *string // the account that becomes the user's own ~/.claude (ADR 0079)
+	adopts, offered := false, false
 	if len(prof.Accounts) == 0 {
-		ok, err := p.Confirm(msg.Text("guide.add_account", nil), true)
-		if err != nil || !ok {
-			return orStop(err, stop, next)
+		ok, err := a.offerAdopt(cmd.Context(), profile.Account{Name: defaultAccountName, Agent: profile.AgentClaude, Auth: profile.AuthSubscription}, msg.Text("guide.adopt", nil), true)
+		if err != nil {
+			return err
+		}
+		adopts, offered = ok, true
+		if !adopts {
+			ok, err := p.Confirm(msg.Text("guide.add_account", nil), true)
+			if err != nil || !ok {
+				return orStop(err, stop, next)
+			}
 		}
 		name, err := a.askName(msg.Text("guide.account_name", map[string]string{"name": defaultAccountName}), defaultAccountName)
 		if err != nil {
 			return err
 		}
+		if adopts {
+			adopt = &name
+		}
 		own := false
-		if home, err := xdg.Home(a.getenv); err == nil {
+		if home, err := xdg.Home(a.getenv); err == nil && !adopts {
 			if parts := claude.OwnSetup(home); len(parts) > 0 {
 				if own, err = p.Confirm(msg.Text("guide.own_setup", map[string]string{"parts": strings.Join(parts, ", ")}), false); err != nil {
 					return err
@@ -70,13 +84,22 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 			}
 		}
 		if err := a.runAccountAdd(sub("account add"), profile.AgentClaude, name,
-			accountAddOptions{guided: true, ownSetup: own}); err != nil {
+			accountAddOptions{guided: true, ownSetup: own, adopt: adopts}); err != nil {
 			return err
 		}
 	}
 	m, err := a.profileFolder()
 	if err != nil {
 		return err
+	}
+	if acct, ok := adoptCandidate(m); ok && !offered {
+		// Not the default here: in a shared profile this may be a client's account.
+		if adopts, err = a.offerAdopt(cmd.Context(), acct, msg.Text("guide.adopt_account", map[string]string{"account": acct.Name}), false); err != nil {
+			return err
+		}
+		if adopts {
+			adopt = &acct.Name
+		}
 	}
 	if dir, name, acct, ok := a.guideWorkspace(m.Profile); ok {
 		ok, err := p.Confirm(msg.Text("guide.add_workspace", map[string]string{"dir": p.Path(dir), "account": acct}), true)
@@ -87,8 +110,11 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 			if name, err = a.askWorkspaceName(m.Profile, name); err != nil {
 				return err
 			}
-			if err := a.runWorkspaceAdd(sub("workspace add"), name,
-				workspaceAddOptions{dir: dir, accounts: map[profile.Agent]string{profile.AgentClaude: acct}, guided: true}); err != nil {
+			o := workspaceAddOptions{dir: dir, accounts: map[profile.Agent]string{profile.AgentClaude: acct}, guided: true}
+			if adopts { // what this Claude Code did so far, with less around it (ADR 0080)
+				o.safety = profile.SafetyBasic
+			}
+			if err := a.runWorkspaceAdd(sub("workspace add"), name, o); err != nil {
 				return err
 			}
 		}
@@ -100,7 +126,7 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 		return stop([]string{"sqd workspace add <name>", "sqd sync"})
 	}
 	var signedOut []string
-	if err := a.runSync(sub("sync"), syncOptions{signedOut: &signedOut}); err != nil {
+	if err := a.runSync(sub("sync"), syncOptions{signedOut: &signedOut, adopt: adopt}); err != nil {
 		return orStop(err, stop, []string{"sqd sync"})
 	}
 	for _, name := range signedOut {
@@ -116,6 +142,31 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, next []string
 		}
 	}
 	return stop([]string{a.firstSession(m.Profile)})
+}
+
+// offerAdopt asks whether acct should be the user's own ~/.claude, when this machine has a Claude
+// Code signed in there. It says nothing otherwise: account adopt tells why.
+func (a *app) offerAdopt(ctx context.Context, acct profile.Account, question string, dflt bool) (bool, error) {
+	m, err := a.profileFolder()
+	if err != nil || m.Adopted != "" || a.adoptProblem(ctx, m, acct) != nil {
+		return false, nil //nolint:nilerr // no offer
+	}
+	return a.printer().Confirm(question, dflt)
+}
+
+// adoptCandidate is the one account of the profile that may be the user's own ~/.claude; false
+// when there is none, or a choice, or one is already.
+func adoptCandidate(m workspace.Machine) (profile.Account, bool) {
+	var found []profile.Account
+	for _, name := range sortedKeys(m.Profile.Accounts) {
+		if acct := m.Profile.Accounts[name]; workspace.Adoptable(acct) {
+			found = append(found, acct)
+		}
+	}
+	if m.Adopted != "" || len(found) != 1 {
+		return profile.Account{}, false
+	}
+	return found[0], true
 }
 
 // orStop turns a "no" to one of the guide's questions into its next steps; any other error

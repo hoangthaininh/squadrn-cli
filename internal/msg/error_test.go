@@ -26,6 +26,9 @@ var specCodes = map[string]int{
 	"account.exists":              1,
 	"workspace.exists":            1, // ADR 0031
 	"account.in_profile":          1,
+	"account.adopted":             1,
+	"account.cannot_adopt":        1,
+	"account.adoption_stale":      3,
 	"auth.mismatch":               3,
 	"secret.unresolved":           1,
 	"agent.version_untested":      1,
@@ -43,6 +46,7 @@ var specCodes = map[string]int{
 	"internal.unexpected":         1,
 	"auth.identity_mismatch":      3,
 	"launch.wrong_workspace":      1,
+	"launch.no_settings":          1,
 	// sqd doctor (ADR 0023)
 	"state.pending":             3,
 	"shim.not_first":            3,

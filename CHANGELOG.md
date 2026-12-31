@@ -38,13 +38,19 @@ breaking changes.
   `--dangerously-skip-permissions`. Without the key nothing changes. `sqd profile pull` and `sqd sync` name each workspace
   that loses rules, and `sqd workspace show` and `sqd doctor` show the level. An older squadrn refuses a profile
   with this key (ADR 0080).
+- `sqd account adopt <name>` lets an account use the Claude Code you already have in `~/.claude`, with its sign-in, history,
+  plugins and MCP servers; `--undo` gives it a folder of its own again. squadrn writes nothing in `~/.claude`. `sqd init`
+  offers it when it finds a claude.ai sign-in there, so installing squadrn after Claude Code no longer means signing in
+  again; `sqd init --yes` never does it. Not on macOS yet. An older squadrn refuses a `config.toml` with
+  `[adopt]` (ADR 0079).
 - `sqd init --profile <url>` names each workspace of the cloned profile that has fewer safety rules (ADR 0080).
-- `sqd doctor` warns when the folder of such an account also holds a claude.ai login (`auth.stored_login`, ADR 0078).
+- `sqd doctor` warns when the folder of an `oauth-token` account also holds a claude.ai login (`auth.stored_login`, ADR 0078).
 
 ### Fixed
 
 - Background sessions (`claude --bg`) of two workspaces that share a Claude account: those of the second workspace took
   the name of the first, and every prompt in them was refused. Run `sqd sync` once after updating.
+- A broken `config.toml` stops `sqd` also when `SQUADRN_PROFILE_DIR` is set.
 
 ## [0.8.0] - 2026-12-25
 

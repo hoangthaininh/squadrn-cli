@@ -166,7 +166,7 @@ Cấu trúc `sqd <danh-từ> <động-từ> [đối số] [cờ]`, theo cách c�
 | Loại | Quy ước | Ví dụ đúng | Tránh |
 | --- | --- | --- | --- |
 | Danh từ | Số ít, chữ thường | `workspace`, `account`, `profile`, `secret`, `ide`, `self` | `workspaces`, `Accounts` |
-| Động từ | Tập cố định | `add`, `list`, `show`, `login`, `logout`, `purge`, `pull`, `status`, `path`, `check`, `install`, `uninstall` | `create`, `delete`, `remove` làm tên chính; không có lệnh xóa bảng khỏi hồ sơ (ADR-0008) |
+| Động từ | Tập cố định | `add`, `list`, `show`, `login`, `logout`, `purge`, `adopt`, `pull`, `status`, `path`, `check`, `install`, `uninstall` | `create`, `delete`, `remove` làm tên chính; không có lệnh xóa bảng khỏi hồ sơ (ADR-0008) |
 | Alias | Chỉ cho lệnh hay gõ | `ws` cho `workspace`, `ls` cho `list` | Alias chồng alias |
 | Cờ | Kebab-case, có dạng dài | `--dry-run`, `--json`, `--yes` | `--dryRun`, `--dry_run` |
 | Cờ ngắn | Chỉ cho cờ an toàn | `-y`, `-q`, `-h` | Cờ ngắn cho `--dry-run` hay `--purge` |
