@@ -306,7 +306,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `adopt.reason.env` | `this shell sets CLAUDE_CONFIG_DIR` | Lý do của `account.cannot_adopt` (ADR-0079) |
 | `adopt.reason.signed_out` | `no claude.ai sign-in is there` | Lý do của `account.cannot_adopt` (ADR-0079) |
 | `adopt.reason.identity` | `{actual} is signed in there, the profile says {expected}` | Lý do của `account.cannot_adopt` (ADR-0079) |
-| `account.own_dir` | `{dir} (your own)` | Cột `DIR` của `account list` và dòng `dir` của `account show` với account nhận `~/.claude` (ADR-0079) |
+| `account.own_dir` | `{dir} (your own)` | Dòng `dir` của `account show` với account nhận `~/.claude` (ADR-0079) |
 | `adopt.dropped` | `{account} no longer has your own ~/.claude: the profile has no such Claude subscription account.` | `sync` bỏ `[adopt]` khi hồ sơ không còn account đó (ADR-0079) |
 | `workspace.own_claude` | `Sessions there use your own ~/.claude, with your instructions, skills and plugins.` | `workspace add` với account nhận `~/.claude` (ADR-0079) |
 | `doctor.account` | `account {account}, signed in with {method}` | Dòng `ok` của account |

@@ -30,13 +30,13 @@ stdout '"email": "dev@acme.com"'
 
 # Without --status too it says whose each account is; --json asks nobody then.
 exec sqd account list
-stdout '^NAME +AGENT +PLAN +AUTH +EMAIL +DIR$'
-stdout '^acme-claude +claude +max +subscription +dev@acme\.com +~/'
-stdout '^acme-codex +codex +- +subscription +- +~/'
+stdout '^NAME +AGENT +PLAN +AUTH +EMAIL$'
+stdout '^acme-claude +claude +max +subscription +dev@acme\.com$'
+stdout '^acme-codex +codex +- +subscription +-$'
 ! stdout 'whose a token is'
 env FAKE_LOGGED_IN=false
 exec sqd account list
-stdout '^acme-claude +claude +max +subscription +signed out +~/'
+stdout '^acme-claude +claude +max +subscription +signed out$'
 env FAKE_LOGGED_IN=
 exec sqd account list --json
 ! stdout '"status"'
@@ -67,7 +67,7 @@ exec sqd account list --status
 stdout '^acme-claude +claude +claude\.ai subscription +dev@acme\.com '
 stderr '^warning: acme-claude is signed in as dev@acme\.com, profile expects lead@acme\.com$'
 exec sqd account list
-stdout '^acme-claude .* dev@acme\.com +~/'
+stdout '^acme-claude .* dev@acme\.com$'
 exec sqd account list --json
 stdout '"identity": "lead@acme.com"'
 cp before.toml $HOME/.config/squadrn/profile/squadrn.toml

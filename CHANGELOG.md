@@ -36,7 +36,8 @@ breaking changes.
 
 ### Changed
 
-- `sqd account list` shows the email of each account, also with `--status`. Claude Code does not say whose a token is, so for
+- `sqd account list` shows the email of each account, also with `--status`, and no longer its folder, which is in
+  `sqd account show` and in `--json` as `config_dir`. Claude Code does not say whose a token is, so for
   such an account it is the `identity` of the profile. `--json` has `identity`, and with `--status` also `email` and
   `organization` (ADR 0084).
 

@@ -51,9 +51,9 @@ func (a *app) newAccountListCmd() *cobra.Command {
 	return cmd
 }
 
-// runAccountList lists the accounts of the profile, whose each one is and the folder it signs in
-// from, or with status how each one is signed in, as its agent says (ADR 0064). Without status
-// only the agents that know an email are asked, and none for --json (ADR 0084).
+// runAccountList lists the accounts of the profile and whose each one is, or with status how each
+// one is signed in, as its agent says (ADR 0064). Without status only the agents that know an email
+// are asked, and none for --json (ADR 0084).
 func (a *app) runAccountList(ctx context.Context, status bool) error {
 	m, err := a.machine()
 	if err != nil {
@@ -109,9 +109,9 @@ func (a *app) runAccountList(ctx context.Context, status bool) error {
 		if s.known && !s.LoggedIn {
 			email = s.label(acct.Agent)
 		}
-		rows = append(rows, []string{acct.Name, string(acct.Agent), orNone(acct.Plan, none), string(acct.Auth), email, dirCell(p, m, acct)})
+		rows = append(rows, []string{acct.Name, string(acct.Agent), orNone(acct.Plan, none), string(acct.Auth), email})
 	}
-	p.Table([]string{msg.Text("field.name", nil), msg.Text("field.agent", nil), msg.Text("field.plan", nil), msg.Text("field.auth", nil), msg.Text("field.email_upper", nil), msg.Text("field.dir", nil)}, rows)
+	p.Table([]string{msg.Text("field.name", nil), msg.Text("field.agent", nil), msg.Text("field.plan", nil), msg.Text("field.auth", nil), msg.Text("field.email_upper", nil)}, rows)
 	a.sayWhoseTokens(m)
 	return nil
 }

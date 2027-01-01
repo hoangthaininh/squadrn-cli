@@ -14,6 +14,9 @@ against.
 
 - **`sqd account list` and `sqd account list --status` have an EMAIL column.** It is what the agent says, or else the
   `identity` of the profile. A subscription account that is signed out says `signed out` there without `--status` too.
+- **The DIR column is gone.** The folders made the table about 130 columns wide and it broke on most terminals; with the
+  email instead it is about 70. `sqd account show <name>` has the folder, and says when it is the user's own `~/.claude`, and
+  `--json` has it as `config_dir`, as before.
 - **Without `--status` only Claude subscription accounts are asked,** in parallel, and the list takes about 0.1 s for six. No
   other agent or kind of sign-in says an email. `--json` without `--status` asks nobody, as before, and has `identity`.
 - **For a token without `identity` the list says so** in a line below it: Claude Code does not say whose a token is, and
@@ -24,12 +27,14 @@ against.
 
 ## Consequences
 
+- A script that cut the folder out of the table breaks; `--json` is for scripts and keeps it.
 - The list holds email addresses now. Who shares one sees them in it.
 - `identity` of a token account is what somebody wrote there. Nothing checks it, and `--status` still says `not checked`.
 - It amends ADR 0064.
 
 ## Rejected
 
+- **A masked email,** such as `d***@acme.com`. Accounts of one company then look alike.
 - **A flag for the emails.** The question comes up when the list is open, and nobody knows the flag then.
 - **Asking the service with the token.** squadrn makes no request with a subscription's token (AGENTS.md).
 
