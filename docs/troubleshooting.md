@@ -959,6 +959,21 @@ the old account, run `/squadrn-core:handoff` in the old session first; it writes
 
 **Check:** `sqd use` shows the account in use.
 
+### `session.name_open`
+
+```text
+error: a session named "payments-api" is open already
+  It runs on acme-claude in ~/work/acme; other sessions find a session by its name.
+  Run: sqd ps
+```
+
+Exit code 1. `sqd start` opens one session for each name in a workspace, so that "ask payments-api" means one of them.
+A session that closed without saying so, as after `kill -9`, does not count once its inbox is gone.
+
+**Fix:** go on in the terminal that has the session, close it, or take another name.
+
+**Check:** `sqd ps`
+
 ### `session.resume_unsupported`
 
 ```text

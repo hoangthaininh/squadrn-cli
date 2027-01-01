@@ -25,11 +25,21 @@ breaking changes.
 
 ### Added
 
+- `sqd start <name>` opens a Claude Code session under a name that says what it works on, in a Git worktree of its own. It
+  asks for the name when it is missing, and for the account when the workspace has several; Enter takes one without an open
+  session. The getting started guide says when a second session is worth it, and when one is better (ADR 0083).
 - `sqd ps --peers` lists the sessions Claude can message from this folder, on every account of the workspace, by name and
   address. In a workspace with `cross_session = true` Claude is told about it and may run it without asking, so you can
   say "give the API to backend" whichever account the session `backend` is on. Claude Code itself lists only the sessions
   of one account. Run `sqd sync` after updating, and open the sessions again (ADR 0082).
 - `sqd ps` shows the name of a session set with `--name` or `/rename`; `--json` has `name` and `address`.
+
+### Changed
+
+- `sqd account list` shows the email of each account, also with `--status`, and no longer its folder, which is in
+  `sqd account show` and in `--json` as `config_dir`. Claude Code does not say whose a token is, so for
+  such an account it is the `identity` of the profile. `--json` has `identity`, and with `--status` also `email` and
+  `organization` (ADR 0084).
 
 ## [0.9.0] - 2026-12-31
 

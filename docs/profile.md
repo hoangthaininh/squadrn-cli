@@ -129,7 +129,7 @@ be [your own `~/.claude`](#your-own-claude-as-an-account) instead.
 | `plan` | Claude: optional, one of `pro`, `max`, `ultra`, `team`, `enterprise` or `api`; `api` is a Claude Console account. Without it, the tiers run `haiku`, `sonnet` and `opus`. Codex: optional free text, for your own notes. |
 | `secret` | Required with `auth = "api-key"` or `"oauth-token"` and not allowed otherwise. A [secret reference](#secret-references). |
 | `secret_expires` | Optional, only with `auth = "oauth-token"`: the last day of the token, such as `2027-12-31`. `sqd doctor` warns from 30 days before it. |
-| `identity` | Optional. The email the agent must report after sign-in; `sqd account login` and `sqd doctor` check it. |
+| `identity` | Optional. The email the agent must report after sign-in; `sqd account login` and `sqd doctor` check it. For a token nothing reports one, so write whose it is: `sqd account list` shows it. |
 | `own_setup` | Claude, optional: `true` links your own skills, subagents, commands, output styles, rules and `CLAUDE.md` from `~/.claude` into the account. |
 | `own_mcp` | Claude, optional: `true` loads the MCP servers you added with `claude mcp add --scope user`. |
 

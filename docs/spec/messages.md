@@ -46,6 +46,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `workspace.selection_stale` | 3 | Account `sqd use` chọn không còn trong pool của workspace; account mặc định chạy; cảnh báo của `doctor` (ADR-0039) |
 | `workspace.no_spare_account` | 1 | `sqd use --next` khi mọi account Claude khác của pool đang hết hạn mức hay pool không có account nào khác; không có gì thay đổi (ADR-0063) |
 | `session.no_transcript` | 1 | `sqd use --continue` không thấy transcript nào của thư mục hiện tại trong account dùng trước đó, hoặc tên thư mục dự án quá 200 ký tự; account đã đổi (ADR-0039) |
+| `session.name_open` | 1 | `sqd start <tên>` khi workspace đang có phiên mở mang tên đó (ADR-0083) |
 | `session.resume_unsupported` | 1 | `sqd use --continue` với account Codex; không có gì thay đổi (ADR-0039) |
 | `state.locked` | 1 | Một lệnh ghi khác đang chạy |
 | `state.invalid` | 1 | `manifest.json` hoặc `journal.json` hỏng hoặc thuộc schema mới hơn |
@@ -182,6 +183,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `workspace.selection_stale` | `account {account} picked for {agent} in workspace "{workspace}" is no longer in its pool` | Sessions there use the default account {default} until you pick another one. | `cd {dir_arg} && sqd use --reset --agent {agent}` |
 | `workspace.no_spare_account` | `no other Claude account of workspace "{workspace}" can take over` | Each other account of its pool is at its limit, or the pool has no other one; sqd use shows until when. | `sqd use` |
 | `session.no_transcript` | `no earlier claude session of {dir} found for account {account}` | The account is switched; claude --resume lists the sessions you can resume on it. | `claude --resume` |
+| `session.name_open` | `a session named "{name}" is open already` | It runs on {account} in {dir}; other sessions find a session by its name. | `sqd ps` |
 | `session.resume_unsupported` | `--continue is not supported for {agent} yet` | Codex resumes a session by its id or name from its own folder, not from the folder of another account. | *Switch without --continue and start a new session; the old one stays with its account.* |
 
 Dòng `Run:` luôn là một lệnh trần, chạy được nguyên văn; mọi lời giải thích về lệnh đó nằm ở dòng lý do. Với `usage.invalid` có tên gần đúng, dòng `Run:` là chính dòng lệnh người dùng gõ với tên được gợi ý thay vào chỗ tên gõ sai (`sqd account show personal-claude`); tên account hay workspace không có tên gần đúng thì là `sqd account list` hay `sqd workspace list` (ADR-0038).
@@ -227,8 +229,12 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `usage.observed.stale` | `{when}, stale` | Số đo cũ hơn 5 giờ trong `sqd usage` |
 | `usage.limited_until` | `limited until {time}` | Account bị `notify-limit` đánh dấu, trong `sqd usage`, `sqd use` và statusline; `usage.limited` (`limited`) khi không rõ giờ hết (ADR-0046) |
 | `hook.limit.five_hour` | `{account} hit its 5-hour limit` | Đầu thông báo của `notify-limit`; `hook.limit.seven_day` và `hook.limit.unknown` (`{account} hit a usage limit`) cho cửa sổ 7 ngày và khi không rõ; theo sau là ` until {time}` khi biết giờ reset và ` · sqd use {account} --continue` khi pool còn account khác (ADR-0046) |
+| `start.ask_name` | `What is this session for? A short name, such as payments-api:` | `sqd start` không có tên (ADR-0083) |
+| `start.name_taken` | `An open session has the name {name} already.` | Tên trả lời trùng một phiên đang mở của workspace; hỏi lại |
+| `start.ask_account` | `Account, one of {accounts} (Enter for {name}):` | `sqd start` khi pool có từ hai account và không có `--account`; account đang có phiên mở kèm ` [session open]` (`start.account_busy`) |
+| `start.alone` | `Other sessions cannot message this one: {workspace} has no cross_session = true.` | `sqd start` ở workspace không bật `cross_session`, một lần cho mỗi workspace trên máy |
 | `ps.none` | `No open sessions. A session shows here once it runs on a squadrn account.` | `sqd ps` khi không có phiên nào để liệt kê (ADR-0047) |
-| `ps.peers_none` | `No other session of {workspace} can be messaged now.` | `sqd ps --peers` khi không có phiên nào; theo sau là `Next: sqd run claude --account <account mặc định> -- --name <name>` (ADR-0082) |
+| `ps.peers_none` | `No other session of {workspace} can be messaged now.` | `sqd ps --peers` khi không có phiên nào; theo sau là `Next: sqd start <name>` (ADR-0082, ADR-0083) |
 | `ps.peers_off` | `Sessions of {workspace} cannot message each other; set cross_session = true in the profile.` | `sqd ps --peers` ở workspace không bật `cross_session` (ADR-0082) |
 | `hook.peers.scope` | `Your other sessions may run on another account, where ListAgents and names do not find them.` | Dòng đầu hook `note-peers` in cho Claude (ADR-0082) |
 | `hook.peers.how` | `To find a session always run sqd ps --peers too, even when ListAgents says none is running.` | Dòng thứ hai của `note-peers`; thiếu vế sau thì Claude tin `ListAgents` và dừng |
@@ -300,11 +306,12 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `adopt.reason.env` | `this shell sets CLAUDE_CONFIG_DIR` | Lý do của `account.cannot_adopt` (ADR-0079) |
 | `adopt.reason.signed_out` | `no claude.ai sign-in is there` | Lý do của `account.cannot_adopt` (ADR-0079) |
 | `adopt.reason.identity` | `{actual} is signed in there, the profile says {expected}` | Lý do của `account.cannot_adopt` (ADR-0079) |
-| `account.own_dir` | `{dir} (your own)` | Cột `DIR` của `account list` và dòng `dir` của `account show` với account nhận `~/.claude` (ADR-0079) |
+| `account.own_dir` | `{dir} (your own)` | Dòng `dir` của `account show` với account nhận `~/.claude` (ADR-0079) |
 | `adopt.dropped` | `{account} no longer has your own ~/.claude: the profile has no such Claude subscription account.` | `sync` bỏ `[adopt]` khi hồ sơ không còn account đó (ADR-0079) |
 | `workspace.own_claude` | `Sessions there use your own ~/.claude, with your instructions, skills and plugins.` | `workspace add` với account nhận `~/.claude` (ADR-0079) |
 | `doctor.account` | `account {account}, signed in with {method}` | Dòng `ok` của account |
 | `doctor.account_token` | `account {account}, starts with an OAuth token; whether it still works is not checked` | Dòng `info` của account `oauth-token` (ADR-0078) |
+| `account.whose_token` | `Claude Code does not say whose a token is; set identity = "<email>" on the account to show it.` | Dưới bảng của `account list` khi có account `oauth-token` thiếu `identity` (ADR-0084) |
 | `account.method.oauth_unchecked` | `OAuth token, not checked` | Cách đăng nhập của account `oauth-token` trong `account show` và `list --status` (ADR-0078) |
 | `login.token_resolves` | `{ref} resolves; claude gets it as {account} starts.` | `account login` của account `oauth-token` khi tham chiếu giải được (ADR-0078) |
 | `login.token_renew` | `When the token ends, sqd account token {account} puts a new one in its place.` | Ngay sau dòng trên (ADR-0078) |

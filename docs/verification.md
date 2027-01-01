@@ -489,7 +489,19 @@ The words of the note decide. One that only named the command lost to the "no ot
 `ListAgents`: Claude looked for peers in 0 of 7 sessions (five of Haiku 5.5, two of Sonnet 5.5), and in 7 of 7 once the note
 said to look even then.
 
-Not checked: macOS, and sessions in a terminal.
+On 2027-01-02, for ADR 0083, in a throwaway home with a stand-in for the model, and each session in a terminal of its own
+(a pty):
+
+| Tried | Result |
+| --- | --- |
+| `sqd start`, an invalid name, then a name and Enter | asks again, then opens Claude Code in `.claude/worktrees/<name>` |
+| `sqd start` while the account in use has a session open | offers the other account |
+| The same name while it is open | refused, with its account and folder |
+| Two such sessions on two accounts, one messages the other by address | delivered and answered, both shown in the terminals |
+| `--worktree` from a subfolder, and from inside another worktree | a worktree of the main repository |
+| `sqd start` with an account that was never asked about the repository | Claude Code refuses and says to run `claude` there once |
+
+Not checked: macOS.
 
 ## Not yet checked at v0.1.0
 

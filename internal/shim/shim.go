@@ -23,6 +23,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
+	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
@@ -179,7 +180,7 @@ func (pr process) run() error {
 	if pl.Warning != nil {
 		ui.New(os.Stdout, os.Stderr, ui.Options{Color: "auto", Getenv: pr.Getenv}).Warn(pl.Warning)
 	}
-	if pl.Hint != "" && pr.StdoutTTY && pr.StderrTTY && firstTime(pr.dirs(), pr.Agent) {
+	if pl.Hint != "" && pr.StdoutTTY && pr.StderrTTY && state.FirstTime(pr.dirs().State, pr.Agent) {
 		text := msg.Text("shim.unmanaged", map[string]string{"agent": pr.Agent, "command": pl.Hint})
 		ui.New(os.Stdout, os.Stderr, ui.Options{Color: "auto", Getenv: pr.Getenv}).Notice(text)
 	}

@@ -22,7 +22,7 @@ stdout 'sqd ps --peers'
 cd $HOME/work/acme/api
 exec sqd ps --peers
 stdout '^No other session of acme can be messaged now\.$'
-stdout '^Next: sqd run claude --account acme-claude -- --name <name>$'
+stdout '^Next: sqd start <name>$'
 
 # Three sessions: two accounts of acme, and one of another workspace.
 env SQUADRN_WORKSPACE=acme CLAUDE_CODE_MESSAGING_TOKEN=tok-never-stored

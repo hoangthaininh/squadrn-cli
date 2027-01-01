@@ -20,7 +20,24 @@ stdout '"state": "unknown"'
 stdout '"method": "oauth_token"'
 stdout '"expires_at": "(2099-12-3[01]|2100-01-01)T'
 exec sqd account list --status
-stdout '^acme-2 +claude +OAuth token, not checked +- +2099-12-31$'
+stdout '^acme-2 +claude +OAuth token, not checked +- +- +2099-12-31$'
+
+# Claude Code does not say whose a token is, so the list shows the profile's identity, and says
+# how to set it while there is none (ADR 0084).
+stdout '^Claude Code does not say whose a token is; set identity = "<email>" on the account to show it\.$'
+exec sqd account list
+stdout '^acme-2 +claude +- +oauth-token +-$'
+stdout '^Claude Code does not say whose a token is'
+exec sh -c 'sed "s/^auth   = .*/&\nidentity = \"dev@acme.com\"/" "$WORK/profile.toml" > "$HOME/.config/squadrn/profile/squadrn.toml"'
+exec sqd sync --yes
+exec sqd account list
+stdout '^acme-2 +claude +- +oauth-token +dev@acme\.com$'
+! stdout 'whose a token is'
+exec sqd account list --status
+stdout '^acme-2 +claude +OAuth token, not checked +dev@acme\.com +- +2099-12-31$'
+! stderr .
+cp profile.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes
 
 exec sqd doctor
 stdout 'account acme-2, starts with an OAuth token; whether it still works is not checked'

@@ -41,8 +41,6 @@ cmp profile.toml $HOME/.config/squadrn/profile/squadrn.toml
 
 exec sqd account adopt acme-claude
 stdout '^acme-claude is your own ~/.claude already\.$'
-exec sqd account list
-stdout '^acme-claude .* ~/.claude \(your own\)$'
 exec sqd account show acme-claude
 stdout '^dir +~/.claude \(your own\)$'
 exec sqd sync --yes

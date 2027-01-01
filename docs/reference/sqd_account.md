@@ -16,7 +16,7 @@ Examples:
 Commands:
   add     Append an account to the profile and make its folder
   adopt   Let an account use the Claude Code you already have in ~/.claude
-  list    List the accounts of the profile
+  list    List the accounts of the profile and whose each one is
   login   Sign in with the agent's own flow, in the account's folder
   logout  Sign out with the agent's own command, in the account's folder
   purge   Delete the folder of an account removed from the profile

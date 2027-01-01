@@ -18,6 +18,7 @@ Daily commands:
   doctor      Check shims, sign-ins, versions and secrets; spends no tokens
   ps          List your open sessions and what each one is doing
   run         Run an agent with the account of this workspace
+  start       Open a named Claude Code session, in a worktree of its own
   usage       Show the latest rate-limit usage of each account
   use         Pick this workspace's account from its pool, on this machine
   which       Explain what the shim does for an agent in this folder
@@ -59,6 +60,7 @@ Docs: https://github.com/hoangthaininh/squadrn-cli/tree/main/docs/reference
 - [sqd run](sqd_run.md)
 - [sqd secret](sqd_secret.md)
 - [sqd self](sqd_self.md)
+- [sqd start](sqd_start.md)
 - [sqd sync](sqd_sync.md)
 - [sqd usage](sqd_usage.md)
 - [sqd use](sqd_use.md)

@@ -1,8 +1,6 @@
 package shim
 
 import (
-	"os"
-	"path/filepath"
 	"slices"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
@@ -42,18 +40,4 @@ func (r Request) unmanaged(m workspace.Machine, dirs xdg.Dirs) string {
 		return "sqd account add " + r.Agent + " <name>"
 	}
 	return "sqd init"
-}
-
-// firstTime reports whether the shim says for the first time on this machine that agent runs
-// without squadrn, and notes it. When it cannot note it, it is not: better never than every time.
-func firstTime(dirs xdg.Dirs, agent string) bool {
-	dir := filepath.Join(dirs.State, "hinted")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return false
-	}
-	f, err := os.OpenFile(filepath.Join(dir, agent), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // squadrn's own state
-	if err != nil {
-		return false
-	}
-	return f.Close() == nil
 }

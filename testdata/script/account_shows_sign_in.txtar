@@ -1,5 +1,5 @@
 # account show asks the agent how the account is signed in and warns when that is not what the
-# profile says; account list asks only with --status, and never shows an email (ADR 0064).
+# profile says (ADR 0064). account list says whose each account is (ADR 0084).
 fresh
 exec sqd sync --yes
 env NO_COLOR=1
@@ -20,19 +20,28 @@ stdout '"email": "dev@acme.com"'
 ! stdout 'sk-ant'
 
 exec sqd account list --status
-stdout '^NAME +AGENT +SIGNED IN WITH +PLAN +EXPIRES$'
-stdout '^acme-claude +claude +claude\.ai subscription +- +-$'
-stdout '^acme-codex +codex +ChatGPT +- +-$'
-! stdout 'dev@acme'
+stdout '^NAME +AGENT +SIGNED IN WITH +EMAIL +PLAN +EXPIRES$'
+stdout '^acme-claude +claude +claude\.ai subscription +dev@acme\.com +- +-$'
+stdout '^acme-codex +codex +ChatGPT +- +- +-$'
 exec sqd account list --status --json
 stdout '"method": "chatgpt"'
-! stdout 'dev@acme'
+stdout '"email": "dev@acme.com"'
+! stdout 'sk-ant'
 
-# Without --status nothing is asked, and the output is what it was.
+# Without --status too it says whose each account is; --json asks nobody then.
 exec sqd account list
-stdout '^NAME +AGENT +PLAN +AUTH +DIR$'
+stdout '^NAME +AGENT +PLAN +AUTH +EMAIL$'
+stdout '^acme-claude +claude +max +subscription +dev@acme\.com$'
+stdout '^acme-codex +codex +- +subscription +-$'
+! stdout 'whose a token is'
+env FAKE_LOGGED_IN=false
+exec sqd account list
+stdout '^acme-claude +claude +max +subscription +signed out$'
+env FAKE_LOGGED_IN=
 exec sqd account list --json
 ! stdout '"status"'
+! stdout 'dev@acme'
+stdout '"identity": null'
 
 # Another method than the profile's.
 env FAKE_AUTH_METHOD=api_key
@@ -40,7 +49,7 @@ exec sqd account show acme-claude
 stdout '^login +API key$'
 stderr '^warning: acme-claude is signed in with an API key, profile says subscription$'
 exec sqd account list --status
-stdout '^acme-claude +claude +API key +- +-$'
+stdout '^acme-claude +claude +API key +dev@acme\.com +- +-$'
 stderr '^warning: acme-claude is signed in with an API key, profile says subscription$'
 env FAKE_AUTH_METHOD=oauth_token
 exec sqd account show acme-claude
@@ -48,16 +57,19 @@ stdout '^login +OAuth token$'
 ! stderr .
 env FAKE_AUTH_METHOD=
 
-# Another person than the profile's: the list says so without either email.
+# Another person than the profile's: the list shows who it is, and warns.
 cp $HOME/.config/squadrn/profile/squadrn.toml before.toml
 exec sh -c 'sed "s/^\[account.acme-claude\]/&\nidentity = \"lead@acme.com\"/" before.toml > $HOME/.config/squadrn/profile/squadrn.toml'
 exec sqd sync --yes
 exec sqd account show acme-claude
 stderr '^warning: acme-claude is signed in as dev@acme\.com, profile expects lead@acme\.com$'
 exec sqd account list --status
-stderr '^warning: acme-claude is not signed in as its identity in the profile; see sqd account show acme-claude$'
-! stderr '@acme'
-! stdout '@acme'
+stdout '^acme-claude +claude +claude\.ai subscription +dev@acme\.com '
+stderr '^warning: acme-claude is signed in as dev@acme\.com, profile expects lead@acme\.com$'
+exec sqd account list
+stdout '^acme-claude .* dev@acme\.com$'
+exec sqd account list --json
+stdout '"identity": "lead@acme.com"'
 cp before.toml $HOME/.config/squadrn/profile/squadrn.toml
 exec sqd sync --yes
 

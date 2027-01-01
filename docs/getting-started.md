@@ -202,8 +202,9 @@ folder. The browser flow is the agent's; squadrn never sees your password or tok
 for each account. Accounts with `auth = "api-key"` on Claude need no sign-in, and neither do those with
 [a token that lasts a year](profile.md#a-token-that-lasts-a-year).
 
-`sqd account list --status` shows how each account is signed in, with its plan and the day the
-login ends; `sqd account show personal-claude` adds the email and the organization.
+`sqd account list` shows whose each account is, and `--status` how it is signed in, with its plan and the day the login
+ends; `sqd account show personal-claude` adds the organization. Claude Code does not say whose a token is: set `identity` on
+such an account to have it in the list.
 
 **A Codex account needs one more step.** squadrn adds a hook that stops destructive commands, such as a
 force push, and Codex skips a hook until you have reviewed it. In the workspace's folder, start `codex`,
@@ -373,35 +374,6 @@ life for six hours is `stale`: it probably closed without saying so. `sqd ps --a
 sessions that ended in the last day, and `watch -n 2 sqd ps` keeps the list on screen.
 squadrn records only the state, the folder, the account, the session's name and where to message it, never what you typed.
 
-### Sessions that work together
-
-Claude Code lets [your sessions message each other](https://code.claude.com/docs/en/cross-session-messaging.md), and
-squadrn turns it off until a workspace asks for it: a message can carry one client's work to another's session. To have one
-session hand work to others, also on other accounts of the workspace's pool, add this to the profile and run `sqd sync`:
-
-```toml
-[workspace.acme.agent]
-cross_session = true
-```
-
-Open each session with a name, in a terminal of its own; `--worktree` keeps their edits apart:
-
-```sh
-sqd run claude --account acme-claude -- --name lead
-sqd run claude --account acme-claude-2 -- --name backend --worktree backend
-```
-
-Then tell the first one "give the API to backend, and tell me when it is done". Claude finds the session with
-`sqd ps --peers`, which you can run too:
-
-```text
-NAME     ACCOUNT        FOLDER       STATE  ADDRESS
-backend  acme-claude-2  ~/work/acme  idle   uds:/run/user/1000/cc-socks/1240905.sock
-```
-
-Each session still asks for permission in its own terminal, and each message counts toward the usage of the account that
-reads it. A session open since before the sync has to be opened again.
-
 Codex sessions show too, from their first prompt, once you have [reviewed squadrn's hooks](#6-sign-in) for the
 account. Codex does not tell squadrn when it stops on a limit, so they are never `limited`.
 
@@ -422,6 +394,70 @@ account's sessions. Codex cannot resume a
 session of another account yet, so `--continue` is Claude only. As a fallback in any case,
 run `/squadrn-core:handoff` in the old session before you switch: it writes `HANDOFF.md`
 for the next session to read.
+
+## Several sessions at once
+
+Start with the simplest way, and add a session only for work that is worth one:
+
+| Work | Way |
+| --- | --- |
+| A request | One session: `claude`. It gives parts to subagents of its own. |
+| A finished change that is large, or touches sign-in, money or data | `/code-review` in that session: a reader with fresh eyes, built into Claude Code. |
+| Work that stands by itself, in other files and with its own way to tell it is done | One more session, such as `sqd start payments-api`. |
+
+More agents are not better by themselves. In [a test squadrn keeps](../scripts/ways-of-working/README.md), a lead with an
+architect, two engineers and QA cost three to four times one session and took as much longer, for the same result. Split by
+what can be worked on apart, not by job title: each handoff between an engineer and a tester loses what the first one knew.
+
+```sh
+sqd start payments-api
+```
+
+It opens Claude Code under that name, in a Git worktree of its own (`.claude/worktrees/payments-api`), and asks for
+the account when the workspace has several; Enter takes one without an open session. `sqd start` alone asks for the name
+too. Name it after the work, like a branch.
+
+- The worktree starts from the default branch of your remote, so push or commit there first what the session needs; the
+  setting [`worktree.baseRef`](https://code.claude.com/docs/en/worktrees.md#choose-the-base-branch) changes that.
+  `--no-worktree` works in the current folder.
+- The same name again opens the same worktree. Put `.claude/worktrees/` in your `.gitignore`.
+- The first time an account works in a repository, run `sqd run claude --account <name>` there once and answer whether you
+  trust it. Until then Claude Code refuses the worktree.
+
+### Giving work to a session
+
+A session knows only what you write, so write what a colleague would have to ask:
+
+```text
+Goal: POST /payments accepts a currency; GET /payments shows it.
+Files: internal/payments and its tests.
+Do not: change the database schema, touch internal/auth, add a dependency, push.
+Done when: go test ./internal/payments passes, with a test for an unknown currency.
+```
+
+What not to do is the line that saves the most: it keeps a session from being helpful in the wrong place.
+
+### Sessions that talk to each other
+
+Claude Code lets [your sessions message each other](https://code.claude.com/docs/en/cross-session-messaging.md), and
+squadrn turns it off until a workspace asks for it: a message can carry one client's work to another's session. To turn it
+on, add this to the profile and run `sqd sync`:
+
+```toml
+[workspace.acme.agent]
+cross_session = true
+```
+
+Then tell one session "ask payments-api which currencies it takes". Claude finds the session with `sqd ps --peers`, also on
+another account of the workspace's pool, and you can run it too:
+
+```text
+NAME          ACCOUNT        FOLDER                                      STATE  ADDRESS
+payments-api  acme-claude-2  ~/work/acme/.claude/worktrees/payments-api  idle   uds:/run/user/1000/cc-socks/1240905.sock
+```
+
+Each session still asks for permission in its own terminal, and each message counts toward the usage of the account that
+reads it. A session open since before the sync has to be opened again.
 
 ## Remove an account or a workspace
 
