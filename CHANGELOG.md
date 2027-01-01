@@ -34,6 +34,12 @@ breaking changes.
   of one account. Run `sqd sync` after updating, and open the sessions again (ADR 0082).
 - `sqd ps` shows the name of a session set with `--name` or `/rename`; `--json` has `name` and `address`.
 
+### Changed
+
+- `sqd account list` shows the email of each account, also with `--status`. Claude Code does not say whose a token is, so for
+  such an account it is the `identity` of the profile. `--json` has `identity`, and with `--status` also `email` and
+  `organization` (ADR 0084).
+
 ## [0.9.0] - 2026-12-31
 
 ### Added

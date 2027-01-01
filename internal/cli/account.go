@@ -51,8 +51,9 @@ func (a *app) newAccountListCmd() *cobra.Command {
 	return cmd
 }
 
-// runAccountList lists the accounts of the profile with the folder each one signs in from, or
-// with status how each one is signed in, as its agent says (ADR 0064).
+// runAccountList lists the accounts of the profile, whose each one is and the folder it signs in
+// from, or with status how each one is signed in, as its agent says (ADR 0064). Without status
+// only the agents that know an email are asked, and none for --json (ADR 0084).
 func (a *app) runAccountList(ctx context.Context, status bool) error {
 	m, err := a.machine()
 	if err != nil {
@@ -60,11 +61,16 @@ func (a *app) runAccountList(ctx context.Context, status bool) error {
 	}
 	p := a.printer()
 	names := slices.Sorted(maps.Keys(m.Profile.Accounts))
-	var signIns map[string]signIn
-	if status {
-		if signIns, err = a.signIns(ctx, m, names); err != nil {
-			return err
-		}
+	ask := names
+	if !status {
+		ask = slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+			acct := m.Profile.Accounts[name]
+			return a.json || acct.Agent != profile.AgentClaude || acct.Auth != profile.AuthSubscription
+		})
+	}
+	signIns, err := a.signIns(ctx, m, ask)
+	if err != nil {
+		return err
 	}
 	if a.json {
 		list := make([]map[string]any, 0, len(names))
@@ -72,10 +78,10 @@ func (a *app) runAccountList(ctx context.Context, status bool) error {
 			acct := m.Profile.Accounts[name]
 			entry := map[string]any{
 				"name": acct.Name, "agent": acct.Agent, "plan": nullable(acct.Plan), "auth": acct.Auth,
-				"config_dir": m.Homes().Dir(acct),
+				"identity": nullable(acct.Identity), "config_dir": m.Homes().Dir(acct),
 			}
 			if status {
-				entry["status"] = signIns[name].json(false)
+				entry["status"] = signIns[name].json()
 			}
 			list = append(list, entry)
 		}
@@ -86,22 +92,38 @@ func (a *app) runAccountList(ctx context.Context, status bool) error {
 	if status {
 		for _, name := range names {
 			acct, s := m.Profile.Accounts[name], signIns[name]
-			rows = append(rows, []string{acct.Name, string(acct.Agent), s.label(acct.Agent), orNone(s.Plan, none), orNone(s.expires(), none)})
+			rows = append(rows, []string{acct.Name, string(acct.Agent), s.label(acct.Agent), orNone(s.email(acct), none), orNone(s.Plan, none), orNone(s.expires(), none)})
 		}
-		p.Table([]string{msg.Text("field.name", nil), msg.Text("field.agent", nil), msg.Text("field.signed_in_with", nil), msg.Text("field.plan", nil), msg.Text("field.expires_upper", nil)}, rows)
+		p.Table([]string{msg.Text("field.name", nil), msg.Text("field.agent", nil), msg.Text("field.signed_in_with", nil), msg.Text("field.email_upper", nil), msg.Text("field.plan", nil), msg.Text("field.expires_upper", nil)}, rows)
 		for _, name := range names {
 			if s := signIns[name]; s.LoggedIn { // the table says signed out already
-				warnSignIn(p, m.Profile.Accounts[name], s, false)
+				warnSignIn(p, m.Profile.Accounts[name], s)
 			}
 		}
+		a.sayWhoseTokens(m)
 		return nil
 	}
 	for _, name := range names {
 		acct := m.Profile.Accounts[name]
-		rows = append(rows, []string{acct.Name, string(acct.Agent), orNone(acct.Plan, none), string(acct.Auth), dirCell(p, m, acct)})
+		email, s := orNone(signIns[name].email(acct), none), signIns[name]
+		if s.known && !s.LoggedIn {
+			email = s.label(acct.Agent)
+		}
+		rows = append(rows, []string{acct.Name, string(acct.Agent), orNone(acct.Plan, none), string(acct.Auth), email, dirCell(p, m, acct)})
 	}
-	p.Table([]string{msg.Text("field.name", nil), msg.Text("field.agent", nil), msg.Text("field.plan", nil), msg.Text("field.auth", nil), msg.Text("field.dir", nil)}, rows)
+	p.Table([]string{msg.Text("field.name", nil), msg.Text("field.agent", nil), msg.Text("field.plan", nil), msg.Text("field.auth", nil), msg.Text("field.email_upper", nil), msg.Text("field.dir", nil)}, rows)
+	a.sayWhoseTokens(m)
 	return nil
+}
+
+// sayWhoseTokens says how to name the person of a token account when the list could not.
+func (a *app) sayWhoseTokens(m workspace.Machine) {
+	for _, acct := range m.Profile.Accounts {
+		if acct.Auth == profile.AuthOAuthToken && acct.Identity == "" {
+			a.printer().Line(msg.Text("account.whose_token", nil))
+			return
+		}
+	}
 }
 
 // dirCell is the folder of acct in a table, which says when it is the user's own.
@@ -157,7 +179,7 @@ func (a *app) runAccountShow(cmd *cobra.Command, name string) error {
 		return p.JSON(a.command, map[string]any{"account": map[string]any{
 			"name": acct.Name, "agent": acct.Agent, "plan": nullable(acct.Plan), "auth": acct.Auth,
 			"secret": nullable(string(acct.Secret)), "identity": nullable(acct.Identity),
-			"config_dir": dir, "workspaces": nonNil(used), "status": signed.json(true),
+			"config_dir": dir, "workspaces": nonNil(used), "status": signed.json(),
 		}}, nil)
 	}
 	none := msg.Text("field.none", nil)
@@ -174,7 +196,7 @@ func (a *app) runAccountShow(cmd *cobra.Command, name string) error {
 		row(msg.Text("field.email", nil), signed.Email),
 		row(msg.Text("field.organization", nil), signed.Org),
 	})
-	warnSignIn(p, acct, signed, true)
+	warnSignIn(p, acct, signed)
 	return nil
 }
 

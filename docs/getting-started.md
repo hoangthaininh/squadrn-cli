@@ -202,8 +202,9 @@ folder. The browser flow is the agent's; squadrn never sees your password or tok
 for each account. Accounts with `auth = "api-key"` on Claude need no sign-in, and neither do those with
 [a token that lasts a year](profile.md#a-token-that-lasts-a-year).
 
-`sqd account list --status` shows how each account is signed in, with its plan and the day the
-login ends; `sqd account show personal-claude` adds the email and the organization.
+`sqd account list` shows whose each account is, and `--status` how it is signed in, with its plan and the day the login
+ends; `sqd account show personal-claude` adds the organization. Claude Code does not say whose a token is: set `identity` on
+such an account to have it in the list.
 
 **A Codex account needs one more step.** squadrn adds a hook that stops destructive commands, such as a
 force push, and Codex skips a hook until you have reviewed it. In the workspace's folder, start `codex`,

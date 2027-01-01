@@ -85,6 +85,7 @@ and its consequences. A record that changes an earlier decision says so.
 | 0081 | [Talk about the agents on this machine](0081-the-agents-on-this-machine.md) |
 | 0082 | [Find the sessions of other accounts](0082-find-the-sessions-of-other-accounts.md) |
 | 0083 | [Start a session with a name, and no team of roles](0083-start-a-named-session.md) |
+| 0084 | [The account list says whose each account is](0084-account-list-says-whose.md) |
 | 0057 | [A session stays `working` until its turn really ends](0057-session-state-within-a-turn.md) |
 | 0056 | [guard-bash checks everything before a syntax error, and hidden files of home](0056-guard-checks-up-to-the-error.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |

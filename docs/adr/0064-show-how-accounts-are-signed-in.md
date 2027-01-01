@@ -48,4 +48,4 @@ copy of the profile (ADR 0037) and that comes with the next sync.
 
 ## Status
 
-Accepted.
+Accepted. ADR 0084 puts the email in the list.

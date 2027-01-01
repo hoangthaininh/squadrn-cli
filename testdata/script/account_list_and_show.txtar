@@ -2,9 +2,9 @@
 fresh
 approve
 exec sqd account list
-stdout '^NAME +AGENT +PLAN +AUTH +DIR$'
-stdout '^acme-claude +claude +max +subscription +~/.local/share/squadrn/accounts/claude/acme-claude$'
-stdout '^acme-codex +codex +- +subscription +~/.local/share/squadrn/accounts/codex/acme-codex$'
+stdout '^NAME +AGENT +PLAN +AUTH +EMAIL +DIR$'
+stdout '^acme-claude +claude +max +subscription +\S+ +~/.local/share/squadrn/accounts/claude/acme-claude$'
+stdout '^acme-codex +codex +- +subscription +- +~/.local/share/squadrn/accounts/codex/acme-codex$'
 exec sqd account list --json
 stdout '"name": "acme-codex"'
 stdout '"plan": null'

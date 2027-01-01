@@ -3,7 +3,7 @@
 # sqd account list
 
 ```text
-List the accounts of the profile.
+List the accounts of the profile and whose each one is.
 
 Usage:
   sqd account list [flags]

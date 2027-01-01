@@ -98,9 +98,17 @@ func (s signIn) expires() string {
 	return s.Expires.Local().Format(time.DateOnly)
 }
 
-// json is s for --json. The email and the organization are the person's own data, so only
-// account show, which is about one account, includes them.
-func (s signIn) json(personal bool) map[string]any {
+// email is whose acct is, for a table: what its agent says, or else the profile's identity, the
+// only source for a token, since Claude Code does not say whose one is (ADR 0084).
+func (s signIn) email(acct profile.Account) string {
+	if s.Email != "" {
+		return s.Email
+	}
+	return acct.Identity
+}
+
+// json is s for --json.
+func (s signIn) json() map[string]any {
 	state := "unknown"
 	switch {
 	case s.Unchecked: // the agent takes any token without looking at it
@@ -109,19 +117,16 @@ func (s signIn) json(personal bool) map[string]any {
 	case s.known:
 		state = "signed_out"
 	}
-	out := map[string]any{"state": state, "method": nullable(s.Source), "plan": nullable(s.Plan), "expires_at": nil}
+	out := map[string]any{"state": state, "method": nullable(s.Source), "plan": nullable(s.Plan), "expires_at": nil,
+		"email": nullable(s.Email), "organization": nullable(s.Org)}
 	if !s.Expires.IsZero() {
 		out["expires_at"] = s.Expires.UTC().Format(time.RFC3339)
-	}
-	if personal {
-		out["email"], out["organization"] = nullable(s.Email), nullable(s.Org)
 	}
 	return out
 }
 
 // warnSignIn warns when acct is not signed in the way the profile says, as doctor does.
-// Without personal, a warning about the person names no email, as json does (ADR 0064).
-func warnSignIn(p *ui.Printer, acct profile.Account, s signIn, personal bool) {
+func warnSignIn(p *ui.Printer, acct profile.Account, s signIn) {
 	if !s.known {
 		return
 	}
@@ -129,12 +134,7 @@ func warnSignIn(p *ui.Printer, acct profile.Account, s signIn, personal bool) {
 		p.Warn(agent.TokenMissing(acct.Name, acct.Secret))
 		return
 	}
-	e := agent.SignInProblem(acct, s.AuthStatus)
-	switch {
-	case e == nil:
-	case e.Code == "auth.identity_mismatch" && !personal:
-		p.WarnLine(msg.Text("account.other_identity", map[string]string{"account": acct.Name}))
-	default:
+	if e := agent.SignInProblem(acct, s.AuthStatus); e != nil {
 		p.Warn(e)
 	}
 }
