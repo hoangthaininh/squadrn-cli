@@ -34,6 +34,7 @@ squadrn is for when picking the account by hand goes wrong, or costs time:
 | Which account runs | the one you type | the one of the folder you are in, also for sessions an agent or an editor starts |
 | An account hits its limit | sign in or start over with another | `sqd use --next --continue` carries the conversation on |
 | Open sessions and limits | per account | `sqd ps` and `sqd usage`, all accounts |
+| A second piece of work at the same time | name, folder and account by hand | `sqd start payments-api`, in a worktree of its own |
 | The same setup on another machine | copy it | one Git repository, each change shown before it applies |
 | Claude Code and Codex | separate | one profile, one set of commands |
 

@@ -42,7 +42,7 @@ name set with `--name` or `/rename` as `session_title`, on `SessionStart` and `U
 - **`--json` gets `address`,** null for every session that `--peers` would not list in its own workspace.
 - **Without `cross_session` in the workspace** `--peers` prints one line that says so and names the key, and exits 0.
   Outside every workspace it is `workspace.not_found`. With no session to list it says so, and `Next:` is how to open one,
-  with the workspace's first account: `sqd run claude --account acme-1 -- --name <name>`.
+  `sqd start <name>` (ADR 0083).
 - `--peers` and `--all` together are a usage error: an ended session has no address.
 
 ### Claude knows about it

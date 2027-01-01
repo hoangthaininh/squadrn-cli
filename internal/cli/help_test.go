@@ -64,7 +64,7 @@ func TestDocsURL_FollowsRelease(t *testing.T) {
 func TestFlags_Contract(t *testing.T) {
 	// Commands without --json, each for a reason: a script for the shell, or the agent's
 	// own terminal session, which squadrn does not read.
-	noJSON := map[string]bool{"completion": true, "run": true, "account login": true, "account logout": true, "help": true}
+	noJSON := map[string]bool{"completion": true, "run": true, "start": true, "account login": true, "account logout": true, "help": true}
 	checks := map[string]bool{"doctor": true, "secret check": true}
 	root := (&app{getenv: func(string) string { return "" }}).newRootCmd()
 	root.InitDefaultHelpCmd()

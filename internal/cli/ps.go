@@ -161,8 +161,8 @@ func (a *app) runPeers(now time.Time) error {
 		return nil
 	case len(rows) == 0:
 		p.Line(msg.Text("ps.peers_none", map[string]string{"workspace": ws.Name}))
-		if account := ws.Default(profile.AgentClaude); account != "" {
-			p.Next("sqd run claude --account " + account + " -- --name <name>")
+		if ws.Default(profile.AgentClaude) != "" {
+			p.Next("sqd start <name>")
 		}
 		return nil
 	}

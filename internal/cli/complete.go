@@ -227,6 +227,7 @@ func (a *app) wireCompletion(root *cobra.Command) {
 		"workspace remove": positional(0, a.workspaces),
 		"which":            positional(0, agentChoices),
 		"run":              runArgs,
+		"start":            freeText,
 	}
 	flags := map[string]map[string]cobra.CompletionFunc{
 		"":              {"color": choices(colorChoices...)},
@@ -238,6 +239,7 @@ func (a *app) wireCompletion(root *cobra.Command) {
 		"env":           {"format": choices(formatChoices...)},
 		"init":          {"profile": filePath},
 		"run":           {"account": a.runAccounts},
+		"start":         {"account": a.accounts(ofAgent(profile.AgentClaude))},
 		"use":           {"agent": agentChoices},
 	}
 	for _, ag := range profile.Agents() {

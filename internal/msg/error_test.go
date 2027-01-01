@@ -86,6 +86,8 @@ var specCodes = map[string]int{
 	"workspace.selection_stale":  3,
 	"session.no_transcript":      1,
 	"session.resume_unsupported": 1,
+	// ADR 0083
+	"session.name_open": 1,
 	// ADR 0045
 	"auth.plan_mismatch": 3,
 	// ADR 0078

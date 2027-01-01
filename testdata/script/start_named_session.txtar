@@ -1,0 +1,50 @@
+# sqd start opens Claude Code as a named session of the workspace, in a worktree of the same name
+# when the folder is in a repository (ADR 0083).
+machine
+env NO_COLOR=1
+cd $HOME/work/acme/api
+
+exec sqd start payments-api
+stdout 'real claude args: --settings .*/workspaces/acme/settings\.json .*--name payments-api$'
+stdout '^CLAUDE_CONFIG_DIR=.*/accounts/claude/acme-claude$'
+stdout '^SQUADRN_WORKSPACE=acme$'
+stdout -count=1 '^Other sessions cannot message this one: acme has no cross_session = true\.$'
+
+# In a repository, also below its root; the line about messages comes once.
+exec git init -q $HOME/work/acme
+exec sqd start fix-login
+stdout '--name fix-login --worktree fix-login$'
+! stdout 'Other sessions'
+exec sqd start fix-login --no-worktree
+stdout '--name fix-login$'
+
+# What it refuses, before it starts anything.
+! exec sqd start
+stderr '^error: missing session name$'
+stderr '^  Say what the session works on, such as payments-api\.$'
+! exec sqd start 'Payments API'
+stderr '^error: invalid name "Payments API"'
+! exec sqd start one two
+stderr '^error: unexpected argument "two"$'
+! exec sqd start fix-login --account home-claude
+stderr '^error: account "home-claude" is not in the claude pool of workspace "acme"$'
+! exec sqd start fix-login --account acme-codex
+stderr '^error: account "acme-codex" is not in the claude pool of workspace "acme"$'
+cd $HOME/elsewhere
+! exec sqd start fix-login
+stderr '^error: no workspace contains '
+! stdout 'real claude'
+
+# A session of that name is open already.
+cd $HOME/work/acme/api
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude
+stdin $WORK/open.json
+exec squadrn internal hook track-session
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=
+! exec sqd start fix-login
+stderr '^error: a session named "fix-login" is open already$'
+stderr '^  It runs on acme-claude in /w/acme; other sessions find a session by its name\.$'
+stderr '^  Run: sqd ps$'
+
+-- open.json --
+{"hook_event_name":"SessionStart","source":"startup","session_title":"fix-login","session_id":"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","cwd":"/w/acme"}
