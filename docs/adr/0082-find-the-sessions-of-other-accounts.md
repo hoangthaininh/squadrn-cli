@@ -49,8 +49,10 @@ name set with `--name` or `/rename` as `session_title`, on `SessionStart` and `U
 
 In a workspace with `cross_session`, and only there, sync adds two things to the workspace's settings file:
 
-- **A `SessionStart` hook, `note-peers`, that tells Claude:** `ListAgents` shows only sessions of this account; for the
-  others of this workspace run `sqd ps --peers`, and use ADDRESS as `to` in `SendMessage`. It reads nothing.
+- **A `SessionStart` hook, `note-peers`, that tells Claude** that its other sessions may run on another account, where
+  `ListAgents` and names do not find them; to run `sqd ps --peers` always, even when `ListAgents` says that none is
+  running; and to pass ADDRESS as `to` in `SendMessage`. It reads nothing. The "even when" matters: `ListAgents` states
+  that no other session is running, and with a note that only named the command Claude believed that and stopped.
 - **The allow rule `Bash(sqd ps --peers)`,** so that the lookup asks nothing.
 
 "Give the API to backend" then works whichever account backend is on, with nothing to copy.

@@ -230,8 +230,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `ps.none` | `No open sessions. A session shows here once it runs on a squadrn account.` | `sqd ps` khi không có phiên nào để liệt kê (ADR-0047) |
 | `ps.peers_none` | `No other session of {workspace} can be messaged now.` | `sqd ps --peers` khi không có phiên nào; theo sau là `Next: sqd run claude --account <account mặc định> -- --name <name>` (ADR-0082) |
 | `ps.peers_off` | `Sessions of {workspace} cannot message each other; set cross_session = true in the profile.` | `sqd ps --peers` ở workspace không bật `cross_session` (ADR-0082) |
-| `hook.peers.scope` | `ListAgents shows only sessions of this account.` | Dòng đầu hook `note-peers` in cho Claude (ADR-0082) |
-| `hook.peers.how` | `For this workspace on other accounts run sqd ps --peers; ADDRESS is "to" in SendMessage.` | Dòng thứ hai của `note-peers` |
+| `hook.peers.scope` | `Your other sessions may run on another account, where ListAgents and names do not find them.` | Dòng đầu hook `note-peers` in cho Claude (ADR-0082) |
+| `hook.peers.how` | `To find a session always run sqd ps --peers too, even when ListAgents says none is running.` | Dòng thứ hai của `note-peers`; thiếu vế sau thì Claude tin `ListAgents` và dừng |
+| `hook.peers.address` | `Pass its ADDRESS as "to" in SendMessage.` | Dòng thứ ba của `note-peers` |
 | `ps.limited_switch` | `limited, run: sqd use {account} --continue` | Cột `STATE` của phiên `limited` trong `sqd ps` khi pool còn account khác (ADR-0047) |
 | `config.problem.percent` | `must be a whole number from 1 to 100` | Lý do của `config.invalid` cho `usage_warn` sai |
 | `config.problem.by_hand` | `is written in a form squadrn does not change; edit it by hand` | Lý do của `config.invalid` khi `[adopt]` viết ở dạng TOML mà `account adopt` không sửa (ADR-0079) |

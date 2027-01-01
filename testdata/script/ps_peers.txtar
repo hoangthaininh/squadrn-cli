@@ -16,7 +16,7 @@ grep 'internal hook note-peers"' $HOME/.local/share/squadrn/workspaces/acme/sett
 ! grep 'note-peers|--peers' $HOME/.local/share/squadrn/workspaces/quiet/settings.json
 stdin $WORK/start-a.json
 exec squadrn internal hook note-peers
-stdout '^ListAgents shows only sessions of this account\.$'
+stdout 'even when ListAgents says none is running\.$'
 stdout 'sqd ps --peers'
 
 cd $HOME/work/acme/api
