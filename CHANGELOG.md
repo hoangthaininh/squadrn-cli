@@ -23,6 +23,8 @@ breaking changes.
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-01
+
 ### Added
 
 - `sqd start <name>` opens a Claude Code session under a name that says what it works on, in a Git worktree of its own. It
@@ -399,7 +401,8 @@ First pre-release.
 - Secret references for API keys (pass, Keychain, 1Password, environment), never stored.
 - `self uninstall`, `install.sh`, signed releases with checksums and an SBOM.
 
-[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.7.0...v0.7.1
