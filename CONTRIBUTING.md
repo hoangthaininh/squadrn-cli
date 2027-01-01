@@ -49,6 +49,7 @@ make check
 | `make docscheck` | Compares the Claude Code and Codex docs sections squadrn depends on with the live docs. Needs the network. |
 | `make install-local` | Installs your build and an `sqd` link next to it. |
 | `make eval` | The core plugin's eval suite. It runs real model sessions and is billed. |
+| `python3 scripts/ways-of-working/run.py` | Compares one session with several agents on one task. It runs real model sessions; see its README. |
 | `make verify` | Checks squadrn's assumptions about the installed agents on a real machine, into `verification-<os>-<arch>-<date>.md` (ignored by git); copy what changed into `docs/verification.md` by hand. |
 
 Tests never touch your real home folder, accounts or the network: testscript scenarios run in
