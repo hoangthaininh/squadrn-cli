@@ -23,6 +23,8 @@ breaking changes.
 
 ## [Unreleased]
 
+## [0.11.0] - 2027-01-02
+
 ### Added
 
 - `sqd account token` asks whose the token is and keeps the answer as the `identity` of the account, for `sqd account list`.
@@ -463,7 +465,8 @@ First pre-release.
 - Secret references for API keys (pass, Keychain, 1Password, environment), never stored.
 - `self uninstall`, `install.sh`, signed releases with checksums and an SBOM.
 
-[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/hoangthaininh/squadrn-cli/compare/v0.7.1...v0.8.0
