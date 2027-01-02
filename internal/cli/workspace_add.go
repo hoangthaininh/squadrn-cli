@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -285,7 +286,12 @@ func workspaceTable(name, dir string, accounts map[profile.Agent]string, safety 
 		table += "\n[workspace." + name + ".agent]\n"
 	}
 	table += "toolchains = [" + strings.Join(quoted, ", ") + "]\n"
+	// A check runs what Claude wrote, so none is suggested where it would run outside a sandbox (ADR 0090).
+	suggest := profile.Workspace{Gate: profile.Gate{Sandbox: true}, Agent: profile.AgentConfig{Safety: safety}}.GateBoxed(runtime.GOOS)
 	for _, t := range toolchains {
+		if !suggest {
+			break
+		}
 		if tc, ok := compat.ToolchainNamed(t); ok && tc.Gate != "" {
 			return table + "\n# [workspace." + name + ".gate]\n# command = " + tomlString(tc.Gate) + "\n"
 		}

@@ -2,19 +2,25 @@ package hook
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/config"
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/session"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -32,45 +38,65 @@ const (
 	gateTail   = 8 << 10         // the end of the output shown to Claude; hook.gate.truncated says 8 KiB
 )
 
-// gate is the command the gate runs; argv is nil when there is none.
+// maxGateTries is how often Claude is sent back for one prompt. Claude Code's own cap of eight starts
+// again with every tool call, so it ends no loop in which Claude keeps trying (ADR 0090).
+const maxGateTries = 3
+
+// gateOS is runtime.GOOS; tests replace it.
+var gateOS = runtime.GOOS
+
+// gate is the command the gate runs, "" when there is none.
 type gate struct {
-	argv    []string
-	label   string // the command as shown to Claude
+	command string
 	dir     string
 	timeout time.Duration
+	box     *box // nil runs the command with the user's full access
 }
 
+// gateTypecheck runs the gate at every stop. Claude goes back to work while it fails, up to
+// maxGateTries times, and not for the same failure twice; then Claude may stop and the user is told.
 func gateTypecheck(ctx context.Context, in Input, getenv func(string) string) Result {
-	if in.StopHookActive || in.Cwd == "" {
-		return Result{Exit: ExitAllow} // Claude already went back to work once for the gate
+	if in.Cwd == "" || slices.ContainsFunc(in.BackgroundTasks, func(t BackgroundTask) bool { return t.Type == "subagent" || t.Type == "workflow" }) {
+		return Result{Exit: ExitAllow} // not done yet: Claude Code goes on when those end, and stops again
 	}
-	g, event := findGate(in.Cwd, getenv)
-	if g.argv == nil {
+	g, event := findGate(in, getenv)
+	if g.command == "" {
 		return Result{Exit: ExitAllow, event: event}
 	}
-	label := msg.Escape(g.label)
-	if _, err := exec.LookPath(g.argv[0]); err != nil {
-		return Result{Exit: ExitAllow, event: msg.Text("hook.log.gate_missing", map[string]string{"command": label})}
-	}
-	ctx, cancel := context.WithTimeout(ctx, g.timeout)
-	defer cancel()
-	code, signal, out, err := runGroup(ctx, g)
-	switch {
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return Result{Exit: ExitAllow, event: msg.Text("hook.log.gate_timeout", map[string]string{"command": label, "timeout": g.timeout.String()})}
-	case err != nil || code == 126 || code == 127: // the shell could not start the command
-		return Result{Exit: ExitAllow, event: msg.Text("hook.log.gate_missing", map[string]string{"command": label})}
-	case code == 0 && signal == "":
+	label := msg.Escape(g.command)
+	before := gateBefore(in, getenv)
+	o := g.run(ctx, getenv)
+	switch o.end {
+	case gatePassed:
+		saveGate(in, getenv, session.Gate{Result: session.GatePassed})
 		return Result{Exit: ExitAllow}
+	case gateLate:
+		saveGate(in, getenv, session.Gate{Result: session.GateNotRun})
+		return tell(msg.Text("hook.gate.late", map[string]string{"command": label, "timeout": g.timeout.String()}))
+	case gateNotStarted:
+		saveGate(in, getenv, session.Gate{Result: session.GateNotRun})
+		return tell(msg.Text("hook.gate.not_started", map[string]string{"command": label}))
+	case gateNoBox:
+		saveGate(in, getenv, session.Gate{Result: session.GateNotRun})
+		return tell(msg.Text("hook.gate.no_box", map[string]string{"command": label}))
 	}
-	reason := msg.Text("hook.gate.failed", map[string]string{"command": label, "code": strconv.Itoa(code), "dir": msg.Escape(g.dir)})
-	if signal != "" { // killed by something else than the deadline, such as the OOM killer
-		reason = msg.Text("hook.gate.signaled", map[string]string{"command": label, "signal": signal, "dir": msg.Escape(g.dir)})
+	failure := o.fingerprint()
+	if before.Tries >= maxGateTries || before.Tries > 0 && before.Failure == failure {
+		saveGate(in, getenv, session.Gate{Result: session.GateFailed})
+		if before.Tries == 1 {
+			return tell(msg.Text("hook.gate.still_once", map[string]string{"command": label}))
+		}
+		return tell(msg.Text("hook.gate.still", map[string]string{"command": label, "count": strconv.Itoa(before.Tries)}))
 	}
-	if out.total > gateTail {
+	saveGate(in, getenv, session.Gate{Tries: before.Tries + 1, Failure: failure})
+	reason := msg.Text("hook.gate.failed", map[string]string{"command": label, "code": strconv.Itoa(o.code), "dir": msg.Escape(g.dir)})
+	if o.signal != "" { // killed by something else than the deadline, such as the OOM killer
+		reason = msg.Text("hook.gate.signaled", map[string]string{"command": label, "signal": o.signal, "dir": msg.Escape(g.dir)})
+	}
+	if o.out.total > gateTail {
 		reason += " " + msg.Text("hook.gate.truncated", nil)
 	}
-	if text := out.text(); text != "" {
+	if text := o.out.text(); text != "" {
 		reason += "\n\n" + text
 	}
 	decision, _ := json.Marshal(struct {
@@ -80,11 +106,56 @@ func gateTypecheck(ctx context.Context, in Input, getenv func(string) string) Re
 	return Result{Exit: ExitAllow, Stdout: string(decision) + "\n"}
 }
 
-// findGate picks the gate for dir: the gate.command of the session's workspace, run in dir,
-// and nothing else. The hook runs outside Claude Code's sandbox, so it never runs a command
-// the repository chooses, such as a package.json script the model can edit (ADR 0029). It
-// returns a line to log when it skips the gate.
-func findGate(dir string, getenv func(string) string) (gate, string) {
+// tell lets Claude stop and shows text to the user (Claude Code docs, Hooks, "JSON output").
+func tell(text string) Result {
+	out, _ := json.Marshal(struct {
+		SystemMessage string `json:"systemMessage"`
+	}{text})
+	return Result{Exit: ExitAllow, Stdout: string(out) + "\n"}
+}
+
+// gateBefore is what the gate knows of this turn from the stops before. Without stop_hook_active this
+// is the first. Without a record nobody counts, so a turn that was sent back once may end.
+func gateBefore(in Input, getenv func(string) string) session.Gate {
+	if !in.StopHookActive {
+		return session.Gate{}
+	}
+	if store, ok := sessionStore(getenv); ok {
+		if s, stored, err := store.Load(in.SessionID); err == nil && stored {
+			return s.Gate
+		}
+	}
+	return session.Gate{Tries: maxGateTries}
+}
+
+// saveGate keeps g in the session's record, for the next stop and sqd ps.
+func saveGate(in Input, getenv func(string) string, g session.Gate) {
+	store, ok := sessionStore(getenv)
+	if !ok {
+		return
+	}
+	_ = store.Update(in.SessionID, func(s session.Session, stored bool) (session.Session, bool) {
+		if !stored || s.Gate == g {
+			return s, false
+		}
+		s.Gate = g
+		return s, true
+	})
+}
+
+func sessionStore(getenv func(string) string) (session.Store, bool) {
+	_, dirs, err := xdg.Session(getenv)
+	if err != nil {
+		return session.Store{}, false
+	}
+	return session.NewStore(dirs.State), true
+}
+
+// findGate picks the gate for the session: the gate.command of its workspace, run in its folder,
+// and nothing else: the repository never chooses the command (ADR 0029). It returns a line to log when
+// it skips the gate.
+func findGate(in Input, getenv func(string) string) (gate, string) {
+	dir := in.Cwd
 	g := gate{timeout: defaultGateTimeout}
 	home, dirs, err := xdg.Session(getenv)
 	if err != nil {
@@ -102,7 +173,13 @@ func findGate(dir string, getenv func(string) string) (gate, string) {
 				g.timeout = ws.Gate.Timeout
 			}
 			if ws.Gate.Command != "" {
-				g.argv, g.label, g.dir = []string{"/bin/sh", "-c", ws.Gate.Command}, ws.Gate.Command, dir
+				g.command, g.dir = ws.Gate.Command, dir
+				if gateBoxed(in, getenv) {
+					g.box = &box{
+						home: canonical(home), accounts: filepath.Join(dirs.Data, "accounts"),
+						cache: filepath.Join(dirs.State, "gate-cache", ws.Name),
+					}
+				}
 			}
 		}
 	case errors.As(err, &missing) && (missing.Code == "profile.not_found" || missing.Code == "profile.no_snapshot"):
@@ -115,6 +192,16 @@ func findGate(dir string, getenv func(string) string) (gate, string) {
 	return g, ""
 }
 
+// gateBoxed reports whether the gate runs in a box. What lifts the box counts only from the workspace
+// the session is surely in: a repository can set SQUADRN_WORKSPACE.
+func gateBoxed(in Input, getenv func(string) string) bool {
+	ws, ok := approvedWorkspace(in, getenv)
+	if !ok {
+		return gateOS == "linux"
+	}
+	return ws.GateBoxed(gateOS)
+}
+
 // sessionWorkspace is the session's workspace: SQUADRN_WORKSPACE, set by the shim, else the
 // workspace that owns dir.
 func sessionWorkspace(m workspace.Machine, dir string, getenv func(string) string) (profile.Workspace, bool) {
@@ -125,15 +212,53 @@ func sessionWorkspace(m workspace.Machine, dir string, getenv func(string) strin
 	return m.Resolve(dir)
 }
 
-// runGroup runs the gate in its own process group with an empty stdin, keeping the end of
-// its output. When ctx ends, the group gets SIGTERM, then SIGKILL after gateGrace, so a tsc
-// that pnpm started does not outlive the gate (spec "Tiến trình con và tín hiệu").
-// A command killed by a signal returns that signal's name.
-func runGroup(ctx context.Context, g gate) (int, string, *tailBuffer, error) {
-	out := &tailBuffer{}
-	cmd := exec.CommandContext(ctx, g.argv[0], g.argv[1:]...) //nolint:gosec // the gate command of the user's profile
+// How a run of the gate ended.
+const (
+	gatePassed = iota
+	gateFailed
+	gateLate       // it took longer than its timeout
+	gateNotStarted // the shell could not start the command
+	gateNoBox      // the box could not be made
+)
+
+type gateOutcome struct {
+	end    int
+	code   int
+	signal string // the name of the signal that killed the command
+	out    *tailBuffer
+}
+
+// fingerprint tells two failures apart but for their numbers: durations, line numbers and the names of
+// temporary folders change between runs of the same failure.
+func (o gateOutcome) fingerprint() string {
+	text := strings.Map(func(r rune) rune {
+		if unicode.IsDigit(r) {
+			return -1
+		}
+		return r
+	}, string(o.out.buf))
+	sum := sha256.Sum256([]byte(strconv.Itoa(o.code) + o.signal + "\x00" + text))
+	return hex.EncodeToString(sum[:8])
+}
+
+// run runs the gate in its own process group with an empty stdin, keeping the end of its output.
+// When the timeout ends, the group gets SIGTERM, then SIGKILL after gateGrace, so a tsc that pnpm
+// started does not outlive the gate (spec "Tiến trình con và tín hiệu").
+func (g gate) run(ctx context.Context, getenv func(string) string) gateOutcome {
+	ctx, cancel := context.WithTimeout(ctx, g.timeout)
+	defer cancel()
+	argv := []string{"/bin/sh", "-c", g.command}
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // the gate command of the user's profile
+	done := func() bool { return true }
+	if g.box != nil {
+		var err error
+		if cmd, done, err = g.box.command(ctx, argv, g.dir, getenv); err != nil {
+			return gateOutcome{end: gateNoBox}
+		}
+	}
+	o := gateOutcome{out: &tailBuffer{}}
 	cmd.Dir = g.dir
-	cmd.Stdout, cmd.Stderr = out, out
+	cmd.Stdout, cmd.Stderr = o.out, o.out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
 	cmd.WaitDelay = gateGrace
@@ -141,17 +266,27 @@ func runGroup(ctx context.Context, g gate) (int, string, *tailBuffer, error) {
 	if cmd.Process != nil {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // whatever of the group is left
 	}
+	started := done()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
+		err = nil
 		if status, ok := exit.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-			return 0, status.Signal().String(), out, nil
+			o.signal, started = status.Signal().String(), true
+		} else {
+			o.code = exit.ExitCode()
 		}
-		return exit.ExitCode(), "", out, nil
 	}
-	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
-		return 0, "", out, err
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		o.end = gateLate
+	case !started:
+		o.end = gateNoBox
+	case err != nil && !errors.Is(err, exec.ErrWaitDelay), o.code == 126, o.code == 127:
+		o.end = gateNotStarted
+	case o.code != 0 || o.signal != "":
+		o.end = gateFailed
 	}
-	return 0, "", out, nil
+	return o
 }
 
 // tailBuffer keeps the last gateTail bytes written to it and counts them all, so a command

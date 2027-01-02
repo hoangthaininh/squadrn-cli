@@ -878,11 +878,27 @@ warning: gate command pnpm of workspace "acme" is not on PATH
 
 Exit code 3 (from `sqd doctor`). The first word of `gate.command` in the workspace's
 `[workspace.<name>.gate]` table is not a program on the `PATH` of this shell, so the gate
-cannot run and Claude finishes without it. A command that starts with a shell builtin, a
+cannot run: Claude finishes, and a line in the session says that the work is not checked. A command that starts with a shell builtin, a
 variable or a relative path is not checked.
 
 **Fix:** install the program, or change `gate.command` in `squadrn.toml` to one this machine
 has.
+
+**Check:** `sqd doctor`
+
+### `workspace.gate_no_sandbox`
+
+```text
+warning: the gate of workspace "acme" cannot run without bwrap
+  On Linux the gate runs in a sandbox, since Claude can write what it runs. Without one it does not run, and Claude's work is not checked.
+  Install bubblewrap, or set sandbox = false in the workspace's gate table in squadrn.toml.
+```
+
+Exit code 3 (from `sqd doctor`). The workspace has a [gate](profile.md#workspacenamegate), and its sandbox needs `bwrap`, which is not on
+the `PATH`. A session says so too when Claude stops: `has no sandbox to run in`. That line can also come from a system that does not
+let `bwrap` start; see [`dependency.sandbox_blocked`](#dependencysandbox_blocked).
+
+**Fix:** install the package `bubblewrap`, or set `sandbox = false` for a check you let run with your full access.
 
 **Check:** `sqd doctor`
 

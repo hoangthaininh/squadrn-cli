@@ -101,7 +101,7 @@ Nhiều người cài Claude Code hay Codex qua trình quản lý phiên bản n
 - `guard-workspace` nhận event không có `cwd` thì kiểm thư mục hook đang chạy, là thư mục của phiên; không biết được thư mục nào thì chặn (ADR-0036);
 - lệnh dài quá 64 KiB bị chặn với lý do không kiểm được, vì chi phí phân tích phải có giới hạn và lệnh hợp lệ hiếm khi dài như vậy;
 - mỗi hook có thời hạn cứng qua `context`, độc lập với timeout của Claude Code: 3 giây cho `guard-bash`, 5 giây cho `guard-workspace`, `notify-limit`, `track-session` và `note-peers`, thời hạn của lệnh gate cho `gate-typecheck`; `guard-bash` hết hạn thì chặn với lý do không kiểm được, như lệnh quá dài;
-- điều hook cho qua nhưng đáng ghi lại (phần lệnh không phân tích được, gate hết hạn hay không chạy được) in ra stderr thành dòng `info:` khi `SQUADRN_LOG_LEVEL` là `info` hoặc `debug`; hook không ghi file nào (ADR-0022).
+- điều hook cho qua nhưng đáng ghi lại (phần lệnh không phân tích được) in ra stderr thành dòng `info:` khi `SQUADRN_LOG_LEVEL` là `info` hoặc `debug`; hook không ghi file nào (ADR-0022).
 
 Giá trị đến từ người dùng, hồ sơ kéo về từ remote hay hệ thống file (tên account, đường dẫn, tham chiếu bí mật, đối số dòng lệnh) không bao giờ được in thô ra terminal: `msg` thay ký tự điều khiển C0 và C1, DEL, UTF-8 hỏng và ký tự đổi chiều văn bản (U+202A đến U+202E, U+2066 đến U+2069) bằng dạng thoát nhìn thấy được (`\n`, `\x1b`, `\u202e`), để một giá trị không thể xóa màn hình, đổi tiêu đề cửa sổ hay giả thêm một dòng `error:` (ADR-0011).
 

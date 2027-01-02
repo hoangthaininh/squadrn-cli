@@ -57,8 +57,17 @@ func newMachine(t *testing.T, profile string) machine {
 		t.Fatal(err)
 	}
 	m := machine{home: home, env: map[string]string{"HOME": home, "SQUADRN_HOME": root}}
+	onSystem(t, "other") // a gate runs as it is, whatever this machine has
 	m.approve(t, profile)
 	return m
+}
+
+// onSystem makes the gate behave as on the system goos.
+func onSystem(t *testing.T, goos string) {
+	t.Helper()
+	old := gateOS
+	gateOS = goos
+	t.Cleanup(func() { gateOS = old })
 }
 
 // approve writes body as the approved snapshot hooks read, as sync does (ADR 0037).

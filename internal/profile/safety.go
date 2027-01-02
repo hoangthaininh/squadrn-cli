@@ -32,6 +32,12 @@ func (s Safety) orFull() Safety {
 // SafetyLevel is the level of the workspace, full when its safety key is not set.
 func (w Workspace) SafetyLevel() Safety { return w.Agent.Safety.orFull() }
 
+// GateBoxed reports whether the workspace's gate runs in a sandbox on the system goos: on Linux, where
+// Claude Code's own sandbox is on and the gate does not turn its own off (ADR 0090).
+func (w Workspace) GateBoxed(goos string) bool {
+	return goos == "linux" && w.Gate.Sandbox && w.SafetyLevel() == SafetyFull
+}
+
 // AccountSafety is the lowest level among the workspaces that have the Claude account name in
 // their pool, full when none has. The account's own settings hold the rules of that level only:
 // Claude Code adds up the deny rules of every file, so one that is there applies everywhere.

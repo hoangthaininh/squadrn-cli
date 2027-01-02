@@ -57,7 +57,7 @@ func TestGuardBash_ApprovalsAreForAPerson(t *testing.T) {
 		return what
 	}
 	approved := string(snap.Data)
-	gate := approved + "[workspace.globex.gate]\ncommand = \"touch x\"\n"
+	gate := approved + "[workspace.globex.gate]\ncommand = \"touch x\"\nsandbox = false\n"
 	const gateQuestion = `globex runs "touch x" when an agent stops, outside the sandbox. Look at it with sqd sync --dry-run.`
 
 	write(file, approved)

@@ -24,7 +24,11 @@ func (a *app) sayGrants(old, next *profile.Profile) []map[string]any {
 	}
 	for _, g := range grants {
 		p.Line(fmt.Sprintf("  %-*s  %s", width, g.Workspace, g.Text()))
-		out = append(out, map[string]any{"workspace": g.Workspace, "kind": g.Kind, "value": g.Value, "was": nullable(g.Was)})
+		entry := map[string]any{"workspace": g.Workspace, "kind": g.Kind, "value": g.Value, "was": nullable(g.Was)}
+		if g.Kind == "gate" {
+			entry["sandboxed"] = g.Boxed
+		}
+		out = append(out, entry)
 	}
 	return out
 }

@@ -200,9 +200,17 @@ jobs:
       # The restored cache holds test results too; -count=1 runs every test again, since a
       # test result is reused when the files the test opened are unchanged, and the files its
       # child processes read (testscript) are not among them.
+      # The gate runs in bwrap (ADR-0090), which Ubuntu 24.04 lets make its namespaces only with this
+      # setting off. REQUIRE_BWRAP fails its tests where they would be skipped.
+      - name: Let bwrap run
+        run: |
+          command -v bwrap >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q bubblewrap; }
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: make cover
         env:
           GOFLAGS: -count=1
+          REQUIRE_BWRAP: "1"
         run: make cover
 
       # The package times decide how long this job takes, so the slowest are listed in the job

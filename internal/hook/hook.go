@@ -37,9 +37,16 @@ type Input struct {
 	TranscriptPath string         `json:"transcript_path"`
 	// NotificationType is the type of a Notification event, such as permission_prompt.
 	NotificationType string `json:"notification_type"`
-	Source           string `json:"source"`        // how the session started, for SessionStart
-	AgentID          string `json:"agent_id"`      // the subagent the event fired in, if any
-	SessionTitle     string `json:"session_title"` // the name set with --name or /rename, on SessionStart and UserPromptSubmit
+	Source           string `json:"source"` // how the session started, for SessionStart
+	// BackgroundTasks still run when the turn ends, for Stop.
+	BackgroundTasks []BackgroundTask `json:"background_tasks"`
+	AgentID         string           `json:"agent_id"`      // the subagent the event fired in, if any
+	SessionTitle    string           `json:"session_title"` // the name set with --name or /rename, on SessionStart and UserPromptSubmit
+}
+
+// BackgroundTask is something Claude started that runs on by itself.
+type BackgroundTask struct {
+	Type string `json:"type"` // such as shell, subagent or workflow
 }
 
 // Result is what a hook prints and the code it ends with.
@@ -198,7 +205,7 @@ func decode(data []byte) (Input, bool) {
 		"hook_event_name": &in.HookEventName, "tool_name": &in.ToolName, "tool_input": &in.ToolInput,
 		"cwd": &in.Cwd, "stop_hook_active": &in.StopHookActive, "error": &in.Error,
 		"session_id": &in.SessionID, "transcript_path": &in.TranscriptPath, "notification_type": &in.NotificationType,
-		"source": &in.Source, "agent_id": &in.AgentID, "session_title": &in.SessionTitle,
+		"source": &in.Source, "agent_id": &in.AgentID, "background_tasks": &in.BackgroundTasks, "session_title": &in.SessionTitle,
 	} {
 		if raw, ok := fields[key]; ok {
 			_ = json.Unmarshal(raw, dst) // a mismatched field stays at its zero value

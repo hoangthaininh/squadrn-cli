@@ -407,6 +407,10 @@
               "command": {
                 "type": "string"
               },
+              "sandbox": {
+                "description": "false runs the command outside a sandbox, for a check that needs the network or Docker. Default: true, on Linux.",
+                "type": "boolean"
+              },
               "timeout": {
                 "description": "A Go duration such as \"90s\", above 0 and at most 180s.",
                 "type": "string"

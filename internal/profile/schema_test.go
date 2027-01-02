@@ -100,6 +100,7 @@ var fieldRules = map[string]map[string]any{
 		"manual takes the default, least-used the account with the most room by the status line readings."},
 	// Go's duration syntax ("1m30s", ".5m") is wider than a pattern can say well.
 	"Gate.Timeout":           {"description": `A Go duration such as "90s", above 0 and at most 180s.`},
+	"Gate.Sandbox":           {"description": "false runs the command outside a sandbox, for a check that needs the network or Docker. Default: true, on Linux."},
 	"AgentConfig.Toolchains": {"items": map[string]any{"enum": compat.ToolchainNames()}},
 	"AgentConfig.Tier":       {"enum": tiers},
 	"AgentConfig.Effort":     {"enum": efforts},

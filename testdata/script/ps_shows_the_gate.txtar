@@ -1,0 +1,47 @@
+# sqd ps shows whether the work Claude stopped with passed the gate (ADR 0090). The gate has no
+# sandbox here, so that this runs on any machine.
+fresh
+exec sh -c 'printf "[workspace.acme.gate]\ncommand = \"cat out; test ! -s out\"\nsandbox = false\n" >> $HOME/.config/squadrn/profile/squadrn.toml'
+exec sqd sync --yes
+env SQUADRN_WORKSPACE=acme NO_COLOR=1
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude CLAUDE_PROJECT_DIR=$HOME/work/acme
+exec sh -c 'for e in SessionStart UserPromptSubmit Stop; do printf "{\"hook_event_name\":\"$e\",\"session_id\":\"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9\",\"cwd\":\"$HOME/work/acme\"}" > $e.json; done; sed "s/}$/,\"stop_hook_active\":true}/" Stop.json > again.json'
+
+stdin SessionStart.json
+exec squadrn internal hook track-session
+stdin UserPromptSubmit.json
+exec squadrn internal hook track-session
+exec sqd ps
+! stdout 'GATE'
+exec sqd ps --json
+stdout '"gate": null'
+
+# Claude stops, goes back once for the gate, and stops with the same failure.
+exec sh -c 'echo bad > $HOME/work/acme/out'
+stdin Stop.json
+exec squadrn internal hook gate-typecheck
+stdout '"decision":"block"'
+stdin again.json
+exec squadrn internal hook gate-typecheck
+stdout 'still fails after Claude went back once\. This work is not checked\.'
+stdin Stop.json
+exec squadrn internal hook track-session
+exec sqd ps
+stdout '^WORKSPACE +ACCOUNT +FOLDER +STATE +SINCE +GATE$'
+stdout '^acme +acme-claude .* idle +just now +failed$'
+exec sqd ps --json
+stdout '"gate": "failed"'
+
+# With the next prompt the work is not done, and then it passes.
+stdin UserPromptSubmit.json
+exec squadrn internal hook track-session
+exec sqd ps
+! stdout 'GATE'
+exec sh -c ': > $HOME/work/acme/out'
+stdin Stop.json
+exec squadrn internal hook gate-typecheck
+! stdout .
+stdin Stop.json
+exec squadrn internal hook track-session
+exec sqd ps
+stdout ' idle +just now +passed$'

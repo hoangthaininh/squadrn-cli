@@ -3,8 +3,11 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
+	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
 )
 
@@ -43,5 +46,18 @@ func TestUninstallDisplay_OneRowPerFile(t *testing.T) {
 	}}
 	if got := u.display(); len(got) != 1 {
 		t.Errorf("display() = %d rows, want 1: %+v", len(got), got)
+	}
+}
+
+// A check runs what Claude wrote, so the suggestion is only for where the gate has a sandbox (ADR 0090).
+func TestWorkspaceTable_SuggestsNoGateWithoutASandbox(t *testing.T) {
+	table := func(safety profile.Safety) string {
+		return workspaceTable("acme", "~/acme", map[profile.Agent]string{profile.AgentClaude: "one"}, safety, []string{"go"})
+	}
+	if got := strings.Contains(table(""), ".gate]"); got != (runtime.GOOS == "linux") {
+		t.Errorf("full: suggested %v on %s", got, runtime.GOOS)
+	}
+	if got := table(profile.SafetyBasic); strings.Contains(got, ".gate]") || !strings.Contains(got, `toolchains = ["go"]`) {
+		t.Errorf("basic:\n%s", got)
 	}
 }

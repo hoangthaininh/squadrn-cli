@@ -490,6 +490,7 @@ dir    = "~/acme"
 claude = "team"
 [workspace.acme.gate]
 command = "touch x"
+sandbox = false
 `
 	if err := os.WriteFile(filepath.Join(remote, "squadrn.toml"), []byte(profile), 0o600); err != nil {
 		t.Fatal(err)

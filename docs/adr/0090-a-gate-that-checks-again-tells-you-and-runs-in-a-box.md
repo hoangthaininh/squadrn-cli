@@ -30,13 +30,13 @@ And a check in a box of its own, made with the `bwrap` that Claude Code's sandbo
 | --- | --- | --- |
 | A hostile `npm run typecheck`: write to home, read an SSH key, reach the network, write a Git hook | all four work | none works; it can write in the project |
 | Sockets of the machine, such as Docker's | 7 can be reached | none, when `/run` is hidden |
-| `go vet`, all tests and the linter of this repository | pass | pass; the longest takes 16.5 s instead of 15.8 s |
+| `go vet`, all tests and the linter of this repository | pass | pass; with a warm cache the longest takes 16.5 s instead of 15.8 s |
 
 ## Decision
 
 ### Claude is sent back up to three times
 
-- Every stop runs the gate. After the third failure in a row Claude may stop.
+- Every stop runs the gate. When the work still fails after three rounds, Claude may stop.
 - **It ends earlier when the same failure comes back:** the same output, numbers aside, means another round would cost tokens and change
   nothing. This is also what keeps a question in a project that was broken before from costing three rounds.
 - A new prompt starts the count again.
@@ -47,9 +47,10 @@ And a check in a box of its own, made with the `bwrap` that Claude Code's sandbo
 When Claude stops and the work did not pass, Claude Code shows one line:
 
 ```text
-The gate "pnpm typecheck" still fails after Claude was sent back 3 times. This work is not checked.
+The gate "pnpm typecheck" still fails after Claude went back 3 times. This work is not checked.
 The gate "pnpm typecheck" took longer than 2m0s. This work is not checked.
 The gate "pnpm typecheck" could not start. This work is not checked.
+The gate "pnpm typecheck" has no sandbox to run in. This work is not checked; see sqd doctor.
 ```
 
 A gate that passes says nothing. `sqd ps` has a column `GATE` when a listed session has one: `passed`, `failed`, `not run`, or `-`
@@ -59,7 +60,11 @@ while a turn runs. With `--json` it is `gate`, `null` without one.
 
 At `safety = "full"`, on Linux, the command runs in `bwrap`:
 
-- It can write in the session's folder and the caches of your user, but not in `.git/hooks`, `.git/config` or `.claude`.
+- It can write in the repository, or in the session's folder outside one, but not in `.git`, `.claude`, `.mcp.json`, `.vscode` and `.idea`.
+  The whole of `.git` is held back, since other files than `hooks` and `config` lead Git to run something. `.git` and `.claude` are held back
+  also when they are not there yet, or a check could leave hooks for the next session.
+- It has a cache of its own for each workspace. The draft let it write in the user's caches, but programs run code from there: a
+  check could leave something for a command outside the box. The first run is slower for it: 18 s instead of 1.3 s here.
 - It has no network but a localhost of its own, and none of the machine's sockets.
 - It cannot read the sign-in files and keys that Claude Code hides from commands, or those of squadrn's accounts, and the variables with
   a key or token of the account are taken out.
@@ -78,10 +83,10 @@ This lets agents do more:
 ```
 
 Without a working `bwrap` the gate does not run, and the line above says so: a check that quietly gets full access is worse than none. `sqd doctor`
-names the gates this concerns. At `basic` and `off`, which have no sandbox, the gate runs as today.
+names the workspaces when `bwrap` is missing (`workspace.gate_no_sandbox`). At `basic` and `off`, which have no sandbox, the gate runs as today.
 
 **On macOS the gate runs as today, outside a sandbox.** It has no `bwrap`, and nobody has tried its own means on a real Mac with squadrn.
-There `sqd workspace add` no longer suggests the command, and the approval says "outside the sandbox".
+There, and below `full`, `sqd workspace add` no longer suggests the command, and the approval says "outside the sandbox".
 
 ## Consequences
 
@@ -105,4 +110,4 @@ There `sqd workspace add` no longer suggests the command, and the approval says 
 
 ## Status
 
-Proposed, waiting for approval. Changes part of ADR 0022, ADR 0029 and ADR 0047.
+Accepted. Changes part of ADR 0022, ADR 0029 and ADR 0047.

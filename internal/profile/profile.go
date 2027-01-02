@@ -71,8 +71,9 @@ func (a Account) TokenEnd() time.Time {
 
 // Gate is the optional [workspace.<name>.gate] table.
 type Gate struct {
-	Command string        // empty: the project's "typecheck" script
+	Command string        // empty: no gate
 	Timeout time.Duration // 0: [gate].default_timeout from config.toml
+	Sandbox bool          // true unless the key is false; see GateBoxed
 }
 
 // Workspace is one [workspace.<name>] table.
