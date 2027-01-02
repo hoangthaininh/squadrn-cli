@@ -2,6 +2,7 @@ package profile
 
 import (
 	"maps"
+	"runtime"
 	"slices"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
@@ -16,7 +17,11 @@ type Grant struct {
 	Value     string // the command, rule, host, account or level; "true" for a switch
 	Was       string // the account or level before
 	Agent     Agent  // whose account changes
+	Boxed     bool   // gate: the command runs in a sandbox
 }
+
+// goos is the system the gate runs on; tests replace it.
+var goos = runtime.GOOS
 
 // Grants lists what next lets agents do beyond old, by workspace. Without an old profile
 // everything counts, but for accounts: naming them is what a profile is for.
@@ -31,8 +36,9 @@ func Grants(old, next *Profile) []Grant {
 			g.Workspace = name
 			out = append(out, g)
 		}
-		if ws.Gate.Command != "" && ws.Gate.Command != was.Gate.Command {
-			add(Grant{Kind: "gate", Value: ws.Gate.Command})
+		boxed := ws.GateBoxed(goos)
+		if ws.Gate.Command != "" && (ws.Gate.Command != was.Gate.Command || !boxed && was.GateBoxed(goos)) {
+			add(Grant{Kind: "gate", Value: ws.Gate.Command, Boxed: boxed})
 		}
 		for _, list := range []struct {
 			kind     string
@@ -71,6 +77,9 @@ func Grants(old, next *Profile) []Grant {
 func (g Grant) Text() string {
 	switch g.Kind {
 	case "gate":
+		if g.Boxed {
+			return msg.Text("grant.gate_sandboxed", map[string]string{"value": g.Value})
+		}
 		return msg.Text("grant.gate", map[string]string{"value": g.Value})
 	case "allow":
 		return msg.Text("grant.allow", map[string]string{"value": g.Value})

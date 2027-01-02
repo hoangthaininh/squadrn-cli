@@ -15,6 +15,7 @@ exec sqd sync --yes
 exec printf '{"hook_event_name":"Stop","cwd":"%s/work/acme","stop_hook_active":false}' $HOME
 cp stdout stop.json
 env SQUADRN_WORKSPACE=acme
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude CLAUDE_PROJECT_DIR=$HOME/work/acme
 
 # A teammate adds a gate; here it comes in by git pull, which nobody reviewed.
 cp $WORK/v2.toml $WORK/remote/squadrn.toml
@@ -69,6 +70,7 @@ dir    = "~/work/acme"
 claude = "acme-claude"
 [workspace.acme.gate]
 command = "touch gate-ran; exit 1"
+sandbox = false
 [tier.claude.max]
 fast = "haiku"
 balanced = "sonnet"

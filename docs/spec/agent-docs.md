@@ -41,6 +41,8 @@ used_by  = ["sync", "env", "doctor"]
 | `claude.cli-commands` | Danh sách lệnh con, vị trí cờ --settings và --setting-sources | CLI reference |
 | `claude.settings` | Gộp file --settings; các khóa squadrn ghi: processWrapper, crossSessionInbound, isolatePeerMachines, claudeMdExcludes, disableDeepLinkRegistration, apiKeyHelper, statusLine | Settings |
 | `claude.statusline.rate-limits` | `rate_limits.five_hour` và `seven_day` trên stdin của statusline: `used_percentage` từ 0 đến 100, `resets_at` theo giây epoch, chỉ có với gói claude.ai và sau phản hồi đầu tiên (ADR-0039) | Customize your status line |
+| `claude.hooks.stop` | Hook `Stop` chặn thì Claude làm tiếp với lý do; `stop_hook_active`, `background_tasks`, và giới hạn tám lần tính lại sau mỗi lần gọi công cụ (ADR-0090) | Hooks reference |
+| `claude.sandbox.credentials` | Các nơi chứa đăng nhập mà sandbox che, hộp của gate cũng che (ADR-0090) | Sandbox reference |
 | `claude.hooks.stop-failure` | `StopFailure` chạy thay `Stop` khi lượt kết thúc vì lỗi API; trường `error` là `rate_limit` khi hết hạn mức và là thứ matcher lọc (ADR-0046) | Hooks reference |
 | `claude.hooks.interrupt` | `Interrupt` chạy khi người dùng nhấn Esc hay lượt bị ngắt cách khác, từ 2.1.335; không chạy khi Claude Code đang thoát (ADR-0047) | Hooks reference |
 | `claude.hooks.ask-in-auto-mode` | Hook `PreToolUse` trả `ask` thì lệnh được đưa ra hỏi người dùng, cả trong chế độ auto (ADR-0088) | Hooks reference |

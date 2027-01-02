@@ -96,6 +96,30 @@ func TestApply_WritesANewNameOrAddressAtOnce(t *testing.T) {
 	}
 }
 
+// The gate speaks for the work Claude stopped with: not for a turn that runs, also one that a background
+// task started without a prompt, and not for the next prompt, also one that is interrupted.
+func TestGateResult_IsForTheWorkAsItIs(t *testing.T) {
+	now := time.Date(2027, 1, 2, 10, 0, 0, 0, time.UTC)
+	s := Session{State: Idle, Gate: Gate{Result: GatePassed}, Updated: now}
+	if s.GateResult() != GatePassed {
+		t.Error("idle: no result")
+	}
+	for _, state := range []State{Working, Waiting} {
+		if r := (Session{State: state, Gate: s.Gate}).GateResult(); r != "" {
+			t.Errorf("%s: %q", state, r)
+		}
+	}
+	s, _ = Apply(s, true, Session{}, Event{Name: "UserPromptSubmit"}, now)
+	s, _ = Apply(s, true, Session{}, Event{Name: "Interrupt"}, now)
+	if s.State != Idle || s.GateResult() != "" {
+		t.Errorf("interrupted: %s %q", s.State, s.GateResult())
+	}
+	busy := Session{State: Working, Gate: Gate{Tries: 2}, Updated: now}
+	if got, write := Apply(busy, true, Session{}, Event{Name: "UserPromptSubmit"}, now); !write || got.Gate != (Gate{}) {
+		t.Errorf("a prompt while Claude works: write %v, %+v", write, got.Gate)
+	}
+}
+
 func TestReachable_OnlyASocket(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {

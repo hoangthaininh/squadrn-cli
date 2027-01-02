@@ -173,6 +173,11 @@ func (r *runner) folder(scope string, ws profile.Workspace) []Check {
 			"dir": dir, "dir_arg": shellPath(dir), "workspace": ws.Name,
 		})))
 	}
+	if ws.Gate.Command != "" && ws.Default(profile.AgentClaude) != "" && ws.GateBoxed(r.d.GOOS) {
+		if _, ok := lookPath("bwrap", r.d.Getenv("PATH")); !ok {
+			out = append(out, problem(scope, LevelWarn, "gate", msg.New("workspace.gate_no_sandbox", map[string]string{"workspace": ws.Name})))
+		}
+	}
 	if name := gateProgram(ws.Gate.Command); name != "" && ws.Default(profile.AgentClaude) != "" {
 		var found bool
 		if strings.Contains(name, "/") {

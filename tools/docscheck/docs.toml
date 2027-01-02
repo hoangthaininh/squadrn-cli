@@ -402,6 +402,15 @@ hash     = "sha256:b06f2a23dad798da5583b945a14477a47014c6f22a7a0df4216b6580f7a32
 used_by  = ["profile", "sync"]
 
 [[dep]]
+id       = "claude.sandbox.credentials"
+behavior = "The places with credentials that the sandbox hides, which the box of the gate hides too"
+url      = "https://code.claude.com/docs/en/sandbox-reference.md"
+section  = "Credentials hidden by default"
+verified = "2027-01-02"
+hash     = "sha256:1e1f498530706d79888ea6e92041d533a267df179c0641c2857dbb021fa8eb5e"
+used_by  = ["gate"]
+
+[[dep]]
 id       = "claude.sandbox.rules"
 behavior = "Read deny rules become sandbox denyRead paths"
 url      = "https://code.claude.com/docs/en/sandbox-reference.md"
@@ -616,6 +625,15 @@ section  = "Rate limit usage"
 verified = "2026-12-11"
 hash     = "sha256:38045f8bc6a7070ada58e582d4d476a0a4707239f19ceba1a2f19191a0b3fdca"
 used_by  = ["statusline", "usage"]
+
+[[dep]]
+id       = "claude.hooks.stop"
+behavior = "A Stop hook that blocks sends Claude back with its reason; stop_hook_active says so at the next stop, background_tasks lists what still runs, and the cap of eight starts again with a tool call"
+url      = "https://code.claude.com/docs/en/hooks.md"
+section  = "Stop input"
+verified = "2027-01-02"
+hash     = "sha256:e3c6350d3b6c113ba8062ea16c7cb59b993ddd86b8b9d9ade90d29b2fd8092fb"
+used_by  = ["gate"]
 
 [[dep]]
 id       = "claude.hooks.stop-failure"

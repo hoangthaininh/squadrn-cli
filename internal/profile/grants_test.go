@@ -56,6 +56,9 @@ safety = "basic"
 		"acme lets its sessions message your other sessions", "acme turns on Code Mode, which runs JavaScript outside the sandbox",
 		"acme goes from full to basic safety",
 	}
+	system := goos
+	t.Cleanup(func() { goos = system })
+	goos = "linux"
 	for _, tt := range []struct {
 		name, old, next string
 		want            []string
@@ -65,7 +68,9 @@ safety = "basic"
 		{"all of it, in a workspace that was plain", plain, all, everything},
 		{"nothing new", all, all, nil},
 		{"less than before", all, plain, nil},
-		{"another gate", plain + "[workspace.acme.gate]\ncommand = \"make\"\n", plain + "[workspace.acme.gate]\ncommand = \"sh x\"\n", []string{`acme runs "sh x" when an agent stops, outside the sandbox`}},
+		{"another gate", plain + "[workspace.acme.gate]\ncommand = \"make\"\n", plain + "[workspace.acme.gate]\ncommand = \"sh x\"\n", []string{`acme runs "sh x" when an agent stops, in a sandbox`}},
+		{"the gate leaves its sandbox", plain + "[workspace.acme.gate]\ncommand = \"make\"\n", plain + "[workspace.acme.gate]\ncommand = \"make\"\nsandbox = false\n", []string{`acme runs "make" when an agent stops, outside the sandbox`}},
+		{"and goes back", plain + "[workspace.acme.gate]\ncommand = \"make\"\nsandbox = false\n", plain + "[workspace.acme.gate]\ncommand = \"make\"\n", nil},
 		{"one more rule", plain + "[workspace.acme.agent]\nallow = [\"Bash(a *)\"]\n", plain + "[workspace.acme.agent]\nallow = [\"Bash(b *)\", \"Bash(a *)\"]\n", []string{"acme allows Bash(b *) without asking"}},
 		{"still less safety", plain + "[workspace.acme.agent]\nsafety = \"basic\"\n", plain + "[workspace.acme.agent]\nsafety = \"off\"\n", []string{"acme goes from basic to off safety"}},
 		{"another account", plain, "[workspace.acme]\ndir = \"~/acme\"\nclaude = [\"two\", \"one\"]\ncodex = \"cx\"\n", []string{"acme runs claude on two instead of one"}},
@@ -76,5 +81,9 @@ safety = "basic"
 		if got := grantTexts(t, tt.old, tt.next); !slices.Equal(got, tt.want) {
 			t.Errorf("%s:\n got %q\nwant %q", tt.name, got, tt.want)
 		}
+	}
+	goos = "darwin" // no sandbox for gates there
+	if got := grantTexts(t, plain, plain+"[workspace.acme.gate]\ncommand = \"make\"\n"); !slices.Equal(got, []string{`acme runs "make" when an agent stops, outside the sandbox`}) {
+		t.Errorf("macOS: %q", got)
 	}
 }

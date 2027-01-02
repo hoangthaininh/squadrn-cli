@@ -3,6 +3,7 @@ package cli
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -77,6 +78,10 @@ func (a *app) runPs(all bool, now time.Time) error {
 		msg.Text("field.workspace_column", nil), msg.Text("field.account_column", nil), msg.Text("field.folder", nil),
 		msg.Text("field.use_state", nil), msg.Text("field.since", nil),
 	}
+	gated := slices.ContainsFunc(rows, func(r psRow) bool { return r.s.GateResult() != "" })
+	if gated {
+		header = append(header, msg.Text("field.gate", nil))
+	}
 	if named {
 		header = slices.Insert(header, 0, msg.Text("field.name", nil))
 	}
@@ -93,6 +98,9 @@ func (a *app) runPs(all bool, now time.Time) error {
 			}
 		}
 		line := []string{orNone(s.Workspace, none), s.Account, p.Path(s.Cwd), st, ago(now.Sub(s.Since))}
+		if gated {
+			line = append(line, strings.ReplaceAll(orNone(s.GateResult(), none), "_", " "))
+		}
 		if named {
 			line = slices.Insert(line, 0, orNone(s.Name, none))
 		}
@@ -122,7 +130,7 @@ func (a *app) psJSON(rows []psRow, address func(psRow) string) error {
 		out = append(out, map[string]any{
 			"session_id": s.ID, "agent": s.Agent, "workspace": nullable(s.Workspace), "account": s.Account,
 			"name": nullable(s.Name), "address": nullable(address(r)),
-			"cwd": s.Cwd, "transcript_path": nullable(s.Transcript), "state": s.State, "stale": r.stale,
+			"cwd": s.Cwd, "transcript_path": nullable(s.Transcript), "state": s.State, "stale": r.stale, "gate": nullable(s.GateResult()),
 			"started": s.Started.UTC().Format(time.RFC3339), "since": s.Since.UTC().Format(time.RFC3339),
 			"updated": s.Updated.UTC().Format(time.RFC3339),
 		})

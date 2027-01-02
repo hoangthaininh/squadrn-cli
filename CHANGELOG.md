@@ -30,8 +30,15 @@ breaking changes.
 - `trust_repos = true` in `[workspace.<name>.agent]` lets `claude -p` and scripts load the `CLAUDE.md`, settings, skills, hooks and
   MCP servers of the repositories in that workspace. squadrn before this version refuses the key (ADR 0087).
 
+- `sqd ps` has a column `GATE`, and `gate` with `--json`: whether the work Claude stopped with passed the gate of its workspace (ADR 0090).
+
 ### Changed
 
+- **Breaking:** on Linux, at `safety = "full"`, the gate's command runs in a sandbox with `bwrap`, because Claude can write what it runs. It
+  has no network, no keys, and writes only in the repository. A check that needs more needs `sandbox = false` in
+  `[workspace.<name>.gate]`, a key squadrn before this version refuses. Without `bwrap` the gate does not run (ADR 0090).
+- The gate checks again each time Claude stops: Claude goes back up to three times for one prompt instead of once, and not twice for the same
+  failure. When the work still fails, or the check could not run, a line in the session says so (ADR 0090).
 - **Breaking:** `claude -p` on a terminal no longer loads what a repository brings, its `CLAUDE.md` and hooks included, as was
   the case in scripts. A repository you never trusted could run its hooks there and send your account's token elsewhere. Set
   `trust_repos` for workspaces with repositories of your own, or pass `--setting-sources user,project` (ADR 0087).

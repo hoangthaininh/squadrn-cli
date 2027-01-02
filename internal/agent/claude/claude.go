@@ -43,6 +43,12 @@ var credentialVars = []string{
 	"ANTHROPIC_WORKSPACE_ID", "ANTHROPIC_IDENTITY_TOKEN", "ANTHROPIC_IDENTITY_TOKEN_FILE",
 }
 
+// SecretVars are the variables that hold or find the credentials of a session, for a program that
+// must not have them.
+func SecretVars() []string {
+	return slices.Concat(credentialVars, endpointVars, []string{"OPENAI_API_KEY", "CODEX_API_KEY"})
+}
+
 // endpointVars send what a session sends, its token with it, to another server, or put other
 // headers in place of it. An account that signs in to claude.ai has no use for them from the shell;
 // a gateway goes into the env of the account's own settings.json (ADR 0087).

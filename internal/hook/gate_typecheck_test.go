@@ -10,6 +10,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/session"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
 // fakeTools puts go and pnpm on PATH: each logs "<name> <args> in <dir>" to the file in
@@ -72,6 +75,22 @@ func gateReason(t *testing.T, code int, stdout, stderr string) string {
 		t.Fatalf("stdout = %q (%v)", stdout, err)
 	}
 	return d.Reason
+}
+
+// told decodes the line a gate shows the user when it lets Claude stop.
+func told(t *testing.T, code int, stdout, stderr string) string {
+	t.Helper()
+	if code != ExitAllow || stderr != "" {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	if stdout == "" {
+		return ""
+	}
+	var d map[string]string
+	if err := json.Unmarshal([]byte(stdout), &d); err != nil || len(d) != 1 || d["systemMessage"] == "" {
+		t.Fatalf("stdout = %q (%v)", stdout, err)
+	}
+	return d["systemMessage"]
 }
 
 // A lockfile, or a package.json with a typecheck script, never makes the gate run anything:
@@ -172,17 +191,13 @@ func TestGate_TimeoutStopsTheWholeGroup(t *testing.T) {
 	m := newMachine(t, gateProfile)
 	dir := filepath.Join(m.home, "home")
 	m.env["SQUADRN_WORKSPACE"] = "home"
-	m.env["SQUADRN_LOG_LEVEL"] = "info"
 	start := time.Now()
 	code, stdout, stderr := m.main(t, GateTypecheck, stop(dir))
-	if gateReason(t, code, stdout, stderr) != "" {
-		t.Fatal("a gate that timed out blocked")
+	if got := told(t, code, stdout, stderr); got != `The gate "sleep 30 & echo $! > pid; wait" took longer than 1s. This work is not checked.` {
+		t.Fatalf("told %q", got)
 	}
 	if took := time.Since(start); took > 4*time.Second {
 		t.Fatalf("took %v", took)
-	}
-	if !strings.Contains(stderr, "info: gate-typecheck stopped sleep 30 & echo $! > pid; wait after 1s") {
-		t.Fatalf("stderr = %q", stderr)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "pid"))
 	if err != nil {
@@ -234,17 +249,11 @@ func TestGate_LetsClaudeFinish(t *testing.T) {
 	repo := filepath.Join(m.home, "acme", "repo")
 	writeFiles(t, repo, map[string]string{"go.mod": "module x\n"})
 
-	active := stop(repo)
-	active.StopHookActive = true
-	if code, stdout, _ := m.main(t, GateTypecheck, active); code != ExitAllow || stdout != "" {
-		t.Errorf("stop_hook_active: exit %d, stdout %q", code, stdout)
-	}
-	// go is not on PATH: the gate cannot run, so it lets Claude finish.
+	// go is not on PATH: the gate cannot run, so Claude may finish and the user hears of it.
 	t.Setenv("PATH", t.TempDir())
-	m.env["SQUADRN_LOG_LEVEL"] = "info"
 	code, stdout, stderr := m.main(t, GateTypecheck, stop(repo))
-	if code != ExitAllow || stdout != "" || !strings.Contains(stderr, "info: gate-typecheck could not run go vet ./...") {
-		t.Errorf("missing program: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	if got := told(t, code, stdout, stderr); got != `The gate "go vet ./..." could not start. This work is not checked.` {
+		t.Errorf("missing program: %q", got)
 	}
 	if code, stdout, _ := m.main(t, GateTypecheck, stop("")); code != ExitAllow || stdout != "" {
 		t.Errorf("no cwd: exit %d, stdout %q", code, stdout)
@@ -301,9 +310,113 @@ func TestGate_TimeoutComesFromProfileThenConfig(t *testing.T) {
 		if tt.workspace != "" {
 			dir = filepath.Join(m.home, tt.workspace)
 		}
-		g, _ := findGate(dir, m.getenv)
+		g, _ := findGate(stop(dir), m.getenv)
 		if g.timeout != tt.want {
 			t.Errorf("config %q, workspace %q: timeout %v, want %v", tt.config, tt.workspace, g.timeout, tt.want)
+		}
+	}
+}
+
+// turn is a session with a gate that fails with what the file out holds; stop asks the gate as
+// Claude Code does.
+func turn(t *testing.T) (m machine, set func(string), stopped func(active bool) (string, string), result func() session.Session) {
+	t.Helper()
+	m = newMachine(t, profileBody+"[workspace.acme.gate]\ncommand = \"cat out; test ! -s out\"\n")
+	m.env["SQUADRN_WORKSPACE"] = "acme"
+	dir := filepath.Join(m.home, "acme")
+	const id = "0b7f5f0e-2f0b-4f3c-9a51-3a1c8f7e2d10"
+	store := session.NewStore(xdg.DirsFor(m.home, m.getenv).State)
+	if err := store.Save(session.Session{ID: id, Agent: "claude", Account: "acme-claude", State: session.Idle}); err != nil {
+		t.Fatal(err)
+	}
+	set = func(out string) { writeFiles(t, dir, map[string]string{"out": out}) }
+	stopped = func(active bool) (string, string) {
+		in := stop(dir)
+		in.SessionID, in.StopHookActive = id, active
+		code, stdout, stderr := m.main(t, GateTypecheck, in)
+		if strings.Contains(stdout, "systemMessage") {
+			return "", told(t, code, stdout, stderr)
+		}
+		return gateReason(t, code, stdout, stderr), ""
+	}
+	return m, set, stopped, func() session.Session {
+		s, _, err := store.Load(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+}
+
+// Claude goes back to work three times for one prompt, and then the user is told (ADR 0090).
+func TestGate_ChecksAgainUpToThreeTimes(t *testing.T) {
+	_, set, stopped, result := turn(t)
+	const still = `The gate "cat out; test ! -s out" still fails after Claude went back 3 times. This work is not checked.`
+	for prompt := range 2 { // the next prompt counts from the start
+		for i, out := range []string{"a\n", "b\n", "c\n"} {
+			set(out)
+			if reason, line := stopped(i > 0); !strings.HasSuffix(reason, out) || line != "" {
+				t.Fatalf("prompt %d, stop %d: reason %q, told %q", prompt, i, reason, line)
+			}
+			if got := result().GateResult(); got != "" {
+				t.Fatalf("stop %d: result %q while Claude goes on", i, got)
+			}
+		}
+		set("d\n")
+		if reason, line := stopped(true); reason != "" || line != still {
+			t.Fatalf("prompt %d: reason %q, told %q", prompt, reason, line)
+		}
+		if got := result().GateResult(); got != session.GateFailed {
+			t.Fatalf("result %q", got)
+		}
+	}
+	set("a\n")
+	stopped(false)
+	set("")
+	if reason, line := stopped(true); reason != "" || line != "" || result().GateResult() != session.GatePassed {
+		t.Errorf("fixed: reason %q, told %q, result %+v", reason, line, result().Gate)
+	}
+}
+
+// Another round for the same failure would cost tokens and change nothing.
+func TestGate_StopsAtTheSameFailure(t *testing.T) {
+	_, set, stopped, result := turn(t)
+	set("main.go:3: bad format (0.12s)\n")
+	stopped(false)
+	set("main.go:14: bad format (1.3s)\n")
+	if reason, line := stopped(true); reason != "" || line != `The gate "cat out; test ! -s out" still fails after Claude went back once. This work is not checked.` {
+		t.Errorf("reason %q, told %q", reason, line)
+	}
+	if got := result().GateResult(); got != session.GateFailed {
+		t.Errorf("result %q", got)
+	}
+}
+
+// Nobody counts without a record of the session, so one round has to do.
+func TestGate_EndsWithoutARecord(t *testing.T) {
+	m, set, _, _ := turn(t)
+	set("a\n")
+	in := stop(filepath.Join(m.home, "acme"))
+	code, stdout, stderr := m.main(t, GateTypecheck, in)
+	if gateReason(t, code, stdout, stderr) == "" {
+		t.Error("the first stop is not blocked")
+	}
+	in.StopHookActive = true
+	code, stdout, stderr = m.main(t, GateTypecheck, in)
+	if told(t, code, stdout, stderr) == "" {
+		t.Error("the second one says nothing")
+	}
+}
+
+// While a subagent works, the work is not done; a server Claude left running is no reason to wait.
+func TestGate_WaitsForSubagents(t *testing.T) {
+	m, set, _, _ := turn(t)
+	set("a\n")
+	for kind, runs := range map[string]bool{"subagent": false, "workflow": false, "shell": true, "monitor": true} {
+		in := stop(filepath.Join(m.home, "acme"))
+		in.BackgroundTasks = []BackgroundTask{{Type: kind}}
+		if _, stdout, _ := m.main(t, GateTypecheck, in); (stdout != "") != runs {
+			t.Errorf("%s: %q", kind, stdout)
 		}
 	}
 }

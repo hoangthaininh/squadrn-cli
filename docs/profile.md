@@ -292,25 +292,48 @@ Your personal `~/.claude` instructions stay excluded at every level, unless the 
 
 ## `[workspace.<name>.gate]`
 
-The gate runs a check (usually a typecheck) when Claude says it is done, and sends Claude back
-when the check fails.
+The gate runs a check, such as a typecheck, each time Claude says it is done. While the check fails, Claude goes back to work with its
+output, up to three times for one prompt, and not twice for the same failure.
 
 | Key | Value |
 | --- | --- |
 | `command` | Optional. A shell command run with `/bin/sh -c` in the session's folder. Without it, the gate runs nothing. |
 | `timeout` | Optional. A Go duration such as `"90s"`, above zero and at most `180s`. Default: `[gate].default_timeout` in `config.toml`, `120s` unless set. |
+| `sandbox` | Optional. `false` runs the command outside the sandbox described below. Default: `true`. |
 
-The gate command comes from the profile and runs on every stop, outside Claude Code's
-sandbox, so review changes to it like code. The gate never picks a command from the
-repository itself, such as a `typecheck` script in `package.json`: the model can edit those
-files, and the hook would run what it wrote with your full access. `sqd workspace add` writes
-the suggested command of the first toolchain it detects as a comment; remove the `#` to turn
-the gate on:
+When Claude stops with work that did not pass, Claude Code shows a line that says so:
+
+```text
+The gate "pnpm typecheck" still fails after Claude went back 3 times. This work is not checked.
+```
+
+`sqd ps` shows the same in its column `GATE`: `passed`, `failed`, or `not run` for a check that could not start or took too long. With
+`claude -p`, the line is in `--output-format stream-json` only, and the exit code does not tell; ask `sqd ps --all --json`.
+
+**The sandbox.** Claude can write what a check runs: a script in `package.json`, a build file, a test. So on Linux, at `safety = "full"`,
+the command runs in a sandbox of its own, made with `bwrap`:
+
+- It can write in the repository, but not in `.git`, `.claude`, `.mcp.json`, `.vscode` and `.idea`. Outside a repository it can write
+  in the session's folder, and never in your home folder itself.
+- It has no network but a localhost of its own, and does not reach sockets such as Docker's.
+- It does not see your SSH keys, cloud sign-ins, `~/.claude`, `~/.codex` and squadrn's accounts.
+- It has a cache of its own for each workspace (`XDG_CACHE_HOME`), so the first run can take longer.
+
+A check that needs more, such as the network, a database or Docker, needs `sandbox = false`, and then runs with your full access on every
+stop. An approval names such a gate. Without `bwrap` the gate does not run and says so; [install it](getting-started.md), as Claude Code's
+own sandbox needs it too. On macOS, and at `safety = "basic"` and `"off"`, the gate runs outside a sandbox. squadrn before 0.11 refuses a
+profile with the key.
+
+The gate never picks a command from the repository by itself. `sqd workspace add` writes the suggested command of the first toolchain it
+detects as a comment, where the gate has a sandbox; remove the `#` to turn the gate on:
 
 ```toml
 # [workspace.acme.gate]
 # command = "pnpm typecheck"
 ```
+
+The sandbox keeps a check in; it does not keep it honest. Claude can change a test so that it passes. A command that says all of it, such as
+`pnpm exec tsc --noEmit --strict`, is harder to fool than a script with a name. Codex sessions have no gate.
 
 ## `[tier.claude.<plan>]` and `[tier.codex]`
 

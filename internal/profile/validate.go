@@ -402,12 +402,15 @@ func (d *decoder) accountRef(path []string, name string, agent Agent, accounts m
 }
 
 func (d *decoder) gate(path []string, v any) Gate {
-	var g Gate
+	g := Gate{Sandbox: true}
 	m, ok := d.table(path, v)
 	if !ok {
 		return g
 	}
-	d.known(path, m, "command", "timeout")
+	d.known(path, m, "command", "timeout", "sandbox")
+	if _, ok := m["sandbox"]; ok {
+		g.Sandbox = d.boolean(path, m, "sandbox")
+	}
 	g.Command, _ = d.str(path, m, "command")
 	if s, ok := d.str(path, m, "timeout"); ok {
 		t, err := time.ParseDuration(s)

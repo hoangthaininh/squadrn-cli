@@ -55,6 +55,29 @@ type Session struct {
 	Started    time.Time `json:"started"`
 	Since      time.Time `json:"since"` // when State began
 	Updated    time.Time `json:"updated"`
+	Gate       Gate      `json:"gate,omitzero"`
+}
+
+// What came of the workspace's gate when Claude stopped (ADR 0090).
+const (
+	GatePassed = "passed"
+	GateFailed = "failed"
+	GateNotRun = "not_run" // it could not start, or took too long
+)
+
+// Gate is where the gate of the workspace stands for the last prompt.
+type Gate struct {
+	Result  string `json:"result,omitempty"`  // "" until Claude stops for good, or without a gate
+	Tries   int    `json:"tries,omitempty"`   // how often Claude was sent back so far
+	Failure string `json:"failure,omitempty"` // tells the last failure from another one
+}
+
+// GateResult is the result of the gate for the work as it is, "" while a turn runs.
+func (s Session) GateResult() string {
+	if s.State == Working || s.State == Waiting {
+		return ""
+	}
+	return s.Gate.Result
 }
 
 // maxName and maxAddress bound what a record takes from a session.
@@ -165,6 +188,9 @@ func Apply(s Session, stored bool, base Session, ev Event, now time.Time) (Sessi
 		name := shortName(base.Name)
 		renamed = s.Name != name || s.Address != base.Address
 		s.Name, s.Address = name, base.Address
+	}
+	if ev.Name == "UserPromptSubmit" && s.Gate != (Gate{}) { // a new prompt, and new work to check
+		s.Gate, renamed = Gate{}, true
 	}
 	if changes && state != s.State {
 		if s.State == Ended {

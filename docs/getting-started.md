@@ -372,7 +372,8 @@ home       home-claude   ~/code/app      limited, run: sqd use home-claude-2 --c
 `waiting` means a permission prompt or a question waits for you; Claude Code reports it
 after about six seconds without typing in that session. A session that shows no sign of
 life for six hours is `stale`: it probably closed without saying so. `sqd ps --all` adds
-sessions that ended in the last day, and `watch -n 2 sqd ps` keeps the list on screen.
+sessions that ended in the last day. In a workspace with [a gate](profile.md#workspacenamegate), a column `GATE` says whether the work
+Claude stopped with passed it, and `watch -n 2 sqd ps` keeps the list on screen.
 squadrn records only the state, the folder, the account, the session's name and where to message it, never what you typed.
 
 Codex sessions show too, from their first prompt, once you have [reviewed squadrn's hooks](#6-sign-in) for the

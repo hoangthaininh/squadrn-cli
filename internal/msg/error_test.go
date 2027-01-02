@@ -81,9 +81,10 @@ var specCodes = map[string]int{
 	"profile.diverged":     1,
 	"profile.no_toml":      1,
 	// ADR 0038
-	"agent.exec_failed":      1,
-	"workspace.dir_missing":  3,
-	"workspace.gate_missing": 3,
+	"agent.exec_failed":         1,
+	"workspace.dir_missing":     3,
+	"workspace.gate_missing":    3,
+	"workspace.gate_no_sandbox": 3, // ADR 0090
 	// ADR 0039
 	"workspace.selection_stale":  3,
 	"session.no_transcript":      1,

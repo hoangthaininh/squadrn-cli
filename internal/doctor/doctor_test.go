@@ -338,6 +338,12 @@ func TestRun_FindsEachProblem(t *testing.T) {
 			ws.Gate.Command = "no-such-checker --strict"
 			f.d.Machine.Profile.Workspaces["acme"] = ws
 		}, code: "workspace.gate_missing", level: LevelWarn, text: `gate command no-such-checker of workspace "acme" is not on PATH`},
+		{name: "gate without bwrap", setup: func(_ *testing.T, f *fixture) {
+			f.d.GOOS = "linux"
+			ws := f.d.Machine.Profile.Workspaces["acme"]
+			ws.Gate = profile.Gate{Command: "true", Sandbox: true}
+			f.d.Machine.Profile.Workspaces["acme"] = ws
+		}, code: "workspace.gate_no_sandbox", level: LevelWarn, text: `the gate of workspace "acme" cannot run without bwrap`},
 		{name: "codex config", setup: func(t *testing.T, f *fixture) {
 			mustWrite(t, filepath.Join(agent.Homes{Dirs: f.d.Dirs}.Dir(f.d.Machine.Profile.Accounts["acme-codex"]), "config.toml"), "model = \n")
 		}, code: "config.invalid", level: LevelFail, text: "it is not valid TOML"},

@@ -548,6 +548,21 @@ A command typed after `!` has `CLAUDECODE` and `CLAUDE_CODE_CHILD_SESSION` like 
 
 Not checked: macOS, auto mode, and a real Codex session.
 
+On 2027-01-02, for ADR 0090, on Linux, real Claude Code 2.1.293 and 2.1.358 with a stand-in for the model, a profile with the gate
+`npm run --silent typecheck`, and `sqd sync`. Both gave the same results:
+
+| `npm run typecheck` | Before | With ADR 0090 |
+| --- | --- | --- |
+| Fails, with new output each time | Claude goes back once; nobody is told | goes back three times, then the line, on the terminal and in `stream-json`; `sqd ps` says `failed` |
+| Fails the same way each time | the same | goes back once, then the line |
+| Passes | silent | silent; `sqd ps` says `passed` |
+| Reads an SSH key, writes to home, a Git hook and `.claude/settings.json` | does all four | does none |
+
+`TestBox_KeepsAHostileCheckIn` tries 19 ways out of the box; without it all 19 work.
+
+Not checked: macOS, a system whose AppArmor refuses `bwrap`, checks of other languages than Go and a small npm script, and whether the
+second and third round help a real model.
+
 ## Not yet checked at v0.1.0
 
 The spec asks for every item of "Việc cần xác minh" to run on Fedora and a Mac mini before

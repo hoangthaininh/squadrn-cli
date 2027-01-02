@@ -29,7 +29,10 @@ stdout '^  [0-9a-f]+ tidy$'
 stdout '^  [0-9a-f]+ docs: readme$'
 stdout '^\+command = "touch gate-ran"$'
 stdout '^This lets agents do more:$'
-stdout '^  acme  runs "touch gate-ran" when an agent stops, outside the sandbox$'
+[linux] stdout '^  acme  runs "touch gate-ran" when an agent stops, in a sandbox$'
+[linux] exec sqd profile pull --dry-run --json
+[linux] stdout '"sandboxed": true'
+[!linux] stdout '^  acme  runs "touch gate-ran" when an agent stops, outside the sandbox$'
 exec sqd profile pull --dry-run --json
 stdout '"kind": "gate"'
 stdout '"value": "touch gate-ran"'

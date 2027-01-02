@@ -1,12 +1,15 @@
 # gate-typecheck runs only the gate.command of the session's workspace. A lockfile or a
-# package.json script never chooses a command: the hook runs outside Claude Code's sandbox
-# and the model can edit those files (ADR 0029).
-machine
+# package.json script never chooses a command: the model can edit those files
+# (ADR 0029). The gate has no sandbox here, so that this runs on any machine.
+fresh
+exec sqd sync --yes
 env PATH=$WORK/fake:$PATH
 chmod 0755 fake/go
 chmod 0755 fake/pnpm
 exec printf '{"hook_event_name":"Stop","cwd":"%s/work/acme/web","stop_hook_active":false}' $HOME
 cp stdout stop.json
+env SQUADRN_WORKSPACE=acme
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-claude CLAUDE_PROJECT_DIR=$HOME/work/acme
 mkdir $HOME/work/acme/web
 cp web/pnpm-lock.yaml $HOME/work/acme/web/pnpm-lock.yaml
 cp web/package.json $HOME/work/acme/web/package.json
@@ -22,7 +25,7 @@ exec squadrn internal hook gate-typecheck
 
 # A gate.command in the profile folder that nobody approved does not run either: the hook
 # reads the approved snapshot sync writes (ADR 0037).
-exec sh -c 'printf "[workspace.acme.gate]\ncommand = \"go vet ./...\"\n" >> "$HOME/.config/squadrn/profile/squadrn.toml"'
+exec sh -c 'printf "[workspace.acme.gate]\ncommand = \"go vet ./...\"\nsandbox = false\n" >> "$HOME/.config/squadrn/profile/squadrn.toml"'
 stdin stop.json
 exec squadrn internal hook gate-typecheck
 ! stdout .
@@ -36,7 +39,7 @@ stdout '^\{"decision":"block","reason":"The gate go vet \./\.\.\. exited with st
 exists $HOME/work/acme/web/vet-ran
 ! exists $HOME/work/acme/web/typecheck-ran
 
-# A passing gate, and a session already sent back once, let Claude finish.
+# A passing gate lets Claude finish. So does a failing one once Claude went back, and then the user is told.
 env GATE_EXIT=0
 stdin stop.json
 exec squadrn internal hook gate-typecheck
@@ -44,7 +47,7 @@ exec squadrn internal hook gate-typecheck
 env GATE_EXIT=1
 stdin active.json
 exec squadrn internal hook gate-typecheck
-! stdout .
+stdout '^\{"systemMessage":"The gate \\"go vet \./\.\.\.\\" still fails after Claude went back 3 times\. This work is not checked\."\}$'
 
 -- fake/pnpm --
 #!/bin/sh
