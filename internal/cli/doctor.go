@@ -55,7 +55,7 @@ func (a *app) runDoctor(cmd *cobra.Command, only string, report bool) error {
 	self, _ := os.Executable()
 	d := doctor.Deps{
 		Dirs: dirs, Home: home, Getenv: a.getenv, GOOS: runtime.GOOS,
-		Version: Version(), Self: self, Only: only, Timeout: doctorTimeout, Approval: a.notApproved, Completion: a.completionOn,
+		Version: Version(), Self: self, Only: only, Timeout: doctorTimeout, Approval: a.notApproved, Completion: a.completionOn, LoginShell: a.loginShellOff,
 	}
 	m, err := workspace.Load(dirs, home, a.getenv, Version())
 	if err != nil {

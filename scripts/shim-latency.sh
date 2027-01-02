@@ -14,7 +14,14 @@ go build -o "$work/bin/squadrn" ./cmd/squadrn
 root=$work/sq
 mkdir -p "$root/config/profile" "$root/data/shims" "$root/data/accounts/claude/bench-claude" \
   "$root/data/workspaces/bench" "$work/ws" "$work/agent"
-ln -s "$work/bin/squadrn" "$root/data/shims/claude"
+# As sync writes it (ADR-0091); shim.Script is the original.
+cat >"$root/data/shims/claude" <<EOF
+#!/bin/sh
+# squadrn shim
+[ -x '$work/bin/squadrn' ] && exec '$work/bin/squadrn' internal shim claude "\$@"
+exit 127
+EOF
+chmod 0700 "$root/data/shims/claude"
 cp /usr/bin/true "$work/agent/claude"
 echo '{}' >"$root/data/workspaces/bench/settings.json"
 cat >"$root/config/profile/squadrn.toml" <<EOF

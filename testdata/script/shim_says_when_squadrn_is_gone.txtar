@@ -1,0 +1,52 @@
+# Every shell passes over a link that leads nowhere and runs the next claude on PATH, on another
+# account. The shims are scripts, which stop and say so (ADR 0091).
+fresh
+env SHELL=/bin/sh
+mkdir $WORK/inst
+exec sh -c 'cp "$(command -v squadrn)" "$WORK/inst/squadrn"'
+mkdir $HOME/.local/share/squadrn/shims
+# A link of squadrn before 0.11: sync puts a script in its place and leaves the binary alone.
+symlink $HOME/.local/share/squadrn/shims/claude -> $WORK/inst/squadrn
+env PATH=$HOME/.local/share/squadrn/shims:$WORK/fake:$WORK/inst:$PATH
+exec $WORK/inst/squadrn sync --yes
+exec sh -c 'cmp "$WORK/inst/squadrn" "$(command -v sqd)" && echo whole'
+stdout '^whole$'
+exec $WORK/inst/squadrn sync --yes
+stdout '^Nothing to change\.'
+# A shim that cannot run any more, or one for squadrn in another place, is written again.
+chmod 0600 $HOME/.local/share/squadrn/shims/claude
+exec $WORK/inst/squadrn sync --yes
+exec $HOME/.local/share/squadrn/shims/claude --version
+mkdir $WORK/moved
+exec sh -c 'cp "$WORK/inst/squadrn" "$WORK/moved/squadrn"'
+env OLD=$PATH
+env PATH=$WORK/moved:$PATH
+exec $WORK/moved/squadrn sync --yes
+grep 'exec .'$WORK'/moved/squadrn. internal shim claude' $HOME/.local/share/squadrn/shims/claude
+env PATH=$OLD
+exec $WORK/inst/squadrn sync --yes
+
+cd $HOME/work/acme
+exec claude -p 'two  words' '$HOME'
+stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
+stdout 'two  words \$HOME'
+
+# The shim of another squadrn home on PATH is no agent.
+mkdir $WORK/other
+cp $HOME/.local/share/squadrn/shims/claude $WORK/other/claude
+chmod 0755 $WORK/other/claude
+env OLD=$PATH
+env PATH=$HOME/.local/share/squadrn/shims:$WORK/other:$OLD
+exec claude
+stdout '^SQUADRN_SHIM_DEPTH=1$'
+
+rm $WORK/inst/squadrn
+! exec claude -p hi
+! stdout .
+stderr '^error: squadrn is gone from \S+/inst/squadrn, so claude did not start$'
+stderr '^  Without it claude could run on another account than the one of this folder\.$'
+stderr '^  Install squadrn again, or run rm -r ~/\.local/share/squadrn/shims to stop using it\.$'
+! exec codex
+stderr 'so codex did not start$'
+exec sh -c 'claude 2>/dev/null; echo "exit $?"'
+stdout '^exit 127$'

@@ -47,7 +47,7 @@ What it costs:
 - **An account starts clean.** Your skills, `CLAUDE.md` and MCP servers in `~/.claude` are not in it unless you [bring
   them in](docs/profile.md#accountname). For one account of your own, on Linux, squadrn can [use `~/.claude`
   itself](docs/profile.md#your-own-claude-as-an-account), sign-in and history included.
-- **A program in front of every session.** It adds about 2 ms to a start, is young, and must keep up with weekly
+- **A program in front of every session.** It adds about 3 ms to a start, is young, and must keep up with weekly
   releases of the agents. `SQUADRN_DISABLE=1 claude` goes around it, and `sqd self uninstall` undoes it.
 
 ## Install
@@ -149,7 +149,7 @@ session.
 
 - **Profile.** `squadrn.toml`, in a Git repository you own, lists accounts, workspaces
   (folder trees) and per-workspace agent settings. It holds data only: no secrets, no code.
-- **Shims.** `claude` and `codex` on your `PATH` are links to squadrn. When you start an agent,
+- **Shims.** `claude` and `codex` on your `PATH` are small scripts that start squadrn. When you start an agent,
   squadrn finds the workspace of the current folder, points the agent at that account's
   configuration folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), removes stray credential
   variables, adds the workspace's settings, and replaces itself with the real binary.
@@ -209,7 +209,8 @@ repository root and keeps it out of commits through `.git/info/exclude`.
   releases ahead for Codex. `sqd version` prints both. With an agent outside the accepted
   range, `sqd sync` stops: update an older agent, or pass `--force` for one at the ceiling
   or past it.
-- **Shells.** The `PATH` line is written for bash and zsh. In fish, add the shims folder
+- **Shells.** The `PATH` line is written for bash and zsh, for terminals, tmux and SSH sessions. `ssh host claude` and cron read no such
+  file: use `sqd run claude` there. In fish, add the shims folder
   yourself: `fish_add_path ~/.local/share/squadrn/shims`.
 - **Platforms.** macOS and Linux on amd64 and arm64. No Windows.
 

@@ -75,6 +75,9 @@ type Deps struct {
 	// Completion reports the startup file of the user's shell and whether it loads the Tab
 	// completion of sqd; file is "" for a shell squadrn does not edit. Nil skips the check.
 	Completion func() (file string, on bool)
+	// LoginShell reports the login file of a bash user that does not put the shims on PATH, or "". Nil
+	// skips the check.
+	LoginShell func() string
 }
 
 // Run performs every check and returns them in a fixed order: the machine first, then each

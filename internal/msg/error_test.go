@@ -53,6 +53,7 @@ var specCodes = map[string]int{
 	// sqd doctor (ADR 0023)
 	"state.pending":             3,
 	"shim.not_first":            3,
+	"shim.login_shell":          3, // ADR 0091
 	"shim.missing":              3, // ADR 0031
 	"env.credential_override":   3,
 	"auth.shared_profile":       3,

@@ -24,12 +24,24 @@ func RealBinary(name, pathEnv, shimDir, self string) (string, error) {
 		if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 == 0 {
 			continue
 		}
-		if selfInfo != nil && os.SameFile(fi, selfInfo) {
+		if selfInfo != nil && os.SameFile(fi, selfInfo) || isShimScript(candidate) {
 			continue
 		}
 		return candidate, nil
 	}
 	return "", missing(name)
+}
+
+// isShimScript reports whether the file at path is a shim, of this squadrn home or another one.
+func isShimScript(path string) bool {
+	f, err := os.Open(path) //nolint:gosec // a program on PATH, of which only the start is read
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	head := make([]byte, 64)
+	n, _ := f.Read(head)
+	return isScript(head[:n])
 }
 
 func missing(name string) error {

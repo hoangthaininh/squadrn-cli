@@ -44,6 +44,9 @@ breaking changes.
   `trust_repos` for workspaces with repositories of your own, or pass `--setting-sources user,project` (ADR 0087).
 - **Breaking:** an account that signs in with a subscription or a token no longer takes `ANTHROPIC_BASE_URL` and
   `ANTHROPIC_CUSTOM_HEADERS` from the shell. Put a gateway in the `env` of the account's own `settings.json` (ADR 0087).
+- The shims `claude` and `codex` are small scripts instead of links. When squadrn was removed or moved, they stop and say so; the links let the
+  shell run the next `claude` on `PATH`, on another account. `sqd sync` replaces them. After a later downgrade, remove the two files and run
+  `sqd sync` (ADR 0091).
 - An account Claude Code refuses, because its plan ended, you have no seat, a payment is due or the sign-in was revoked, shows as `refused` in
   `sqd use`, `sqd usage` and `sqd start`, and is not offered or picked until it works again. `sqd doctor` warns with `auth.refused` or
   `auth.sign_in_refused`, and `--json` has `refused` (ADR 0086).
@@ -64,6 +67,9 @@ breaking changes.
 - `claude --settings mine.json` in a workspace adds your settings to the workspace's. They took its place, and its rules were
   gone without a word. Settings that pick who the session runs as are refused (ADR 0087).
 - A `claude` started inside a session gets the workspace's rules, and the guard and the gate also after upgrades (ADR 0087).
+- bash users got `claude` without squadrn in tmux and over SSH, where a login file such as Ubuntu's `~/.profile` puts `~/.local/bin` first.
+  `sqd init` now adds its line there too, and `sqd doctor` warns with `shim.login_shell` until then: run `sqd init` once (ADR 0091).
+- On macOS with bash, `sqd init` no longer makes a `~/.bash_profile` that keeps bash from reading your `~/.profile` (ADR 0091).
 - A busy server no longer marks an account limited, or makes squadrn suggest another one, while the account has room (ADR 0086).
 - `sqd profile pull` shows, and checks the signature of, every commit since your last approval. After a force push and a reset it could
   skip some and approve them unseen (ADR 0089).

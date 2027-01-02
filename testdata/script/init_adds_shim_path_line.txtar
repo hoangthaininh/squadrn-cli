@@ -22,12 +22,38 @@ exec sqd init --yes
 ! stdout 'Added the line'
 cmp $HOME/.zshrc $WORK/zshrc.want
 
-# A login bash reads .bash_profile on macOS, .bashrc on Linux; its line needs the
-# bash-completion package.
+# bash on Linux reads .bashrc, but a login bash, as in tmux and over SSH, its login file, and so does
+# each terminal on macOS: the line goes into both, and doctor tells of one without it (ADR 0091). The
+# completion line needs the bash-completion package.
 env SHELL=/bin/bash
+exec sh -c 'printf "# Ubuntu\n. ~/.bashrc\nPATH=\"\$HOME/.local/bin:\$PATH\"\n" > $HOME/.profile'
+exec sh -c 'sqd doctor || true'
+stdout 'warn +shim +~/\.profile does not put the shims first on PATH$'
+stdout 'shim\.login_shell +Run: sqd init$'
+[linux] exec sqd init --dry-run
+[linux] stdout '^  [+~] ~/\.bashrc$'
+[linux] stdout '^  [+~] ~/\.profile$'
+[linux] exec sqd init --yes
+[linux] stdout '^The shims need this line in ~/\.bashrc and ~/\.profile:$'
+[linux] stdout '^Added the line to ~/\.bashrc and ~/\.profile\.$'
+[linux] stdout '^Tab completion needs this line in ~/\.bashrc:$'
+[linux] ! grep 'completion' $HOME/.profile
+[darwin] exec sqd init --yes
+! exists $HOME/.bash_profile
+grep '^export PATH="\$HOME/.local/share/squadrn/shims:\$PATH"$' $HOME/.profile
+exec sh -c 'sqd doctor || true'
+! stdout 'shim\.login_shell'
 exec sqd init --yes
-[darwin] grep 'declare -F _get_comp_words_by_ref >/dev/null && eval "\$\(sqd completion bash\)"' $HOME/.bash_profile
+! stdout 'Added the line'
+[darwin] grep 'declare -F _get_comp_words_by_ref >/dev/null && eval "\$\(sqd completion bash\)"' $HOME/.profile
 [linux] grep 'declare -F _get_comp_words_by_ref >/dev/null && eval "\$\(sqd completion bash\)"' $HOME/.bashrc
+
+# A login file that reads .bashrc and leaves PATH alone, as on Fedora, needs nothing.
+[linux] exec sh -c 'echo ". ~/.bashrc" > $HOME/.bash_profile'
+[linux] exec sqd init --yes
+[linux] ! stdout 'Added the line'
+[linux] exec sh -c 'sqd doctor || true'
+[linux] ! stdout 'shim\.login_shell'
 
 # A completion line the user wrote counts: init adds only the PATH line.
 env SHELL=/bin/zsh

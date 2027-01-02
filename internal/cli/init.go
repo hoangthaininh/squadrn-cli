@@ -23,6 +23,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
+	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -204,7 +205,7 @@ func (a *app) initLocked(cmd *cobra.Command, dirs xdg.Dirs, home, path, self str
 	if err := a.initSnapshot(ctx, dirs); err != nil {
 		return nil, 0, err
 	}
-	if err := initShims(dirs, self, a.getenv("PATH")); err != nil {
+	if err := initShims(dirs, self, a.getenv("PATH"), home); err != nil {
 		return nil, 0, err
 	}
 	if err := a.initPathLine(dirs, home); err != nil {
@@ -249,15 +250,15 @@ func (a *app) initPlan(dirs xdg.Dirs, home, path, self string, o initOptions) (s
 	}
 	binary := shim.HookBinary(self, a.getenv("PATH"))
 	for _, name := range agentNames() {
-		if c, ok := linkChange(filepath.Join(agent.ShimDir(dirs), name), binary); ok {
+		if c, ok := shimChange(name, binary, dirs, home); ok {
 			pl = append(pl, state.Change{Action: c.Action, Path: c.Path})
 		}
 	}
-	file, offers, err := a.shellOffers(dirs, home)
+	offers, err := a.shellOffers(dirs, home)
 	if err != nil {
 		return nil, err
 	}
-	if len(offers) > 0 {
+	for _, file := range offeredFiles(offers) {
 		action := state.ActionModify
 		if _, err := os.Stat(file); errors.Is(err, fs.ErrNotExist) {
 			action = state.ActionCreate
@@ -529,11 +530,11 @@ func checkProfileRepo(ctx context.Context, dir, path, home string) (*profile.Pro
 	return prof, head, err
 }
 
-// initShims links each agent's name in the shim folder to this binary.
-func initShims(dirs xdg.Dirs, self, pathEnv string) error {
+// initShims writes the shim of each agent for this binary.
+func initShims(dirs xdg.Dirs, self, pathEnv, home string) error {
 	binary := shim.HookBinary(self, pathEnv)
 	for _, name := range agentNames() {
-		if c, ok := linkChange(filepath.Join(agent.ShimDir(dirs), name), binary); ok {
+		if c, ok := shimChange(name, binary, dirs, home); ok {
 			if err := c.Do(); err != nil {
 				return err
 			}
@@ -545,42 +546,76 @@ func initShims(dirs xdg.Dirs, self, pathEnv string) error {
 // pathMarker precedes the line init adds to a shell's startup file.
 const pathMarker = "# added by squadrn"
 
-// shellOffer is one line init offers to add to the user's shell startup file, with the
+// shellOffer is one line init offers to add to the startup files of the user's shell, with the
 // texts that show it: before asking, when nobody can be asked, and when the user says no.
 type shellOffer struct {
 	line, label, manual, skipped string
+	files                        []string // those that lack it
 }
 
-// shellOffers are the lines init offers to add to the startup file of the user's shell, and
-// that file: the PATH line and the completion line, each unless the file already has it. A
-// shell whose file init does not edit, such as fish, has no file and no offers.
-func (a *app) shellOffers(dirs xdg.Dirs, home string) (string, []shellOffer, error) {
+// offeredFiles are the files of offers, each once.
+func offeredFiles(offers []shellOffer) []string {
+	var out []string
+	for _, o := range offers {
+		for _, f := range o.files {
+			if !slices.Contains(out, f) {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+// shellOffers are the lines init offers to add to the startup files of the user's shell: the
+// PATH line and the completion line, each for the files without it. A shell whose files init does
+// not edit, such as fish, has no offers.
+func (a *app) shellOffers(dirs xdg.Dirs, home string) ([]shellOffer, error) {
 	p := a.printer()
 	shell := filepath.Base(a.getenv("SHELL"))
-	file := rcFile(shell, home, a.getenv("ZDOTDIR"), runtime.GOOS)
-	if file == "" {
-		return "", nil, nil
+	rc := startupFiles(shell, home, a.getenv("ZDOTDIR"), runtime.GOOS)
+	if len(rc) == 0 {
+		return nil, nil
 	}
-	data, err := os.ReadFile(file) //nolint:gosec // the user's own shell startup file
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return file, nil, msg.IOError(msg.Text("io.read", nil), file, err)
+	text := map[string]string{}
+	for _, file := range rc {
+		data, err := os.ReadFile(file) //nolint:gosec // the user's own shell startup file
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, msg.IOError(msg.Text("io.read", nil), file, err)
+		}
+		text[file] = string(data)
 	}
-	shown := p.Path(file)
+	line := pathLine(agent.ShimDir(dirs), home)
+	var lack []string
+	for i, file := range rc {
+		if !strings.Contains(text[file], line) && (i == 0 || !readsRCLast(text[file])) {
+			lack = append(lack, file)
+		}
+	}
 	var offers []shellOffer
-	if line := pathLine(agent.ShimDir(dirs), home); !strings.Contains(string(data), line) {
+	if len(lack) > 0 {
+		shown := joinFiles(p, lack)
 		offers = append(offers, shellOffer{line,
 			msg.Text("init.path_line", map[string]string{"file": shown}),
 			msg.Text("init.path_manual_file", map[string]string{"file": shown}),
-			msg.Text("init.path_skipped", nil)})
+			msg.Text("init.path_skipped", nil), lack})
 	}
 	// A completion line the user wrote, as the getting-started guide shows, counts too.
-	if c := completionLine(shell); c != "" && !strings.Contains(string(data), "sqd completion") {
+	if c := completionLine(shell); c != "" && !strings.Contains(text[rc[0]], "sqd completion") {
+		shown := p.Path(rc[0])
 		offers = append(offers, shellOffer{c,
 			msg.Text("init.completion_line", map[string]string{"file": shown}),
 			msg.Text("init.completion_manual_file", map[string]string{"file": shown}),
-			msg.Text("init.completion_skipped", nil)})
+			msg.Text("init.completion_skipped", nil), rc[:1]})
 	}
-	return file, offers, nil
+	return offers, nil
+}
+
+// joinFiles names one file, or two with "and".
+func joinFiles(p *ui.Printer, files []string) string {
+	if len(files) == 2 {
+		return msg.Text("init.files", map[string]string{"first": p.Path(files[0]), "second": p.Path(files[1])})
+	}
+	return p.Path(files[0])
 }
 
 // initPathLine adds the shim folder to PATH, and the Tab completion of sqd (ADR 0041), in
@@ -591,8 +626,7 @@ func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 	p := a.printer()
 	line := pathLine(agent.ShimDir(dirs), home)
 	shell := filepath.Base(a.getenv("SHELL"))
-	file := rcFile(shell, home, a.getenv("ZDOTDIR"), runtime.GOOS)
-	if file == "" {
+	if len(startupFiles(shell, home, a.getenv("ZDOTDIR"), runtime.GOOS)) == 0 {
 		// fish is not edited, but its lines and file are known; another shell gets the sh line.
 		if shell == "fish" {
 			p.Line(msg.Text("init.path_manual_file", map[string]string{"file": p.Path(fishConfig(home, a.getenv("XDG_CONFIG_HOME")))}))
@@ -606,11 +640,10 @@ func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 		p.Line(msg.Text("init.new_shell", nil))
 		return nil
 	}
-	file, offers, err := a.shellOffers(dirs, home)
+	offers, err := a.shellOffers(dirs, home)
 	if err != nil {
 		return err
 	}
-	shown := p.Path(file)
 	if len(offers) == 0 {
 		return nil
 	}
@@ -627,6 +660,7 @@ func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 	for _, o := range offers {
 		p.Line(o.label)
 		p.Line("  " + o.line)
+		shown := joinFiles(p, o.files)
 		ok, err := p.Confirm(msg.Text("init.path_confirm", map[string]string{"file": shown}), true)
 		if err != nil {
 			return err
@@ -640,8 +674,10 @@ func (a *app) initPathLine(dirs xdg.Dirs, home string) error {
 				return err
 			}
 		}
-		if _, err := state.AppendLine(m, file, pathMarker+"\n"+o.line+"\n"); err != nil {
-			return err
+		for _, file := range o.files {
+			if _, err := state.AppendLine(m, file, pathMarker+"\n"+o.line+"\n"); err != nil {
+				return err
+			}
 		}
 		p.Line(msg.Text("init.path_added", map[string]string{"file": shown}))
 	}
@@ -682,10 +718,11 @@ func (a *app) completionOn() (file string, on bool) {
 	}
 	shell := filepath.Base(a.getenv("SHELL"))
 	c := completionLine(shell)
-	file = rcFile(shell, home, a.getenv("ZDOTDIR"), runtime.GOOS)
-	if c == "" || file == "" {
+	files := startupFiles(shell, home, a.getenv("ZDOTDIR"), runtime.GOOS)
+	if c == "" || len(files) == 0 {
 		return "", false
 	}
+	file = files[0]
 	data, err := os.ReadFile(file) //nolint:gosec // the user's own shell startup file
 	return file, err == nil && strings.Contains(string(data), "sqd completion")
 }
@@ -717,23 +754,76 @@ func fishConfig(home, configHome string) string {
 	return filepath.Join(configHome, "fish", "config.fish")
 }
 
-// rcFile is the startup file the shell reads (spec "Tính di động"): zsh reads .zshrc, in
-// ZDOTDIR when set; a login bash, as macOS opens, reads .bash_profile, and Linux .bashrc.
-// Another shell is "": init prints the line for the user to add.
-func rcFile(shell, home, zdotdir, goos string) string {
+// startupFiles are the files the shell reads that the PATH line goes into, the one of an interactive
+// shell first (spec "Tính di động"). zsh reads .zshrc, in ZDOTDIR when set, in every interactive shell.
+// bash reads .bashrc, but a login bash, as in tmux, over SSH and in each macOS terminal, reads its login
+// file instead (ADR 0091). Another shell has none: init prints the line for the user to add.
+func startupFiles(shell, home, zdotdir, goos string) []string {
 	switch shell {
 	case "zsh":
 		if zdotdir != "" {
-			return filepath.Join(zdotdir, ".zshrc")
+			return []string{filepath.Join(zdotdir, ".zshrc")}
 		}
-		return filepath.Join(home, ".zshrc")
+		return []string{filepath.Join(home, ".zshrc")}
 	case "bash":
 		if goos == "darwin" {
-			return filepath.Join(home, ".bash_profile")
+			return []string{bashLogin(home, ".bash_profile")}
 		}
-		return filepath.Join(home, ".bashrc")
+		return []string{filepath.Join(home, ".bashrc"), bashLogin(home, ".profile")}
 	}
-	return ""
+	return nil
+}
+
+// bashLogin is the file a login bash reads: the first of three that is there, or the one to make. A new
+// .bash_profile beside a .profile would keep bash from reading that.
+func bashLogin(home, otherwise string) string {
+	for _, name := range []string{".bash_profile", ".bash_login", ".profile"} {
+		if path := filepath.Join(home, name); fileExists(path) {
+			return path
+		}
+	}
+	return filepath.Join(home, otherwise)
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// readsRCLast reports whether a login file reads .bashrc and leaves PATH alone after that, as Fedora's
+// does: then the line in .bashrc is enough. The .profile of Ubuntu puts ~/.local/bin first after it.
+func readsRCLast(text string) bool {
+	reads := false
+	for line := range strings.Lines(text) {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "#"):
+		case strings.Contains(line, "bashrc"):
+			reads = true
+		case strings.Contains(line, "PATH"):
+			reads = false
+		}
+	}
+	return reads
+}
+
+// loginShellOff is the login file of a bash user that does not put the shims on PATH, or "".
+func (a *app) loginShellOff() string {
+	home, err := xdg.Home(a.getenv)
+	if err != nil || filepath.Base(a.getenv("SHELL")) != "bash" {
+		return ""
+	}
+	files := startupFiles("bash", home, "", runtime.GOOS)
+	login := files[len(files)-1]
+	data, err := os.ReadFile(login) //nolint:gosec // the user's own shell startup file
+	shims, relErr := filepath.Rel(home, agent.ShimDir(xdg.DirsFor(home, a.getenv)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) || relErr != nil {
+		return ""
+	}
+	if strings.Contains(string(data), shims) || len(files) > 1 && readsRCLast(string(data)) {
+		return "" // the line of init, or one of the user's own
+	}
+	return login
 }
 
 // lookPath finds name in pathEnv, the PATH of this run.

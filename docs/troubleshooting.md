@@ -291,13 +291,29 @@ the session opened) would always find another `claude`. `doctor` prints an info 
 to check `PATH`.
 
 **Fix:** open a new shell. If the problem stays, make sure this line is the last `PATH`
-change in `~/.zshrc` or `~/.bashrc` (`~/.bash_profile` on macOS):
+change in `~/.zshrc`, or for bash in `~/.bashrc` and its login file:
 
 ```sh
 export PATH="$HOME/.local/share/squadrn/shims:$PATH"
 ```
 
 **Check:** `sqd doctor` shows `ok    shim`.
+
+### `shim.login_shell`
+
+```text
+warning: ~/.profile does not put the shims first on PATH
+  In tmux and over SSH bash reads it, and would run claude without squadrn.
+  Run: sqd init
+```
+
+Exit code 3 (from `sqd doctor`), when your shell is bash. A terminal inside tmux, a session over SSH and, on macOS, each terminal is a
+login shell. It reads the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile` that exists, and there another folder with a
+`claude`, such as `~/.local/bin`, can come first.
+
+**Fix:** run `sqd init`. It offers to add the line to that file, and changes nothing else that is set up.
+
+**Check:** `sqd doctor`, and `command -v claude` in a new tmux window.
 
 ### `shim.missing`
 

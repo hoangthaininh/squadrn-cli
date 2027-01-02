@@ -92,6 +92,7 @@ and its consequences. A record that changes an earlier decision says so.
 | 0088 | [What is allowed is allowed in the sandbox](0088-what-is-allowed-is-allowed-in-the-sandbox.md) |
 | 0089 | [An approval shows what it approves, to a person](0089-an-approval-shows-what-it-approves.md) |
 | 0090 | [A gate that checks again, tells you, and runs in a box](0090-a-gate-that-checks-again-tells-you-and-runs-in-a-box.md) |
+| 0091 | [`claude` never goes around squadrn in silence](0091-claude-never-goes-around-squadrn-in-silence.md) |
 | 0057 | [A session stays `working` until its turn really ends](0057-session-state-within-a-turn.md) |
 | 0056 | [guard-bash checks everything before a syntax error, and hidden files of home](0056-guard-checks-up-to-the-error.md) |
 | 0041 | [Tab completion that reaches every user and every argument, grouped help](0041-tab-completion-everywhere.md) |

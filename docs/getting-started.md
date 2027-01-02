@@ -62,7 +62,7 @@ new Git repository, with the template committed and that commit recorded as trus
 uncommitted when git cannot commit there, which a profile kept on this machine does not
 need); and
 the shims `claude` and `codex`. It then offers to add one line to your shell's startup file
-(`~/.zshrc`, or `~/.bashrc`; `~/.bash_profile` on macOS):
+(`~/.zshrc`; for bash `~/.bashrc` and the login file that tmux and SSH sessions read, such as `~/.profile`; on macOS the login file only):
 
 ```sh
 export PATH="$HOME/.local/share/squadrn/shims:$PATH"
@@ -71,7 +71,8 @@ export PATH="$HOME/.local/share/squadrn/shims:$PATH"
 Without a terminal (in a script) and without `--yes`, it prints the line and the file to add
 it to, and changes no file. Open a new shell afterwards. From then on, typing `claude` or
 `codex` runs the shim, which picks the account for the current folder and starts the real
-agent.
+agent. A command that no shell startup file is read for, such as `ssh host claude` or a cron job, does not find the shim: use
+`sqd run claude` there. If you also use another shell than the one in `SHELL`, run `SHELL=/bin/bash sqd init` for it.
 
 fish is not set up for you: `init` prints the line for `~/.config/fish/config.fish`, which
 adds the shims folder:
