@@ -24,7 +24,7 @@ stdout '^acme-2 +claude +OAuth token, not checked +- +- +2099-12-31$'
 
 # Claude Code does not say whose a token is, so the list shows the profile's identity, and says
 # how to set it while there is none (ADR 0084).
-stdout '^Claude Code does not say whose a token is; set identity = "<email>" on the account to show it\.$'
+stdout '^Claude Code does not say whose a token is; sqd account token <name> --identity <email> sets it\.$'
 exec sqd account list
 stdout '^acme-2 +claude +- +oauth-token +-$'
 stdout '^Claude Code does not say whose a token is'

@@ -25,6 +25,7 @@ import (
 
 type tokenOptions struct {
 	secret, expires string
+	identity        string // whose the token is
 	dryRun, commit  bool
 }
 
@@ -42,6 +43,7 @@ func (a *app) newAccountTokenCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&o.secret, "secret", "", msg.Text("help.flag.token_secret", nil))
 	f.StringVar(&o.expires, "expires", "", msg.Text("help.flag.expires", nil))
+	f.StringVar(&o.identity, "identity", "", msg.Text("help.flag.identity", nil))
 	f.BoolVar(&o.dryRun, "dry-run", false, msg.Text("help.flag.dry_run", nil))
 	f.BoolVar(&o.commit, "commit", false, msg.Text("help.flag.commit", nil))
 	f.BoolVarP(&a.yes, "yes", "y", false, msg.Text("help.flag.yes", nil))
@@ -74,6 +76,9 @@ func (a *app) runAccountToken(cmd *cobra.Command, name string, o tokenOptions) e
 	}
 	p := a.printer()
 	guided := p.Interactive() && !a.yes && !o.dryRun
+	// --identity alone names the person of a token that is there: the token is not touched, nor
+	// its store opened (ADR 0085).
+	named := o.identity != "" && o.secret == "" && o.expires == "" && old.Auth == profile.AuthOAuthToken
 	if guided { // sync follows, so what stops it stops this too, before the owner makes a token
 		r, err := a.profileRepo()
 		if err != nil {
@@ -84,7 +89,7 @@ func (a *app) runAccountToken(cmd *cobra.Command, name string, o tokenOptions) e
 		}
 	}
 	stored := false
-	if !o.dryRun {
+	if !o.dryRun && !named {
 		if stored, err = a.haveToken(ctx, m, old, acct, guided); err != nil {
 			return err
 		}
@@ -92,8 +97,13 @@ func (a *app) runAccountToken(cmd *cobra.Command, name string, o tokenOptions) e
 			return err
 		}
 	}
-	if o.expires == "" && guided && (stored || acct.SecretExpires == "") {
+	if o.expires == "" && guided && !named && (stored || acct.SecretExpires == "") {
 		if acct.SecretExpires, err = a.askLastDay(stored); err != nil {
+			return err
+		}
+	}
+	if o.identity == "" && guided && (stored || acct.Identity == "") {
+		if acct.Identity, err = a.askIdentity(ctx, m, old); err != nil {
 			return err
 		}
 	}
@@ -107,6 +117,10 @@ func (a *app) runAccountToken(cmd *cobra.Command, name string, o tokenOptions) e
 	}
 	if o.dryRun {
 		p.Line(msg.Text("apply.dry_run", nil))
+		return nil
+	}
+	if named {
+		p.Line(msg.Text("token.identity_set", map[string]string{"account": name, "email": acct.Identity}))
 		return nil
 	}
 	p.Line(msg.Text("token.set", map[string]string{"account": name, "ref": string(acct.Secret)}))
@@ -132,6 +146,12 @@ func tokenAccount(cmd *cobra.Command, old profile.Account, o tokenOptions) (prof
 	}
 	if o.expires != "" {
 		acct.SecretExpires = o.expires
+	}
+	if o.identity != "" {
+		if !profile.ValidEmail(o.identity) {
+			return acct, usageWhy(cmd, msg.Text("usage.invalid_identity", map[string]string{"value": o.identity}), msg.Text("usage.why_identity", nil))
+		}
+		acct.Identity = o.identity
 	}
 	switch {
 	case old.Agent != profile.AgentClaude:
@@ -286,6 +306,47 @@ func (a *app) askLastDay(stored bool) (string, error) {
 	}
 }
 
+// askIdentity asks whose the token is, since Claude Code does not say (ADR 0085). Enter takes the
+// identity of the profile, or else the login the account's folder has, which is likely the same
+// person's; with neither it leaves it out.
+func (a *app) askIdentity(ctx context.Context, m workspace.Machine, old profile.Account) (string, error) {
+	email := old.Identity
+	if email == "" {
+		email = a.loginEmail(ctx, m, old)
+	}
+	question := msg.Text("token.whose_unknown", nil)
+	if email != "" {
+		question = msg.Text("token.whose_email", map[string]string{"email": email})
+	}
+	p := a.printer()
+	for {
+		answer, err := p.Ask(question)
+		switch {
+		case err != nil:
+			return "", err
+		case answer == "":
+			return email, nil
+		case answer == "-":
+			return "", nil
+		case profile.ValidEmail(answer):
+			return answer, nil
+		}
+		p.WarnLine(msg.Text("usage.invalid_identity", map[string]string{"value": answer}))
+	}
+}
+
+// loginEmail is the email of the claude.ai login in the folder of acct, whatever the profile says
+// it signs in with, or "" without one.
+func (a *app) loginEmail(ctx context.Context, m workspace.Machine, acct profile.Account) string {
+	acct.Auth, acct.Secret = profile.AuthSubscription, ""
+	m.Profile = &profile.Profile{Accounts: map[string]profile.Account{acct.Name: acct}}
+	found, err := a.signIns(ctx, m, []string{acct.Name})
+	if s := found[acct.Name]; err == nil && s.Source == "claude.ai" && profile.ValidEmail(s.Email) {
+		return s.Email
+	}
+	return ""
+}
+
 // writeToken changes the keys of acct in the profile the way account add appends a table: it
 // shows the change, asks, writes, and commits when asked. Guided, sync follows, and the result
 // says whether the change now applies on this machine.
@@ -297,6 +358,7 @@ func (a *app) writeToken(cmd *cobra.Command, acct profile.Account, o tokenOption
 	}
 	plan, err := profile.PlanAccountKeys(path, acct.Name, []profile.Key{
 		{Name: "auth", Value: string(acct.Auth)}, {Name: "secret", Value: string(acct.Secret)}, {Name: "secret_expires", Value: acct.SecretExpires},
+		{Name: "identity", Value: acct.Identity},
 	}, func(p *profile.Profile) { p.Accounts[acct.Name] = acct }, a.getenv)
 	var e *msg.Error
 	if errors.As(err, &e) && e.Code == "profile.not_editable" {

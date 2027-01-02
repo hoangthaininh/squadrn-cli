@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +18,8 @@ const fakeService = `#!/bin/sh
 root=$(dirname "$(dirname "$0")")
 case "$1 $2" in
 "--version ") echo "2.1.346 (Claude Code)" ;;
-"auth status") echo '{"loggedIn": true, "authMethod": "claude.ai"}' ;;
+"auth status") [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && m=oauth_token || m=claude.ai
+	echo '{"loggedIn": true, "authMethod": "'$m'", "email": "'$(cat "$root/login" 2>/dev/null)'"}' ;;
 "daemon status") [ ! -e "$root/stopped" ] ;;
 "daemon stop") echo "$CLAUDE_CONFIG_DIR" > "$root/stopped" ;;
 esac
@@ -63,7 +65,7 @@ func tokenMachine(t *testing.T) map[string]string {
 func TestAccountToken_Guided(t *testing.T) {
 	env := tokenMachine(t)
 	secretFlag := "--secret=pass:claude/acme" // the default on Linux
-	out, errOut := onTerminal(t, env, []string{fakeToken + "1", "", "y", "y", "y"}, "account", "token", "acme", secretFlag)
+	out, errOut := onTerminal(t, env, []string{fakeToken + "1", "", "", "y", "y", "y"}, "account", "token", "acme", secretFlag)
 	year := time.Now().AddDate(1, 0, 0).Format(time.DateOnly)
 	for _, want := range []string{
 		"run claude setup-token", "signed in as the owner of acme:", "pass asks for it twice", "+ auth  = \"oauth-token\"", "+ secret_expires = \"" + year + "\"",
@@ -85,7 +87,7 @@ func TestAccountToken_Guided(t *testing.T) {
 	// It is the same command, a new token, the profile changed only when its day does.
 	// The answers are a file here, which squadrn reads ahead, so pass gets this one otherwise.
 	t.Setenv("NEW_TOKEN", fakeToken+"2")
-	out, errOut = onTerminal(t, env, []string{"", "2099-01-31", ""}, "account", "token", "acme")
+	out, errOut = onTerminal(t, env, []string{"", "2099-01-31", "", ""}, "account", "token", "acme")
 	if !strings.Contains(errOut, "There is a token at pass:claude/acme already.") || !strings.Contains(out, "+ secret_expires = \"2099-01-31\"") {
 		t.Errorf("renewal:\n%s\n%s", out, errOut)
 	}
@@ -97,6 +99,65 @@ func TestAccountToken_Guided(t *testing.T) {
 	}
 	if stored, _ := os.ReadFile(filepath.Join(env["HOME"], ".password-store", "claude", "acme.gpg")); string(stored) != fakeToken+"2\n" {
 		t.Errorf("the store holds %q", stored)
+	}
+}
+
+// Nobody but the owner knows whose a token is: the command asks, offering the login the folder
+// has, and --identity says it for a token that is there, which stays as it is (ADR 0085).
+func TestAccountToken_AsksWhoseItIs(t *testing.T) {
+	env := tokenMachine(t)
+	path := filepath.Join(env["HOME"], ".config", "squadrn", "profile", "squadrn.toml")
+	login := filepath.Join(filepath.Dir(env["HOME"]), "login")
+	t.Setenv("NEW_TOKEN", fakeToken+"1")
+	identity := func() string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := regexp.MustCompile(`(?m)^identity *= (.*)$`).FindSubmatch(data); m != nil {
+			return string(m[1])
+		}
+		return ""
+	}
+	token := []string{"account", "token", "acme", "--secret=pass:claude/acme"}
+	for _, step := range []struct {
+		name, login string
+		answers     []string
+		args        []string
+		asked, want string
+	}{
+		{"nothing known, left out", "", []string{"", "", "y", "y", "y"}, token, "An email (Enter to leave it out):", ""},
+		{"no email, then one", "", []string{"", "", "dev", "dev@acme.com", "y", "y"}, token, `"dev" is not an email address`, `"dev@acme.com"`},
+		{"the profile's, kept", "old@acme.com", []string{"", "", "", "y", "y"}, token, "(Enter for dev@acme.com, - to leave it out)?", `"dev@acme.com"`},
+		{"taken out", "", []string{"", "", "-", "y", "y"}, token, "(Enter for dev@acme.com", ""},
+		{"the login of the folder", "old@acme.com", []string{"", "", "", "y", "y"}, token, "(Enter for old@acme.com", `"old@acme.com"`},
+		{"said alone", "", []string{"y", "y"}, []string{"account", "token", "acme", "--identity=new@acme.com"}, "", `"new@acme.com"`},
+	} {
+		if err := os.WriteFile(login, []byte(step.login), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if step.name == "said alone" { // not even the day it lacks is asked for
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, regexp.MustCompile(`(?m)^secret_expires.*\n`).ReplaceAll(data, nil), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, errOut := onTerminal(t, env, step.answers, step.args...)
+		if got := identity(); got != step.want || !strings.Contains(errOut, step.asked) {
+			t.Errorf("%s: identity %s, want %s; asked:\n%s", step.name, got, step.want, errOut)
+		}
+		if step.name == "said alone" {
+			if strings.Contains(errOut, "There is a token") || strings.Contains(errOut, "Resolving") || strings.Contains(errOut, "Last day") {
+				t.Errorf("--identity alone went to the token:\n%s", errOut)
+			}
+			if !strings.Contains(out, "The profile says that acme is the account of new@acme.com.") || strings.Contains(out, "sqd run claude") {
+				t.Errorf("--identity alone said:\n%s", out)
+			}
+		}
 	}
 }
 
@@ -202,7 +263,7 @@ func TestAccountToken_NotAToken(t *testing.T) {
 	}
 
 	t.Setenv("NEW_TOKEN", fakeToken+"1")
-	stdout, errOut := onTerminal(t, env, []string{"", "", "y", "y", "y"}, "account", "token", "acme", "--secret=pass:claude/acme") // Enter replaces it
+	stdout, errOut := onTerminal(t, env, []string{"", "", "", "y", "y", "y"}, "account", "token", "acme", "--secret=pass:claude/acme") // Enter replaces it
 	if !strings.Contains(stdout, "acme signs in with the token at pass:claude/acme.") {
 		t.Errorf("the second run:\n%s\n%s", stdout, errOut)
 	}
