@@ -15,8 +15,9 @@ exec git -C $WORK/remote commit -q -m 'add the profile'
 
 exec sqd init --profile file://$WORK/remote --yes
 stdout '^Cloning file://\S+/remote into ~/.config/squadrn/profile\.$'
-stderr 'lab goes from full to basic safety'
-! stderr 'acme goes'
+stdout '^This lets agents do more:$'
+stdout '^  lab +goes from full to basic safety$'
+! stdout 'acme +goes'
 stdout '^Next steps:$'
 stdout '^  1. sqd account login acme-claude$'
 stdout '^  2. sqd sync$'
@@ -24,6 +25,15 @@ exec sh -c 'grep -qx "trusted_commit = \"$(git -C "$WORK/remote" rev-parse HEAD)
 stdout '^pinned$'
 exec sqd account list
 stdout '^acme-claude '
+
+# The same list for scripts (ADR 0089).
+env HOME=$WORK/second
+mkdir $HOME
+exec sqd init --profile file://$WORK/remote --yes --json
+stdout '"grants": \['
+stdout '"kind": "safety"'
+stdout '"was": "full"'
+! stdout 'lets agents do more'
 
 -- profile.toml --
 schema = 1

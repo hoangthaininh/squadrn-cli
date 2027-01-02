@@ -1,0 +1,85 @@
+# After a force push and the reset our docs describe, pull shows every commit since the last
+# approval, also when one more came in between, and names what the profile lets agents do (ADR 0089).
+fresh
+rm $HOME/.config/squadrn
+rm $WORK/fake/git
+env SHELL=/bin/sh
+env GIT_AUTHOR_NAME=Owner GIT_AUTHOR_EMAIL=owner@acme.com GIT_COMMITTER_NAME=Owner GIT_COMMITTER_EMAIL=owner@acme.com
+env P=$HOME/.config/squadrn/profile
+exec git init -q $WORK/remote
+cp $WORK/v1.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote add .
+exec git -C $WORK/remote commit -q -m first
+exec sqd init --profile file://$WORK/remote --yes
+! stdout 'lets agents do more'
+exec sqd sync --yes
+
+cp $WORK/v2.toml $WORK/remote/squadrn.toml
+exec git -C $WORK/remote commit -q -a --amend -m 'tidy'
+! exec sqd profile pull --yes
+stderr 'history was rewritten'
+exec git -C $P fetch -q
+exec git -C $P reset -q --hard @{u}
+cp $WORK/readme $WORK/remote/README.md
+exec git -C $WORK/remote add .
+exec git -C $WORK/remote commit -q -m 'docs: readme'
+exec sqd profile pull --dry-run
+stdout '^2 new commits:$'
+stdout '^  [0-9a-f]+ tidy$'
+stdout '^  [0-9a-f]+ docs: readme$'
+stdout '^\+command = "touch gate-ran"$'
+stdout '^This lets agents do more:$'
+stdout '^  acme  runs "touch gate-ran" when an agent stops, outside the sandbox$'
+exec sqd profile pull --dry-run --json
+stdout '"kind": "gate"'
+stdout '"value": "touch gate-ran"'
+
+# Every one of them needs its signature, the one in HEAD too.
+cp $HOME/.config/squadrn/config.toml config.toml
+exec sh -c 'echo "require_signed = true" | cat - config.toml > $HOME/.config/squadrn/config.toml'
+! exec sqd profile pull --yes
+cp stderr unsigned
+exec sh -c 'grep -q "profile commit $(git -C $P rev-parse HEAD | cut -c1-12) has no valid signature" unsigned && echo first'
+stdout '^first$'
+cp config.toml $HOME/.config/squadrn/config.toml
+
+exec sqd profile pull --yes
+stdout '^2 new commits:$'
+exec sqd profile pull --yes
+stdout '^Profile is up to date\.$'
+
+# The commit approved last is gone from the clone: then everything is new.
+exec sh -c 'sed "s/^trusted_commit = .*/trusted_commit = \"1111111111111111111111111111111111111111\"/" $HOME/.config/squadrn/config.toml > c && cp c $HOME/.config/squadrn/config.toml'
+exec sqd profile pull --dry-run
+stdout '^2 new commits:$'
+stdout '^\+\[account.acme-claude\]$'
+stdout '^  acme  runs "touch gate-ran"'
+
+# One that goes back to a commit approved before has nothing to show.
+exec sqd profile pull --yes
+exec git -C $P reset -q --hard HEAD~1
+exec sqd profile pull --yes
+! stdout 'lets agents do more'
+exec sh -c 'test "$(git -C $P rev-parse HEAD)" = "$(git -C $WORK/remote rev-parse HEAD)" && echo same'
+stdout '^same$'
+
+-- readme --
+hi
+-- v1.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "acme-claude"
+-- v2.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "acme-claude"
+[workspace.acme.gate]
+command = "touch gate-ran"

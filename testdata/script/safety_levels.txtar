@@ -15,7 +15,7 @@ cp $P full.toml
 exec sh -c 'sed "s/^tier = \"fast\"$/tier = \"fast\"\nsafety = \"off\"/" full.toml > $P'
 ! exec sqd sync
 stdout '^  \+ safety = "off"$'
-stderr '^warning: acme goes from full to off safety$'
+stdout '^  acme  goes from full to off safety$'
 exec sqd sync --yes
 
 # The account's file keeps only what acme wants too: the rule for squadrn's own secrets.

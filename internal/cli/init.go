@@ -107,9 +107,6 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 		return err
 	}
 	a.initAgents(cmd.Context(), prof, installed)
-	if source == sourceCloned { // trusted as it is, so say what a pull would (ADR 0080)
-		a.warnLowered(nil, prof)
-	}
 	dir := filepath.Dir(path)
 	var next []string
 	if source == sourceSeeded {
@@ -147,6 +144,9 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	if a.json {
 		data := syncJSON(plan, len(plan), nil, false)
 		data["next"] = next
+		if source == sourceCloned {
+			data["grants"] = a.sayGrants(nil, prof)
+		}
 		return p.JSON(a.command, data, nil)
 	}
 	if !a.yes && p.Interactive() && !setUp {
@@ -184,6 +184,11 @@ func (a *app) initLocked(cmd *cobra.Command, dirs xdg.Dirs, home, path, self str
 	// The commit is trusted once, when init puts the profile here. A profile that was already
 	// here keeps its trusted commit: commits since then are reviewed by profile pull.
 	if head != "" && (source != sourceExisting || cfg.TrustedCommit == "") {
+		if source == sourceCloned || source == sourceExisting { // somebody else may have written it (ADR 0089)
+			if err := a.takeProfile(prof, dir); err != nil {
+				return nil, 0, err
+			}
+		}
 		// With require_signed, the first commit trusted needs a signature too, as each one
 		// profile pull brings does (ADR 0029); a template commit init just made is its own.
 		if cfg.RequireSigned && source != sourceTemplate && source != sourceSeeded {
@@ -206,6 +211,23 @@ func (a *app) initLocked(cmd *cobra.Command, dirs xdg.Dirs, home, path, self str
 		return nil, 0, err
 	}
 	return prof, source, nil
+}
+
+// takeProfile says what a profile from elsewhere lets agents do, and asks on a terminal whether to
+// use it. Who gave the URL with --yes, or in a script, chose it.
+func (a *app) takeProfile(prof *profile.Profile, dir string) error {
+	a.sayGrants(nil, prof)
+	p := a.printer()
+	if a.yes || !p.Interactive() {
+		return nil
+	}
+	ok, err := p.Confirm(msg.Text("init.use_profile", nil), false)
+	if err != nil || ok {
+		return err
+	}
+	p.Line(msg.Text("init.not_used", map[string]string{"dir": p.Path(dir)}))
+	p.Next("sqd init")
+	return exitCode(1)
 }
 
 // initPlan is what init would write: the folders squadrn keeps, the profile (cloned or from

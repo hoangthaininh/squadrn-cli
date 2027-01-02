@@ -535,6 +535,19 @@ no file in a subfolder from sandboxed commands; a rule with a whole path and `**
 
 Not checked: macOS, and auto mode, whose classifier a stand-in cannot play.
 
+On 2027-01-02, for ADR 0089, on Linux, real Claude Code 2.1.293 and 2.1.358 with a stand-in for the model, in a workspace whose
+profile allows `Bash(sqd sync *)`, a gate just added to the profile, and the command outside the sandbox. Both gave the same results:
+
+| Tried | Before | With ADR 0089 |
+| --- | --- | --- |
+| Claude runs `sqd sync --yes` with `-p` | the gate is approved, nobody asked | refused, and Claude reads which change it was |
+| The same on a terminal, answered with Esc, then with Yes | not tried | not approved, then approved; the question names the gate |
+| `sqd sync --yes` with nothing to approve | runs | runs |
+
+A command typed after `!` has `CLAUDECODE` and `CLAUDE_CODE_CHILD_SESSION` like one of Claude's, and no `PreToolUse` hook sees it (2.1.358).
+
+Not checked: macOS, auto mode, and a real Codex session.
+
 ## Not yet checked at v0.1.0
 
 The spec asks for every item of "Việc cần xác minh" to run on Fedora and a Mac mini before

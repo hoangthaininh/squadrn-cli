@@ -133,7 +133,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		}
 		return config.SetAdoptClaude(r.configPath, home, *adopt)
 	}
-	agreed := false
+	agreed, grants := false, []map[string]any{}
 	var ask bool // a local profile changed since the last snapshot: the confirmation approves it
 	if src.local {
 		changes, err := snapshotChanges(dirs.State, r.dir, src)
@@ -153,7 +153,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 			}
 		}
 		if ask {
-			a.warnLowered(snapshotProfile(dirs.State, r.dir, home), src.prof)
+			grants = a.sayGrants(snapshotProfile(dirs.State, r.dir, home), src.prof)
 		}
 	}
 	if o.workspace != "" {
@@ -223,6 +223,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 			return nil
 		}
 		data := syncJSON(pl, applied, kept, o.dryRun)
+		data["grants"] = grants
 		if o.adopt != nil {
 			data["adopted"] = nullable(*o.adopt)
 		}

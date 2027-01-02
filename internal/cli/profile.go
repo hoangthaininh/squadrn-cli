@@ -106,12 +106,15 @@ func (a *app) runProfilePull(cmd *cobra.Command, o pullOptions) error {
 
 // pullResult prints the JSON result of profile pull: the commits it shows for approval, the
 // commit they lead to, and whether the user approved them (ADR 0042).
-func (a *app) pullResult(target string, commits []string, approved, dryRun bool) error {
+func (a *app) pullResult(target string, commits []string, grants []map[string]any, approved, dryRun bool) error {
 	if !a.json {
 		return nil
 	}
+	if grants == nil {
+		grants = []map[string]any{}
+	}
 	return a.printer().JSON(a.command, map[string]any{
-		"commit": nullable(target), "commits": nonNil(commits), "approved": approved, "dry_run": dryRun,
+		"commit": nullable(target), "commits": nonNil(commits), "grants": grants, "approved": approved, "dry_run": dryRun,
 	}, nil)
 }
 
@@ -182,10 +185,14 @@ func (a *app) pullProfile(ctx context.Context, dryRun bool) (bool, error) {
 		}
 		return false, msg.New("profile.history_rewritten", nil)
 	}
-	base := head
-	if trusted := r.cfg.TrustedCommit; trusted != "" && (isAncestor(ctx, r.dir, trusted, target) ||
-		target == head && commitExists(ctx, r.dir, trusted)) {
-		base = trusted // show everything since the last approval, even on a history rewritten here
+	// What is shown starts at the last approval, also on a history rewritten since, and at nothing
+	// when git no longer has that commit: a HEAD nobody approved is never skipped (ADR 0089).
+	trusted, base := r.cfg.TrustedCommit, ""
+	switch {
+	case approved(ctx, r.dir, trusted, target):
+		base = head // all of it was approved already
+	case trusted != "" && commitExists(ctx, r.dir, trusted):
+		base = trusted
 	}
 	commits, err := newCommits(ctx, r.dir, base, target)
 	if err != nil {
@@ -193,7 +200,7 @@ func (a *app) pullProfile(ctx context.Context, dryRun bool) (bool, error) {
 	}
 	if len(commits) == 0 || target == head && approved(ctx, r.dir, r.cfg.TrustedCommit, head) {
 		p.Line(msg.Text("profile.current", nil))
-		return false, a.pullResult(target, nil, false, dryRun)
+		return false, a.pullResult(target, nil, nil, false, dryRun)
 	}
 	if err := checkCommit(ctx, r, target, commits); err != nil {
 		var invalid *profile.ValidationError
@@ -205,12 +212,13 @@ func (a *app) pullProfile(ctx context.Context, dryRun bool) (bool, error) {
 	if err := a.showPull(ctx, r.dir, base, target, commits); err != nil {
 		return false, err
 	}
+	grants := []map[string]any{}
 	if next := profileAt(ctx, r.dir, target, r.home); next != nil {
-		a.warnLowered(profileAt(ctx, r.dir, base, r.home), next)
+		grants = a.sayGrants(profileAt(ctx, r.dir, base, r.home), next)
 	}
 	if dryRun {
 		p.Line(msg.Text("apply.dry_run", nil))
-		return false, a.pullResult(target, commits, false, true)
+		return false, a.pullResult(target, commits, grants, false, true)
 	}
 	count := strconv.Itoa(len(commits))
 	question := msg.Text("profile.confirm_local", map[string]string{"count": count})
@@ -235,7 +243,7 @@ func (a *app) pullProfile(ctx context.Context, dryRun bool) (bool, error) {
 		return false, err
 	}
 	p.Line(msg.Text("profile.pulled", map[string]string{"commit": target[:12]}))
-	return true, a.pullResult(target, commits, true, false)
+	return true, a.pullResult(target, commits, grants, true, false)
 }
 
 func commitExists(ctx context.Context, dir, commit string) bool {
@@ -274,16 +282,22 @@ func checkCommit(ctx context.Context, r profileRepo, commit string, commits []st
 	return nil
 }
 
-// showPull prints the new commits, their authors and the full diff.
+// showPull prints the commits since head, their authors and the full diff; with no head, all there is.
 func (a *app) showPull(ctx context.Context, dir, head, upstream string, commits []string) error {
 	p := a.printer()
-	log, err := gitOut(ctx, dir, "log", "--format=%h %s", head+".."+upstream)
+	log, err := gitOut(ctx, dir, "log", "--format=%h %s", commitRange(head, upstream))
 	if err != nil {
 		return err
 	}
-	authors, err := gitOut(ctx, dir, "log", "--format=%an <%ae>", head+".."+upstream)
+	authors, err := gitOut(ctx, dir, "log", "--format=%an <%ae>", commitRange(head, upstream))
 	if err != nil {
 		return err
+	}
+	if head == "" { // the empty tree, in the repository's own hash
+		if head, err = gitOut(ctx, dir, "hash-object", "-t", "tree", os.DevNull); err != nil {
+			return err
+		}
+		head = strings.TrimSpace(head)
 	}
 	diff, err := gitOut(ctx, dir, "diff", "--no-ext-diff", "--no-textconv", "--no-color", head, upstream)
 	if err != nil {
@@ -321,9 +335,17 @@ func isAncestor(ctx context.Context, dir, a, b string) bool {
 	return err == nil
 }
 
+// commitRange is every commit of upstream that head does not have, or with no head all of them.
+func commitRange(head, upstream string) string {
+	if head == "" {
+		return upstream
+	}
+	return head + ".." + upstream
+}
+
 // newCommits lists the commits of upstream that head does not have, oldest first.
 func newCommits(ctx context.Context, dir, head, upstream string) ([]string, error) {
-	out, err := gitOut(ctx, dir, "rev-list", "--reverse", head+".."+upstream)
+	out, err := gitOut(ctx, dir, "rev-list", "--reverse", commitRange(head, upstream))
 	if err != nil {
 		return nil, err
 	}

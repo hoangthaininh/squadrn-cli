@@ -97,6 +97,10 @@ type checker struct {
 	// itself, not through another shell, where no allow rule reaches it (ADR 0088).
 	allowed [][]string
 	found   string
+	// visit sees every command, through any shell, and sets approval, the question for one that
+	// approves a change of the profile (ADR 0089).
+	visit    func(argv []arg)
+	approval string
 }
 
 func (c *checker) run(command string) { c.script(command, 0) }
@@ -355,6 +359,9 @@ func (c *checker) call(words []*syntax.Word, depth int) {
 	cmd := resolve(args(words))
 	if depth == 0 && c.found == "" {
 		c.found = preset(c.allowed, cmd.argv)
+	}
+	if c.visit != nil {
+		c.visit(cmd.argv)
 	}
 	if cmd.printsEnv {
 		c.block(msg.Text("hook.bash.print_env", nil))

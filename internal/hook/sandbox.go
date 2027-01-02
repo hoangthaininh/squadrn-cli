@@ -43,12 +43,17 @@ func askOutside(ctx context.Context, in Input, getenv func(string) string) Resul
 	if len(c.allowed) == 0 || command == "" || !runChecker(ctx, c, command) || c.found == "" {
 		return allow
 	}
+	return ask(msg.Text("hook.bash.leaves_sandbox", map[string]string{"command": c.found}))
+}
+
+// ask leaves a command to the person at the terminal, who sees reason with the question. In a
+// script nobody can answer: Claude Code refuses it then, and Claude reads the reason.
+func ask(reason string) Result {
 	out, err := json.Marshal(map[string]any{"hookSpecificOutput": map[string]string{
-		"hookEventName": "PreToolUse", "permissionDecision": "ask",
-		"permissionDecisionReason": msg.Text("hook.bash.leaves_sandbox", map[string]string{"command": c.found}),
+		"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": msg.Escape(reason),
 	}})
 	if err != nil {
-		return allow
+		return Result{Exit: ExitAllow}
 	}
 	return Result{Exit: ExitAllow, Stdout: string(out) + "\n"}
 }

@@ -2,36 +2,34 @@ package cli
 
 import (
 	"context"
-	"maps"
-	"slices"
+	"fmt"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 )
 
-// warnLowered names each workspace of next with fewer safety rules than in old, or that trusts its
-// repositories from now on, after the diff
-// the user is about to approve (ADR 0080). Without an old profile, or for a new workspace, the
-// level compared with is full.
-func (a *app) warnLowered(old, next *profile.Profile) {
-	for _, name := range slices.Sorted(maps.Keys(next.Workspaces)) {
-		from, to := profile.SafetyFull, next.Workspaces[name].SafetyLevel()
-		if old != nil {
-			from = old.Workspaces[name].SafetyLevel()
-		}
-		if to.Below(from) {
-			a.printer().WarnLine(msg.Text("profile.safety_lowered", map[string]string{
-				"workspace": name, "from": string(from), "to": string(to),
-			}))
-		}
-		if next.Workspaces[name].Agent.TrustRepos && (old == nil || !old.Workspaces[name].Agent.TrustRepos) {
-			a.printer().WarnLine(msg.Text("profile.repos_trusted", map[string]string{"workspace": name})) // ADR 0087
-		}
+// sayGrants names what next lets agents do beyond old, after the changes the user is about to
+// approve (ADR 0089), and returns it for --json. Without an old profile everything is new.
+func (a *app) sayGrants(old, next *profile.Profile) []map[string]any {
+	grants := profile.Grants(old, next)
+	out := make([]map[string]any, 0, len(grants))
+	if len(grants) == 0 {
+		return out
 	}
+	p := a.printer()
+	p.Line(msg.Text("profile.grants", nil))
+	width := 0
+	for _, g := range grants {
+		width = max(width, len(g.Workspace))
+	}
+	for _, g := range grants {
+		p.Line(fmt.Sprintf("  %-*s  %s", width, g.Workspace, g.Text()))
+		out = append(out, map[string]any{"workspace": g.Workspace, "kind": g.Kind, "value": g.Value, "was": nullable(g.Was)})
+	}
+	return out
 }
 
-// profileAt reads the profile at a commit of dir, nil when there is none that can be read: what
-// it held then counts as full.
+// profileAt reads the profile at a commit of dir, nil when there is none that can be read.
 func profileAt(ctx context.Context, dir, commit, home string) *profile.Profile {
 	if commit == "" {
 		return nil
