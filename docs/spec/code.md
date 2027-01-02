@@ -175,7 +175,7 @@ Cấu trúc `sqd <danh-từ> <động-từ> [đối số] [cờ]`, theo cách c�
 
 ### Định danh, biến môi trường và file
 
-- **Binary và shim:** cài `squadrn` và liên kết `sqd`; nếu máy đã có một `sqd` khác, chỉ cài tên đầy đủ. Shim là hai liên kết `claude` và `codex` trong `~/.local/share/squadrn/shims/`.
+- **Binary và shim:** cài `squadrn` và liên kết `sqd`; nếu máy đã có một `sqd` khác, chỉ cài tên đầy đủ. Shim là hai script `claude` và `codex` trong `~/.local/share/squadrn/shims/` (ADR-0091).
 - **Tên workspace và account**: `^[a-z][a-z0-9-]{1,31}$`. Account đặt theo chủ sở hữu của account, tức công ty hay cá nhân cấp và trả tiền cho nó, không theo khách hàng mà nó phục vụ: mẫu `<chủ-sở-hữu>-<agent>[-<làn>]`, ví dụ `acme-claude` (account do Acme cấp), `acme-codex-ci`, `personal-claude`. Workspace đặt theo khách hàng hay dự án, ví dụ `acme`, `globex`, `personal`.
 - **Biến môi trường:** tiền tố đầy đủ `SQUADRN_`, danh sách ở mục Hành vi hệ thống; tôn trọng chuẩn chung `NO_COLOR`.
 - **File:** `squadrn.toml` (hồ sơ), `config.toml` (thiết lập máy); khoảng phiên bản agent nhúng ở `internal/compat/agents.toml`; danh sách hành vi docs ở `tools/docscheck/docs.toml`.

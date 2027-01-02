@@ -576,6 +576,18 @@ tokens and `pick = "least-used"`. Account one, the less used, got each answer in
 
 Not checked: a real account that is refused, the answers for a payment due and an account on hold, and macOS.
 
+On 2027-01-02, for ADR 0091, on Ubuntu, in a new home with the startup files of `/etc/skel`, `claude` (a stand-in) in `~/.local/bin`, and
+`sqd init --yes` with `SHELL=/bin/bash`. Which account `claude` ran on in the workspace's folder:
+
+| | squadrn 0.10.0 | With ADR 0091 |
+| --- | --- | --- |
+| A terminal window (`bash -i`) | the workspace's | the workspace's |
+| `bash -l`, as over SSH | `~/.claude` | the workspace's |
+| A window in real tmux | `~/.claude` | the workspace's |
+| squadrn deleted | `~/.claude`, in silence | stops and says so |
+
+`sqd self uninstall` left both startup files as they were. Not checked: a real SSH session, macOS and Fedora.
+
 ## Not yet checked at v0.1.0
 
 The spec asks for every item of "Việc cần xác minh" to run on Fedora and a Mac mini before

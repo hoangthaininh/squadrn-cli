@@ -66,6 +66,7 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `launch.settings_unreadable` | 2 | Shim dừng vì không đọc được `--settings` của người dùng thành một object JSON; Claude Code thì vẫn mở phiên, không có thiết lập nào (ADR-0087) |
 | `state.pending` | 3 | Journal còn thay đổi của một lần chạy bị ngắt (ADR-0023) |
 | `shim.not_first` | 3 | `claude` hay `codex` trên PATH không phải shim (ADR-0023); không báo trong phiên do shim khởi động, vì shim đã bỏ thư mục của nó khỏi PATH (ADR-0055) |
+| `shim.login_shell` | 3 | Người dùng bash mà file đăng nhập không đưa thư mục shim lên đầu PATH (ADR-0091) |
 | `shim.missing` | 3 | Không có `claude` hay `codex` nào trên PATH, kể cả shim (ADR-0031) |
 | `env.credential_override` | 3 | Shell có biến chọn nguồn xác thực mà shim bỏ đặt cho mọi account của agent (ADR-0023) |
 | `auth.shared_profile` | 3 | Thư mục cấu hình Anthropic dùng chung có profile đang active (ADR-0023) |
@@ -153,6 +154,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `config.invalid` | `{path} is not a valid config file: {reason}` | squadrn reads the settings of this machine from it. | *Fix the file, then run the command again.* |
 | `state.pending` | `an interrupted run left {count} changes unfinished` | The next command that writes files finishes them first. | `sqd sync` |
 | `shim.not_first` | `{agent} on PATH is {path}, not the squadrn shim` | Sessions started from this shell would use the agent's default account. | *Open a new shell after sqd init, or put {dir} first on PATH in your shell's startup file.* |
+| `shim.login_shell` | `{file} does not put the shims first on PATH` | In tmux and over SSH bash reads it, and would run claude without squadrn. | `sqd init` |
 | `shim.missing` | `no {agent} on PATH, so sessions cannot start through the squadrn shim` | The shim folder is not on PATH in this shell, or sqd sync has not made the shims yet. | *Open a new shell after sqd init and run sqd sync, or put {dir} first on PATH.* |
 | `env.credential_override` | `{name} is set in this shell` | The shim unsets it, but an agent started without the shim would use it instead. | `unset {name}` |
 | `auth.shared_profile` | `an Anthropic profile is active in {dir}` | Every account outside squadrn shares it, and it ranks above a claude.ai sign-in. | *Deactivate the profile with the tool that created it.* |
@@ -349,6 +351,8 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `init.new_shell` | `Open a new shell to start using the shims.` | Sau khi thêm dòng PATH |
 | `init.ask_url` | `Git URL of the profile (empty to start from a template):` | `init` không có `--profile` hay `--template`, khi có terminal |
 | `init.path_line` | `The shims need this line in {file}:` | Câu dẫn trước dòng PATH, trước khi hỏi (ADR-0030) |
+| `init.files` | `{first} and {second}` | `{file}` khi dòng vào hai file (ADR-0091) |
+| `shim.gone`, `shim.gone_why`, `shim.gone_fix` | `error: squadrn is gone from {path}, so {agent} did not start`, `Without it {agent} could run on another account than the one of this folder.`, `Install squadrn again, or run {command} to stop using it.` | Script shim in ra stderr khi binary không còn, rồi thoát 127 (ADR-0091) |
 | `init.completion_line` | `Tab completion needs this line in {file}:` | Câu dẫn trước dòng completion, trước khi hỏi (ADR-0041) |
 | `init.completion_manual_file` | `For Tab completion, add this line to {file}:` | Không có terminal mà thiếu `--yes` (ADR-0041) |
 | `init.completion_fish` | `For Tab completion, run this once:` | Với fish, trước lệnh ghi script (ADR-0041) |

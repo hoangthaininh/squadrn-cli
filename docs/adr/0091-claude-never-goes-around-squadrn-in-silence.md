@@ -30,7 +30,8 @@ nowhere. bash, zsh and dash all pass over such a link and run the next `claude` 
 ### The line goes where bash looks
 
 For bash, `sqd init` adds the same line at the end of two files: `~/.bashrc`, and the login file, which is the first of `~/.bash_profile`,
-`~/.bash_login` and `~/.profile` that exists. With none, it makes `~/.profile`. On macOS only the login file gets the line, as today, but
+`~/.bash_login` and `~/.profile` that exists. With none, it makes `~/.profile`. A login file that reads `~/.bashrc` and leaves `PATH` alone
+after that, as the one of Fedora, needs no line. On macOS only the login file gets the line, as today, but
 an existing one. One question covers both:
 
 ```text
@@ -42,7 +43,7 @@ The shims need this line in ~/.bashrc and ~/.profile:
 Running `sqd init` again adds only what is missing, and `sqd self uninstall` takes both out. The folder can then be on `PATH` twice, which
 changes nothing.
 
-`sqd doctor` warns with the new code `shim.login_shell` when `SHELL` is bash and its login file does not have the line, fixed by
+`sqd doctor` warns with the new code `shim.login_shell` when `SHELL` is bash and its login file does not put the shims first, fixed by
 `sqd init`. It reads the file and starts no shell: a startup file may start tmux or ask something.
 
 ### A shim that says when squadrn is gone
@@ -52,17 +53,17 @@ changes nothing.
 ```text
 error: squadrn is gone from ~/.local/bin/squadrn, so claude did not start
   Without it claude could run on another account than the one of this folder.
-  Install squadrn again, or stop using it: rm -r ~/.local/share/squadrn/shims
+  Install squadrn again, or run rm -r ~/.local/share/squadrn/shims to stop using it.
 ```
 
-`sqd sync` and `sqd init` replace the links. Until then links go on working.
+`sqd sync` and `sqd init` replace the links. Until then links go on working. When squadrn looks for the real agent on `PATH`, it passes over such a
+script, also one of another squadrn home.
 
 ## Consequences
 
 - For a bash user, a session in tmux or over SSH runs on the account of its folder.
 - Someone who removed squadrn with a package manager has to remove the shims too. They learn it at the first `claude` instead of never.
-- **Each start of `claude` takes 1.2 ms longer,** 1.5 ms instead of 0.3 ms before squadrn's own 2 ms, for the shell that reads the script. Claude Code itself
-  takes hundreds.
+- Each start of `claude` takes 0.4 ms longer on Linux, 2.9 ms instead of 2.6 ms until the agent runs, for the shell that reads the script.
 - Going back to a version before this one leaves scripts that it does not know. `sqd self uninstall` before, or removing the two files and
   `sqd sync` after, puts links back.
 - `bash -c` and `zsh -lc`, as in cron or `ssh host claude`, read none of these files. There `sqd run claude` is the way, and the docs say so.
@@ -81,4 +82,4 @@ error: squadrn is gone from ~/.local/bin/squadrn, so claude did not start
 
 ## Status
 
-Proposed, waiting for approval. Changes part of ADR 0015 and ADR 0025.
+Accepted. Changes part of ADR 0015 and ADR 0025.

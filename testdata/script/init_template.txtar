@@ -26,9 +26,10 @@ stdout '^squadrn <squadrn@localhost> Start the profile from the squadrn template
 exec sqd profile status
 stdout '^trusted +[0-9a-f]{7}$'
 stdout '^state +clean$'
-exec sh -c 'ls -ld "$HOME/.local/share/squadrn" | cut -c1-10; readlink "$HOME/.local/share/squadrn/shims/claude" "$HOME/.local/share/squadrn/shims/codex"'
+exec sh -c 'ls -ld "$HOME/.local/share/squadrn" | cut -c1-10; grep -h "internal shim" "$HOME/.local/share/squadrn/shims/claude" "$HOME/.local/share/squadrn/shims/codex"'
 stdout '^drwx------$'
-stdout '/bin/(sqd|squadrn)$'
+stdout '/bin/(sqd|squadrn). internal shim claude "\$@"$'
+stdout '/bin/(sqd|squadrn). internal shim codex "\$@"$'
 exec sqd workspace list
 
 # A second run keeps the profile.

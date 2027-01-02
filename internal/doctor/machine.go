@@ -58,6 +58,7 @@ func (r *runner) machine(p *probes) []Check {
 	}
 	used := Agents(r.d.Machine)
 	out = append(out, r.shims(scope, used)...)
+	out = append(out, r.loginShell(scope)...)
 	for _, a := range used {
 		out = append(out, r.version(scope, a, p.installs[a])...)
 	}
@@ -84,6 +85,19 @@ func (r *runner) completion(scope string) []Check {
 		return nil
 	}
 	return []Check{line(scope, LevelInfo, "completion", msg.Text("doctor.completion.off", map[string]string{"file": xdg.Abbreviate(file, r.d.Home)}))}
+}
+
+// loginShell warns when a login bash, as in tmux or over SSH, would not find the shims (ADR 0091). The
+// shell doctor runs in can be right all the same.
+func (r *runner) loginShell(scope string) []Check {
+	if r.d.LoginShell == nil {
+		return nil
+	}
+	file := r.d.LoginShell()
+	if file == "" {
+		return nil
+	}
+	return []Check{problem(scope, LevelWarn, "shim", msg.New("shim.login_shell", map[string]string{"file": xdg.Abbreviate(file, r.d.Home)}))}
 }
 
 // shims checks that claude and codex on PATH are the shims: one ok line for all, or a

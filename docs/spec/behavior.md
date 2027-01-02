@@ -42,7 +42,7 @@ Log ra stderr theo `SQUADRN_LOG_LEVEL`. Công cụ không ghi file log nào. Shi
 | Vấn đề | macOS | Linux | Cách xử lý |
 | --- | --- | --- | --- |
 | So khớp đường dẫn | Hệ thống file mặc định không phân biệt hoa thường; `/tmp` là liên kết tới `/private/tmp` | Phân biệt hoa thường | Chuẩn hóa bằng `filepath.EvalSymlinks` trước khi so; trên macOS so không phân biệt hoa thường; luôn so theo ranh giới thư mục. Giới hạn đã biết (ADR-0011): tên không được chuẩn hóa Unicode, nên `Café` dạng NFC và dạng NFD không khớp; ổ APFS phân biệt hoa thường vẫn bị so không phân biệt |
-| Shim đứng đầu PATH | zsh mặc định: `~/.zshrc`; bash đăng nhập đọc `~/.bash_profile` | bash: `~/.bashrc`; zsh: `~/.zshrc` | `init` thêm dòng PATH vào đúng file theo shell, hỏi trước; `doctor` kiểm `command -v claude` trả về shim |
+| Shim đứng đầu PATH | zsh mặc định: `~/.zshrc`; bash: file đăng nhập | bash: `~/.bashrc` và file đăng nhập (ADR-0091); zsh: `~/.zshrc` | `init` thêm dòng PATH vào đúng file theo shell, hỏi trước; `doctor` kiểm `command -v claude` trả về shim |
 | Tìm binary thật | Bản cài bằng Homebrew hay installer gốc nằm ở thư mục khác nhau | Như macOS | Duyệt PATH, giải liên kết, bỏ mọi thứ trỏ về `squadrn` |
 | Khóa tiến trình | `flock` | `flock` | `syscall.Flock`; không cam kết hỗ trợ home nằm trên NFS |
 | Sandbox của Claude Code | Seatbelt có sẵn | Cần `bubblewrap` và `socat` | `init` và `doctor` kiểm trên Linux |

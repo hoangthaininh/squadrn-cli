@@ -60,7 +60,7 @@ Mỗi mục nằm trong đúng một file dưới `docs/spec/`. Mã, ADR và tà
 | Account | account | Một danh tính đăng nhập của một agent, có thư mục cấu hình riêng |
 | Hồ sơ | profile | Repo riêng của mỗi người, chứa `squadrn.toml` và chính sách; chỉ chứa dữ liệu |
 | Lõi | core | Mã và plugin công khai đi kèm binary |
-| Shim | shim | Liên kết tên `claude` hoặc `codex` trỏ tới `squadrn`, đặt đầu PATH; chọn account theo thư mục rồi chạy binary thật |
+| Shim | shim | Script nhỏ tên `claude` hoặc `codex` khởi động `squadrn`, đặt đầu PATH; chọn account theo thư mục rồi chạy binary thật |
 | Bậc | tier | `fast`, `balanced`, `deep`: mức năng lực model, ánh xạ sang model cụ thể theo gói |
 | Làn | lane | Tương tác hoặc tự động; quyết định cách xác thực |
 | Guard | guard | Hook chặn một hành động trước khi nó chạy |

@@ -66,7 +66,11 @@ func (in syncInput) desired() (state.Plan, error) {
 		if _, err := os.Lstat(path); name == shim.IDEName && err != nil {
 			continue // made by sqd ide vscode install, kept current once it exists
 		}
-		if c, ok := linkChange(path, binary); ok {
+		c, ok := shimChange(name, binary, dirs, in.home)
+		if name == shim.IDEName {
+			c, ok = linkChange(path, binary) // an editor says itself when its target is gone
+		}
+		if ok {
 			pl = append(pl, c)
 		}
 	}
@@ -233,6 +237,27 @@ func (in syncInput) order(pl state.Plan) {
 		}
 	}
 }
+
+// shimChange writes the shim of an agent unless it is there, in place of a link of squadrn before 0.11.
+func shimChange(name, binary string, dirs xdg.Dirs, home string) (state.Change, bool) {
+	dir := agent.ShimDir(dirs)
+	path, want := filepath.Join(dir, name), shim.Script(name, binary, dir, home)
+	action := state.ActionCreate
+	if fi, err := os.Lstat(path); err == nil {
+		action = state.ActionModify
+		if have, err := os.ReadFile(path); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm() == shimMode && bytes.Equal(have, want) { //nolint:gosec // squadrn's own file
+			return state.Change{}, false
+		}
+	}
+	return state.Change{Action: action, Path: path, Do: func() error {
+		if err := state.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		return state.WriteAtomic(path, want, shimMode) // takes the place of a link, not of its target
+	}}, true
+}
+
+const shimMode = 0o700
 
 // linkChange makes path a link to target unless it already is one.
 func linkChange(path, target string) (state.Change, bool) {

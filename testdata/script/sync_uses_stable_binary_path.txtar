@@ -7,5 +7,4 @@ env PATH=$WORK/brew/bin:$PATH
 exec squadrn sync --yes
 grep '"processWrapper": "'$WORK'/brew/bin/squadrn internal launch"' $HOME/.local/share/squadrn/accounts/claude/acme-claude/settings.json
 grep 'exec '''$WORK'/brew/bin/squadrn'' internal hook guard-workspace' $HOME/.local/share/squadrn/core/dev/plugins/squadrn-core/hooks/hooks.json
-exec sh -c 'readlink "$HOME/.local/share/squadrn/shims/claude"'
-stdout '^'$WORK'/brew/bin/squadrn$'
+grep 'exec .'$WORK'/brew/bin/squadrn. internal shim claude' $HOME/.local/share/squadrn/shims/claude
