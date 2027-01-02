@@ -28,6 +28,16 @@ breaking changes.
 - `sqd account token` asks whose the token is and keeps the answer as the `identity` of the account, for `sqd account list`.
   `--identity <email>` says it for a token you have already, without touching the token (ADR 0085).
 
+### Changed
+
+- In the setup `sqd init` guides you through on a new profile, Enter now also applies the plan at the end, as at every
+  other question.
+
+### Fixed
+
+- `sqd init` and `sqd` name `sqd sync` as the next step while the machine still needs it, as after a "no" to the plan.
+  They named `sqd doctor` or `claude`, which then failed.
+
 ## [0.10.0] - 2027-01-01
 
 ### Added

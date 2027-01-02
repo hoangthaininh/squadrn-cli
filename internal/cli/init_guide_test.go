@@ -90,7 +90,7 @@ func TestInitGuide_TemplateToFirstSession(t *testing.T) {
 		"y", "", // a Claude account with the default name
 		"y", // this folder as a workspace
 		"",  // named my-app, after the folder
-		"y", // apply the sync plan
+		"",  // apply the sync plan: all of it was answered just now
 		"n", // not signing in now
 	}
 	out, errOut, home := guided(t, dir, answers, "init", "--template")
@@ -206,9 +206,31 @@ func TestInitGuide_SetUpMachineIsLeftAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(other)
-	_, errOut := onTerminal(t, env, []string{"n", "n"}, "init")
+	out, errOut := onTerminal(t, env, []string{"n", "n"}, "init")
+	if !strings.Contains(out, "Next: sqd sync\n") {
+		t.Errorf("sync never ran, so it is next:\n%s", out)
+	}
 	if strings.Contains(errOut, "as a workspace") || strings.Contains(errOut, "Apply these changes?") {
 		t.Errorf("init on a set-up machine ran the guide:\n%s", errOut)
+	}
+	onTerminal(t, env, nil, "sync", "--yes")
+	if out, _ = onTerminal(t, env, []string{"n", "n"}, "init"); !strings.Contains(out, "Next: sqd doctor\n") {
+		t.Errorf("after sync the check is next:\n%s", out)
+	}
+	// A file that went missing stops claude, and sync writes it again.
+	if err := os.Remove(filepath.Join(env["HOME"], ".local", "share", "squadrn", "workspaces", "app", "settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init"}, {}} {
+		if out, _ = onTerminal(t, env, []string{"n", "n"}, args...); !strings.Contains(out, "Next: sqd sync\n") {
+			t.Errorf("sqd %q with a missing file:\n%s", args, out)
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(env["HOME"], ".local", "state", "squadrn", "approved")); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ = onTerminal(t, env, nil); !strings.Contains(out, "Next: sqd sync\n") {
+		t.Errorf("with no approved profile:\n%s", out)
 	}
 }
 

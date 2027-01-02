@@ -131,6 +131,9 @@ mkdir $HOME/app
 cd $HOME/app
 exec sqd
 stdout '^claude runs with account person of workspace app\.$'
+stdout '^Next: sqd sync$'
+exec sqd sync --yes
+exec sqd
 stdout '^Next: claude$'
 rm $WORK/fake/claude
 cp $WORK/codex $WORK/fake/codex

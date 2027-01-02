@@ -37,6 +37,7 @@ type syncOptions struct {
 	// being printed: init's guide offers to sign them in (ADR 0044).
 	signedOut *[]string
 	adopt     *string  // the account to make the user's own ~/.claude, "" for none; nil keeps what config.toml says
+	enter     bool     // Enter applies the plan: init's guide made all of it from answers given just now
 	agreed    []string // a change to squadrn.toml, as its diff, that the user agreed to just now
 }
 
@@ -245,7 +246,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 	if len(pl) == 0 {
 		question = msg.Text("profile.approve_confirm", nil)
 	}
-	ok, err := p.Confirm(question, false)
+	ok, err := p.Confirm(question, o.enter)
 	if err != nil {
 		return err
 	}
