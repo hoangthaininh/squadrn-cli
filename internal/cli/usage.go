@@ -57,7 +57,7 @@ func (a *app) runUsage(now time.Time) error {
 		for _, name := range names {
 			acct := m.Profile.Accounts[name]
 			entry := map[string]any{"name": name, "agent": acct.Agent, "observed_at": nil, "fresh": false,
-				"five_hour": nil, "seven_day": nil, "limited": false, "limited_until": nil}
+				"five_hour": nil, "seven_day": nil, "limited": false, "limited_until": nil, "refused": nil}
 			if r, ok := readings[name]; ok && acct.Agent == profile.AgentClaude {
 				if !r.ObservedAt.IsZero() {
 					entry["observed_at"] = r.ObservedAt.UTC().Format(time.RFC3339)
@@ -66,6 +66,7 @@ func (a *app) runUsage(now time.Time) error {
 				entry["five_hour"] = windowJSON(r.FiveHour, now)
 				entry["seven_day"] = windowJSON(r.SevenDay, now)
 				entry["limited"], entry["limited_until"] = limitJSON(r, now)
+				entry["refused"] = refusedJSON(r)
 			}
 			list = append(list, entry)
 		}
@@ -125,9 +126,20 @@ func limitJSON(r ratelimit.Reading, now time.Time) (bool, any) {
 	return true, until.UTC().Format(time.RFC3339)
 }
 
-// limitCell is "limited until 17:40", or "limited" when the end is not known; ok is false
-// when r's account is not limited at now.
+// refusedJSON is why and since when Claude Code refuses r's account, nil when it does not (ADR 0086).
+func refusedJSON(r ratelimit.Reading) any {
+	if r.Refused == "" {
+		return nil
+	}
+	return map[string]any{"reason": r.Refused, "since": r.RefusedSince.UTC().Format(time.RFC3339)}
+}
+
+// limitCell says what keeps r's account from working at now: that it is refused, or "limited until 17:40",
+// or "limited" when the end is not known. ok is false when nothing does.
 func limitCell(r ratelimit.Reading, now time.Time) (string, bool) {
+	if r.Refused != "" {
+		return msg.Text("usage.refused", map[string]string{"reason": r.RefusedWhy()}), true
+	}
 	until, limited := r.Limited(now)
 	switch {
 	case !limited:

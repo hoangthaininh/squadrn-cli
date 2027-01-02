@@ -16,7 +16,7 @@
       { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || exit 0; exec {{.Binary}} internal hook track-session", "timeout": 5 }] }
     ],
     "StopFailure": [
-      { "matcher": "rate_limit", "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 0; }; exec {{.Binary}} internal hook notify-limit", "timeout": 10 }] },
+      { "matcher": "rate_limit|oauth_org_not_allowed|account_on_hold|billing_error|authentication_failed", "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 0; }; exec {{.Binary}} internal hook notify-limit", "timeout": 10 }] },
       { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || exit 0; exec {{.Binary}} internal hook track-session", "async": true, "timeout": 10 }] }
     ],
     "Stop": [

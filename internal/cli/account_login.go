@@ -15,6 +15,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/ui"
+	ratelimit "github.com/hoangthaininh/squadrn-cli/internal/usage"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -98,6 +99,7 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 		}
 		return agentErr(err, ad.Name())
 	}
+	_ = ratelimit.NewStore(m.Dirs.State).ClearRefused(name) // a cache: the next turn says whether it works
 	p := a.printer()
 	switch {
 	case acct.Auth == profile.AuthWIF:

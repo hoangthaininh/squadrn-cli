@@ -18,6 +18,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
+	"github.com/hoangthaininh/squadrn-cli/internal/usage"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -55,6 +56,7 @@ func (r *runner) workspaces(p *probes) []Check {
 				} else {
 					checks = append(checks, warnOnly(r.spare(scope, ws, acct, p))...)
 				}
+				checks = append(checks, r.refused(scope, acct)...)
 			}
 		}
 		if e := workspace.AdvisorProblem(ws, r.d.Getenv); e != nil {
@@ -67,6 +69,24 @@ func (r *runner) workspaces(p *probes) []Check {
 		out = append(out, checks...)
 	}
 	return out
+}
+
+// refused warns of an account Claude Code refused when a session used it last (ADR 0086). The sign-in
+// of such an account can be fine, so nothing else tells.
+func (r *runner) refused(scope string, acct profile.Account) []Check {
+	reading, ok, err := usage.NewStore(r.d.Dirs.State).Load(acct.Name)
+	if err != nil || !ok || reading.Refused == "" {
+		return nil
+	}
+	e := msg.New("auth.refused", map[string]string{"account": acct.Name, "reason": reading.RefusedWhy()})
+	if reading.Refused == usage.RefusedSignIn {
+		command := "sqd account login " + acct.Name
+		if acct.Auth == profile.AuthOAuthToken {
+			command = "sqd account token " + acct.Name
+		}
+		e = msg.New("auth.sign_in_refused", map[string]string{"account": acct.Name, "command": command})
+	}
+	return []Check{problem(scope, LevelWarn, string(acct.Agent), e)}
 }
 
 // selection warns when the account picked with sqd use for a in ws is no longer in its pool:

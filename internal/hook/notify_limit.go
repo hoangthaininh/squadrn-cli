@@ -16,7 +16,9 @@ import (
 // NotifyLimit runs when a turn ends on a rate limit (StopFailure, error rate_limit). It marks
 // the session's account limited until its reset, and asks Claude Code to show a desktop
 // notification that names the account of the workspace's pool to switch to (ADR 0046). It
-// never changes the session: Claude Code ignores what a StopFailure hook does apart from
+// never changes the session, and leaves an account that has room as it is: then the server is busy, and no
+// other account helps. It also runs when Claude Code refuses the account itself, and records that, so that
+// nothing offers the account until it works again (ADR 0086): Claude Code ignores what a StopFailure hook does apart from
 // terminalSequence, and the hook always exits 0.
 const NotifyLimit = "notify-limit"
 
@@ -27,7 +29,7 @@ const rateLimit = "rate_limit"
 var now = time.Now
 
 func notifyLimit(in Input, getenv func(string) string) Result {
-	if in.Error != rateLimit {
+	if in.Error != rateLimit && !usage.Refusal(in.Error) {
 		return Result{Exit: ExitAllow}
 	}
 	home, dirs, err := xdg.Session(getenv)
@@ -40,6 +42,18 @@ func notifyLimit(in Input, getenv func(string) string) Result {
 	}
 	at := now()
 	store := usage.NewStore(dirs.State)
+	if in.Error != rateLimit {
+		if err := store.MarkRefused(account, in.Error, at); err != nil {
+			return Result{Exit: ExitAllow, Stderr: msg.Text("hook.log.refused_failed", map[string]string{"account": account}) + "\n"}
+		}
+		if m, err := workspace.Load(dirs, home, getenv, ""); err == nil {
+			unpin(m, account)
+		}
+		return Result{Exit: ExitAllow}
+	}
+	if r, ok, err := store.Load(account); err == nil && ok && r.HasRoom(at) {
+		return notify(getenv, msg.Text("hook.limit.busy", map[string]string{"account": account}))
+	}
 	r, window, err := store.MarkLimited(account, at)
 	if err != nil {
 		return Result{Exit: ExitAllow, Stderr: msg.Text("hook.log.limit_failed", map[string]string{"account": account}) + "\n"}
@@ -52,7 +66,10 @@ func notifyLimit(in Input, getenv func(string) string) Result {
 			parts = append(parts, msg.Text("hook.limit.switch", map[string]string{"account": next}))
 		}
 	}
-	body := strings.Join(parts, " "+msg.Text("statusline.separator", nil)+" ")
+	return notify(getenv, strings.Join(parts, " "+msg.Text("statusline.separator", nil)+" "))
+}
+
+func notify(getenv func(string) string, body string) Result {
 	out, err := json.Marshal(map[string]string{"terminalSequence": notification(getenv, msg.Text("hook.limit.title", nil), body)})
 	if err != nil {
 		return Result{Exit: ExitAllow}
@@ -81,7 +98,7 @@ func limitText(r usage.Reading, window, account string, at time.Time) string {
 const unpinWait = time.Second
 
 // unpin forgets account, which just hit its limit, as the sqd use pick of the workspaces that
-// pick the least used account: a pick there, often the one an earlier notification suggested,
+// pick the least used account, or is refused: a pick there, often the one an earlier notification suggested,
 // would otherwise turn the picking off for good (ADR 0063). In a workspace that does not pick
 // by itself the choice stays the user's. When another command holds the lock the pick stays.
 func unpin(m workspace.Machine, account string) {

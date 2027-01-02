@@ -87,6 +87,7 @@ and its consequences. A record that changes an earlier decision says so.
 | 0083 | [Start a session with a name, and no team of roles](0083-start-a-named-session.md) |
 | 0084 | [The account list says whose each account is](0084-account-list-says-whose.md) |
 | 0085 | [Ask whose a token is](0085-ask-whose-a-token-is.md) |
+| 0086 | [Accounts that Claude Code refuses are not offered](0086-accounts-claude-code-refuses-are-not-offered.md) |
 | 0087 | [Every session starts with its rules](0087-every-session-starts-with-its-rules.md) |
 | 0088 | [What is allowed is allowed in the sandbox](0088-what-is-allowed-is-allowed-in-the-sandbox.md) |
 | 0089 | [An approval shows what it approves, to a person](0089-an-approval-shows-what-it-approves.md) |

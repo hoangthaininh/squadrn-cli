@@ -85,6 +85,39 @@ func (s Store) MarkLimited(account string, now time.Time) (Reading, string, erro
 	return r, window, s.write(r)
 }
 
+// MarkRefused records that Claude Code refused account at now with err, one of the Refused constants.
+func (s Store) MarkRefused(account, err string, now time.Time) error {
+	return s.setRefusal(account, err, now.UTC().Truncate(time.Second))
+}
+
+// ClearRefused forgets a refusal of account: a turn succeeded, or the user signed in again.
+func (s Store) ClearRefused(account string) error {
+	// Every turn of every session asks, so look before taking the lock.
+	if r, ok, err := s.Load(account); err != nil || !ok || r.Refused == "" {
+		return err
+	}
+	return s.setRefusal(account, "", time.Time{})
+}
+
+func (s Store) setRefusal(account, reason string, since time.Time) error {
+	if !profile.ValidName(account) {
+		return nil
+	}
+	defer s.lock()()
+	r, ok, err := s.Load(account)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		r = Reading{Account: account, Agent: "claude"}
+	}
+	if r.Refused == reason {
+		return nil // the first time says since when
+	}
+	r.Refused, r.RefusedSince = reason, since
+	return s.write(r)
+}
+
 func sameLimit(a, b Reading) bool {
 	return a.LimitedSince.Equal(b.LimitedSince) && a.LimitedUntil.Equal(b.LimitedUntil)
 }
