@@ -61,6 +61,8 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `auth.identity_mismatch` | 3 | Email đăng nhập khác identity trong hồ sơ |
 | `launch.wrong_workspace` | 1 | Launcher từ chối một tiến trình Claude Code khởi động trong thư mục của workspace khác, hoặc hook `guard-workspace` chặn prompt của một phiên như vậy (INV-10, ADR-0016) |
 | `launch.no_settings` | 1 | Hook `guard-workspace` chặn prompt của phiên thuộc account nhận `~/.claude` chạy trong workspace mà không có `SQUADRN_WORKSPACE`, như phiên do `claude agents` mở ngoài mọi workspace dispatch vào (ADR-0079) |
+| `launch.settings_identity` | 2 | Shim dừng vì `--settings` của người dùng đổi danh tính của phiên: `apiKeyHelper`, hay `env` nêu biến mà squadrn đặt hoặc bỏ cho account (ADR-0087) |
+| `launch.settings_unreadable` | 2 | Shim dừng vì không đọc được `--settings` của người dùng thành một object JSON; Claude Code thì vẫn mở phiên, không có thiết lập nào (ADR-0087) |
 | `state.pending` | 3 | Journal còn thay đổi của một lần chạy bị ngắt (ADR-0023) |
 | `shim.not_first` | 3 | `claude` hay `codex` trên PATH không phải shim (ADR-0023); không báo trong phiên do shim khởi động, vì shim đã bỏ thư mục của nó khỏi PATH (ADR-0055) |
 | `shim.missing` | 3 | Không có `claude` hay `codex` nào trên PATH, kể cả shim (ADR-0031) |
@@ -142,12 +144,14 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `auth.identity_mismatch` | `{account} is signed in as {actual}, profile expects {expected}` | The account may have been signed in with the wrong browser session. | `sqd account login {account}` |
 | `launch.wrong_workspace` | `{dir} belongs to workspace "{target}", this session runs for "{current}"` | A session keeps the account and settings of the workspace it started in. | `cd {dir} && claude` |
 | `launch.no_settings` | `{dir} is in workspace "{workspace}", but this session has none of its settings` | It started in claude agents outside the workspace, for {account}. | `cd {dir} && claude agents` |
+| `launch.settings_identity` | `--settings may not set {key} in workspace "{workspace}"` | The workspace's account decides who a session runs as, not its settings. | *Take {key} out of the settings, or change the account with sqd use.* |
+| `launch.settings_unreadable` | `--settings {path} cannot be used: {reason}` | Claude Code would start without it, and without the rules of the workspace. | *Give a file with one JSON object, or the JSON itself.* |
 | `workspace.not_synced` | `workspace "{workspace}" is not set up on this machine` | {path} is missing; sqd sync writes it from the profile. | `sqd sync` |
 | `config.invalid` | `{path} is not a valid config file: {reason}` | squadrn reads the settings of this machine from it. | *Fix the file, then run the command again.* |
 | `state.pending` | `an interrupted run left {count} changes unfinished` | The next command that writes files finishes them first. | `sqd sync` |
 | `shim.not_first` | `{agent} on PATH is {path}, not the squadrn shim` | Sessions started from this shell would use the agent's default account. | *Open a new shell after sqd init, or put {dir} first on PATH in your shell's startup file.* |
 | `shim.missing` | `no {agent} on PATH, so sessions cannot start through the squadrn shim` | The shim folder is not on PATH in this shell, or sqd sync has not made the shims yet. | *Open a new shell after sqd init and run sqd sync, or put {dir} first on PATH.* |
-| `env.credential_override` | `{name} is set in this shell` | The shim unsets it, but an agent started without the shim would sign in with it instead. | `unset {name}` |
+| `env.credential_override` | `{name} is set in this shell` | The shim unsets it, but an agent started without the shim would use it instead. | `unset {name}` |
 | `auth.shared_profile` | `an Anthropic profile is active in {dir}` | Every account outside squadrn shares it, and it ranks above a claude.ai sign-in. | *Deactivate the profile with the tool that created it.* |
 | `instructions.not_excluded` | `{path} is not in claudeMdExcludes of account {account}` | Claude Code may load it in every workspace under your home folder. | `sqd sync` |
 | `install.name_conflict` | `sqd on PATH is {path}, another program` | Typing sqd runs that program instead of squadrn. | *Use the full name squadrn, which always works.* |
@@ -355,6 +359,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `profile.commits` | `{count} new commits:` | `profile pull`, trước danh sách commit |
 | `profile.authors` | `Authors: {authors}` | `profile pull`, sau danh sách commit |
 | `profile.diff` | `Changes:` | `profile pull`, trước diff đầy đủ |
+| `profile.repos_trusted` | `{workspace} trusts its repositories: claude -p runs the hooks and MCP servers they bring` | Cảnh báo ở cùng chỗ, mỗi workspace vừa bật `trust_repos` một dòng (ADR-0087) |
+| `launch.rules_kept` | `The rules of workspace {workspace} stay as they are: {keys}.` | Trên stderr là terminal, khi một khóa trong `--settings` của người dùng thua quy tắc của workspace (ADR-0087) |
+| `launch.settings_inline`, `launch.settings_not_json`, `launch.settings_not_file`, `launch.settings_too_large` | `with JSON`, `not one JSON object`, `not a regular file`, `larger than 2 MiB` | Chỗ `{path}` khi người dùng đưa thẳng JSON, và lý do, của `launch.settings_unreadable` |
 | `profile.safety_lowered` | `{workspace} goes from {from} to {to} safety` | Cảnh báo sau diff của `profile pull` và `sync`, mỗi workspace bị hạ mức một dòng; workspace mới tính từ `full` (ADR-0080) |
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.tested` | `Tested with Claude Code {claude_min} to {claude_max} and Codex {codex_min} to {codex_max}` | `sqd version`, dòng thứ hai |

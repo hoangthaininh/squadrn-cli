@@ -77,7 +77,7 @@ rm $WORK/pass.log
 env CLAUDE_CODE_OAUTH_TOKEN=
 env SQUADRN_SHIM_DEPTH=1 SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-2
 exec claude hello
-stdout '^claude token=good args=hello$'
+stdout '^claude token=good args=--settings \S+ --setting-sources user hello$'
 exec codex hello
 stdout '^codex token=none'
 

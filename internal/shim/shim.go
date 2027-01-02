@@ -1,7 +1,8 @@
 // Package shim is the mode the binary runs in when called as claude or codex: it picks the
 // account of the workspace that owns the current directory and replaces itself with the
 // agent's real binary. It never opens the network or reads the manifest; its only write is
-// unpacking the core plugin of its own version, and the only program it runs before the agent
+// unpacking the core plugin of its own version and, for a session started with --settings, the
+// settings merged from it (ADR 0087), and the only program it runs before the agent
 // is the secret backend of an account that signs in with a token (ADR 0078).
 package shim
 
@@ -148,6 +149,10 @@ type Plan struct {
 	Inserted     []string           // the arguments put right after the agent's name, or a server's (ADR 0061)
 	SettingsFile string             // the workspace layer of Claude settings, when loaded
 	Reason       string
+
+	session bool          // the arguments open a session, or serve some
+	merged  *settingsFile // the layer and the user's own --settings in one, which run writes
+	kept    []string      // the user's settings that lost to a rule of the workspace
 }
 
 // Reasons of a Plan; sqd which reports the first four.
@@ -183,6 +188,15 @@ func (pr process) run() error {
 	if pl.Hint != "" && pr.StdoutTTY && pr.StderrTTY && state.FirstTime(pr.dirs().State, pr.Agent) {
 		text := msg.Text("shim.unmanaged", map[string]string{"agent": pr.Agent, "command": pl.Hint})
 		ui.New(os.Stdout, os.Stderr, ui.Options{Color: "auto", Getenv: pr.Getenv}).Notice(text)
+	}
+	if pl.merged != nil {
+		if err := pl.merged.write(time.Now()); err != nil {
+			return err
+		}
+	}
+	if len(pl.kept) > 0 && pr.StderrTTY {
+		ui.New(os.Stdout, os.Stderr, ui.Options{Color: "auto", Getenv: pr.Getenv}).Notice(
+			msg.Text("launch.rules_kept", map[string]string{"workspace": pl.Workspace.Name, "keys": strings.Join(pl.kept, ", ")}))
 	}
 	if err := pr.exec(pl.Binary, pl.Argv, env); err != nil {
 		return msg.IOError(msg.Text("io.run", nil), pl.Binary, err)
@@ -231,7 +245,8 @@ func Resolve(r Request) (Plan, error) {
 		pl.Reason, pl.Env = ReasonDisabled, guard(1, nil)
 		return pl, nil
 	}
-	// Step 2: a shim below this one already chose; count the hop and run the agent. A folder
+	// Step 2: a shim below this one already chose the account; count the hop, and give a claude in
+	// its workspace the rules like any other start (ADR 0087). A folder
 	// in another workspace than the inherited one starts over, as when a shell opened from a
 	// session cds there (ADR 0018); the reset sets SQUADRN_WORKSPACE, so the next hop counts.
 	if v := r.Getenv("SQUADRN_SHIM_DEPTH"); !r.Explicit && v != "" && !r.enteredWorkspace(homeErr, dirs, home) {
@@ -245,14 +260,14 @@ func Resolve(r Request) (Plan, error) {
 				"summary": msg.Text("shim.recursion", map[string]string{"agent": r.Agent, "depth": strconv.Itoa(depth)}),
 			})
 		}
-		pl.Reason, pl.Env = reasonNested, guard(depth, nil)
+		pl.Reason = reasonNested
+		var vars []agent.EnvVar
 		if homeErr == nil && r.Agent == string(profile.AgentClaude) {
-			if m, err := workspace.Load(dirs, home, r.Getenv, r.Version); err == nil {
-				if _, inside := m.Resolve(r.Cwd); inside { // outside, the environment stays as it is (INV-1)
-					pl.Secret = missingSecret(m, r.Getenv, r.Args)
-				}
+			if vars, err = r.inherit(&pl, dirs, home); err != nil {
+				return pl, err
 			}
 		}
+		pl.Env = guard(depth, vars)
 		return pl, nil
 	}
 	if homeErr != nil {
@@ -305,29 +320,17 @@ func Resolve(r Request) (Plan, error) {
 	pl.Vars = m.Env(ws)
 	pl.Secret = startSecret(m, acct, r.Args)
 	pl.Reason = ReasonWorkspace
-	server := servesSessions(r.Agent, r.Args)
-	if server || opensSession(r.Agent, r.Args, dirs.State) {
-		pl.Inserted = m.LaunchArgs(ws, a)
-		if server { // remote-control takes settings, and no MCP configuration
-			pl.Inserted = slices.DeleteFunc(pl.Inserted, func(s string) bool { return strings.HasPrefix(s, claude.MCPConfigFlag) })
-		}
-		pl.SettingsFile = m.SettingsFile(ws, acct)
-		if pl.Secret != nil && !r.Editor {
-			if e := agent.TokenProblem(acct, time.Now()); e != nil && e.Code == "auth.token_ended" {
-				pl.Warning = e
-			}
-		}
-		// Step 6: without a terminal, as in scripts, only the user's own settings load.
-		if a == profile.AgentClaude && !r.StdoutTTY && !r.Editor && !server {
-			pl.Inserted = append(pl.Inserted, "--setting-sources", "user")
+	// Step 6: the rules of the workspace on the command line.
+	own, err := r.arguments(&pl, m, ws, acct, dirs)
+	if err != nil {
+		return pl, err
+	}
+	if pl.session && pl.Secret != nil && !r.Editor {
+		if e := agent.TokenProblem(acct, time.Now()); e != nil && e.Code == "auth.token_ended" {
+			pl.Warning = e
 		}
 	}
-	name, rest := []string{binary}, r.Args
-	if server { // its own name comes first
-		name, rest = append(name, r.Args[0]), r.Args[1:]
-	}
-	pl.Argv = slices.Concat(name, pl.Inserted, rest)
-	env := slices.Clone(pl.Vars)
+	env := slices.Concat(pl.Vars, own)
 	if r.leavesSession(pl.Vars) {
 		for _, name := range parentSessionVars {
 			env = append(env, agent.Unset(name))
@@ -335,6 +338,38 @@ func Resolve(r Request) (Plan, error) {
 	}
 	pl.Env = guard(1, env)
 	return pl, m.CheckSynced(ws, a)
+}
+
+// inherit completes the plan of a claude started inside a session. It keeps the account of that
+// session, and gets the rest of what a start outside one gets. Outside every workspace, and in an
+// account squadrn does not know there, nothing changes (INV-1); guard-workspace stops an account
+// that is not the workspace's.
+func (r Request) inherit(pl *Plan, dirs xdg.Dirs, home string) ([]agent.EnvVar, error) {
+	m, err := workspace.Load(dirs, home, r.Getenv, r.Version)
+	if err != nil {
+		return nil, nil //nolint:nilerr // the shim before this one read the profile and chose
+	}
+	ws, inside := m.Resolve(r.Cwd)
+	if !inside {
+		return nil, nil
+	}
+	if m.Adopted != "" {
+		m.Host.Binary = HookBinary(r.Self, r.Getenv("PATH"))
+	}
+	pl.Secret = missingSecret(m, r.Getenv, r.Args)
+	name, known := m.Homes().Named(profile.AgentClaude, r.Getenv(agent.AccountVar(profile.AgentClaude)))
+	if !known || !slices.Contains(ws.Pool(profile.AgentClaude), name) {
+		return nil, nil
+	}
+	acct := m.Profile.Accounts[name]
+	ws.SetAccount(profile.AgentClaude, name)
+	pl.Workspace, pl.Account = ws, name
+	pl.Vars = claude.InheritedEnv(m.Env(ws))
+	own, err := r.arguments(pl, m, ws, acct, dirs)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(pl.Vars, own), m.CheckAccountSynced(ws, acct)
 }
 
 // parentSessionVars are what a Claude Code session exports to the commands it runs, tied to

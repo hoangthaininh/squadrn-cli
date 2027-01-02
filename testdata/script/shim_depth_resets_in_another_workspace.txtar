@@ -10,12 +10,12 @@ stdout '^SQUADRN_WORKSPACE=home$'
 stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/home-claude$'
 stdout '^real claude args: --settings \S+/home/settings.json --setting-sources user hi$'
 
-# In the inherited workspace the hop is nested, as before.
+# In the inherited workspace the hop is nested: the account stays, the rules are there (ADR 0087).
 cd $HOME/work/acme
 exec claude hi
 stdout '^SQUADRN_SHIM_DEPTH=2$'
 stdout '^CLAUDE_CONFIG_DIR=\S+/accounts/claude/acme-claude$'
-stdout '^real claude args: hi$'
+stdout '^real claude args: --settings \S+/acme/settings.json --setting-sources user hi$'
 
 # Outside every workspace too: nothing to resolve, and a loop still stops.
 cd $HOME/elsewhere

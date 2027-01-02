@@ -301,7 +301,7 @@ func TestPlan_InsertsArgsRightAfterTheName(t *testing.T) {
 		want []string
 	}{
 		{"claude", nil, true, []string{"--settings", settings}},
-		{"claude", []string{"-p", "fix it", "--model", "x"}, true, []string{"--settings", settings, "-p", "fix it", "--model", "x"}},
+		{"claude", []string{"-p", "fix it", "--model", "x"}, true, []string{"--settings", settings, "--setting-sources", "user", "-p", "fix it", "--model", "x"}},
 		{"claude", []string{"fix the tests"}, true, []string{"--settings", settings, "fix the tests"}},
 		{"claude", []string{"-p", "hi"}, false, []string{"--settings", settings, "--setting-sources", "user", "-p", "hi"}},
 		{"claude", []string{"auth", "status"}, false, []string{"auth", "status"}},
@@ -437,7 +437,7 @@ func TestResolve_ExplicitRun(t *testing.T) {
 			t.Fatal("SQUADRN_WORKSPACE is set without a workspace")
 		}
 	}
-	if len(pl.Inserted) != 0 { // a terminal, and no workspace layer to load
+	if !slices.Equal(pl.Inserted, []string{"--setting-sources", "user"}) { // -p, and no workspace layer to load
 		t.Fatalf("inserted = %q", pl.Inserted)
 	}
 

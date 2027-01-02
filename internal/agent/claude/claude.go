@@ -3,9 +3,11 @@ package claude
 
 import (
 	"path/filepath"
+	"slices"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
+	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
 
 // Claude is the adapter for one machine's directories and one squadrn version.
@@ -26,15 +28,25 @@ func (c *Claude) Name() string { return string(profile.AgentClaude) }
 // tokenVar holds a token from claude setup-token.
 const tokenVar = "CLAUDE_CODE_OAUTH_TOKEN" //nolint:gosec // the name of a variable, not a token
 
+// pluginDirsVar points Claude Code at the plugins of a session.
+const pluginDirsVar = "CLAUDE_CODE_PLUGIN_DIRS"
+
 // credentialVars choose where Claude Code gets credentials, ahead of the subscription login
-// kept in CLAUDE_CONFIG_DIR (Authentication; WIF reference). A variable set to "" still
+// kept in CLAUDE_CONFIG_DIR (Authentication; Environment variables; WIF reference). A variable set to "" still
 // takes its place, so they are unset, never emptied.
 var credentialVars = []string{
 	"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
-	"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", tokenVar, "ANTHROPIC_PROFILE",
+	"CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+	"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", tokenVar, "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+	"CLAUDE_CODE_OAUTH_SCOPES", "ANTHROPIC_PROFILE",
 	"ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "ANTHROPIC_SERVICE_ACCOUNT_ID",
 	"ANTHROPIC_WORKSPACE_ID", "ANTHROPIC_IDENTITY_TOKEN", "ANTHROPIC_IDENTITY_TOKEN_FILE",
 }
+
+// endpointVars send what a session sends, its token with it, to another server, or put other
+// headers in place of it. An account that signs in to claude.ai has no use for them from the shell;
+// a gateway goes into the env of the account's own settings.json (ADR 0087).
+var endpointVars = []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS"}
 
 // wifVars are set by the CI job for Workload Identity Federation; none is a secret.
 var wifVars = map[string]bool{
@@ -56,6 +68,13 @@ func (c *Claude) Env(a profile.Account, _ profile.Workspace) []agent.EnvVar {
 	}
 	if c.homes.Adopts(a) {
 		vars = c.adoptedEnv()
+	} else {
+		vars = append(vars, agent.Unset(wrapperVar)) // it would replace the processWrapper of the account
+	}
+	if a.Auth == profile.AuthSubscription || a.Auth == profile.AuthOAuthToken {
+		for _, name := range endpointVars {
+			vars = append(vars, agent.Unset(name))
+		}
 	}
 	for _, name := range credentialVars {
 		if a.Auth == profile.AuthWIF && wifVars[name] {
@@ -67,9 +86,18 @@ func (c *Claude) Env(a profile.Account, _ profile.Workspace) []agent.EnvVar {
 }
 
 // pluginVar points Claude Code at the core plugin of this version.
-func (c *Claude) pluginVar() agent.EnvVar {
-	return agent.EnvVar{Name: "CLAUDE_CODE_PLUGIN_DIRS", Value: ptr(agent.CoreDir(c.homes.Dirs, c.version)), List: true,
-		Stale: filepath.Join(c.homes.Dirs.Data, "core")}
+func (c *Claude) pluginVar() agent.EnvVar { return PluginVar(c.homes.Dirs, c.version) }
+
+// PluginVar points Claude Code at the core plugin of version, in place of any other version's.
+func PluginVar(dirs xdg.Dirs, version string) agent.EnvVar {
+	return agent.EnvVar{Name: pluginDirsVar, Value: ptr(agent.CoreDir(dirs, version)), List: true,
+		Stale: filepath.Join(dirs.Data, "core")}
+}
+
+// InheritedEnv is vars, from Env, for a claude started inside a session of account a: the token that session
+// has, if it has one, stays.
+func InheritedEnv(vars []agent.EnvVar) []agent.EnvVar {
+	return slices.DeleteFunc(slices.Clone(vars), func(v agent.EnvVar) bool { return v.Name == tokenVar })
 }
 
 // StartSecret is the token of an oauth-token account.

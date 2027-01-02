@@ -343,6 +343,9 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "trust_repos": {
+                "type": "boolean"
               }
             },
             "type": "object"

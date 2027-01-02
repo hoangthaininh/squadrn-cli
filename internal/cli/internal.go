@@ -21,7 +21,7 @@ func (a *app) newInternalCmd() *cobra.Command {
 		Hidden:             true,
 		DisableFlagParsing: true, // the command line belongs to Claude Code, flags included
 		RunE: func(_ *cobra.Command, args []string) error {
-			if code := shim.Launch(args); code != 0 {
+			if code := shim.Launch(Version(), args); code != 0 {
 				return exitCode(code)
 			}
 			return nil

@@ -191,11 +191,11 @@ repository root and keeps it out of commits through `.git/info/exclude`.
 - **Remote Control.** `claude remote-control` reads the workspace's settings once, when it starts.
   After `sqd sync` changes them, restart it: until then it starts no new session. It needs Claude
   Code 2.1.321 or later in a workspace.
-- **Scripts.** Without a terminal on stdout, as in `claude -p … | jq`, the shim adds
-  `--setting-sources user`, so the project's `.claude/settings.json` and
-  `.claude/settings.local.json` are not loaded: a repository you did not write cannot run its
-  hooks or helpers in an unattended run. The workspace's settings from `squadrn.toml` still
-  apply, through `--settings`; put what the run needs, such as allowed commands, there.
+- **Scripts.** `claude -p`, and any `claude` without a terminal on stdout, loads nothing a repository brings: no settings,
+  `CLAUDE.md`, skills, hooks or MCP servers. Nobody is asked there whether to trust it. For repositories of your own, set
+  [`trust_repos`](docs/profile.md#settings-of-your-own-and-scripts). Sessions an editor extension starts follow the editor.
+- **Gateways.** An account that signs in with a subscription or a token does not take `ANTHROPIC_BASE_URL` from your shell. Put
+  the address of a gateway in the `env` of the account's own `settings.json`.
 - **Saved logins in sandboxed commands.** squadrn turns Claude Code's sandbox on, and since
   Claude Code 2.1.341 sandboxed commands cannot read `~/.ssh` keys, `~/.aws`,
   `~/.config/gcloud` and other saved logins. Git over HTTPS, `gh` and npm still work; `git`

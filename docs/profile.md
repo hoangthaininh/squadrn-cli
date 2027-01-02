@@ -248,7 +248,19 @@ Code with `--settings`. Nothing is written into your repositories.
 | `advisor` | A stronger model Claude consults at decision points: `fable`, `opus`, `sonnet` or a full name. Deprecated: Claude Code turns the advisor off from January 5, 2027, and `sqd sync` and `sqd doctor` [warn](troubleshooting.md#workspaceadvisor_deprecated). Use one strong `model` instead. |
 | `code_mode` | `true` turns on Claude Code's experimental Code Mode. Its JavaScript runs outside the sandbox; leave it off for client work. |
 | `cross_session` | `true` lets sessions of this workspace message, and take messages from, your other sessions on this machine, also those of other workspaces. Claude finds sessions of the same account by name, and those of this workspace on other accounts with `sqd ps --peers`. Off by default. |
+| `trust_repos` | `true` lets `claude -p` and scripts load what the repositories of this workspace bring: their settings, `CLAUDE.md`, skills, hooks and MCP servers, which run without asking. Turn it on only where every repository is yours, and clone no strange one there. Off by default ([why](#settings-of-your-own-and-scripts)). squadrn before 0.11.0 refuses the key, so turn it on once every machine has 0.11.0. |
 | `safety` | `full` (the default), `basic` or `off`: how many of squadrn's safety rules the workspace has. |
+
+### Settings of your own, and scripts
+
+Every `claude` in a workspace starts with the workspace's rules, also one typed inside a session (ADR 0087):
+
+- **`claude --settings mine.json`** adds your settings to the workspace's. Your value wins and lists are joined, except for the
+  sandbox, denied permissions, hooks turned off and the other rules, which stay; a line on the terminal names them. Settings that
+  pick who the session runs as, such as `apiKeyHelper`, are [refused](troubleshooting.md#launchsettings_identity).
+- **`claude -p`** and scripts load nothing a repository brings, since nobody is asked there whether to trust it: a strange one
+  could run its hooks and send your account's token elsewhere. That leaves out its `CLAUDE.md` and skills too. For repositories
+  of your own, set `trust_repos = true`, or pass `--setting-sources user,project` for one run.
 
 ### Safety levels
 

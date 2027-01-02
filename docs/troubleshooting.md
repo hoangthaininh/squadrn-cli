@@ -320,7 +320,7 @@ shim links. `sqd doctor` also reports the agent as not installed when it is miss
 
 ```text
 warning: ANTHROPIC_API_KEY is set in this shell
-  The shim unsets it, but an agent started without the shim would sign in with it instead.
+  The shim unsets it, but an agent started without the shim would use it instead.
   Run: unset ANTHROPIC_API_KEY
 ```
 
@@ -331,7 +331,9 @@ agent started any other way (an IDE, a script with a full path) would use that k
 of the account's sign-in.
 
 **Fix:** remove the variable from your shell's startup files, then `unset` it in the open
-shell.
+shell. If Claude Code reaches Anthropic through a gateway of your company (`ANTHROPIC_BASE_URL`,
+`ANTHROPIC_CUSTOM_HEADERS`), put the variable in the `env` of the account's own `settings.json`,
+`~/.local/share/squadrn/accounts/claude/<account>/settings.json`, which sync leaves alone (ADR 0087).
 
 **Check:** `sqd doctor`
 
@@ -1029,6 +1031,34 @@ repositories, and nothing gave it those settings (ADR 0079).
 
 **Check:** `sqd which claude` in that folder.
 
+### `launch.settings_identity`
+
+```text
+error: --settings may not set apiKeyHelper in workspace "acme"
+  The workspace's account decides who a session runs as, not its settings.
+  Take apiKeyHelper out of the settings, or change the account with sqd use.
+```
+
+Exit code 2. The settings you gave `claude` with `--settings` name who the session signs in as, or where it sends its requests:
+`apiKeyHelper`, or an `env` with a variable such as `ANTHROPIC_API_KEY`. squadrn adds your settings to the workspace's, and the
+account is the workspace's (ADR 0087).
+
+**Fix:** take the key out of your settings. To work on another account, use `sqd use <account>`, or start the one session with
+`sqd run claude --account <account>`. A gateway belongs in the `env` of the account's own `settings.json`.
+
+### `launch.settings_unreadable`
+
+```text
+error: --settings ./mine.json cannot be used: not one JSON object
+  Claude Code would start without it, and without the rules of the workspace.
+  Give a file with one JSON object, or the JSON itself.
+```
+
+Exit code 2. squadrn could not read what you gave `claude` with `--settings`: the file is not there, not a regular file, larger
+than 2 MiB, or not one JSON object. Comments and a comma after the last value are not JSON.
+
+**Fix:** correct the path or the file. `python3 -m json.tool <file>` shows where it goes wrong.
+
 ### `launch.wrapper_invalid`
 
 ```text
@@ -1621,11 +1651,10 @@ first sync after an upgrade, and out of date after you change `SQUADRN_HOME` or 
 Some behavior has no error code, because squadrn does not see it or does it on purpose. The
 [README](../README.md#known-limits) lists every known limit; these five look like bugs:
 
-- **`claude -p` in a script ignores the project's `.claude/settings.json`.** Without a
-  terminal on stdout the shim adds `--setting-sources user`, so a repository you did not
-  write cannot run its hooks or helpers in an unattended run. `sqd which claude` shows the
-  flag in its `args` line when its own output is piped. The workspace's settings still
-  apply: put what the run needs in the workspace's section of `squadrn.toml`.
+- **`claude -p` ignores the repository's `CLAUDE.md`, skills and `.claude/settings.json`.** With `-p`, or without a
+  terminal on stdout, the shim adds `--setting-sources user`, so a repository you did not write cannot run its hooks or
+  send your token elsewhere where nobody is asked about it. The workspace's settings still apply. For repositories of your
+  own, set [`trust_repos`](profile.md#settings-of-your-own-and-scripts), or pass `--setting-sources user,project`.
 - **A session dispatched from agent view with `@<repo>` runs with the wrong account.** When
   the dispatching session was started with your default `~/.claude`, outside squadrn, the
   new session has no launcher and no workspace guard. Start the session from the workspace

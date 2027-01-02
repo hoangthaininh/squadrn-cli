@@ -505,6 +505,19 @@ On 2027-01-02, for ADR 0083, in a throwaway home with a stand-in for the model, 
 
 Not checked: macOS.
 
+On 2027-01-02, for ADR 0087, on Linux, real Claude Code 2.1.293 and 2.1.352 in a throwaway home with an API-key account and a
+stand-in for the model. The results were the same in both versions, and with ADR 0087 in 2.1.358 too:
+
+| Tried | squadrn 0.10.0 | With ADR 0087 |
+| --- | --- | --- |
+| `claude --settings mine.json -p`, the workspace sets a model and the file a language | only the language | both |
+| `claude -p` inside a session | without the workspace's model | with it |
+| `claude -p` on a terminal in a repository never trusted, whose settings have a hook and another `ANTHROPIC_BASE_URL` | the hook ran, and the account's key went to the other address | neither |
+| A session whose plugin folder is gone | no squadrn hook ran | they ran |
+| `claude auth status` with each of the three new provider switches | that provider | the account's |
+
+Not checked: macOS, and an editor extension that starts Claude Code with `-p`.
+
 ## Not yet checked at v0.1.0
 
 The spec asks for every item of "Việc cần xác minh" to run on Fedora and a Mac mini before
