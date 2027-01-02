@@ -9,7 +9,8 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 )
 
-// warnLowered names each workspace of next with fewer safety rules than in old, after the diff
+// warnLowered names each workspace of next with fewer safety rules than in old, or that trusts its
+// repositories from now on, after the diff
 // the user is about to approve (ADR 0080). Without an old profile, or for a new workspace, the
 // level compared with is full.
 func (a *app) warnLowered(old, next *profile.Profile) {
@@ -22,6 +23,9 @@ func (a *app) warnLowered(old, next *profile.Profile) {
 			a.printer().WarnLine(msg.Text("profile.safety_lowered", map[string]string{
 				"workspace": name, "from": string(from), "to": string(to),
 			}))
+		}
+		if next.Workspaces[name].Agent.TrustRepos && (old == nil || !old.Workspaces[name].Agent.TrustRepos) {
+			a.printer().WarnLine(msg.Text("profile.repos_trusted", map[string]string{"workspace": name})) // ADR 0087
 		}
 	}
 }

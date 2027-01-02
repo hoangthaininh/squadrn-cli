@@ -37,6 +37,7 @@ used_by  = ["sync", "env", "doctor"]
 | `codex.hooks.session-end` | Luôn chạy đồng bộ, tối đa ba giây (ADR-0073) | [Hooks](https://learn.chatgpt.com/docs/hooks.md) |
 | `codex.hooks.interrupt` | Khi người dùng ngắt lượt, tối đa ba giây (ADR-0073) | [Hooks](https://learn.chatgpt.com/docs/hooks.md) |
 | `legal.oauth-use` | Phạm vi OAuth, cấm làm trung gian đăng nhập | [Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance.md) |
+| `claude.permissions.untrusted` | Những gì của repo được dùng khi chưa tin thư mục: với `-p` hook, `env`, lệnh trợ giúp và MCP server chạy mà không hỏi, `--setting-sources user` thì không (ADR-0087) | Configure permissions |
 | `claude.cli-commands` | Danh sách lệnh con, vị trí cờ --settings và --setting-sources | CLI reference |
 | `claude.settings` | Gộp file --settings; các khóa squadrn ghi: processWrapper, crossSessionInbound, isolatePeerMachines, claudeMdExcludes, disableDeepLinkRegistration, apiKeyHelper, statusLine | Settings |
 | `claude.statusline.rate-limits` | `rate_limits.five_hour` và `seven_day` trên stdin của statusline: `used_percentage` từ 0 đến 100, `resets_at` theo giây epoch, chỉ có với gói claude.ai và sau phản hồi đầu tiên (ADR-0039) | Customize your status line |

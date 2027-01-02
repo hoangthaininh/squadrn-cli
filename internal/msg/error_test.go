@@ -48,6 +48,8 @@ var specCodes = map[string]int{
 	"auth.identity_mismatch":      3,
 	"launch.wrong_workspace":      1,
 	"launch.no_settings":          1,
+	"launch.settings_identity":    2,
+	"launch.settings_unreadable":  2,
 	// sqd doctor (ADR 0023)
 	"state.pending":             3,
 	"shim.not_first":            3,

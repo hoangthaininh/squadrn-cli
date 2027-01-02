@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks squadrn against the claude and codex found on PATH, without signing in and without
 # spending a token: sqd sync on a throwaway home with a sample profile, sqd doctor on it, and
-# claude plugin validate on every rendered plugin. agent-compat.yml runs it on the newest
+# claude plugin validate on every rendered plugin. Then what ADR 0087 rests on: that the shim keeps
+# another provider out, and that claude takes the last --settings. agent-compat.yml runs it on the newest
 # releases before raising max_version in internal/compat/agents.toml; it runs locally too.
 # Usage: compat-check.sh <squadrn binary>
 set -euo pipefail
@@ -65,3 +66,35 @@ for dir in "$work"/plugins/*/; do
   run claude plugin validate "$dir" >"$work/validate.txt" 2>&1 || { cat "$work/validate.txt"; echo "compat-check: claude plugin validate failed for $(basename "$dir")" >&2; exit 1; }
 done
 echo "plugin validate: ok"
+
+# Who a session runs as. claude auth status asks nobody and tells the provider it would use.
+provider() { (cd "$home/work/acme" && run env "$@" claude auth status 2>/dev/null || true) | jq -r '.apiProvider // "none"'; }
+own=$(provider A=b)
+switches="BEDROCK VERTEX FOUNDRY ANTHROPIC_AWS MANTLE ANTHROPIC_GOOGLE_CLOUD"
+for name in $switches; do
+  got=$(provider "CLAUDE_CODE_USE_$name=1")
+  [ "$got" = "$own" ] || { echo "compat-check: CLAUDE_CODE_USE_$name=1 moves a session from $own to $got" >&2; exit 1; }
+done
+# A switch squadrn has not heard of needs a look: unset it (credentialVars in
+# internal/agent/claude), or add it here when it picks no provider. USE_GATEWAY does nothing without
+# ANTHROPIC_AUTH_TOKEN, which the shim unsets.
+harmless="GATEWAY POWERSHELL_TOOL COWORK_PLUGINS CCR_V2 NATIVE_FILE_SEARCH"
+found=$(grep -aoE '(^|[^A-Z0-9_])CLAUDE_CODE_USE_[A-Z0-9_]+' "$(readlink -f "$claude")" | tr -cd 'A-Z0-9_\n' |
+  grep -vE '.CLAUDE_' | sed 's/^CLAUDE_CODE_USE_//' | sort -u || true)
+case $found in *BEDROCK*) ;; *) echo "compat-check: the switches of this claude cannot be read from $claude" >&2; exit 1 ;; esac
+for name in $found; do
+  case " $switches $harmless " in *" $name "*) ;; *) echo "compat-check: claude has a switch squadrn does not know: CLAUDE_CODE_USE_$name" >&2; exit 1 ;; esac
+done
+echo "providers: $own with every switch set, and no switch squadrn does not know"
+
+# --settings: the last one counts alone, which is why the shim merges them.
+echo '{"apiKeyHelper": "echo sk-fake"}' >"$work/key.json"
+echo '{}' >"$work/none.json"
+method() { run "$claude" "$@" auth status 2>/dev/null | jq -r .authMethod || true; }
+last=$(method --settings "$work/none.json" --settings "$work/key.json")
+first=$(method --settings "$work/key.json" --settings "$work/none.json")
+if [ "$last" != api_key_helper ] || [ "$first" = api_key_helper ]; then
+  echo "compat-check: claude no longer takes the last --settings alone (last: $last, first: $first); see ADR 0087" >&2
+  exit 1
+fi
+echo "settings: the last --settings counts"

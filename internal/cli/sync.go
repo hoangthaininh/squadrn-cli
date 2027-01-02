@@ -21,6 +21,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/session"
+	"github.com/hoangthaininh/squadrn-cli/internal/shim"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
 	"github.com/hoangthaininh/squadrn-cli/internal/ui"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
@@ -81,6 +82,7 @@ func (a *app) runSync(cmd *cobra.Command, o syncOptions) error {
 		// Old session records only grow the folder sqd ps reads; one that cannot be deleted
 		// waits for the next sync (ADR 0047).
 		_, _ = session.NewStore(dirs.State).Prune(time.Now(), session.FileMtime)
+		shim.PruneLaunch(dirs, time.Now())
 	}
 	manifest, err := state.LoadManifest(dirs.State)
 	if err != nil {

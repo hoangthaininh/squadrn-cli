@@ -231,6 +231,15 @@ hash     = "sha256:28b2ca8e626f9c53906b343e45ec3f9ef963b43613c1956c985b631295839
 used_by  = ["account"]
 
 [[dep]]
+id       = "claude.permissions.untrusted"
+behavior = "With -p in a folder never trusted, the repository's hooks, env, helpers and MCP servers are used without asking; --setting-sources user leaves them out"
+url      = "https://code.claude.com/docs/en/permissions.md"
+section  = "What runs before you trust a folder"
+verified = "2027-01-02"
+hash     = "sha256:f04d2a240089fc2b2598d3e08aa54667eafce5fc4f8d29fb274be3ea715129f4"
+used_by  = ["shim"]
+
+[[dep]]
 id       = "claude.cli-commands"
 behavior = "The subcommand list"
 url      = "https://code.claude.com/docs/en/cli-reference.md"

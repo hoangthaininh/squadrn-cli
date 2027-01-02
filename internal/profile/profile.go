@@ -142,6 +142,7 @@ type AgentConfig struct {
 	Advisor      string   // advisor model; empty: off
 	CodeMode     bool     // experimental, off by default
 	CrossSession bool     // lets the workspace's sessions message each other
+	TrustRepos   bool     // claude -p loads what the repositories of the workspace bring (ADR 0087)
 	Safety       Safety   // full | basic | off; empty: full (ADR 0080)
 	Allow        []string // permission rules added to the preset
 	Domains      []string // sandbox domains added to the preset

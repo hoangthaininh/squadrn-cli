@@ -29,6 +29,7 @@ Tried on 2027-01-02, Claude Code 2.1.293 and 2.1.352 on Linux, with a stand-in f
 | One file with both merged | the workspace's keys and the user's are in the request |
 | Merged settings in a file without a name, as `/dev/fd/3` | works, but a session started with `--bg` then fails |
 | The same through a pipe | refused: "Not a regular file" |
+| A `--settings` file that is not JSON | the session starts, with no settings at all |
 | `-p --setting-sources user` | the repository's hooks do not run, and its `CLAUDE.md` and skills are not loaded |
 | `--setting-sources user --setting-sources user,project` | the last one counts, so what the user types wins |
 
@@ -38,15 +39,16 @@ Tried on 2027-01-02, Claude Code 2.1.293 and 2.1.352 on Linux, with a stand-in f
 
 - The shim reads the file or JSON given with `--settings`, in any of its forms, and hands Claude Code one file with both.
 - **Your value wins**, and lists are joined, except for what makes the workspace's rules: `sandbox`, `permissions.deny`,
-  `permissions.disableBypassPermissionsMode`, `disableAllHooks`, `processWrapper`, `claudeMdExcludes`, `crossSessionInbound` and
-  `isolatePeerMachines`. There the workspace's value stays and its lists can only grow. When that changes something you gave,
+  `permissions.disableBypassPermissionsMode`, `disableAllHooks`, `processWrapper`, `claudeMdExcludes`, `crossSessionInbound`,
+  `isolatePeerMachines` and `disableDeepLinkRegistration`. There the workspace's value stays and its lists can only grow. When that changes something you gave,
   one line on a terminal says so: `The rules of workspace acme stay as they are: sandbox.enabled.`
 - **A file that picks another identity is refused**, as the account is the workspace's: `apiKeyHelper`, or an `env` with one of
   the variables of part 4. New error `launch.settings_identity`, exit 2.
 - The merged file is in squadrn's state folder, for you only (0600). Other values of its `env` are passed in the environment and
   not written, so that no secret is copied (INV-6). `sqd sync` deletes files not used for 30 days. Nothing is written when there
   is no `--settings`.
-- A file that is missing, too large or not JSON goes to Claude Code as typed, which says what is wrong and does not start.
+- **Settings that cannot be read stop the start,** with the new error `launch.settings_unreadable`, exit 2. Claude Code itself
+  starts with a file that is not JSON, and then without any settings.
 
 ### 2. A `claude` started inside a session gets the rules too
 
@@ -86,9 +88,10 @@ of them, and `sqd doctor` says when one is set in the shell.
 - `Resolve` in the shim becomes three steps with a test table each: the account, the environment, the arguments. Every way to
   start goes through the last one, so none can skip the rules.
 - The daily compatibility run gets checks without a model for the order of `--settings`, each variable above and
-  `--setting-sources`, so a change in Claude Code shows the day it ships. docscheck tracks the two docs sections and the page of
-  environment variables.
-- Before merging, the five starts above are repeated with real Claude Code, in the oldest and newest version supported.
+  `--setting-sources`, so a change in Claude Code shows the day it ships. It also looks for provider switches in the binary that
+  squadrn does not know: a new one is how part 4 came to be missed. docscheck tracks the section on untrusted folders.
+- The five starts above were repeated with real Claude Code 2.1.293, 2.1.352 and 2.1.358 on 2027-01-02. All five failed with squadrn
+  0.10.0 and hold with this change ([verification](../verification.md)).
 
 ## Consequences
 
@@ -98,6 +101,8 @@ of them, and `sqd doctor` says when one is set in the shell.
 - **A gateway set in the shell stops working** for accounts that sign in with a subscription or a token, until it is in the
   account's settings. Also breaking.
 - squadrn before this version refuses a profile with `trust_repos`, so turn it on once every machine has it.
+- The `env` of your own settings is in the environment now, so an `env` of the account's or a trusted repository's settings that
+  names the same variable wins over it.
 - A start without `--settings` costs the same as before. One with it reads, merges and writes one small file.
 - Not covered: the real `claude` started by its path, and a VS Code extension, which has its own question about trust.
 
@@ -113,4 +118,4 @@ of them, and `sqd doctor` says when one is set in the shell.
 
 ## Status
 
-Proposed, waiting for approval. Changes part of ADR 0015, ADR 0018 and ADR 0080.
+Accepted. Changes part of ADR 0015, ADR 0018 and ADR 0080.

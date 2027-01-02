@@ -27,6 +27,24 @@ breaking changes.
 
 - `sqd account token` asks whose the token is and keeps the answer as the `identity` of the account, for `sqd account list`.
   `--identity <email>` says it for a token you have already, without touching the token (ADR 0085).
+- `trust_repos = true` in `[workspace.<name>.agent]` lets `claude -p` and scripts load the `CLAUDE.md`, settings, skills, hooks and
+  MCP servers of the repositories in that workspace. squadrn before this version refuses the key (ADR 0087).
+
+### Changed
+
+- **Breaking:** `claude -p` on a terminal no longer loads what a repository brings, its `CLAUDE.md` and hooks included, as was
+  the case in scripts. A repository you never trusted could run its hooks there and send your account's token elsewhere. Set
+  `trust_repos` for workspaces with repositories of your own, or pass `--setting-sources user,project` (ADR 0087).
+- **Breaking:** an account that signs in with a subscription or a token no longer takes `ANTHROPIC_BASE_URL` and
+  `ANTHROPIC_CUSTOM_HEADERS` from the shell. Put a gateway in the `env` of the account's own `settings.json` (ADR 0087).
+
+### Fixed
+
+- `claude --settings mine.json` in a workspace adds your settings to the workspace's. They took its place, and its rules were
+  gone without a word. Settings that pick who the session runs as are refused (ADR 0087).
+- A `claude` started inside a session gets the workspace's rules, and the guard and the gate also after upgrades (ADR 0087).
+- `CLAUDE_CODE_USE_ANTHROPIC_AWS`, `CLAUDE_CODE_USE_MANTLE` and `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD` in the shell no longer
+  move a session to another provider than its account (ADR 0087).
 
 ## [0.10.0] - 2027-01-01
 

@@ -1,0 +1,82 @@
+# Every way to start claude in a workspace gives it the rules of that workspace (ADR 0087).
+fresh
+env NO_COLOR=1
+mkdir $HOME/work/globex
+cp $WORK/squadrn.toml $HOME/.config/squadrn/profile/squadrn.toml
+
+# Trusting repositories is named when it is turned on, and not again.
+exec sqd sync --yes
+stderr '^warning: acme trusts its repositories: claude -p runs the hooks and MCP servers they bring$'
+! stderr 'globex trusts'
+cp $WORK/later.toml $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes
+stdout '^  \+ effort = "high"$'
+! stderr 'trusts'
+
+# Settings of one's own are added to the workspace's, in one file.
+cd $HOME/work/globex
+cp $WORK/mine.json mine.json
+exec claude --settings mine.json hello
+stdout '^real claude args: --settings \S+/squadrn/launch/[0-9a-f]+\.json --setting-sources user hello$'
+stdout '^MINE=yes$'
+exec sh -c 'cat "$HOME"/.local/state/squadrn/launch/*.json'
+stdout '"model": "opus"'
+stdout '"Read\(\.env\*\)"'
+stdout '"SQUADRN_WORKSPACE": "globex"'
+stdout '"enabled": true'
+! stdout 'MINE|apiKey'
+
+# Who the session runs as is not theirs to say, and a file nobody can read stops the start.
+! exec claude --settings '{"apiKeyHelper": "echo k"}' hello
+stderr '^error: --settings may not set apiKeyHelper in workspace "globex"$'
+! stdout .
+! exec claude --settings none.json hello
+stderr '^error: --settings none\.json cannot be used: no such file or directory$'
+! stdout .
+
+# In acme the repositories are trusted, so a script loads what they bring.
+cd $HOME/work/acme
+exec claude -p hello
+stdout '^real claude args: --settings \S+/workspaces/acme/settings\.json -p hello$'
+
+# Variables that pick another provider, or another server, stay out.
+env CLAUDE_CODE_USE_ANTHROPIC_AWS=1 ANTHROPIC_BASE_URL=https://elsewhere.example
+exec claude hello
+! stdout 'ANTHROPIC_AWS|elsewhere'
+env CLAUDE_CODE_USE_ANTHROPIC_AWS= ANTHROPIC_BASE_URL=
+
+# Sync deletes merged settings no start has used for 30 days.
+exec sh -c 'touch -t 202601010000 "$HOME"/.local/state/squadrn/launch/*.json'
+exec sqd sync --yes
+exec sh -c 'ls "$HOME"/.local/state/squadrn/launch'
+! stdout .
+
+-- mine.json --
+{"model": "opus", "sandbox": {"enabled": false}, "env": {"MINE": "yes"}}
+-- squadrn.toml --
+schema = 1
+[account.dev]
+agent = "claude"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "dev"
+[workspace.acme.agent]
+trust_repos = true
+[workspace.globex]
+dir    = "~/work/globex"
+claude = "dev"
+-- later.toml --
+schema = 1
+[account.dev]
+agent = "claude"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/work/acme"
+claude = "dev"
+[workspace.acme.agent]
+trust_repos = true
+effort = "high"
+[workspace.globex]
+dir    = "~/work/globex"
+claude = "dev"

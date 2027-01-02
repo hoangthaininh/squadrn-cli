@@ -28,6 +28,13 @@ exec sqd account show acme-claude
 stdout '^dir +~/.claude \(your own\)$'
 stdout '^login +claude.ai subscription'
 
+# A claude typed inside such a session gets the same (ADR 0087).
+exec env SQUADRN_SHIM_DEPTH=1 SQUADRN_WORKSPACE=acme claude hello
+stdout '^SQUADRN_SHIM_DEPTH=2$'
+stdout 'real claude args: --settings .*/workspaces/acme/settings\.adopted\.json --setting-sources user hello$'
+stdout '^CLAUDE_CODE_PROCESS_WRAPPER=.*/squadrn internal launch$'
+! stdout '^CLAUDE_CONFIG_DIR='
+
 # An inherited account folder does not come along.
 env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/globex-claude
 exec claude hello
