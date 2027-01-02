@@ -23,6 +23,11 @@ breaking changes.
 
 ## [Unreleased]
 
+### Added
+
+- `sqd account token` asks whose the token is and keeps the answer as the `identity` of the account, for `sqd account list`.
+  `--identity <email>` says it for a token you have already, without touching the token (ADR 0085).
+
 ## [0.10.0] - 2027-01-01
 
 ### Added

@@ -47,6 +47,22 @@ stdout '\+ secret_expires = \\"2100-06-30\\"'
 ! stdout SENTINEL
 grep '^secret_expires = "2100-06-30"$' $HOME/.config/squadrn/profile/squadrn.toml
 
+# Whose it is changes without a look at the token, which may be locked away (ADR 0085).
+env TOKEN_ACME=
+exec sqd account token acme-2 --identity lead@acme.com --yes --json
+stdout '"edited": true'
+stdout '\+ identity = \\"lead@acme.com\\"'
+grep '^identity = "lead@acme.com"$' $HOME/.config/squadrn/profile/squadrn.toml
+exec sqd sync --yes
+exec sqd account list
+stdout '^acme-2 .* lead@acme\.com$'
+exec sqd account token acme-2 --identity lead@acme.com --yes
+stdout '^The profile says that acme-2 is the account of lead@acme\.com\.$'
+! exec sqd account token acme-2 --identity lead --yes
+stderr '^error: "lead" is not an email address$'
+! exec sqd account token acme-2 --identity dev@acme.com --expires 2100-06-30 --yes
+stderr '^error: acme-2 has no token at env:TOKEN_ACME$'
+
 # Accounts that sign in otherwise, and what is no reference.
 ! exec sqd account token acme-codex
 stderr '^error: --auth oauth-token is only for Claude accounts$'

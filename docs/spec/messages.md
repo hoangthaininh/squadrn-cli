@@ -311,7 +311,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `workspace.own_claude` | `Sessions there use your own ~/.claude, with your instructions, skills and plugins.` | `workspace add` với account nhận `~/.claude` (ADR-0079) |
 | `doctor.account` | `account {account}, signed in with {method}` | Dòng `ok` của account |
 | `doctor.account_token` | `account {account}, starts with an OAuth token; whether it still works is not checked` | Dòng `info` của account `oauth-token` (ADR-0078) |
-| `account.whose_token` | `Claude Code does not say whose a token is; set identity = "<email>" on the account to show it.` | Dưới bảng của `account list` khi có account `oauth-token` thiếu `identity` (ADR-0084) |
+| `account.whose_token` | `Claude Code does not say whose a token is; sqd account token <name> --identity <email> sets it.` | Dưới bảng của `account list` khi có account `oauth-token` thiếu `identity` (ADR-0084, ADR-0085) |
+| `token.whose_email` | `Whose Claude account is it (Enter for {email}, - to leave it out)?` | `account token` trên terminal, sau ngày cuối, khi biết `identity` hay login còn trong thư mục (ADR-0085); không biết thì `token.whose_unknown` (`Whose Claude account is it? An email (Enter to leave it out):`) |
+| `token.identity_set` | `The profile says that {account} is the account of {email}.` | `account token --identity` khi không đổi token |
 | `account.method.oauth_unchecked` | `OAuth token, not checked` | Cách đăng nhập của account `oauth-token` trong `account show` và `list --status` (ADR-0078) |
 | `login.token_resolves` | `{ref} resolves; claude gets it as {account} starts.` | `account login` của account `oauth-token` khi tham chiếu giải được (ADR-0078) |
 | `login.token_renew` | `When the token ends, sqd account token {account} puts a new one in its place.` | Ngay sau dòng trên (ADR-0078) |

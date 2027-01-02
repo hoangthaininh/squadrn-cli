@@ -600,6 +600,9 @@ func ValidDay(s string) bool {
 	return err == nil
 }
 
+// ValidEmail reports whether s may be the identity of an account.
+func ValidEmail(s string) bool { return emailShape.MatchString(s) }
+
 // ValidName reports whether name may name an account or a workspace.
 func ValidName(name string) bool {
 	return namePattern.MatchString(name)

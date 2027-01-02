@@ -12,17 +12,19 @@ Arguments:
   <name>  an account of the profile; sqd account list shows them
 
 Examples:
-  sqd account token acme-claude            Store a token, then use it
-  sqd account token acme-claude --dry-run  Show the profile change only
+  sqd account token acme                          Store a token, then use it
+  sqd account token acme --dry-run                Show the profile change only
+  sqd account token acme --identity dev@acme.com  Say whose the token is
 
 Flags:
-      --commit        Commit the change to the profile and approve it
-      --dry-run       Show changes without making them
-      --expires day   The day an oauth-token ends, such as 2027-12-31
-      --json          Print one JSON object for scripts
-  -q, --quiet         Print only errors
-      --secret ref    Where the token is, as a ref such as pass:claude/acme
-  -y, --yes           Answer yes to confirmations
+      --commit           Commit the change to the profile and approve it
+      --dry-run          Show changes without making them
+      --expires day      The day an oauth-token ends, such as 2027-12-31
+      --identity email   Whose the token is, an email shown in sqd account list
+      --json             Print one JSON object for scripts
+  -q, --quiet            Print only errors
+      --secret ref       Where the token is, as a ref such as pass:claude/acme
+  -y, --yes              Answer yes to confirmations
 
 Global flags:
       --color when   When to use color: auto, always or never (default auto)
