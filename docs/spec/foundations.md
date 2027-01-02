@@ -25,7 +25,7 @@ Người dùng mục tiêu là dev full-stack và senior engineer dùng từ hai
 
 ### Mục tiêu
 
-- **Cách ly theo workspace:** mỗi workspace, thường là một khách hàng hay một dự án, có bối cảnh riêng: settings, quyền, chỉ dẫn, chính sách. Phiên của workspace này không mang bối cảnh và không nhắn tin sang workspace khác. Account là danh tính và người trả tiền, ghép tự do với workspace.
+- **Đúng account, đúng cấu hình theo thư mục:** mỗi workspace, thường là một dự án hay một nhóm dự án, có bối cảnh riêng: settings, quyền, chỉ dẫn, chính sách. Account là danh tính và người trả tiền, ghép tự do với workspace. squadrn không hứa tách dữ liệu giữa các workspace: agent chạy dưới quyền của người dùng, nên đọc được thư mục và account khác trong giới hạn quyền và sandbox của chính nó.
 - **Một nguồn cấu hình:** skill, subagent, hook và chỉ dẫn dùng chung được phân phối tới mọi tài khoản từ một repo có phiên bản.
 - **Định tuyến theo việc:** bậc model và effort gắn với loại việc và với gói của từng tài khoản.
 - **Kiểm chứng được:** một lệnh cho biết máy đang đúng hay sai, và sai ở đâu, mà không tiêu token.
@@ -40,7 +40,7 @@ Hai khái niệm này tách biệt, và squadrn không áp đặt quan hệ gi�
 | --- | --- | --- |
 | Là gì | Danh tính và người trả tiền: ai đăng nhập, gói nào, tổ chức nào | Bối cảnh công việc: thư mục, chỉ dẫn, quyền, chính sách của một khách hàng hay dự án |
 | Quan hệ | Một account phục vụ được nhiều workspace | Mỗi workspace chọn một account cho mỗi agent, đổi lúc nào cũng được |
-| Cách ly | Không bắt buộc | Luôn luôn |
+| Cấu hình riêng | Không bắt buộc | Luôn luôn |
 
 Người dùng có thể dùng account do công ty A cấp cho việc của khách hàng B, hay account cá nhân cho việc của công ty. Đó là quyết định của họ, không phải của công cụ. Nhưng hai hệ quả sau không phụ thuộc squadrn, và tài liệu người dùng nêu rõ chúng:
 

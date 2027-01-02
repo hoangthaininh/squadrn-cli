@@ -440,8 +440,8 @@ What not to do is the line that saves the most: it keeps a session from being he
 ### Sessions that talk to each other
 
 Claude Code lets [your sessions message each other](https://code.claude.com/docs/en/cross-session-messaging.md), and
-squadrn turns it off until a workspace asks for it: a message can carry one client's work to another's session. To turn it
-on, add this to the profile and run `sqd sync`:
+squadrn turns it off until a workspace asks for it: a message can carry work from one workspace into a session of
+another. To turn it on, add this to the profile and run `sqd sync`:
 
 ```toml
 [workspace.acme.agent]
