@@ -4,13 +4,13 @@ fresh
 env SHELL=/bin/sh
 mkdir $WORK/inst
 exec sh -c 'cp "$(command -v squadrn)" "$WORK/inst/squadrn"'
+cp $WORK/inst/squadrn $WORK/whole
 mkdir $HOME/.local/share/squadrn/shims
 # A link of squadrn before 0.11: sync puts a script in its place and leaves the binary alone.
 symlink $HOME/.local/share/squadrn/shims/claude -> $WORK/inst/squadrn
 env PATH=$HOME/.local/share/squadrn/shims:$WORK/fake:$WORK/inst:$PATH
 exec $WORK/inst/squadrn sync --yes
-exec sh -c 'cmp "$WORK/inst/squadrn" "$(command -v sqd)" && echo whole'
-stdout '^whole$'
+cmp $WORK/inst/squadrn $WORK/whole
 exec $WORK/inst/squadrn sync --yes
 stdout '^Nothing to change\.'
 # A shim that cannot run any more, or one for squadrn in another place, is written again.
