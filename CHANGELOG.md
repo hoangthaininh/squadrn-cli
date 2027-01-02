@@ -37,6 +37,10 @@ breaking changes.
   `trust_repos` for workspaces with repositories of your own, or pass `--setting-sources user,project` (ADR 0087).
 - **Breaking:** an account that signs in with a subscription or a token no longer takes `ANTHROPIC_BASE_URL` and
   `ANTHROPIC_CUSTOM_HEADERS` from the shell. Put a gateway in the `env` of the account's own `settings.json` (ADR 0087).
+- `sqd start` shows how much of each account is used before it asks for one. Enter takes the account in use only while it
+  has room; otherwise it takes the least used account without an open session. Before, it offered one at its limit too.
+- In the setup `sqd init` guides you through on a new profile, Enter now also applies the plan at the end, as at every
+  other question.
 
 ### Fixed
 
@@ -45,16 +49,6 @@ breaking changes.
 - A `claude` started inside a session gets the workspace's rules, and the guard and the gate also after upgrades (ADR 0087).
 - `CLAUDE_CODE_USE_ANTHROPIC_AWS`, `CLAUDE_CODE_USE_MANTLE` and `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD` in the shell no longer
   move a session to another provider than its account (ADR 0087).
-
-### Changed
-
-- `sqd start` shows how much of each account is used before it asks for one. Enter takes the account in use only while it
-  has room; otherwise it takes the least used account without an open session. Before, it offered one at its limit too.
-- In the setup `sqd init` guides you through on a new profile, Enter now also applies the plan at the end, as at every
-  other question.
-
-### Fixed
-
 - `sqd init` and `sqd` name `sqd sync` as the next step while the machine still needs it, as after a "no" to the plan.
   They named `sqd doctor` or `claude`, which then failed.
 - `sqd ps` shows a session as `idle` once you stop Claude with Esc. It stayed `working`. Needs Claude Code 2.1.335 or later.
