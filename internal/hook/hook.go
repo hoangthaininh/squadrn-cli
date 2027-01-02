@@ -45,7 +45,7 @@ type Input struct {
 // Result is what a hook prints and the code it ends with.
 type Result struct {
 	Exit   int    // ExitAllow or ExitBlock, never 1
-	Stdout string // decision JSON, for Stop
+	Stdout string // decision JSON, for Stop and for a command guard-bash leaves to the user
 	Stderr string // the reason of a block, shown to the user and to Claude
 	event  string // a line worth logging at info, when the hook lets it pass
 }

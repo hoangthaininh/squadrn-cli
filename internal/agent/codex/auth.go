@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"path/filepath"
 	"strings"
 
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
@@ -31,7 +32,7 @@ func (c *Codex) Status(ctx context.Context, a profile.Account) (agent.AuthStatus
 	switch code {
 	case 0:
 	case 1:
-		return agent.AuthStatus{}, nil
+		return agent.AuthStatus{Hidden: agent.Hidden(filepath.Join(c.homes.Dir(a), "auth.json"))}, nil
 	default:
 		return agent.AuthStatus{}, &agent.ExitError{Name: c.Name(), Code: code}
 	}

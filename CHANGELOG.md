@@ -47,6 +47,12 @@ breaking changes.
 - `claude --settings mine.json` in a workspace adds your settings to the workspace's. They took its place, and its rules were
   gone without a word. Settings that pick who the session runs as are refused (ADR 0087).
 - A `claude` started inside a session gets the workspace's rules, and the guard and the gate also after upgrades (ADR 0087).
+- A command that `toolchains` allows, such as `npm test`, no longer runs outside the sandbox without a question at `safety = "full"`.
+  Claude can edit what it runs. In the sandbox it still runs without asking (ADR 0088).
+- Sessions can no longer read the sign-in files of your other accounts, with the `Read` tool or in the sandbox, unless `safety` is
+  `off` (ADR 0088).
+- `sqd account list`, `account show` and `sqd doctor` in a session no longer call an account signed out because the sandbox hides its
+  sign-in. They say that it cannot be checked from there (ADR 0088).
 - `CLAUDE_CODE_USE_ANTHROPIC_AWS`, `CLAUDE_CODE_USE_MANTLE` and `CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD` in the shell no longer
   move a session to another provider than its account (ADR 0087).
 - `sqd init` and `sqd` name `sqd sync` as the next step while the machine still needs it, as after a "no" to the plan.

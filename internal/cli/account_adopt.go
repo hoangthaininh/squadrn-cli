@@ -135,6 +135,8 @@ func (a *app) adoptProblem(ctx context.Context, m workspace.Machine, acct profil
 	switch {
 	case err != nil:
 		return probeErr(err, ad.Name())
+	case st.Hidden:
+		return cannot(msg.Text("adopt.reason.hidden", nil), "sqd account adopt "+acct.Name)
 	case !st.LoggedIn || st.Source != "claude.ai":
 		return cannot(msg.Text("adopt.reason.signed_out", nil), signIn)
 	case acct.Identity != "" && !strings.EqualFold(st.Email, acct.Identity):

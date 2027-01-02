@@ -121,3 +121,26 @@ func TestLogin_WIFHasNoStep(t *testing.T) {
 func TestCodex_IsAnAdapter(t *testing.T) {
 	var _ agent.Adapter = New(agent.Homes{Dirs: planDirs}, nil, agent.Host{})
 }
+
+// Nobody signed in, and a sign-in file that may not be read from here: the answer says nothing.
+func TestStatus_HiddenSignIn(t *testing.T) {
+	c, _ := fake(t, "STATUS=none")
+	c.homes.Dirs.Data = t.TempDir()
+	file := filepath.Join(c.homes.Dir(acme), "auth.json")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.Status(context.Background(), acme); err != nil || got.Hidden {
+		t.Errorf("no file: %+v, %v", got, err)
+	}
+	if err := os.Symlink(os.DevNull, file); err != nil { // as the sandbox on Linux shows it
+		t.Fatal(err)
+	}
+	if got, err := c.Status(context.Background(), acme); err != nil || !got.Hidden || got.LoggedIn {
+		t.Errorf("hidden: %+v, %v", got, err)
+	}
+	c.host.Environ = append(c.host.Environ, "STATUS=chatgpt")
+	if got, err := c.Status(context.Background(), acme); err != nil || got.Hidden || !got.LoggedIn {
+		t.Errorf("signed in all the same: %+v, %v", got, err)
+	}
+}

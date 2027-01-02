@@ -122,6 +122,10 @@ func (a *app) runAccountLogin(cmd *cobra.Command, name string) error {
 	if e := agent.SignInProblem(acct, st); e != nil {
 		return e
 	}
+	if st.Hidden {
+		p.Line(msg.Text("doctor.status.hidden", map[string]string{"account": name}))
+		return nil
+	}
 	p.Line(msg.Text("login.done", map[string]string{"account": name, "method": agent.SignInName(acct.Agent, st)}))
 	return nil
 }
@@ -347,5 +351,5 @@ func (a *app) maySignIn(ctx context.Context, m *workspace.Machine, acct profile.
 	ctx, cancel := context.WithTimeout(ctx, doctorTimeout)
 	defer cancel()
 	st, err := ad.Status(ctx, acct)
-	return err != nil || st.LoggedIn
+	return err != nil || st.LoggedIn || st.Hidden
 }

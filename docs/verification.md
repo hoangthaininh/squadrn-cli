@@ -518,6 +518,23 @@ stand-in for the model. The results were the same in both versions, and with ADR
 
 Not checked: macOS, and an editor extension that starts Claude Code with `-p`.
 
+On 2027-01-02, for ADR 0088, on Linux, real Claude Code 2.1.293 and 2.1.358 after a real `sqd sync` with `toolchains = ["npm"]`, and
+a stand-in for the model that asks for the tool calls. Both versions gave the same results:
+
+| Tried with `-p`, mode `acceptEdits` | squadrn 0.10.0 | With ADR 0088 |
+| --- | --- | --- |
+| `npm test` in the sandbox | runs, and can read another account's sign-in file | runs, and the file is hidden |
+| `npm test`, asking to leave the sandbox | runs outside | refused with the reason |
+| `Read` of another account's sign-in file | asks | refused |
+| `sqd account show <other>` in the sandbox | the sign-in | `cannot be checked from this session` |
+
+On a terminal (2.1.358) the hook's "ask" shows Claude Code's own question with the reason: Yes runs the command, Esc does not.
+
+What a hidden file looks like there: a character device of size 0 that `access` calls readable and `open` refuses. `Read(*.pem)` hides
+no file in a subfolder from sandboxed commands; a rule with a whole path and `**` does.
+
+Not checked: macOS, and auto mode, whose classifier a stand-in cannot play.
+
 ## Not yet checked at v0.1.0
 
 The spec asks for every item of "Việc cần xác minh" to run on Fedora and a Mac mini before

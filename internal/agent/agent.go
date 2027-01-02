@@ -36,6 +36,9 @@ type AuthStatus struct {
 	// Unchecked marks a sign-in the agent takes without checking it: a token it is started
 	// with. LoggedIn then says only that nothing else would be used instead (ADR 0078).
 	Unchecked bool
+	// Hidden marks an answer that says nothing: the agent found no sign-in, and its file is there but
+	// may not be read from here, as in the sandbox of a session (ADR 0088).
+	Hidden bool
 }
 
 // StartSecret is a secret the agent reads from a variable of its environment. It holds the

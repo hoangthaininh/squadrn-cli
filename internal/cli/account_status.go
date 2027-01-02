@@ -28,7 +28,7 @@ type signIn struct {
 // signIns asks the agents, in parallel and with the doctor's deadline, how the accounts named
 // are signed in. It spends no tokens and reads no credential: the agent's own status command
 // answers. An account that signs in from CI, or whose agent is missing, slow or unreadable, is
-// not known.
+// not known, and neither is one whose sign-in this session may not read.
 func (a *app) signIns(ctx context.Context, m workspace.Machine, names []string) (map[string]signIn, error) {
 	if m.Host.Find == nil {
 		home, err := xdg.Home(a.getenv)
@@ -58,7 +58,7 @@ func (a *app) signIns(ctx context.Context, m workspace.Machine, names []string) 
 				}
 			}
 			st, err := ad.Status(ctx, acct)
-			found[i] = signIn{AuthStatus: st, known: err == nil}
+			found[i] = signIn{AuthStatus: st, known: err == nil && !st.Hidden}
 		})
 	}
 	wg.Wait()
@@ -72,7 +72,7 @@ func (a *app) signIns(ctx context.Context, m workspace.Machine, names []string) 
 
 // label is how s reads in a table.
 func (s signIn) label(ag profile.Agent) string {
-	if !s.known {
+	if !s.known && !s.Hidden {
 		return msg.Text("account.method.unknown", nil)
 	}
 	return agent.SignInLabel(ag, s.AuthStatus)

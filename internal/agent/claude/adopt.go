@@ -52,7 +52,7 @@ func (c *Claude) adoptedPlan(a profile.Account, p profile.Profile) []state.Chang
 		}
 		return state.Change{Action: state.ActionCreate, Path: path, Content: marshal(s, true), Mode: fileMode, Account: a.Name}
 	}
-	changes := []state.Change{file(c.homes.Outside(a), safetySettings(profile.SafetyFull))}
+	changes := []state.Change{file(c.homes.Outside(a), c.safetySettings(profile.SafetyFull))}
 	for _, name := range workspaceNames(p, func(w profile.Workspace) bool {
 		return slices.Contains(w.Pool(profile.AgentClaude), a.Name)
 	}) {

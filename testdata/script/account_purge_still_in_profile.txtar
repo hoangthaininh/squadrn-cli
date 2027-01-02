@@ -37,6 +37,11 @@ mkdir $HOME/.local/share/squadrn/accounts/codex/gone
 env FAKE_LOGGED_IN=false
 env FAKE_CODEX_STATUS='Not logged in'
 env FAKE_CODEX_STATUS_EXIT=1
+# One whose sign-in file may not be read from here may be signed in (ADR 0088).
+symlink $HOME/.local/share/squadrn/accounts/claude/gone/.credentials.json -> /dev/null
+exec sqd account purge gone --dry-run
+stdout 'to sign it out first'
+rm $HOME/.local/share/squadrn/accounts/claude/gone/.credentials.json
 exec sqd account purge gone --yes
 ! stdout 'to sign it out first'
 ! stdout 'logout'

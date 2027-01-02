@@ -235,6 +235,8 @@ Preset của các toolchain nằm trong `internal/compat/toolchains.toml` (nhún
       "Bash(git push --force *)",
       "Bash(git push -f *)",
       "Bash(* internal secret-resolve *)",
+      "Read(//home/you/.local/share/squadrn/accounts/**/.credentials.json)",
+      "Read(//home/you/.local/share/squadrn/accounts/codex/**/auth.json)",
       "ListAgents"
     ],
     "disableBypassPermissionsMode": "disable"

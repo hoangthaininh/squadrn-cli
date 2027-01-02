@@ -46,11 +46,12 @@ At `full` and `basic`:
 
 - **No session reads the sign-in file of an account of squadrn's,** its own or another. One deny rule covers the `Read` tool and
   sandboxed commands: `Read(<data>/accounts/**/.credentials.json)`, and the same for `auth.json` of Codex accounts.
-- **squadrn says so instead of "signed out".** Where a sign-in file is there but may not be read, `sqd account list --status`,
-  `account show`, `use` and `doctor` say `cannot be checked from this session`, with no advice to sign in. That is already wrong
+- **squadrn says so instead of "signed out".** Where a sign-in file is there but may not be read, `sqd account list`,
+  `account show`, `account login` and `doctor` say `cannot be checked from this session`, with no advice to sign in. That is already wrong
   today for the account of the session itself.
 
-`sqd doctor` and the README stop calling the sandbox a boundary. Claude Code's docs say that it is not one.
+The spec stops calling the sandbox a boundary. Claude Code's docs say that it is not one. On Linux a hidden file is a device that even
+looks readable, so squadrn looks at what kind of file it is, and never opens it.
 
 ## Consequences
 
@@ -81,4 +82,4 @@ At `full` and `basic`:
 
 ## Status
 
-Proposed, waiting for approval. Adds to ADR 0022 and ADR 0080.
+Accepted. Adds to ADR 0022 and ADR 0080.
