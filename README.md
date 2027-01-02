@@ -4,14 +4,18 @@
 [![release](https://img.shields.io/github/v/release/hoangthaininh/squadrn-cli?include_prereleases&sort=semver)](https://github.com/hoangthaininh/squadrn-cli/releases)
 [![license](https://img.shields.io/github/license/hoangthaininh/squadrn-cli)](LICENSE)
 
-`squadrn` (short command `sqd`) binds project folders to Claude Code and Codex accounts on
-macOS and Linux. Each folder runs on the account and with the settings you gave it, and you
-keep typing `claude` and `codex` as before.
+**Run Claude Code and Codex on the right account for each folder.**
 
-squadrn is an independent project. It is not affiliated with, endorsed by or sponsored by
-Anthropic or OpenAI. "Claude" and "Claude Code" refer to Anthropic's products and "Codex" to
-OpenAI's. squadrn starts the official binaries that you install and sign in to yourself; it
-never reads, copies or brokers their credentials and never calls a model API.
+You have more than one account: your employer's, a client's, your own. squadrn (short command `sqd`) knows which folder uses which, and
+you keep typing `claude` and `codex` as before:
+
+```text
+$ cd ~/work/acme && claude      # runs on acme-claude, with the settings you gave that folder
+$ cd ~/code && claude           # runs on personal-claude
+```
+
+It also lists the open sessions and the limits of all your accounts, and carries a conversation on to another account when one runs out. It
+runs on macOS and Linux. squadrn is an independent project, [not affiliated with Anthropic or OpenAI](#license).
 
 > **Status:** 0.x pre-release for a small group of early users. Commands, flags and files may
 > still change between versions; see the release notes before upgrading.
@@ -42,7 +46,7 @@ What it costs:
 
 - **More to learn:** a profile, workspaces, accounts and `sqd sync`.
 - **Stricter defaults:** Claude Code's sandbox is on, its mode that skips permission prompts is off, and a hook stops
-  commands such as a force push. They suit work code more than a weekend project, and [each workspace can have
+  common destructive commands such as a force push. They suit work code more than a weekend project, and [each workspace can have
   fewer](docs/profile.md#safety-levels).
 - **An account starts clean.** Your skills, `CLAUDE.md` and MCP servers in `~/.claude` are not in it unless you [bring
   them in](docs/profile.md#accountname). For one account of your own, on Linux, squadrn can [use `~/.claude`
@@ -142,8 +146,11 @@ on claude.ai plans, how much of the 5-hour and 7-day limits it has used, such as
 own, sync leaves it alone, and that account has no usage readings. `sqd usage` lists the last
 reading of every account, so you can pick one with room left. When a turn stops on a rate
 limit, the terminal shows a notification with the account to switch to, and the account is
-marked limited until its reset. squadrn never switches accounts for you, and nothing is asked of Anthropic: a reading is as recent as the account's last
+marked limited until its reset. Nothing is asked of Anthropic: a reading is as recent as the account's last
 session.
+
+A session keeps its account, also at a limit. Which account a new session starts on changes only when you say so, with `sqd use`, or in a
+workspace where you set [`pick = "least-used"`](docs/profile.md#workspacename), which takes the one with the most room.
 
 ## How it works
 
@@ -157,8 +164,12 @@ session.
   rules, sandbox, allowed commands and domains, models, and a plugin whose hooks guard
   commands and keep sessions in their workspace. It shows a plan and asks before writing,
   and records every change so `sqd self uninstall` can undo it.
+- **Your sign-ins.** You install the agents and sign in to them yourself, and squadrn starts those official binaries. It does not read or
+  copy the sign-ins they store, and never calls a model API. An API key or a token that you keep in a secret store of your own, such as
+  `pass` or the macOS Keychain, goes from there to the agent when it starts or asks for it. squadrn writes it nowhere.
 
-squadrn itself writes nothing into your project repositories. The handoff command of its
+squadrn itself leaves nothing in your project repositories. While a [gate](docs/profile.md#workspacenamegate) runs in its sandbox, it holds the
+place of a missing `.claude` or `.git` with an empty folder, and takes it away after. The handoff command of its
 plugin, `/squadrn-core:handoff`, run only when you ask for it, writes `HANDOFF.md` at the
 repository root and keeps it out of commits through `.git/info/exclude`.
 
@@ -167,6 +178,11 @@ repository root and keeps it out of commits through `.git/info/exclude`.
 - **Files are not kept apart.** squadrn picks the account, settings and history folder of a session. It does not stop a
   session from reading your other folders, or the conversations of your other accounts: every agent runs as you,
   within its own permissions and sandbox. Where work must be kept apart, use another user account or machine.
+- **Nets, not walls.** The hook reads each shell command and stops the common destructive ones. A script that holds such a command, or one put
+  together from variables, gets past it. Behind it stands Claude Code's sandbox, which covers shell commands only: Claude's own Read and Edit
+  tools follow permission rules, and a command you let out of the sandbox has your full access. The rules against reading `.env*`,
+  `*.pem` and `*.key` hold for Claude's tools, and the hook stops the usual readers such as `cat`; on Linux another program can still read
+  such a file in a subfolder.
 - **Editors.** The Claude Code extension for VS Code and its forks starts its own copy of
   Claude Code, not the `claude` on `PATH`. `sqd ide vscode install` routes it through squadrn
   with `claudeCode.claudeProcessWrapper`. Which folder each editor starts the wrapper in, and
@@ -235,3 +251,6 @@ sqd version
 ## License
 
 [Apache-2.0](LICENSE)
+
+squadrn is an independent project. It is not affiliated with, endorsed by or sponsored by Anthropic or OpenAI. "Claude" and "Claude Code"
+refer to Anthropic's products and "Codex" to OpenAI's.
