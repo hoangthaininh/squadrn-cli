@@ -26,7 +26,8 @@ install command or `brew upgrade squadrn`.
 - The shim: choosing the workspace and account, the environment it sets and removes, the
   arguments it adds, and finding the real agent binary.
 - The launcher (`squadrn internal launch`) and the hooks of the core plugin
-  (`guard-bash`, `guard-workspace`, the gate).
+  (`guard-bash`, `guard-workspace`, the gate). A way out of the gate's sandbox counts, and so does a repository that gets hold of an account's
+  key or token.
 - `sqd sync` and every command that writes files: the settings it writes, backups and the
   manifest, and `sqd self uninstall`.
 - Secrets: resolving references, `apiKeyHelper`, and any path where a secret value could reach
@@ -41,6 +42,9 @@ install command or `brew upgrade squadrn`.
   OpenAI.
 - What a profile you chose to trust tells squadrn to do, such as a gate command that the
   profile's owner wrote. The profile is reviewed when pulled; its commands run as you.
+- A session that reads your other folders, or the conversations of your other accounts. squadrn does not keep files apart.
+- A destructive command that gets past `guard-bash` inside a script or through variables: the hook is a net against mistakes (see the
+  README's known limits). A plain command that it should know and lets through is a bug; report it as an issue.
 - Running an agent with `SQUADRN_DISABLE=1`, by its full path, or from an editor not set up
   with `sqd ide`: these go around squadrn by design (see the README's known limits).
 - Attacks that need control of your user account or your shell startup files.

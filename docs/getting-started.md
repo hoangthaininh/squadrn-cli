@@ -142,7 +142,7 @@ sqd account add codex acme-codex
 sqd account add codex acme-codex-ci --auth api-key --secret pass:openai/acme-ci
 ```
 
-An API key is never stored: `--secret` is a reference to where it lives (pass, macOS
+squadrn does not store an API key: `--secret` is a reference to where it lives (pass, macOS
 Keychain, 1Password or an environment variable). See [the profile](profile.md#secret-references).
 
 ## 4. Add a workspace
@@ -199,7 +199,7 @@ sqd account login personal-claude
 ```
 
 This runs the agent's own sign-in (`claude auth login` or `codex login`) in the account's
-folder. The browser flow is the agent's; squadrn never sees your password or token. Repeat
+folder. The browser flow is the agent's; squadrn sees neither your password nor the sign-in it leaves. Repeat
 for each account. Accounts with `auth = "api-key"` on Claude need no sign-in, and neither do those with
 [a token that lasts a year](profile.md#a-token-that-lasts-a-year).
 

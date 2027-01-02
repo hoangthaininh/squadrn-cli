@@ -5,9 +5,9 @@ one TOML file, `squadrn.toml`, in a Git repository at `~/.config/squadrn/profile
 (`sqd profile path` prints where). Keep it in Git and share it with the people who use the
 same accounts; it holds no secrets and no code.
 
-squadrn never rewrites the profile. `sqd account add` and `sqd workspace add` append tables
-to the end, after showing them and asking, and leave your comments and order alone; with
-`--commit` they also commit the change and approve it. To change or remove something by hand,
+squadrn changes the profile only in commands you run for that, after showing the lines and asking, and leaves your comments and order
+alone. `sqd account add` and `sqd workspace add` append tables to the end, the two `remove` commands take one out, and `sqd account token`
+changes the keys of its account. With `--commit` they also commit the change and approve it. To change or remove something by hand,
 edit the file, commit it, approve the commit with `sqd profile pull`, then run `sqd sync`.
 
 Agents and hooks never read this file directly. `sqd sync` copies the content you approved
