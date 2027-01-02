@@ -500,6 +500,8 @@ On 2027-01-02, for ADR 0083, in a throwaway home with a stand-in for the model, 
 | Two such sessions on two accounts, one messages the other by address | delivered and answered, both shown in the terminals |
 | `--worktree` from a subfolder, and from inside another worktree | a worktree of the main repository |
 | `sqd start` with an account that was never asked about the repository | Claude Code refuses and says to run `claude` there once |
+| Esc while Claude answers (Claude Code 2.1.352), then `sqd ps` | `idle` within 3 seconds; with squadrn 0.10.0 still `working` after 20 |
+| A plugin with an `Interrupt` hook in Claude Code 2.1.293, which has no such event | its other hooks run |
 
 Not checked: macOS.
 

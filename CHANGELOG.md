@@ -39,6 +39,7 @@ breaking changes.
 
 - `sqd init` and `sqd` name `sqd sync` as the next step while the machine still needs it, as after a "no" to the plan.
   They named `sqd doctor` or `claude`, which then failed.
+- `sqd ps` shows a session as `idle` once you stop Claude with Esc. It stayed `working`. Needs Claude Code 2.1.335 or later.
 
 ## [0.10.0] - 2027-01-01
 

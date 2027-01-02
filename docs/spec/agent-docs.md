@@ -41,6 +41,7 @@ used_by  = ["sync", "env", "doctor"]
 | `claude.settings` | Gộp file --settings; các khóa squadrn ghi: processWrapper, crossSessionInbound, isolatePeerMachines, claudeMdExcludes, disableDeepLinkRegistration, apiKeyHelper, statusLine | Settings |
 | `claude.statusline.rate-limits` | `rate_limits.five_hour` và `seven_day` trên stdin của statusline: `used_percentage` từ 0 đến 100, `resets_at` theo giây epoch, chỉ có với gói claude.ai và sau phản hồi đầu tiên (ADR-0039) | Customize your status line |
 | `claude.hooks.stop-failure` | `StopFailure` chạy thay `Stop` khi lượt kết thúc vì lỗi API; trường `error` là `rate_limit` khi hết hạn mức và là thứ matcher lọc (ADR-0046) | Hooks reference |
+| `claude.hooks.interrupt` | `Interrupt` chạy khi người dùng nhấn Esc hay lượt bị ngắt cách khác, từ 2.1.335; không chạy khi Claude Code đang thoát (ADR-0047) | Hooks reference |
 | `claude.hooks.terminal-sequence` | Hook không `async` trả `terminalSequence`; Claude Code tự ghi chuỗi OSC 9, 99, 777 hay BEL trong danh sách cho phép, cả với `StopFailure` (ADR-0046) | Hooks reference |
 | `claude.hooks.async` | Hook command có `async: true` chạy nền, không chặn lượt; khi đó không chặn được và không trả `terminalSequence` (ADR-0047) | Hooks reference |
 | `claude.hooks.notification` | `Notification` có `notification_type`; `permission_prompt` và `elicitation_dialog` đến sau khoảng sáu giây không gõ, `idle_prompt` khoảng 60 giây sau phản hồi (ADR-0047) | Hooks reference |

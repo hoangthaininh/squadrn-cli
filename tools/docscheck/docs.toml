@@ -618,6 +618,15 @@ hash     = "sha256:7fc6dca2cc588adc289ff622cd0b797c9739763a0557c0f8c94d75a25af30
 used_by  = ["notify-limit"]
 
 [[dep]]
+id       = "claude.hooks.interrupt"
+behavior = "Interrupt runs when an interrupt such as Esc ends the turn, from 2.1.335 on; not while Claude Code exits"
+url      = "https://code.claude.com/docs/en/hooks.md"
+section  = "Interrupt"
+verified = "2027-01-02"
+hash     = "sha256:ad25a324f360bea56a823a45cb3afc7c62a8d7a63a9301e9276299c58f1c0986"
+used_by  = ["track-session", "ps"]
+
+[[dep]]
 id       = "claude.hooks.terminal-sequence"
 behavior = "A hook that is not async returns terminalSequence, and Claude Code writes the allowlisted OSC 9, 99, 777 or BEL sequence itself, also for StopFailure"
 url      = "https://code.claude.com/docs/en/hooks.md"
