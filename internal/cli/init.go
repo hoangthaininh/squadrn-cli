@@ -119,6 +119,8 @@ func (a *app) runInit(cmd *cobra.Command, o initOptions) error {
 	// and the setup steps are done, so the next step is the check.
 	setUp := source == sourceExisting && len(prof.Accounts) > 0 && len(prof.Workspaces) > 0
 	switch {
+	case setUp && a.unsynced(): // as after a "no" to the guide's last question
+		next = append(next, "sqd sync")
 	case setUp:
 		next = append(next, "sqd doctor")
 	case len(prof.Accounts) == 0 && len(installed) == 0: // an account needs an agent first (ADR 0081)

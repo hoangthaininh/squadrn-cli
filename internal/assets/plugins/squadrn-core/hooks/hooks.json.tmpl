@@ -23,6 +23,9 @@
       { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 0; }; exec {{.Binary}} internal hook gate-typecheck", "timeout": 180 }] },
       { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || exit 0; exec {{.Binary}} internal hook track-session", "async": true, "timeout": 10 }] }
     ],
+    "Interrupt": [
+      { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || exit 0; exec {{.Binary}} internal hook track-session", "async": true, "timeout": 10 }] }
+    ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || { echo {{.Missing}} >&2; exit 2; }; exec {{.Binary}} internal hook guard-workspace" }] },
       { "hooks": [{ "type": "command", "command": "[ -x {{.Binary}} ] || exit 0; exec {{.Binary}} internal hook track-session", "async": true, "timeout": 10 }] }

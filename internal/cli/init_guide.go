@@ -57,7 +57,8 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, installed []p
 	}
 	var adopt *string // the account that becomes the user's own ~/.claude (ADR 0079)
 	adopts, offered := false, false
-	if len(prof.Accounts) == 0 { // then an agent is installed: init stops before the guide without one
+	fresh := len(prof.Accounts) == 0
+	if fresh { // then an agent is installed: init stops before the guide without one
 		ag := installed[0]
 		ok, err := a.offerAdopt(cmd.Context(), profile.Account{Name: defaultAccountName, Agent: profile.AgentClaude, Auth: profile.AuthSubscription}, msg.Text("guide.adopt", nil), true)
 		if err != nil {
@@ -128,7 +129,7 @@ func (a *app) initGuide(cmd *cobra.Command, prof *profile.Profile, installed []p
 		return stop([]string{"sqd workspace add <name>", "sqd sync"})
 	}
 	var signedOut []string
-	if err := a.runSync(sub("sync"), syncOptions{signedOut: &signedOut, adopt: adopt}); err != nil {
+	if err := a.runSync(sub("sync"), syncOptions{signedOut: &signedOut, adopt: adopt, enter: fresh}); err != nil {
 		return orStop(err, stop, []string{"sqd sync"})
 	}
 	for _, name := range signedOut {

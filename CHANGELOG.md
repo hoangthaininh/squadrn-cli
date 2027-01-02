@@ -28,6 +28,19 @@ breaking changes.
 - `sqd account token` asks whose the token is and keeps the answer as the `identity` of the account, for `sqd account list`.
   `--identity <email>` says it for a token you have already, without touching the token (ADR 0085).
 
+### Changed
+
+- `sqd start` shows how much of each account is used before it asks for one. Enter takes the account in use only while it
+  has room; otherwise it takes the least used account without an open session. Before, it offered one at its limit too.
+- In the setup `sqd init` guides you through on a new profile, Enter now also applies the plan at the end, as at every
+  other question.
+
+### Fixed
+
+- `sqd init` and `sqd` name `sqd sync` as the next step while the machine still needs it, as after a "no" to the plan.
+  They named `sqd doctor` or `claude`, which then failed.
+- `sqd ps` shows a session as `idle` once you stop Claude with Esc. It stayed `working`. Needs Claude Code 2.1.335 or later.
+
 ## [0.10.0] - 2027-01-01
 
 ### Added

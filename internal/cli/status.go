@@ -5,6 +5,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -19,6 +20,9 @@ import (
 func (a *app) runStatus(cmd *cobra.Command) error {
 	m, err := a.machine()
 	next := ""
+	if a.unsynced() {
+		next = "sqd sync"
+	}
 	var e *msg.Error
 	switch {
 	case errors.As(err, &e) && (e.Code == "profile.not_found" || e.Code == "state.no_home"):
@@ -28,14 +32,8 @@ func (a *app) runStatus(cmd *cobra.Command) error {
 		if m, err = a.profileFolder(); err != nil {
 			return err
 		}
-		next = "sqd sync"
 	case err != nil:
 		return err
-	default:
-		// Agents run on the profile sync last applied; tables added since then wait for it.
-		if f, ferr := a.profileFolder(); ferr == nil && !sameTables(m.Profile, f.Profile) {
-			next = "sqd sync"
-		}
 	}
 	cwd, _ := os.Getwd() // as the shim reads it: no folder resolves to no workspace
 	p := a.printer()
@@ -70,6 +68,29 @@ func (a *app) runStatus(cmd *cobra.Command) error {
 	}
 	p.Line(msg.Text("status.help", nil))
 	return nil
+}
+
+// unsynced reports whether sqd sync is what this machine needs next: it never ran, the profile has
+// other accounts or workspaces than the ones it last applied, or a workspace lacks a file its
+// agent does not start without. Any other problem is for sqd doctor to explain.
+func (a *app) unsynced() bool {
+	m, err := a.machine()
+	if err != nil {
+		var e *msg.Error
+		return errors.As(err, &e) && e.Code == "profile.no_snapshot"
+	}
+	if f, err := a.profileFolder(); err == nil && !sameTables(m.Profile, f.Profile) {
+		return true
+	}
+	for _, ws := range m.Profile.Workspaces {
+		for _, ag := range profile.Agents() {
+			var e *msg.Error
+			if errors.As(m.CheckSynced(ws, ag), &e) && strings.HasSuffix(e.Code, ".not_synced") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // sameTables reports whether two profiles have the same accounts and workspaces.

@@ -122,7 +122,7 @@ func next(old State, ev Event) (State, bool) {
 		}
 	case "PermissionRequest": // Codex only: it is about to ask the user
 		return Waiting, true
-	case "Stop", "Interrupt": // Interrupt is Codex's; Claude Code has no event for it
+	case "Stop", "Interrupt": // Claude Code has Interrupt since 2.1.335
 		return Idle, true
 	case "StopFailure":
 		if ev.Error == "rate_limit" {
