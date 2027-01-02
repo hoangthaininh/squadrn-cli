@@ -16,8 +16,8 @@ import (
 )
 
 // GuardBash blocks destructive shell commands before Claude Code runs them (spec "Quy tắc
-// của guard-bash"). It is a safety net against mistakes, not a security boundary: the
-// sandbox, permission rules and branch protection are.
+// của guard-bash"). It is a safety net against mistakes, not a security boundary;
+// neither is the sandbox (Claude Code docs, Sandboxing).
 const GuardBash = "guard-bash"
 
 const (
@@ -93,6 +93,10 @@ type checker struct {
 	unparsed bool   // part of the command was not valid shell and went unchecked
 	// secretsOnly leaves only the rule that keeps squadrn's own secrets out of a transcript.
 	secretsOnly bool
+	// allowed are commands to look for, each as its words, and found the first one the script runs
+	// itself, not through another shell, where no allow rule reaches it (ADR 0088).
+	allowed [][]string
+	found   string
 }
 
 func (c *checker) run(command string) { c.script(command, 0) }
@@ -349,6 +353,9 @@ func (c *checker) decl(d *syntax.DeclClause) {
 // call checks one simple command, after peeling off the wrappers that run another command.
 func (c *checker) call(words []*syntax.Word, depth int) {
 	cmd := resolve(args(words))
+	if depth == 0 && c.found == "" {
+		c.found = preset(c.allowed, cmd.argv)
+	}
 	if cmd.printsEnv {
 		c.block(msg.Text("hook.bash.print_env", nil))
 		return

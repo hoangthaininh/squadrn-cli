@@ -318,6 +318,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `account.whose_token` | `Claude Code does not say whose a token is; sqd account token <name> --identity <email> sets it.` | Dưới bảng của `account list` khi có account `oauth-token` thiếu `identity` (ADR-0084, ADR-0085) |
 | `token.whose_email` | `Whose Claude account is it (Enter for {email}, - to leave it out)?` | `account token` trên terminal, sau ngày cuối, khi biết `identity` hay login còn trong thư mục (ADR-0085); không biết thì `token.whose_unknown` (`Whose Claude account is it? An email (Enter to leave it out):`) |
 | `token.identity_set` | `The profile says that {account} is the account of {email}.` | `account token --identity` khi không đổi token |
+| `account.method.hidden` | `cannot be checked from this session` | Cách đăng nhập khi agent nói chưa đăng nhập mà file đăng nhập có ở đó và không đọc được từ đây, như trong sandbox của phiên; `state` trong JSON là `unknown` (ADR-0088) |
+| `doctor.status.hidden` | `{account} cannot be checked from this session: its sandbox hides sign-ins` | Dòng `info` của `doctor`, và của `account login`, ở cùng trường hợp |
+| `adopt.reason.hidden` | `the sandbox of this session hides its sign-in; run the command in your own terminal` | Lý do của `account.cannot_adopt` ở cùng trường hợp |
 | `account.method.oauth_unchecked` | `OAuth token, not checked` | Cách đăng nhập của account `oauth-token` trong `account show` và `list --status` (ADR-0078) |
 | `login.token_resolves` | `{ref} resolves; claude gets it as {account} starts.` | `account login` của account `oauth-token` khi tham chiếu giải được (ADR-0078) |
 | `login.token_renew` | `When the token ends, sqd account token {account} puts a new one in its place.` | Ngay sau dòng trên (ADR-0078) |
@@ -371,6 +374,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `version.update_stable` | `Update from the stable channel: {command}` | Dòng ngay sau `version.update_latest` (ADR-0059) |
 | `version.update_prerelease` | `Update with: the install script with SQUADRN_VERSION set to a version listed at {url}` | Thay `version.update` cho bản pre-release (phiên bản có `-`) cài bằng script: lệnh tải bản latest thất bại khi chưa có bản chính thức và về sau sẽ hạ cấp bản pre-release (ADR-0033) |
 | `hook.bash.blocked` | `blocked by squadrn guard-bash: {reason}` | Dòng đầu stderr khi `guard-bash` chặn; lý do là cột cuối của bảng Quy tắc của guard-bash (ADR-0022) |
+| `hook.bash.leaves_sandbox` | `squadrn allows {command} without asking only in the sandbox. Run it there, or let the user decide.` | Lý do `guard-bash` trả kèm `permissionDecision: "ask"` khi lệnh mà preset của `toolchains` cho phép xin chạy ngoài sandbox, ở mức `full` (ADR-0088) |
 | `hook.bash.intended` | `If this is intended, run it yourself in a terminal.` | Dòng thứ hai khi `guard-bash` chặn |
 | `hook.gate.failed` | `The gate {command} exited with status {code} in {dir}. Fix what it reports first.` | Đầu lý do chặn của `gate-typecheck`, trước phần cuối output của lệnh |
 | `hook.gate.truncated` | `Only the last 8 KiB of its output is shown.` | Sau `hook.gate.failed` khi output dài hơn 8 KiB |

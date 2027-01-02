@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -60,8 +61,14 @@ func (c *Claude) status(ctx context.Context, a profile.Account, vars []agent.Env
 	if code != 0 && code != 1 {
 		return agent.AuthStatus{}, &agent.ExitError{Name: c.Name(), Code: code}
 	}
-	return parseStatus(out, a.Auth)
+	st, err := parseStatus(out, a.Auth)
+	st.Hidden = err == nil && !st.LoggedIn && agent.Hidden(filepath.Join(c.homes.Dir(a), signInFile))
+	return st, err
 }
+
+// signInFile is where Claude Code keeps a sign-in in the account's folder, on Linux always and on
+// macOS when the Keychain is not used. squadrn never opens it.
+const signInFile = ".credentials.json"
 
 // parseStatus reads the JSON of claude auth status; declared is the account's auth.
 func parseStatus(out []byte, declared profile.Auth) (agent.AuthStatus, error) {

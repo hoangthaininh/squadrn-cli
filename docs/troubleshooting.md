@@ -1649,12 +1649,16 @@ first sync after an upgrade, and out of date after you change `SQUADRN_HOME` or 
 ## Known limits
 
 Some behavior has no error code, because squadrn does not see it or does it on purpose. The
-[README](../README.md#known-limits) lists every known limit; these five look like bugs:
+[README](../README.md#known-limits) lists every known limit; these seven look like bugs:
 
 - **`claude -p` ignores the repository's `CLAUDE.md`, skills and `.claude/settings.json`.** With `-p`, or without a
   terminal on stdout, the shim adds `--setting-sources user`, so a repository you did not write cannot run its hooks or
   send your token elsewhere where nobody is asked about it. The workspace's settings still apply. For repositories of your
   own, set [`trust_repos`](profile.md#settings-of-your-own-and-scripts), or pass `--setting-sources user,project`.
+- **`sqd` in a session says that an account cannot be checked.** The sandbox hides sign-in files, and the agent then answers that
+  nobody is signed in. Run the command in your own terminal to know (ADR 0088).
+- **Claude asks before it runs the tests, though `toolchains` allows them.** The command asked to run outside the sandbox, where
+  `toolchains` does not allow it. Answer no, and Claude can run it in the sandbox.
 - **A session dispatched from agent view with `@<repo>` runs with the wrong account.** When
   the dispatching session was started with your default `~/.claude`, outside squadrn, the
   new session has no launcher and no workspace guard. Start the session from the workspace

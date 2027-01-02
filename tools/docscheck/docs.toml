@@ -636,6 +636,15 @@ hash     = "sha256:ad25a324f360bea56a823a45cb3afc7c62a8d7a63a9301e9276299c58f1c0
 used_by  = ["track-session", "ps"]
 
 [[dep]]
+id       = "claude.hooks.ask-in-auto-mode"
+behavior = "A PreToolUse hook that answers ask sends the call to the permission prompt, also in auto mode"
+url      = "https://code.claude.com/docs/en/hooks.md"
+section  = "PreToolUse `ask` decisions in auto mode"
+verified = "2027-01-02"
+hash     = "sha256:e004666986ac6f03e8fde31b3509696116dd4744fddf686a0e8c1d161d24c16c"
+used_by  = ["guard-bash"]
+
+[[dep]]
 id       = "claude.hooks.terminal-sequence"
 behavior = "A hook that is not async returns terminalSequence, and Claude Code writes the allowlisted OSC 9, 99, 777 or BEL sequence itself, also for StopFailure"
 url      = "https://code.claude.com/docs/en/hooks.md"

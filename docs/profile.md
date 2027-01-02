@@ -239,8 +239,8 @@ Code with `--settings`. Nothing is written into your repositories.
 
 | Key | Value |
 | --- | --- |
-| `toolchains` | Presets from `pnpm`, `npm`, `yarn`, `bun`, `go`, `uv`. Each allows a few commands (tests, lint, typecheck), adds its package registry to the sandbox's network list and suggests a gate command. `sqd workspace add` detects them from lockfiles in the folder and up to two levels below, skipping hidden folders, `node_modules`, `vendor` and links to folders. |
-| `allow` | Extra Claude Code permission rules, such as `"Bash(pnpm db:status *)"`. Rules that allow everything (`Bash`, `Bash(*)`, `Edit(~/**)`, `mcp__server__*`) are refused. |
+| `toolchains` | Presets from `pnpm`, `npm`, `yarn`, `bun`, `go`, `uv`. Each allows a few commands (tests, lint, typecheck) without asking, in the sandbox only, adds its package registry to the sandbox's network list and suggests a gate command. `sqd workspace add` detects them from lockfiles in the folder and up to two levels below, skipping hidden folders, `node_modules`, `vendor` and links to folders. |
+| `allow` | Extra Claude Code permission rules, such as `"Bash(pnpm db:status *)"`. Such a rule also answers when the command asks to leave the sandbox, so name only commands whose content Claude cannot change. Rules that allow everything (`Bash`, `Bash(*)`, `Edit(~/**)`, `mcp__server__*`) are refused. |
 | `domains` | Extra host names the sandbox may reach, such as `"github.com"` or `"*.example.com"`. No scheme, path or port. |
 | `model` | The main session's model: `haiku`, `sonnet`, `opus`, `fable`, `best`, `opusplan`, `default` or a full model name; `[1m]` after `sonnet`, `opus`, `opusplan` or a full name. |
 | `tier` | `fast`, `balanced` or `deep`, when `model` is not set: the model comes from the tier table of the account's plan, or the tier's default alias for an account with no plan. For Codex it comes from `[tier.codex]`, which a workspace with a `codex` account and a `tier` needs, and is passed as `-c model="…"`. |
@@ -269,13 +269,19 @@ Every `claude` in a workspace starts with the workspace's rules, also one typed 
 | The right account, and no prompt for another workspace's folder | yes | yes | yes |
 | Claude cannot print the API keys and tokens squadrn looks after | yes | yes | yes |
 | Denied reads of `.env*`, `*.pem` and `*.key`, no force push, and the hook that stops destructive commands | yes | yes | no |
+| Denied reads of the sign-in files of your accounts | yes | yes | no |
 | `--dangerously-skip-permissions` refused | yes | yes | no |
 | Claude Code's sandbox turned on | yes | no | no |
+| A command that `toolchains` allows is asked about when it wants to leave the sandbox | yes | no | no |
 
 Use `basic` where the sandbox gets in the way or cannot run, and `off` for a folder where Claude Code should behave as
 it does without squadrn. "No" means squadrn does not ask for it: a sandbox you turned on yourself stays on. Your own
 settings and the permission mode still decide what Claude may do.
 
+- These are nets against mistakes, not walls: a command that runs outside the sandbox, with your consent or through a rule of your
+  own, can do and read what you can.
+- Tests that need to leave the sandbox every time, as for Docker, are asked about every time. Leave their tool out of `toolchains`, and
+  Claude Code decides as for any other command.
 - `sqd profile pull` and `sqd sync` name each workspace that loses rules before you approve the change.
 - `sqd workspace show` and `sqd doctor` show the level.
 - An account keeps every rule outside your workspaces, also when one of its workspaces has fewer.

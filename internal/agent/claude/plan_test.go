@@ -95,8 +95,8 @@ func TestPlan_EveryJSONElementIsItsOwnChange(t *testing.T) {
 			t.Fatal("permissions.deny is written as a whole list; each element must be its own change")
 		}
 	}
-	if n != len(denyRules) {
-		t.Errorf("%d deny changes, want %d", n, len(denyRules))
+	if want := len(denyRules) + 2; n != want { // and the sign-in files
+		t.Errorf("%d deny changes, want %d", n, want)
 	}
 }
 

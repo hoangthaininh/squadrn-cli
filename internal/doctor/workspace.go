@@ -285,6 +285,9 @@ func (r *runner) signIn(scope string, ws profile.Workspace, acct profile.Account
 			"actual": xdg.Abbreviate(st.ConfigDir, r.d.Home), "account": acct.Name,
 		})))
 	}
+	if st.Hidden {
+		return append(out, line(scope, LevelInfo, area, msg.Text("doctor.status.hidden", map[string]string{"account": acct.Name})))
+	}
 	if e := agent.SignInProblem(acct, st); e != nil {
 		return append(out, problem(scope, LevelFail, area, e))
 	}

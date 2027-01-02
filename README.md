@@ -165,7 +165,7 @@ repository root and keeps it out of commits through `.git/info/exclude`.
 ## Known limits
 
 - **Files are not kept apart.** squadrn picks the account, settings and history folder of a session. It does not stop a
-  session from reading your other folders, or the files and conversations of your other accounts: every agent runs as you,
+  session from reading your other folders, or the conversations of your other accounts: every agent runs as you,
   within its own permissions and sandbox. Where work must be kept apart, use another user account or machine.
 - **Editors.** The Claude Code extension for VS Code and its forks starts its own copy of
   Claude Code, not the `claude` on `PATH`. `sqd ide vscode install` routes it through squadrn

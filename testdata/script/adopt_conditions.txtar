@@ -17,6 +17,12 @@ env FAKE_LOGGED_IN=false
 ! exec sqd account adopt acme-claude --yes
 stderr ': no claude.ai sign-in is there$'
 stderr '^  Run: SQUADRN_DISABLE=1 claude auth login$'
+# In the sandbox of a session the sign-in is hidden, which is not the same (ADR 0088).
+mkdir $HOME/.claude
+symlink $HOME/.claude/.credentials.json -> /dev/null
+! exec sqd account adopt acme-claude --yes
+stderr ': the sandbox of this session hides its sign-in; run the command in your own terminal$'
+rm $HOME/.claude
 env FAKE_LOGGED_IN=
 env FAKE_AUTH_METHOD=api_key
 ! exec sqd account adopt acme-claude --yes

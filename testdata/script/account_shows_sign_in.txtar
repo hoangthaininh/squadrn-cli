@@ -80,6 +80,28 @@ stdout '^login +signed out$'
 stderr '^  Run: sqd account login acme-claude$'
 exec sqd account show acme-claude --json
 stdout '"state": "signed_out"'
+
+# In the sandbox of a session the sign-in file is a device nobody can read, and the agent says that
+# nobody is signed in: squadrn says that it cannot tell (ADR 0088).
+symlink $HOME/.local/share/squadrn/accounts/claude/acme-claude/.credentials.json -> /dev/null
+exec sqd account show acme-claude
+stdout '^login +cannot be checked from this session$'
+! stderr .
+exec sqd account show acme-claude --json
+stdout '"state": "unknown"'
+exec sqd account list --status
+stdout '^acme-claude +claude +cannot be checked from this session +'
+! stderr .
+exec sqd account list
+stdout '^acme-claude +claude +max +subscription +cannot be checked from this session$'
+exec sh -c 'sqd doctor || true'
+stdout 'acme-claude cannot be checked from this session: its sandbox hides sign-ins$'
+! stdout 'acme-claude is not signed in|account login acme-claude'
+exec sqd account login acme-claude
+stdout '^acme-claude cannot be checked from this session'
+exec sqd sync --yes
+! stdout 'account login acme-claude'
+rm $HOME/.local/share/squadrn/accounts/claude/acme-claude/.credentials.json
 env FAKE_LOGGED_IN=
 
 # An account just added is in the profile folder, not in the approved copy commands use.

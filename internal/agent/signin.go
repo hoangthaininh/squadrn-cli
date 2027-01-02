@@ -12,9 +12,11 @@ import (
 
 // SignInProblem compares how a is signed in with the profile, as account login does after
 // the official sign-in and doctor does each run: signed out, another method, or another
-// identity than the account's. It returns nil when the sign-in matches.
+// identity than the account's. It returns nil when the sign-in matches, or cannot be told from here.
 func SignInProblem(a profile.Account, st AuthStatus) *msg.Error {
 	switch {
+	case st.Hidden:
+		return nil
 	case !st.LoggedIn:
 		return msg.New("auth.signed_out", map[string]string{"account": a.Name})
 	case st.Method != a.Auth:
@@ -42,6 +44,8 @@ func SignInName(a profile.Agent, st AuthStatus) string {
 // apiKeyHelper hands over, and names a cloud provider.
 func SignInLabel(a profile.Agent, st AuthStatus) string {
 	switch {
+	case st.Hidden:
+		return msg.Text("account.method.hidden", nil)
 	case !st.LoggedIn:
 		return msg.Text("account.method.signed_out", nil)
 	case st.Method == profile.AuthWIF:

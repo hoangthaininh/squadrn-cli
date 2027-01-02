@@ -106,7 +106,7 @@ func (a *app) runAccountList(ctx context.Context, status bool) error {
 	for _, name := range names {
 		acct := m.Profile.Accounts[name]
 		email, s := orNone(signIns[name].email(acct), none), signIns[name]
-		if s.known && !s.LoggedIn {
+		if s.Hidden || s.known && !s.LoggedIn {
 			email = s.label(acct.Agent)
 		}
 		rows = append(rows, []string{acct.Name, string(acct.Agent), orNone(acct.Plan, none), string(acct.Auth), email})

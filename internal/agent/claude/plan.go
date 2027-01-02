@@ -29,12 +29,15 @@ var denyRules = []string{"Read(.env*)", "Read(*.pem)", "Read(*.key)", "Bash(git 
 const resolveRule = "Bash(* internal secret-resolve *)"
 
 // denyAt are the deny rules of a safety level (ADR 0080). squadrn's own secrets stay protected at
-// every level.
-func denyAt(level profile.Safety) []string {
+// every level. The sign-in files of every account of squadrn's are the last two: a Read rule also
+// hides a file from sandboxed commands, and ** names no account to the model (ADR 0088).
+func (c *Claude) denyAt(level profile.Safety) []string {
 	if level == profile.SafetyOff {
 		return []string{resolveRule}
 	}
-	return slices.Clone(denyRules)
+	return append(slices.Clone(denyRules),
+		"Read(/"+filepath.Join(c.homes.Root(), "**", signInFile)+")",
+		"Read(/"+filepath.Join(c.homes.Root(), string(profile.AgentCodex), "**", "auth.json")+")")
 }
 
 // bypassAt is permissions.disableBypassPermissionsMode of a safety level, "" where it is not set.
@@ -57,7 +60,7 @@ func (c *Claude) Plan(a profile.Account, p profile.Profile) []state.Change {
 	changes := c.accountSettings(a, filepath.Join(dir, "settings.json"), level)
 	if level.Below(profile.SafetyFull) {
 		changes = append(changes, state.Change{Action: state.ActionCreate, Path: c.homes.Outside(a),
-			Content: marshal(safetySettings(profile.SafetyFull), true), Mode: fileMode, Account: a.Name})
+			Content: marshal(c.safetySettings(profile.SafetyFull), true), Mode: fileMode, Account: a.Name})
 	}
 	changes = append(changes,
 		state.Change{Action: state.ActionCreate, Path: filepath.Join(dir, "agents", "Explore.md"),
@@ -100,7 +103,7 @@ func (c *Claude) accountSettings(a profile.Account, path string, level profile.S
 		changes = append(changes, state.Change{Action: state.ActionCreate, Path: path, JSONKey: key,
 			Content: marshal(value, false), Mode: fileMode, Account: a.Name})
 	}
-	for _, r := range denyAt(level) {
+	for _, r := range c.denyAt(level) {
 		add("permissions.deny[]", r)
 	}
 	if v := bypassAt(level); v != "" {
@@ -207,8 +210,8 @@ type network struct {
 }
 
 // safetySettings is a settings file with the rules of a safety level and nothing else.
-func safetySettings(level profile.Safety) workspaceSettings {
-	s := workspaceSettings{Schema: schema, Permissions: permissions{Deny: denyAt(level), DisableBypassPermissionsMode: bypassAt(level)}}
+func (c *Claude) safetySettings(level profile.Safety) workspaceSettings {
+	s := workspaceSettings{Schema: schema, Permissions: permissions{Deny: c.denyAt(level), DisableBypassPermissionsMode: bypassAt(level)}}
 	if level == profile.SafetyFull {
 		s.Sandbox = &sandbox{Enabled: true}
 	}
@@ -220,7 +223,7 @@ func safetySettings(level profile.Safety) workspaceSettings {
 // keys at the workspace's level, so the file stands alone (spec "Cấu hình agent theo workspace").
 func (c *Claude) workspaceLayer(a profile.Account, p profile.Profile, w profile.Workspace) workspaceSettings {
 	cfg := w.Agent
-	s := safetySettings(w.SafetyLevel())
+	s := c.safetySettings(w.SafetyLevel())
 	// The shim sets it too, but a background session has the environment of the account's one
 	// background service, and so of the workspace whose session started that.
 	s.Env = map[string]string{"SQUADRN_WORKSPACE": w.Name}
