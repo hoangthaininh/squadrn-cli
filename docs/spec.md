@@ -6,7 +6,7 @@ Nov 28, 2026 · @Tainjiao
 
 `squadrn-cli` (lệnh `sqd`) là một CLI cài bằng một lệnh trên macOS và Linux, biến một máy dev thành môi trường làm việc với nhiều tài khoản Claude Code và Codex: mỗi thư mục dự án tự gắn đúng tài khoản, agent được cấu hình mạnh hơn mặc định, và mọi hành vi công cụ dựa vào đều bám docs chính thức.
 
-Vấn đề gốc không phải thiếu model mạnh. Khi dùng nhiều tài khoản và nhiều agent, năm việc đang làm tay: chọn danh tính, nạp chỉ dẫn, chọn model, kiểm chứng kết quả, theo dõi chi phí. Mỗi việc làm tay là một chỗ rò rỉ: token, thời gian, và nguy hiểm nhất là dữ liệu giữa các khách hàng.
+Vấn đề gốc không phải thiếu model mạnh. Khi dùng nhiều tài khoản và nhiều agent, năm việc đang làm tay: chọn danh tính, nạp chỉ dẫn, chọn model, kiểm chứng kết quả, theo dõi chi phí. Mỗi việc làm tay là một chỗ dễ sai và tốn: token, thời gian, và chạy nhầm tài khoản.
 
 Sáu quyết định chính:
 

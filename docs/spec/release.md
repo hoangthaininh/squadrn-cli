@@ -134,7 +134,7 @@ Công cụ chạy trên máy người khác và nằm cạnh thông tin đăng n
 | Bản phát hành bị giả mạo | Mã độc chạy trên máy mọi người dùng | Build chỉ trong CI từ tag; checksum ký bằng cosign; trình cài từ chối khi không khớp; Homebrew kiểm checksum của archive |
 | Repo hồ sơ bị chiếm | Account sai xử lý mã của khách hàng | Hồ sơ chỉ chứa dữ liệu; `profile pull` từ chối file không phải dữ liệu, hiển thị diff, ghim commit, từ chối lịch sử bị viết lại, tùy chọn bắt buộc chữ ký |
 | Bí mật lộ qua log, đối số, file tạm | Mất key, phát sinh chi phí | Chỉ truyền qua stdin hoặc biến của tiến trình con; kiểu `secret.Value` tự che; test quét output tìm chuỗi mẫu |
-| Lẫn danh tính giữa workspace | Dữ liệu khách hàng lẫn nhau | Shim giải account lúc chạy theo đường dẫn đã chuẩn hóa; test cho hai workspace song song |
+| Lẫn danh tính giữa workspace | Việc chạy và tính tiền vào sai account | Shim giải account lúc chạy theo đường dẫn đã chuẩn hóa; test cho hai workspace song song |
 | Shim bị vượt qua | Agent chạy bằng account mặc định | `doctor` kiểm shim đứng đầu PATH; `SQUADRN_DISABLE` là lối thoát có chủ đích; giới hạn với IDE được ghi rõ trong README |
 | Agent đọc file bí mật trong repo | Key lọt vào ngữ cảnh model | Quy tắc chặn đọc `.env*`, `*.pem`, `*.key`; sandbox; `guard-bash` chặn lệnh in biến môi trường và lệnh shell đọc các file đó (cat, less, head, tail, source, cp), vì trên Linux sandbox không áp mẫu glob của luật Read cho lệnh shell, điều claude doctor cảnh báo |
 | Phụ thuộc Go bị chèn mã | Mã độc nằm trong binary | Ít phụ thuộc; `go.sum` khóa hash; `govulncheck` ở mọi commit; cập nhật phụ thuộc qua PR có CI |

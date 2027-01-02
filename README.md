@@ -5,8 +5,8 @@
 [![license](https://img.shields.io/github/license/hoangthaininh/squadrn-cli)](LICENSE)
 
 `squadrn` (short command `sqd`) binds project folders to Claude Code and Codex accounts on
-macOS and Linux. Work for a client runs with the client's account and rules, your own
-projects with your own, and you keep typing `claude` and `codex` as before.
+macOS and Linux. Each folder runs on the account and with the settings you gave it, and you
+keep typing `claude` and `codex` as before.
 
 squadrn is an independent project. It is not affiliated with, endorsed by or sponsored by
 Anthropic or OpenAI. "Claude" and "Claude Code" refer to Anthropic's products and "Codex" to
@@ -42,7 +42,7 @@ What it costs:
 
 - **More to learn:** a profile, workspaces, accounts and `sqd sync`.
 - **Stricter defaults:** Claude Code's sandbox is on, its mode that skips permission prompts is off, and a hook stops
-  commands such as a force push. They suit a client's code more than a weekend project, and [each workspace can have
+  commands such as a force push. They suit work code more than a weekend project, and [each workspace can have
   fewer](docs/profile.md#safety-levels).
 - **An account starts clean.** Your skills, `CLAUDE.md` and MCP servers in `~/.claude` are not in it unless you [bring
   them in](docs/profile.md#accountname). For one account of your own, on Linux, squadrn can [use `~/.claude`
@@ -164,6 +164,9 @@ repository root and keeps it out of commits through `.git/info/exclude`.
 
 ## Known limits
 
+- **Files are not kept apart.** squadrn picks the account, settings and history folder of a session. It does not stop a
+  session from reading your other folders, or the files and conversations of your other accounts: every agent runs as you,
+  within its own permissions and sandbox. Where work must be kept apart, use another user account or machine.
 - **Editors.** The Claude Code extension for VS Code and its forks starts its own copy of
   Claude Code, not the `claude` on `PATH`. `sqd ide vscode install` routes it through squadrn
   with `claudeCode.claudeProcessWrapper`. Which folder each editor starts the wrapper in, and
