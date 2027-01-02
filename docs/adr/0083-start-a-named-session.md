@@ -61,11 +61,16 @@ sqd start payments-api
 
   ```text
   What is this session for? A short name, such as payments-api: fix-login-timeout
-  Account, one of acme-claude [session open], acme-claude-2 (Enter for acme-claude-2):
+  ACCOUNT        5H   7D   STATE
+  acme-claude    41%  35%  in use, session open
+  acme-claude-2  5%   10%  -
+  Account (Enter for acme-claude-2):
   ```
 
-  The account offered is the one in use; when that has a session open in this workspace, the first of the pool that has
-  none and is not at its limit.
+  The account offered is the one in use, while it has no session open in this workspace and has room: less than 90% used, or
+  nothing known. Otherwise it is the first such account in the order of ADR 0063, the least used first. With none free, it is
+  the one in use if that has room, else the one with the most room. (v0.10.0 showed no usage, and offered the account in use
+  also when it had none left.)
   With one account there is no question. `--account` and `--no-worktree` answer ahead.
 - **A name that is open already** is refused, with the account and folder it is open in.
 - Without a terminal the name is required, and the account is the one in use.

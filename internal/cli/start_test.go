@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -94,11 +95,11 @@ func TestStart_AsksForNameAndAccount(t *testing.T) {
 		account string
 		asked   string
 	}{
-		{"all free", func() {}, []string{"pay-api", ""}, "aa", "one of aa, bb, cc (Enter for aa)"},
+		{"all free", func() {}, []string{"pay-api", ""}, "aa", "Account (Enter for aa)"},
 		{"a name asked again", func() {}, []string{"", "Pay API", "pay-api", ""}, "aa", `invalid name "Pay API"`},
 		{"an account asked again", func() {}, []string{"pay-api", "zz", "cc"}, "cc", `unknown account "zz"`},
 		{"the one in use is busy", func() { record(t, state, session.Session{ID: idOne, Account: "aa", Name: "other"}) },
-			[]string{"pay-api", ""}, "bb", "one of aa [session open], bb, cc (Enter for bb)"},
+			[]string{"pay-api", ""}, "bb", "(Enter for bb)"},
 		{"the next one is at its limit", func() {
 			if _, _, err := ratelimit.NewStore(state).MarkLimited("bb", time.Now()); err != nil {
 				t.Fatal(err)
@@ -185,6 +186,82 @@ func TestInRepository(t *testing.T) {
 	for d, want := range map[string]bool{"repo": true, "repo/a/b": true, "tree/a": true, "plain": false} {
 		if got := inRepository(filepath.Join(root, d)); got != want {
 			t.Errorf("%s: %v", d, got)
+		}
+	}
+}
+
+// Enter never takes an account without room while another has some.
+func TestStart_WeighsUsage(t *testing.T) {
+	env, state := starter(t)
+	now := time.Now()
+	for name, used := range map[string]float64{"aa": 100, "bb": 40, "cc": 5} {
+		r := ratelimit.Reading{Account: name, Agent: "claude", ObservedAt: now, FiveHour: &ratelimit.Window{UsedPercent: used, ResetsAt: now.Add(time.Hour)}}
+		if _, err := ratelimit.NewStore(state).Record(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, asked, err := startAsk(t, env, []string{""}, "pay-api", startOptions{})
+	if err != nil || r.Account != "cc" || !strings.Contains(asked, "(Enter for cc)") {
+		t.Errorf("account %q, %v; want the least used\n%s", r.Account, err, asked)
+	}
+}
+
+// Above the question stands what each account has left.
+func TestStart_TableOfAccounts(t *testing.T) {
+	env, state := starter(t)
+	record(t, state, session.Session{ID: idOne, Account: "aa", Name: "other"})
+	if _, _, err := ratelimit.NewStore(state).MarkLimited("bb", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	now, out := time.Now(), tempFile(t, "stdout")
+	r := ratelimit.Reading{Account: "cc", Agent: "claude", ObservedAt: now, FiveHour: &ratelimit.Window{UsedPercent: 5, ResetsAt: now.Add(time.Hour)},
+		SevenDay: &ratelimit.Window{UsedPercent: 12, ResetsAt: now.Add(time.Hour)}}
+	if _, err := ratelimit.NewStore(state).Record(r); err != nil {
+		t.Fatal(err)
+	}
+	a := &app{stdin: tempFile(t, "stdin"), stdout: out, stderr: tempFile(t, "stderr"), getenv: func(k string) string { return env[k] },
+		color: "never", isTerminal: func(*os.File) bool { return true }}
+	_, _ = a.startRequest(findCommand(a.newRootCmd(), "start"), "pay-api", startOptions{}) // no answer comes
+	for _, want := range []string{`(?m)^ACCOUNT +5H +7D +STATE$`, `(?m)^aa +- +- +in use, session open$`, `(?m)^bb +- +- +limited`, `(?m)^cc +5% +12% +-$`} {
+		if got := readFile(t, out); !regexp.MustCompile(want).MatchString(got) {
+			t.Errorf("no %s in:\n%s", want, got)
+		}
+	}
+}
+
+func TestSuggestAccount(t *testing.T) {
+	now := time.Now()
+	for _, tt := range []struct {
+		name string
+		used map[string]float64 // none for an account no reading is known of; 101 for a limited one
+		busy string
+		want string
+	}{
+		{"nothing known", nil, "", "aa"},
+		{"in use, free, some room", map[string]float64{"aa": 89, "bb": 1}, "", "aa"},
+		{"in use, nearly full", map[string]float64{"aa": 90, "bb": 50, "cc": 1}, "", "cc"},
+		{"in use, full, the rest unknown", map[string]float64{"aa": 100}, "", "bb"},
+		{"the roomiest is busy", map[string]float64{"aa": 95, "bb": 50, "cc": 1}, "cc", "bb"},
+		{"the free ones are full", map[string]float64{"aa": 10, "bb": 95, "cc": 99}, "aa", "aa"},
+		{"all busy", map[string]float64{"aa": 10}, "aa bb cc", "aa"},
+		{"all busy, in use limited", map[string]float64{"aa": 101, "bb": 50, "cc": 20}, "aa bb cc", "cc"},
+		{"all nearly full", map[string]float64{"aa": 97, "bb": 92, "cc": 95}, "", "bb"},
+		{"all limited", map[string]float64{"aa": 101, "bb": 101, "cc": 101}, "", "aa"},
+	} {
+		busy := map[string]bool{}
+		for _, name := range strings.Fields(tt.busy) {
+			busy[name] = true
+		}
+		got := suggestAccount([]string{"aa", "bb", "cc"}, "aa", busy, func(name string) (ratelimit.Reading, bool) {
+			used, ok := tt.used[name]
+			r := ratelimit.Reading{ObservedAt: now, FiveHour: &ratelimit.Window{UsedPercent: min(used, 100), ResetsAt: now.Add(time.Hour)}}
+			if used > 100 {
+				r.LimitedSince, r.LimitedUntil = now, now.Add(time.Hour)
+			}
+			return r, ok
+		}, now)
+		if got != tt.want {
+			t.Errorf("%s: %s, want %s", tt.name, got, tt.want)
 		}
 	}
 }

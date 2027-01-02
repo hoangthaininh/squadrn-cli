@@ -30,6 +30,8 @@ breaking changes.
 
 ### Changed
 
+- `sqd start` shows how much of each account is used before it asks for one. Enter takes the account in use only while it
+  has room; otherwise it takes the least used account without an open session. Before, it offered one at its limit too.
 - In the setup `sqd init` guides you through on a new profile, Enter now also applies the plan at the end, as at every
   other question.
 

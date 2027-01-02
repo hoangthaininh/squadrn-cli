@@ -124,35 +124,46 @@ func (a *app) askSessionName(open []session.Session) (string, error) {
 	}
 }
 
-// askStartAccount asks which account of the pool the session runs on. Enter takes the one in
-// use, or while that has a session open here, the first other one that has none and is not at
-// its limit.
+// askStartAccount asks which account of the pool the session runs on, under a table of them with
+// what is used of each. Enter takes the one suggestAccount names.
 func (a *app) askStartAccount(m workspace.Machine, pool []string, inUse string, open []session.Session, now time.Time) (string, error) {
 	busy := map[string]bool{}
 	for _, s := range open {
 		busy[s.Account] = true
 	}
-	suggested, readings := inUse, ratelimit.NewStore(m.Dirs.State)
-	if busy[inUse] {
-		free := slices.IndexFunc(pool, func(name string) bool {
-			r, known, err := readings.Load(name)
-			_, limited := limitCell(r, now)
-			return !busy[name] && (!known || err != nil || !limited)
-		})
-		if free >= 0 {
-			suggested = pool[free]
+	store := ratelimit.NewStore(m.Dirs.State)
+	readings := map[string]ratelimit.Reading{}
+	none := msg.Text("field.none", nil)
+	table := make([][]string, 0, len(pool))
+	for _, name := range pool {
+		five, seven := none, none
+		var notes []string
+		if name == inUse {
+			notes = append(notes, msg.Text("use.state.in_use", nil))
 		}
-	}
-	shown := make([]string, len(pool))
-	for i, name := range pool {
-		shown[i] = name
 		if busy[name] {
-			shown[i] = msg.Text("start.account_busy", map[string]string{"name": name})
+			notes = append(notes, msg.Text("start.account_busy", nil))
 		}
+		if r, ok, err := store.Load(name); err == nil && ok { // usage nobody can read stops no session
+			readings[name] = r
+			five, seven = windowCell(r.FiveHour, now, none), windowCell(r.SevenDay, now, none)
+			if limit, limited := limitCell(r, now); limited {
+				notes = append(notes, limit)
+			}
+		}
+		table = append(table, []string{name, five, seven, orNone(strings.Join(notes, ", "), none)})
 	}
+	suggested := suggestAccount(pool, inUse, busy, func(name string) (ratelimit.Reading, bool) {
+		r, ok := readings[name]
+		return r, ok
+	}, now)
 	p := a.printer()
+	p.Table([]string{
+		msg.Text("field.account_upper", nil), msg.Text("field.five_hour", nil),
+		msg.Text("field.seven_day", nil), msg.Text("field.use_state", nil),
+	}, table)
 	for {
-		answer, err := p.Ask(msg.Text("start.ask_account", map[string]string{"accounts": strings.Join(shown, ", "), "name": suggested}))
+		answer, err := p.Ask(msg.Text("start.ask_account", map[string]string{"name": suggested}))
 		if err != nil {
 			return "", err
 		}
@@ -164,6 +175,30 @@ func (a *app) askStartAccount(m workspace.Machine, pool []string, inUse string, 
 		}
 		p.WarnLine(msg.Text("usage.unknown_account", map[string]string{"name": answer}))
 	}
+}
+
+// suggestAccount is the account of pool a new session should run on: the one in use while it is
+// free and has room, else the first free one with room in the order of Rank. With none free, a
+// second session on the one in use is better than one without room. An account no reading is known
+// of counts as one with room.
+func suggestAccount(pool []string, inUse string, busy map[string]bool, reading func(string) (ratelimit.Reading, bool), now time.Time) string {
+	ranked := ratelimit.Rank(pool, reading, now)
+	room := map[string]bool{}
+	for _, c := range ranked {
+		room[c.Account] = c.Score < ratelimit.RoomBelow // 0 when nothing is known
+	}
+	if room[inUse] && !busy[inUse] {
+		return inUse
+	}
+	for _, c := range ranked {
+		if room[c.Account] && !busy[c.Account] {
+			return c.Account
+		}
+	}
+	if !room[inUse] && len(ranked) > 0 {
+		return ranked[0].Account
+	}
+	return inUse
 }
 
 // openSessions are the Claude Code sessions of workspace ws that are open at now. One that

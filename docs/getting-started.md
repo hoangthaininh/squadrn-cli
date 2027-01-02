@@ -414,8 +414,8 @@ sqd start payments-api
 ```
 
 It opens Claude Code under that name, in a Git worktree of its own (`.claude/worktrees/payments-api`), and asks for
-the account when the workspace has several; Enter takes one without an open session. `sqd start` alone asks for the name
-too. Name it after the work, like a branch.
+the account when the workspace has several, showing how much of each is used; Enter takes one that has room and no open
+session. `sqd start` alone asks for the name too. Name it after the work, like a branch.
 
 - The worktree starts from the default branch of your remote, so push or commit there first what the session needs; the
   setting [`worktree.baseRef`](https://code.claude.com/docs/en/worktrees.md#choose-the-base-branch) changes that.

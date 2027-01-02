@@ -231,7 +231,7 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `hook.limit.five_hour` | `{account} hit its 5-hour limit` | Đầu thông báo của `notify-limit`; `hook.limit.seven_day` và `hook.limit.unknown` (`{account} hit a usage limit`) cho cửa sổ 7 ngày và khi không rõ; theo sau là ` until {time}` khi biết giờ reset và ` · sqd use {account} --continue` khi pool còn account khác (ADR-0046) |
 | `start.ask_name` | `What is this session for? A short name, such as payments-api:` | `sqd start` không có tên (ADR-0083) |
 | `start.name_taken` | `An open session has the name {name} already.` | Tên trả lời trùng một phiên đang mở của workspace; hỏi lại |
-| `start.ask_account` | `Account, one of {accounts} (Enter for {name}):` | `sqd start` khi pool có từ hai account và không có `--account`; account đang có phiên mở kèm ` [session open]` (`start.account_busy`) |
+| `start.ask_account` | `Account (Enter for {name}):` | `sqd start` khi pool có từ hai account và không có `--account`, sau bảng `ACCOUNT`, `5H`, `7D`, `STATE` của pool; cột `STATE` ghi `in use`, `session open` (`start.account_busy`) và hạn mức |
 | `start.alone` | `Other sessions cannot message this one: {workspace} has no cross_session = true.` | `sqd start` ở workspace không bật `cross_session`, một lần cho mỗi workspace trên máy |
 | `ps.none` | `No open sessions. A session shows here once it runs on a squadrn account.` | `sqd ps` khi không có phiên nào để liệt kê (ADR-0047) |
 | `ps.peers_none` | `No other session of {workspace} can be messaged now.` | `sqd ps --peers` khi không có phiên nào; theo sau là `Next: sqd start <name>` (ADR-0082, ADR-0083) |
