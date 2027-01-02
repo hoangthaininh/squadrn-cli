@@ -135,12 +135,13 @@ func (a *app) runUse(ctx context.Context, o useOptions) error {
 		inUse, _ := m.Account(ws, ag)
 		for i, name := range ws.Pool(ag) {
 			entry := map[string]any{"agent": ag, "account": name, "in_use": name == inUse.Name, "default": i == 0,
-				"five_hour": nil, "seven_day": nil, "limited": false, "limited_until": nil}
+				"five_hour": nil, "seven_day": nil, "limited": false, "limited_until": nil, "refused": nil}
 			five, seven := none, none
 			st := useState(name == inUse.Name, i == 0)
 			if r, ok := readings[name]; ok && ag == profile.AgentClaude {
 				entry["five_hour"], entry["seven_day"] = windowJSON(r.FiveHour, now), windowJSON(r.SevenDay, now)
 				entry["limited"], entry["limited_until"] = limitJSON(r, now)
+				entry["refused"] = refusedJSON(r)
 				five, seven = windowCell(r.FiveHour, now, none), windowCell(r.SevenDay, now, none)
 				if limit, limited := limitCell(r, now); limited {
 					st = limit
@@ -350,7 +351,7 @@ func (a *app) switchTo(cmd *cobra.Command, m workspace.Machine, ws profile.Works
 	if a.json {
 		limited, until := limitJSON(reading, now)
 		return p.JSON(a.command, map[string]any{"workspace": ws.Name, "agent": ag, "account": name, "previous": before.Name,
-			"limited": limited, "limited_until": until}, nil)
+			"limited": limited, "limited_until": until, "refused": refusedJSON(reading)}, nil)
 	}
 	if auto {
 		p.Line(msg.Text("use.reset_least_used", map[string]string{"workspace": ws.Name, "account": name, "agent": string(ag)}))
@@ -364,7 +365,9 @@ func (a *app) switchTo(cmd *cobra.Command, m workspace.Machine, ws profile.Works
 		a.warnInSession(m, ws, ag, name)
 	}
 	a.warnTokens(cmd.Context(), m, []string{name})
-	if limit, ok := limitCell(reading, now); ok {
+	if reading.Refused != "" {
+		p.WarnLine(msg.Text("use.refused", map[string]string{"account": name, "reason": reading.RefusedWhy()}))
+	} else if limit, ok := limitCell(reading, now); ok {
 		p.WarnLine(msg.Text("use.limited", map[string]string{"account": name, "limit": limit}))
 	}
 	if !o.resume {

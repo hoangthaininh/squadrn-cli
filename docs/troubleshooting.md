@@ -945,7 +945,7 @@ line, or pick another account of the pool with `sqd use <account>`.
 
 ```text
 error: no other Claude account of workspace "acme" can take over
-  Each other account of its pool is at its limit, or the pool has no other one; sqd use shows until when.
+  Each other account of its pool is at its limit or refused, or the pool has no other one; sqd use shows which.
   Run: sqd use
 ```
 
@@ -1295,6 +1295,37 @@ longer in the profile; this one still is.
 then `sqd sync`, then purge.
 
 **Check:** `sqd account purge <name> --dry-run`
+
+### `auth.refused`
+
+```text
+warning: acme-claude-2 is refused by Claude Code: plan ended or no seat
+  Every session on it stops at its first turn, so squadrn no longer offers it.
+  Ask whoever pays for the account. A session that works on it clears this.
+```
+
+Exit code 3 (from `sqd doctor`). The last session on the account stopped with an error about the account itself: its plan ended or you have
+no seat in the organization, it is on hold, or a payment is due. Its sign-in can be fine. squadrn leaves the account out of what it offers
+and of `pick = "least-used"`.
+
+**Fix:** ask the owner of the plan. When the account works again, run one session on it by name, `sqd run claude --account <name>`: its
+first answer clears the mark.
+
+**Check:** `sqd use`
+
+### `auth.sign_in_refused`
+
+```text
+warning: acme-claude-2 is refused by Claude Code: its sign-in
+  Every session on it stops at its first turn, so squadrn no longer offers it.
+  Run: sqd account login acme-claude-2
+```
+
+Exit code 3 (from `sqd doctor`). The server did not accept the sign-in of the account: it was revoked or replaced.
+
+**Fix:** run the command shown. For an account that signs in with a token it is `sqd account token <name>`.
+
+**Check:** `sqd use`
 
 ### `auth.signed_out`
 

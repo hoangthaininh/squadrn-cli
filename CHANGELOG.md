@@ -44,6 +44,9 @@ breaking changes.
   `trust_repos` for workspaces with repositories of your own, or pass `--setting-sources user,project` (ADR 0087).
 - **Breaking:** an account that signs in with a subscription or a token no longer takes `ANTHROPIC_BASE_URL` and
   `ANTHROPIC_CUSTOM_HEADERS` from the shell. Put a gateway in the `env` of the account's own `settings.json` (ADR 0087).
+- An account Claude Code refuses, because its plan ended, you have no seat, a payment is due or the sign-in was revoked, shows as `refused` in
+  `sqd use`, `sqd usage` and `sqd start`, and is not offered or picked until it works again. `sqd doctor` warns with `auth.refused` or
+  `auth.sign_in_refused`, and `--json` has `refused` (ADR 0086).
 - `sqd start` shows how much of each account is used before it asks for one. Enter takes the account in use only while it
   has room; otherwise it takes the least used account without an open session. Before, it offered one at its limit too.
 - `sqd profile pull`, `sqd sync` and `sqd init --profile` say in words what a profile lets agents do that the approved one did not:
@@ -61,6 +64,7 @@ breaking changes.
 - `claude --settings mine.json` in a workspace adds your settings to the workspace's. They took its place, and its rules were
   gone without a word. Settings that pick who the session runs as are refused (ADR 0087).
 - A `claude` started inside a session gets the workspace's rules, and the guard and the gate also after upgrades (ADR 0087).
+- A busy server no longer marks an account limited, or makes squadrn suggest another one, while the account has room (ADR 0086).
 - `sqd profile pull` shows, and checks the signature of, every commit since your last approval. After a force push and a reset it could
   skip some and approve them unseen (ADR 0089).
 - A command that `toolchains` allows, such as `npm test`, no longer runs outside the sandbox without a question at `safety = "full"`.

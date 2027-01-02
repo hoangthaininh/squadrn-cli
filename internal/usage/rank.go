@@ -19,7 +19,7 @@ type Candidate struct {
 }
 
 // Next is the account of pool to switch to from current, the first of Rank that is not it; ok
-// is false when every other account is limited or there is none. Everything that says where to
+// is false when every other account is limited or refused, or there is none. Everything that says where to
 // go once an account has run out uses it (ADR 0063).
 func Next(pool []string, current string, reading func(string) (Reading, bool), now time.Time) (Candidate, bool) {
 	for _, c := range Rank(pool, reading, now) {
@@ -44,14 +44,14 @@ func Spare(pool []string, current string, reading func(string) (Reading, bool), 
 // Rank orders the accounts of pool from the one to pick first (ADR 0046): accounts whose
 // reading counts and is below RoomBelow, lowest score first, then accounts nothing is known
 // of, then accounts at RoomBelow or more, lowest first. Ties keep the order of the pool. An
-// account limited at now is left out. reading returns an account's stored reading, ok false
+// account limited at now, or refused, is left out. reading returns an account's stored reading, ok false
 // when it has none. The same readings at the same now give the same order.
 func Rank(pool []string, reading func(string) (Reading, bool), now time.Time) []Candidate {
 	out := make([]Candidate, 0, len(pool))
 	for _, name := range pool {
 		c := Candidate{Account: name}
 		if r, ok := reading(name); ok {
-			if _, limited := r.Limited(now); limited {
+			if _, limited := r.Limited(now); limited || r.Refused != "" {
 				continue
 			}
 			c.Score, c.Known = score(r, now)

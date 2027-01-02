@@ -18,6 +18,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
 	"github.com/hoangthaininh/squadrn-cli/internal/state"
+	"github.com/hoangthaininh/squadrn-cli/internal/usage"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -338,6 +339,16 @@ func TestRun_FindsEachProblem(t *testing.T) {
 			ws.Gate.Command = "no-such-checker --strict"
 			f.d.Machine.Profile.Workspaces["acme"] = ws
 		}, code: "workspace.gate_missing", level: LevelWarn, text: `gate command no-such-checker of workspace "acme" is not on PATH`},
+		{name: "refused account", setup: func(t *testing.T, f *fixture) {
+			if err := usage.NewStore(f.d.Dirs.State).MarkRefused("acme-claude", usage.RefusedOrganization, f.d.Now); err != nil {
+				t.Fatal(err)
+			}
+		}, code: "auth.refused", level: LevelWarn, text: "acme-claude is refused by Claude Code: plan ended or no seat"},
+		{name: "refused sign-in", setup: func(t *testing.T, f *fixture) {
+			if err := usage.NewStore(f.d.Dirs.State).MarkRefused("acme-claude", usage.RefusedSignIn, f.d.Now); err != nil {
+				t.Fatal(err)
+			}
+		}, code: "auth.sign_in_refused", level: LevelWarn, text: "acme-claude is refused by Claude Code: its sign-in"},
 		{name: "gate without bwrap", setup: func(_ *testing.T, f *fixture) {
 			f.d.GOOS = "linux"
 			ws := f.d.Machine.Profile.Workspaces["acme"]

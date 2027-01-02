@@ -207,3 +207,57 @@ func TestRank_ResetWindowCountsAsEmpty(t *testing.T) {
 		t.Errorf("Rank = %+v; want a score of 10 from the 7-day window", got)
 	}
 }
+
+// The same error stands for a usage limit and for a busy server; the last reading tells, while it is
+// recent (ADR 0086).
+func TestReading_HasRoom(t *testing.T) {
+	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	later, before := now.Add(time.Hour), now.Add(-time.Minute)
+	w := func(percent float64, resets time.Time) *Window {
+		return &Window{UsedPercent: percent, ResetsAt: resets}
+	}
+	for name, tt := range map[string]struct {
+		r    Reading
+		want bool
+	}{
+		"room in both":        {Reading{ObservedAt: before, FiveHour: w(40, later), SevenDay: w(89, later)}, true},
+		"the week is full":    {Reading{ObservedAt: before, FiveHour: w(40, later), SevenDay: w(90, later)}, false},
+		"five hours are full": {Reading{ObservedAt: before, FiveHour: w(95, later), SevenDay: w(10, later)}, false},
+		"full, but reset":     {Reading{ObservedAt: before, FiveHour: w(95, before)}, true},
+		"an old reading":      {Reading{ObservedAt: now.Add(-31 * time.Minute), FiveHour: w(10, later)}, false},
+		"no reading":          {Reading{}, false},
+		"limited already":     {Reading{ObservedAt: before, FiveHour: w(10, later), LimitedSince: before}, false},
+	} {
+		if got := tt.r.HasRoom(now); got != tt.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+func TestStore_Refusal(t *testing.T) {
+	s := NewStore(t.TempDir())
+	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	if err := s.ClearRefused("one"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.Load("one"); ok {
+		t.Error("clearing nothing wrote a file")
+	}
+	for _, at := range []time.Time{now, now.Add(time.Hour)} { // each failed session says it again
+		if err := s.MarkRefused("one", RefusedBilling, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r, _, _ := s.Load("one"); r.Refused != RefusedBilling || !r.RefusedSince.Equal(now) {
+		t.Errorf("%+v", r)
+	}
+	if got := Rank([]string{"one", "two"}, func(a string) (Reading, bool) { r, ok, _ := s.Load(a); return r, ok }, now); len(got) != 1 || got[0].Account != "two" {
+		t.Errorf("ranked %+v", got)
+	}
+	if err := s.ClearRefused("one"); err != nil {
+		t.Fatal(err)
+	}
+	if r, _, _ := s.Load("one"); r.Refused != "" || !r.RefusedSince.IsZero() {
+		t.Errorf("after clearing: %+v", r)
+	}
+}

@@ -45,8 +45,19 @@ stdin $WORK/full.json
 exec sqd statusline
 stdout '^acme \(acme-claude\) · ⚠ 5h 100% ↻00:00 · 7d 41% · limited until Jan 1 00:00 · → sqd use spare-claude --continue \(12%\)\n$'
 
-# Once spare-claude is limited too, nothing is suggested.
+# The same error for an account that has room comes from a busy server: no mark, and no other
+# account to switch to (ADR 0086).
 env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/spare-claude
+stdin $WORK/rate_limit.json
+exec squadrn internal hook notify-limit
+stdout 'spare-claude: the server is busy, and your usage has room; try again\\u0007'
+! stdout 'sqd use'
+exec sqd use
+stdout '^claude +spare-claude +12% +5% +-$'
+
+# Once spare-claude is limited too, nothing is suggested.
+stdin $WORK/full.json
+exec sqd statusline
 stdin $WORK/rate_limit.json
 exec squadrn internal hook notify-limit
 stdout 'spare-claude hit its 5-hour limit until Jan 1 00:00\\u0007'

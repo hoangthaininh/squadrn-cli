@@ -72,6 +72,8 @@ Mã có dạng `<miền>.<lý-do>`; lý do nhiều từ nối bằng gạch dư�
 | `instructions.not_excluded` | 3 | `~/.claude/CLAUDE.md` hay `~/.claude/rules` không nằm trong `claudeMdExcludes` của một account (ADR-0023) |
 | `install.name_conflict` | 3 | `sqd` trên PATH là chương trình khác (ADR-0023) |
 | `auth.signed_out` | 3 | Account chưa đăng nhập (ADR-0023) |
+| `auth.refused` | 3 | Claude Code từ chối account ở lần dùng cuối, vì gói, seat, thanh toán hay bị giữ (ADR-0086) |
+| `auth.sign_in_refused` | 3 | Claude Code từ chối đăng nhập của account ở lần dùng cuối (ADR-0086) |
 | `auth.wrong_config_dir` | 3 | `configDirectory` của `claude auth status` khác thư mục account (ADR-0023) |
 | `auth.expiring` | 3 | Đăng nhập hết hạn trong vòng 7 ngày (ADR-0023) |
 | `auth.stored_login` | 3 | Thư mục của account `oauth-token` còn một đăng nhập claude.ai; cảnh báo của `doctor` (ADR-0078) |
@@ -157,6 +159,8 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `instructions.not_excluded` | `{path} is not in claudeMdExcludes of account {account}` | Claude Code may load it in every workspace under your home folder. | `sqd sync` |
 | `install.name_conflict` | `sqd on PATH is {path}, another program` | Typing sqd runs that program instead of squadrn. | *Use the full name squadrn, which always works.* |
 | `auth.signed_out` | `{account} is not signed in` | Sessions in this workspace would ask to sign in. | `sqd account login {account}` |
+| `auth.refused` | `{account} is refused by Claude Code: {reason}` | Every session on it stops at its first turn, so squadrn no longer offers it. | *Ask whoever pays for the account. A session that works on it clears this.* |
+| `auth.sign_in_refused` | `{account} is refused by Claude Code: its sign-in` | Every session on it stops at its first turn, so squadrn no longer offers it. | `{command}` |
 | `auth.wrong_config_dir` | `claude reads {actual} instead of the directory of {account}` | Something overrides CLAUDE\_CONFIG\_DIR, so sessions would use another sign-in. | `sqd which claude` |
 | `auth.expiring` | `the sign-in of {account} ends on {date}` | Sessions will ask to sign in again after that day. | `sqd account login {account}` |
 | `auth.stored_login` | `{account} signs in with a token, and its folder also holds a login` | A claude started without squadrn would use that login without a word. | `sqd account logout {account}` |
@@ -187,7 +191,7 @@ Chuỗi gốc cho từng mã lỗi, nằm trong `internal/msg`. `{tên}` là ch�
 | `workspace.gate_no_sandbox` | `the gate of workspace "{workspace}" cannot run without bwrap` | On Linux the gate runs in a sandbox, since Claude can write what it runs. Without one it does not run, and Claude's work is not checked. | *Install bubblewrap, or set sandbox = false in the workspace's gate table in squadrn.toml.* |
 | `workspace.advisor_deprecated` | `workspace "{workspace}" sets an advisor, which Claude Code turns off from January 5, 2027` | Sessions then run without it; the Claude Code docs recommend one strong model for the session instead. | *Remove advisor from [workspace.{workspace}.agent] in squadrn.toml, then run sqd sync.* |
 | `workspace.selection_stale` | `account {account} picked for {agent} in workspace "{workspace}" is no longer in its pool` | Sessions there use the default account {default} until you pick another one. | `cd {dir_arg} && sqd use --reset --agent {agent}` |
-| `workspace.no_spare_account` | `no other Claude account of workspace "{workspace}" can take over` | Each other account of its pool is at its limit, or the pool has no other one; sqd use shows until when. | `sqd use` |
+| `workspace.no_spare_account` | `no other Claude account of workspace "{workspace}" can take over` | Each other account of its pool is at its limit or refused, or the pool has no other one; sqd use shows which. | `sqd use` |
 | `session.no_transcript` | `no earlier claude session of {dir} found for account {account}` | The account is switched; claude --resume lists the sessions you can resume on it. | `claude --resume` |
 | `session.name_open` | `a session named "{name}" is open already` | It runs on {account} in {dir}; other sessions find a session by its name. | `sqd ps` |
 | `session.resume_unsupported` | `--continue is not supported for {agent} yet` | Codex resumes a session by its id or name from its own folder, not from the folder of another account. | *Switch without --continue and start a new session; the old one stays with its account.* |
@@ -234,6 +238,9 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `usage.reset` | `{percent}% (reset)` | Cửa sổ đã qua `resets_at` trong `sqd usage` |
 | `usage.observed.stale` | `{when}, stale` | Số đo cũ hơn 5 giờ trong `sqd usage` |
 | `usage.limited_until` | `limited until {time}` | Account bị `notify-limit` đánh dấu, trong `sqd usage`, `sqd use` và statusline; `usage.limited` (`limited`) khi không rõ giờ hết (ADR-0046) |
+| `usage.refused` | `refused: {reason}` | Account bị Claude Code từ chối, ở chỗ của `usage.limited_until`; lý do là `usage.reason.organization` (`plan ended or no seat`), `usage.reason.on_hold` (`account on hold`), `usage.reason.billing` (`billing`), `usage.reason.sign_in` (`sign-in`) (ADR-0086) |
+| `use.refused` | `{account} was refused before: {reason}; its next turn shows whether it works again` | Cảnh báo khi `sqd use` đổi sang account bị từ chối (ADR-0086) |
+| `hook.limit.busy` | `{account}: the server is busy, and your usage has room; try again` | Thông báo của `notify-limit` khi `rate_limit` không phải hạn mức của account (ADR-0086) |
 | `hook.limit.five_hour` | `{account} hit its 5-hour limit` | Đầu thông báo của `notify-limit`; `hook.limit.seven_day` và `hook.limit.unknown` (`{account} hit a usage limit`) cho cửa sổ 7 ngày và khi không rõ; theo sau là ` until {time}` khi biết giờ reset và ` · sqd use {account} --continue` khi pool còn account khác (ADR-0046) |
 | `start.ask_name` | `What is this session for? A short name, such as payments-api:` | `sqd start` không có tên (ADR-0083) |
 | `start.name_taken` | `An open session has the name {name} already.` | Tên trả lời trùng một phiên đang mở của workspace; hỏi lại |

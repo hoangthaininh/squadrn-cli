@@ -357,7 +357,11 @@ other terminals ring the bell. Inside tmux, turn on `allow-passthrough` first (C
 docs, Hooks, "Get terminal notifications inside tmux or GNU screen"). The account stays
 marked `limited until 14:30` in `sqd use`, `sqd usage` and the status line until the window
 resets or the account answers again. The session itself keeps its account: exit it, then
-run the command. When several sessions ran in this folder, add `--pick` to choose which
+run the command. When the server is busy and your account has room, the
+notification says so, and the account is not marked. An account Claude Code refuses, for one because its plan ended, shows as
+`refused: plan ended or no seat`, and squadrn offers another one until it works again.
+
+When several sessions ran in this folder, add `--pick` to choose which
 one to resume; the list shows each session's time and size, never what it holds.
 
 With several sessions open in tabs, `sqd ps` lists them with what each one is doing:

@@ -1,0 +1,120 @@
+# An account Claude Code refuses, as when its plan ended, is not offered or picked any more, until a
+# turn on it succeeds or the user signs in again (ADR 0086).
+machine
+cp $WORK/pool.toml $HOME/.config/squadrn/profile/squadrn.toml
+approve
+env TZ=UTC NO_COLOR=1 TERM_PROGRAM=ghostty SQUADRN_WORKSPACE=acme
+env A=$HOME/.local/share/squadrn/accounts/claude
+mkdir $A/second $A/third
+env CLAUDE_CONFIG_DIR=$A/second
+stdin $WORK/low.json
+exec sqd statusline
+env CLAUDE_CONFIG_DIR=$A/third
+stdin $WORK/higher.json
+exec sqd statusline
+cd $HOME/work/acme/api
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=
+exec sqd which claude
+stdout '^account +second$'
+
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$A/second
+stdin $WORK/refused.json
+exec squadrn internal hook notify-limit
+! stdout .
+! stderr .
+# The status line shows its last numbers again: still refused.
+stdin $WORK/low2.json
+exec sqd statusline
+stdout 'refused: plan ended or no seat'
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=
+exec sqd which claude
+stdout '^account +third$'
+exec sqd use
+stdout '^claude +second +11% +5% +refused: plan ended or no seat$'
+exec sqd use --json
+stdout '"reason": "oauth_org_not_allowed"'
+exec sqd usage
+stdout '^second +claude +11% +5% +refused: plan ended or no seat +just now$'
+exec sqd usage --json
+stdout '"refused": null'
+stdout '"reason": "oauth_org_not_allowed"'
+
+# By name it still works, with a warning; --next passes over it.
+exec sqd use second
+stderr '^warning: second was refused before: plan ended or no seat; its next turn shows whether it works again$'
+exec sqd use second --json
+stdout '"reason": "oauth_org_not_allowed"'
+exec sqd use third
+exec sqd use --next
+stdout 'now third\.$'
+exec sqd use --reset
+
+# A turn that succeeds ends it; the end of a tool call, or of a turn on another account, does not.
+env SQUADRN_WORKSPACE=acme CLAUDE_CONFIG_DIR=$A/third
+stdin $WORK/stop.json
+exec squadrn internal hook track-session
+env CLAUDE_CONFIG_DIR=$A/second
+stdin $WORK/tool.json
+exec squadrn internal hook track-session
+exec sqd use
+stdout 'refused: plan ended or no seat$'
+stdin $WORK/stop.json
+exec squadrn internal hook track-session
+exec sqd use
+! stdout 'refused'
+
+# A session stopped by a busy server has failed; the account is not limited.
+stdin $WORK/low.json
+exec sqd statusline
+stdin $WORK/busy.json
+exec squadrn internal hook track-session
+exec sqd ps
+stdout ' failed +just now$'
+! stdout 'limited'
+
+# Signing in again ends a refusal too. The pick of the user's goes with the refusal, as at a limit,
+# since this workspace picks by itself.
+exec sqd use second
+stdin $WORK/signin.json
+exec squadrn internal hook notify-limit
+env SQUADRN_WORKSPACE= CLAUDE_CONFIG_DIR=
+exec sqd which claude
+stdout '^account +third$'
+exec sqd use
+stdout '^claude +second .* refused: sign-in$'
+# The agent here is a stand-in that stays signed out, so the command itself ends with an error.
+exec sh -c 'sqd account login second || true'
+exec sqd use
+! stdout 'refused'
+
+-- low.json --
+{"rate_limits":{"five_hour":{"used_percentage":10,"resets_at":4102444800},"seven_day":{"used_percentage":5,"resets_at":4102444800}}}
+-- low2.json --
+{"rate_limits":{"five_hour":{"used_percentage":11,"resets_at":4102444800},"seven_day":{"used_percentage":5,"resets_at":4102444800}}}
+-- higher.json --
+{"rate_limits":{"five_hour":{"used_percentage":40,"resets_at":4102444800},"seven_day":{"used_percentage":5,"resets_at":4102444800}}}
+-- refused.json --
+{"session_id":"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","hook_event_name":"StopFailure","error":"oauth_org_not_allowed"}
+-- signin.json --
+{"session_id":"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","hook_event_name":"StopFailure","error":"authentication_failed"}
+-- busy.json --
+{"session_id":"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","hook_event_name":"StopFailure","error":"rate_limit"}
+-- stop.json --
+{"session_id":"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","hook_event_name":"Stop"}
+-- tool.json --
+{"session_id":"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","hook_event_name":"PostToolUse"}
+-- pool.toml --
+schema = 1
+[account.acme-claude]
+agent = "claude"
+auth  = "subscription"
+[account.second]
+agent = "claude"
+auth  = "subscription"
+[account.third]
+agent = "claude"
+auth  = "subscription"
+[workspace.acme]
+dir = "~/work/acme"
+claude = ["acme-claude", "second", "third"]
+pick = "least-used"

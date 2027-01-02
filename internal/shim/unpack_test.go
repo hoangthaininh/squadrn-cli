@@ -127,7 +127,7 @@ func TestUnpack_RendersHooksWithTheQuotedBinary(t *testing.T) {
 		"SessionEnd":       {{"track-session", "", 5, false, 0}}, // not in the background: the session is ending
 		"Stop":             {{"gate-typecheck", "", 180, false, 0}, track},
 		"Interrupt":        {track}, // Claude Code 2.1.335 or later; older ones pass over it
-		"StopFailure":      {{"notify-limit", "rate_limit", 10, false, 0}, track},
+		"StopFailure":      {{"notify-limit", "rate_limit|oauth_org_not_allowed|account_on_hold|billing_error|authentication_failed", 10, false, 0}, track},
 		"UserPromptSubmit": {{"guard-workspace", "", 0, false, 2}, track},
 	}
 	if len(doc.Hooks) != len(events) {

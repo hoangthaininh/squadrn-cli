@@ -563,6 +563,19 @@ On 2027-01-02, for ADR 0090, on Linux, real Claude Code 2.1.293 and 2.1.358 with
 Not checked: macOS, a system whose AppArmor refuses `bwrap`, checks of other languages than Go and a small npm script, and whether the
 second and third round help a real model.
 
+On 2027-01-02, for ADR 0086, on Linux, real Claude Code 2.1.293 and 2.1.358 with a stand-in for the server, two accounts with made-up
+tokens and `pick = "least-used"`. Account one, the less used, got each answer in turn:
+
+| The server answers | Before | With ADR 0086 |
+| --- | --- | --- |
+| 403, the organization has no plan | the next session starts on one again | `refused: plan ended or no seat`; the next one starts on two |
+| An answer, after that | nothing to see | the mark is gone; one is picked again |
+| 401, invalid token | the next session starts on one again | `refused: sign-in`; `sqd doctor` names the command |
+| 429 with 10% used | limited until the reset | not marked |
+| 429 with 99% used | limited until the reset | limited until the reset |
+
+Not checked: a real account that is refused, the answers for a payment due and an account on hold, and macOS.
+
 ## Not yet checked at v0.1.0
 
 The spec asks for every item of "Việc cần xác minh" to run on Fedora and a Mac mini before

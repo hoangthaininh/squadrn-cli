@@ -39,6 +39,19 @@ cmp $HOME/.config/squadrn/profile/squadrn.toml want.toml
 exec sqd sync --yes
 
 # Once more: nothing to change. A new day changes only that.
+# A new token is a new chance for an account whose last one was refused; an email alone is not (ADR 0086).
+env CLAUDE_CONFIG_DIR=$HOME/.local/share/squadrn/accounts/claude/acme-2
+stdin $WORK/refused.json
+exec squadrn internal hook notify-limit
+env CLAUDE_CONFIG_DIR=
+exec sh -c 'sqd doctor || true'
+stdout 'auth.sign_in_refused  Run: sqd account token acme-2$'
+exec sqd account token acme-2 --identity dev@acme.com --dry-run
+exec sqd usage
+stdout '^acme-2 .*refused: sign-in'
+exec sqd account token acme-2 --yes --json
+exec sqd usage
+! stdout 'refused'
 exec sqd account token acme-2 --yes --json
 stdout '"edited": false'
 exec sqd account token acme-2 --expires 2100-06-30 --yes --json
@@ -76,6 +89,8 @@ stderr '^error: "soon" is not a day$'
 stderr '^error: unknown account "nobody"$'
 ! exec grep -rl SENTINEL $HOME
 
+-- refused.json --
+{"session_id":"0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9","hook_event_name":"StopFailure","error":"authentication_failed"}
 -- profile.toml --
 schema = 1
 

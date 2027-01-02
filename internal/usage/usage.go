@@ -6,7 +6,10 @@ package usage
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"time"
+
+	"github.com/hoangthaininh/squadrn-cli/internal/msg"
 )
 
 // StaleAfter is how old a reading may be before it stops counting: past a whole 5-hour
@@ -45,6 +48,51 @@ type Reading struct {
 	// these fields reads as not limited.
 	LimitedSince time.Time `json:"limited_since,omitzero"`
 	LimitedUntil time.Time `json:"limited_until,omitzero"`
+
+	// Refused is the error of Claude Code for an account it no longer lets in, one of the Refused
+	// constants, and RefusedSince when it came (ADR 0086). The next turn that succeeds ends it.
+	Refused      string    `json:"refused,omitempty"`
+	RefusedSince time.Time `json:"refused_since,omitzero"`
+}
+
+// Why Claude Code refuses an account, as its StopFailure hook names it (Hooks, "StopFailure input").
+const (
+	RefusedOrganization = "oauth_org_not_allowed" // the plan ended, or the person has no seat
+	RefusedOnHold       = "account_on_hold"
+	RefusedBilling      = "billing_error"
+	RefusedSignIn       = "authentication_failed"
+)
+
+// Refusal reports whether err, the error of a StopFailure, is about the account and not the turn.
+func Refusal(err string) bool {
+	return slices.Contains([]string{RefusedOrganization, RefusedOnHold, RefusedBilling, RefusedSignIn}, err)
+}
+
+// RefusedWhy says in words why Claude Code refuses r's account.
+func (r Reading) RefusedWhy() string {
+	switch r.Refused {
+	case RefusedOrganization:
+		return msg.Text("usage.reason.organization", nil)
+	case RefusedOnHold:
+		return msg.Text("usage.reason.on_hold", nil)
+	case RefusedBilling:
+		return msg.Text("usage.reason.billing", nil)
+	}
+	return msg.Text("usage.reason.sign_in", nil)
+}
+
+// busyReading is how old a reading may be to say that a rate limit is not the account's own. The status
+// line records one after every message.
+const busyReading = 30 * time.Minute
+
+// HasRoom reports whether r, read just before now, leaves room in every window. Claude Code gives the
+// same error for a usage limit and for a server that is busy, so this tells them apart (ADR 0086).
+func (r Reading) HasRoom(now time.Time) bool {
+	if _, limited := r.Limited(now); limited || r.Empty() || now.Sub(r.ObservedAt) > busyReading {
+		return false
+	}
+	used, known := score(r, now)
+	return known && used < RoomBelow
 }
 
 // Limited reports whether the account is limited at now, and until when; until is zero when
@@ -116,6 +164,7 @@ func (r Reading) maxUsed() float64 {
 // values and room in every window means the account was used again since. A reading with
 // the same values is only the status line showing the last answer again after the failure.
 func carryLimit(old, r Reading) Reading {
+	r.Refused, r.RefusedSince = old.Refused, old.RefusedSince // the status line shows no turn that succeeded
 	if old.LimitedSince.IsZero() {
 		return r
 	}

@@ -4,6 +4,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/agent"
 	"github.com/hoangthaininh/squadrn-cli/internal/profile"
 	"github.com/hoangthaininh/squadrn-cli/internal/session"
+	"github.com/hoangthaininh/squadrn-cli/internal/usage"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -41,6 +42,9 @@ func trackSession(in Input, ag profile.Agent, getenv func(string) string) Result
 	if ag == profile.AgentClaude { // Codex inside a Claude Code session inherits that one's socket
 		name, address = in.SessionTitle, session.Address(getenv("CLAUDE_CODE_MESSAGING_SOCKET"))
 	}
+	if ag == profile.AgentClaude {
+		in.Error = aboutAccount(usage.NewStore(dirs.State), account, in)
+	}
 	store := session.NewStore(dirs.State)
 	base := session.Session{
 		ID: in.SessionID, Agent: string(ag), Workspace: getenv("SQUADRN_WORKSPACE"),
@@ -57,4 +61,18 @@ func trackSession(in Input, ag profile.Agent, getenv func(string) string) Result
 		return session.Apply(old, stored, base, ev, now())
 	})
 	return Result{Exit: ExitAllow}
+}
+
+// aboutAccount is the error of in, but not rate_limit for an account with room: then the server was busy,
+// and the session is not limited. A turn that succeeded ends a refusal of the account (ADR 0086).
+func aboutAccount(store usage.Store, account string, in Input) string {
+	if in.HookEventName == "Stop" {
+		_ = store.ClearRefused(account)
+	}
+	if in.Error == rateLimit {
+		if r, ok, err := store.Load(account); err == nil && ok && r.HasRoom(now()) {
+			return "server_error"
+		}
+	}
+	return in.Error
 }

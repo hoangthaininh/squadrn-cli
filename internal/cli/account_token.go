@@ -19,6 +19,7 @@ import (
 	"github.com/hoangthaininh/squadrn-cli/internal/secret"
 	"github.com/hoangthaininh/squadrn-cli/internal/shim"
 	"github.com/hoangthaininh/squadrn-cli/internal/ui"
+	ratelimit "github.com/hoangthaininh/squadrn-cli/internal/usage"
 	"github.com/hoangthaininh/squadrn-cli/internal/workspace"
 	"github.com/hoangthaininh/squadrn-cli/internal/xdg"
 )
@@ -96,6 +97,7 @@ func (a *app) runAccountToken(cmd *cobra.Command, name string, o tokenOptions) e
 		if err := a.checkResolves(ctx, acct, "sqd account token "+name); err != nil {
 			return err
 		}
+		_ = ratelimit.NewStore(m.Dirs.State).ClearRefused(name) // a cache: the next turn says whether it works
 	}
 	if o.expires == "" && guided && !named && (stored || acct.SecretExpires == "") {
 		if acct.SecretExpires, err = a.askLastDay(stored); err != nil {

@@ -34,6 +34,8 @@ stdout '"account": "week-full"'
 stdout '"previous": "roomy"'
 stdout '"limited": false'
 env CLAUDE_CONFIG_DIR=$A/roomy
+stdin $WORK/spent.json
+exec sqd statusline
 stdin $WORK/rate_limit.json
 exec squadrn internal hook notify-limit
 ! exec sqd use --next
@@ -63,6 +65,8 @@ stderr 'cannot be used together'
 {"rate_limits":{"five_hour":{"used_percentage":5,"resets_at":4102444800},"seven_day":{"used_percentage":99,"resets_at":4102444800}}}
 -- roomy.json --
 {"rate_limits":{"five_hour":{"used_percentage":20,"resets_at":4102444800},"seven_day":{"used_percentage":30,"resets_at":4102444800}}}
+-- spent.json --
+{"rate_limits":{"five_hour":{"used_percentage":100,"resets_at":4102444800},"seven_day":{"used_percentage":30,"resets_at":4102444800}}}
 -- rate_limit.json --
 {"session_id":"abc123","hook_event_name":"StopFailure","error":"rate_limit"}
 -- pool.toml --

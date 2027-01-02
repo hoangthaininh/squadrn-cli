@@ -58,6 +58,8 @@ var specCodes = map[string]int{
 	"auth.shared_profile":       3,
 	"instructions.not_excluded": 3,
 	"install.name_conflict":     3,
+	"auth.refused":              3, // ADR 0086
+	"auth.sign_in_refused":      3, // ADR 0086
 	"auth.signed_out":           3,
 	"auth.wrong_config_dir":     3,
 	"auth.expiring":             3,
