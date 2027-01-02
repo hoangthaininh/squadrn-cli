@@ -6,12 +6,21 @@ cp $WORK/squadrn.toml $HOME/.config/squadrn/profile/squadrn.toml
 
 # Trusting repositories is named when it is turned on, and not again.
 exec sqd sync --yes
-stderr '^warning: acme trusts its repositories: claude -p runs the hooks and MCP servers they bring$'
-! stderr 'globex trusts'
+stdout '^  acme  trusts its repositories: claude -p runs the hooks and MCP servers they bring$'
+! stdout 'globex +trusts'
 cp $WORK/later.toml $HOME/.config/squadrn/profile/squadrn.toml
 exec sqd sync --yes
 stdout '^  \+ effort = "high"$'
-! stderr 'trusts'
+! stdout '  trusts'
+
+# Scripts get the same list (ADR 0089).
+exec sh -c 'printf "[workspace.globex.gate]\ncommand = \"make\"\n" >> $HOME/.config/squadrn/profile/squadrn.toml'
+exec sqd sync --yes --json
+stdout '"kind": "gate"'
+stdout '"value": "make"'
+stdout '"workspace": "globex"'
+exec sqd sync --yes --json
+stdout '"grants": \[\]'
 
 # Settings of one's own are added to the workspace's, in one file.
 cd $HOME/work/globex

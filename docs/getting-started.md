@@ -268,7 +268,8 @@ Install squadrn (step 1), then clone the profile:
 sqd init --profile git@github.com:you/squadrn-profile.git
 ```
 
-`init` clones the repository, checks that it holds only profile files, records the cloned
+`init` clones the repository, checks that it holds only profile files, says what the profile lets
+agents do, such as the commands it runs when Claude stops, and asks whether to use it. After a yes it records the cloned
 commit as trusted (with `require_signed`, after checking its signature), and sets up the
 shims and the `PATH` line as in step 2. It then prints the next steps: sign in to each
 account (`sqd account login <name>`) and `sqd sync`; finish with `sqd doctor`. `init` also

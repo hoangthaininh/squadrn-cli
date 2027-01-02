@@ -15,8 +15,10 @@ import (
 func guardBashAt(ctx context.Context, in Input, getenv func(string) string) Result {
 	r := guardBash(ctx, in)
 	if r.Exit != ExitBlock {
-		if ask := askOutside(ctx, in, getenv); ask.Stdout != "" {
-			return ask
+		for _, left := range []func(context.Context, Input, func(string) string) Result{askApproval, askOutside} {
+			if a := left(ctx, in, getenv); a.Stdout != "" || a.Exit == ExitBlock {
+				return a
+			}
 		}
 		return r
 	}

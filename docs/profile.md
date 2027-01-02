@@ -282,7 +282,7 @@ settings and the permission mode still decide what Claude may do.
   own, can do and read what you can.
 - Tests that need to leave the sandbox every time, as for Docker, are asked about every time. Leave their tool out of `toolchains`, and
   Claude Code decides as for any other command.
-- `sqd profile pull` and `sqd sync` name each workspace that loses rules before you approve the change.
+- `sqd profile pull` and `sqd sync` [name each workspace](#approval) that loses rules before you approve the change.
 - `sqd workspace show` and `sqd doctor` show the level.
 - An account keeps every rule outside your workspaces, also when one of its workspaces has fewer.
 - In Codex, `safety` changes the hook only. Its sandbox stays as it is.
@@ -370,7 +370,18 @@ What a profile commit says runs on every machine that shares it, gate commands i
 nothing in it takes effect until a person approves it:
 
 - `sqd profile pull` approves new commits, from the remote or made in the folder, after
-  showing their diff, and records the last one as `trusted_commit`.
+  showing every one since your last approval with the diff, and records the last one as `trusted_commit`.
+- After the diff, `pull` and `sync` say in words what the new profile lets agents do that the last one did not, and `init`
+  says it of a profile it clones, before it asks:
+
+  ```text
+  This lets agents do more:
+    acme  runs "pnpm typecheck" when an agent stops, outside the sandbox
+    acme  allows Bash(pnpm db:status *) without asking
+  ```
+- **Claude asks you first.** When it runs a command that approves something, such as `sqd sync --yes` after an edit of the
+  profile, Claude Code shows you its question with that change. Codex cannot ask, so there you run the command yourself. It is a
+  net: a script that runs the command is not seen.
 - `sqd account add --commit` and `sqd workspace add --commit` commit the table you just
   approved and record that commit as trusted, so you do not approve your own change twice. On
   a terminal they offer the commit when you leave the flag out. With a remote, push afterwards.

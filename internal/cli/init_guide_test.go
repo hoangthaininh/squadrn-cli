@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,6 +64,16 @@ func newMachine(t *testing.T, dir string) map[string]string {
 // onTerminal runs sqd with args as if on a terminal, the answers typed one per line.
 func onTerminal(t *testing.T, env map[string]string, answers []string, args ...string) (string, string) {
 	t.Helper()
+	stdout, stderr, err := tryOnTerminal(t, env, answers, args...)
+	if err != nil {
+		t.Fatalf("sqd %s: %v\nstdout:\n%s\nstderr:\n%s", strings.Join(args, " "), err, stdout, stderr)
+	}
+	return stdout, stderr
+}
+
+// tryOnTerminal is onTerminal for a run that may fail.
+func tryOnTerminal(t *testing.T, env map[string]string, answers []string, args ...string) (string, string, error) {
+	t.Helper()
 	in := tempFile(t, "stdin")
 	if _, err := in.WriteString(strings.Join(answers, "\n") + "\n"); err != nil {
 		t.Fatal(err)
@@ -75,10 +86,8 @@ func onTerminal(t *testing.T, env map[string]string, answers []string, args ...s
 		color: "never", isTerminal: func(*os.File) bool { return true }}
 	cmd := a.newRootCmd()
 	cmd.SetArgs(args)
-	if err := cmd.Execute(); err != nil {
-		t.Fatalf("sqd %s: %v\nstdout:\n%s\nstderr:\n%s", strings.Join(args, " "), err, readFile(t, stdout), readFile(t, stderr))
-	}
-	return readFile(t, stdout), readFile(t, stderr)
+	err := cmd.Execute()
+	return readFile(t, stdout), readFile(t, stderr), err
 }
 
 // A person alone answers a few questions and ends with a synced workspace and the sign-in
@@ -454,5 +463,74 @@ func TestInitGuide_AsksForTheAccountOfAProfile(t *testing.T) {
 	}
 	if strings.Contains(readAt(t, env["HOME"], ".config/squadrn/config.toml"), "adopt") {
 		t.Error("Enter adopted")
+	}
+}
+
+// A profile from elsewhere is used only after a yes, said after what it lets agents do; no leaves the
+// clone where it is, trusted by nobody, and init asks again (ADR 0089).
+func TestInit_AsksBeforeItUsesAClone(t *testing.T) {
+	env := newMachine(t, filepath.Join(t.TempDir(), "app"))
+	remote := filepath.Join(t.TempDir(), "remote")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", remote, "-c", "user.name=o", "-c", "user.email=o@acme.com"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %q: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.MkdirAll(remote, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const profile = `schema = 1
+[account.team]
+agent = "claude"
+auth  = "subscription"
+[workspace.acme]
+dir    = "~/acme"
+claude = "team"
+[workspace.acme.gate]
+command = "touch x"
+`
+	if err := os.WriteFile(filepath.Join(remote, "squadrn.toml"), []byte(profile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git("init", "-q")
+	git("add", ".")
+	git("commit", "-q", "-m", "first")
+	config := filepath.Join(env["HOME"], ".config", "squadrn", "config.toml")
+	trusted := func() bool {
+		data, _ := os.ReadFile(config)
+		return strings.Contains(string(data), "trusted_commit")
+	}
+	const says = `  acme  runs "touch x" when an agent stops, outside the sandbox`
+	// Enter is no.
+	for _, step := range []struct{ args, answers []string }{{[]string{"init", "--profile", "file://" + remote}, []string{""}}, {[]string{"init"}, []string{"n"}}} {
+		out, errOut, err := tryOnTerminal(t, env, step.answers, step.args...)
+		var code exitCode
+		if !errors.As(err, &code) || code != 1 || trusted() {
+			t.Fatalf("%q: %v, trusted %v\n%s", step.args, err, trusted(), out)
+		}
+		if !strings.Contains(out, says) || !strings.Contains(errOut, "Use this profile? [y/N]") || !strings.Contains(out, "Nothing uses the profile in ") || !strings.Contains(out, "Next: sqd init\n") {
+			t.Errorf("%q:\n%s\n%s", step.args, out, errOut)
+		}
+		if _, err := os.Stat(filepath.Join(env["HOME"], ".local", "state", "squadrn", "approved")); err == nil {
+			t.Errorf("%q: agents have the profile", step.args)
+		}
+	}
+	out, errOut := onTerminal(t, env, []string{"y", "n", "n", "n", "n", "n"}, "init")
+	if !strings.Contains(out, says) || !trusted() {
+		t.Errorf("after a yes: trusted %v\n%s\n%s", trusted(), out, errOut)
+	}
+	// Trusted once, it is not asked about again.
+	if out, errOut := onTerminal(t, env, []string{"n", "n", "n", "n"}, "init"); strings.Contains(errOut, "Use this profile?") || strings.Contains(out, says) {
+		t.Errorf("asked again:\n%s\n%s", out, errOut)
+	}
+}
+
+// Nobody else wrote the template, so there is nothing to ask.
+func TestInit_TemplateIsNotAskedAbout(t *testing.T) {
+	_, errOut, _ := guided(t, filepath.Join(t.TempDir(), "app"), []string{"n", "n", "n"}, "init", "--template")
+	if strings.Contains(errOut, "Use this profile?") {
+		t.Errorf("asked about the template:\n%s", errOut)
 	}
 }

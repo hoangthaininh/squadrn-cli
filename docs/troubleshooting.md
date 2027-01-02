@@ -571,8 +571,8 @@ push, which can be legitimate or a sign of tampering. When the remote still cont
 trusted commit and only your local commits differ, the error is `profile.diverged` instead.
 
 **Fix:** ask the profile's owner why the history changed. Once you trust the new history,
-reset the clone to it with git and run `sqd init` again; `init` asks before it records the
-new trusted commit.
+reset the clone to it with git and run `sqd profile pull`: it shows every commit since your last
+approval and what they let agents do, and asks.
 
 **Check:** `sqd profile status`
 

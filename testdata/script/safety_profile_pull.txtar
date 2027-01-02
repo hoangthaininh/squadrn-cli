@@ -13,9 +13,10 @@ cp v2.toml $WORK/remote/squadrn.toml
 exec git -C $WORK/remote commit -q -am 'less safety'
 ! exec sqd profile pull
 stdout '^\+safety = "off"$'
-stderr '^warning: acme goes from basic to off safety$'
-stderr '^warning: globex goes from full to basic safety$'
-! stderr 'home goes'
+stdout '^This lets agents do more:$'
+stdout '^  acme    goes from basic to off safety$'
+stdout '^  globex  goes from full to basic safety$'
+! stdout 'home +goes'
 
 -- v1.toml --
 schema = 1

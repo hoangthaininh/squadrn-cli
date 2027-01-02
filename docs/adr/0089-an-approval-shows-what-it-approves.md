@@ -33,10 +33,10 @@ since the last approval. A long diff no longer hides them:
 
 ```text
 This lets agents do more:
-  acme    runs "pnpm typecheck" when Claude stops, outside the sandbox
+  acme    runs "pnpm typecheck" when an agent stops, outside the sandbox
   acme    allows Bash(pnpm db:status *) without asking
   acme    reaches github.com from the sandbox
-  globex  runs Claude Code on personal-claude instead of globex-claude
+  globex  runs claude on personal-claude instead of globex-claude
   globex  goes from full to basic safety
 ```
 
@@ -66,10 +66,11 @@ in a script chose it.
 The question names what would be approved, from the same list:
 
 ```text
-This approves your squadrn profile: acme runs "touch x" when Claude stops, outside the sandbox. Look at it with sqd sync --dry-run.
+This approves your squadrn profile: acme runs "touch x" when an agent stops, outside the sandbox. Look at it with sqd sync --dry-run.
 ```
 
-Yes runs the command; in a script, where nobody can answer, it is refused. `sqd sync --yes` with nothing to approve, as after an update
+Yes runs the command; in a script, where nobody can answer, it is refused. Codex does not support "ask" in a hook and would run the
+command, so there it is blocked, for the user to run ([Hooks](https://learn.chatgpt.com/docs/hooks.md)). `sqd sync --yes` with nothing to approve, as after an update
 of squadrn, is not asked about. Commands you type yourself, after `!` or in your own terminal, are not either.
 
 ## Consequences
@@ -77,6 +78,7 @@ of squadrn, is not asked about. Commands you type yourself, after `!` or in your
 - You can still let Claude set squadrn up. You answer once for each change of the profile, with the change in front of you.
 - In auto mode that is a question where there was none.
 - This is a net, as the rest of `guard-bash`: a script that runs `sqd sync --yes` is not seen. At `full` the sandbox stands behind it.
+- With a remote, `sqd sync --yes` approves nothing, so only `pull` is asked about.
 - At `safety = "off"` the hook does not ask, as the workspace has only the rule for squadrn's secrets.
 - A second machine set up by hand gets one question more.
 - Scripts that read the warnings of `sync` or `pull` for `safety` see other words. `--json` gets a list `grants` with the workspace, the
@@ -92,4 +94,4 @@ of squadrn, is not asked about. Commands you type yourself, after `!` or in your
 
 ## Status
 
-Proposed, waiting for approval. Changes part of ADR 0030, ADR 0037, ADR 0080 and ADR 0087.
+Accepted. Changes part of ADR 0030, ADR 0037, ADR 0080 and ADR 0087.

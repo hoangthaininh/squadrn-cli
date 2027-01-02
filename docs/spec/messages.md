@@ -362,10 +362,17 @@ Câu hỏi, dòng thành công và dòng hướng dẫn cũng nằm trong `inter
 | `profile.commits` | `{count} new commits:` | `profile pull`, trước danh sách commit |
 | `profile.authors` | `Authors: {authors}` | `profile pull`, sau danh sách commit |
 | `profile.diff` | `Changes:` | `profile pull`, trước diff đầy đủ |
-| `profile.repos_trusted` | `{workspace} trusts its repositories: claude -p runs the hooks and MCP servers they bring` | Cảnh báo ở cùng chỗ, mỗi workspace vừa bật `trust_repos` một dòng (ADR-0087) |
 | `launch.rules_kept` | `The rules of workspace {workspace} stay as they are: {keys}.` | Trên stderr là terminal, khi một khóa trong `--settings` của người dùng thua quy tắc của workspace (ADR-0087) |
 | `launch.settings_inline`, `launch.settings_not_json`, `launch.settings_not_file`, `launch.settings_too_large` | `with JSON`, `not one JSON object`, `not a regular file`, `larger than 2 MiB` | Chỗ `{path}` khi người dùng đưa thẳng JSON, và lý do, của `launch.settings_unreadable` |
-| `profile.safety_lowered` | `{workspace} goes from {from} to {to} safety` | Cảnh báo sau diff của `profile pull` và `sync`, mỗi workspace bị hạ mức một dòng; workspace mới tính từ `full` (ADR-0080) |
+| `profile.grants` | `This lets agents do more:` | Sau diff của `profile pull` và `sync`, và sau khi `init` clone hồ sơ: mỗi thứ hồ sơ mới cho agent làm mà bản đã duyệt không cho là một dòng `  <workspace>  <grant.*>`; không có gì thì không in (ADR-0089) |
+| `grant.gate`, `grant.allow`, `grant.domain` | `runs "{value}" when an agent stops, outside the sandbox`, `allows {value} without asking`, `reaches {value} from the sandbox` | Lệnh gate mới hay khác, quy tắc `allow`, tên miền mới |
+| `grant.trust_repos`, `grant.cross_session`, `grant.code_mode` | `trusts its repositories: claude -p runs the hooks and MCP servers they bring`, `lets its sessions message your other sessions`, `turns on Code Mode, which runs JavaScript outside the sandbox` | Khóa vừa bật |
+| `grant.account` | `runs {agent} on {value} instead of {was}` | Account mặc định của một agent đổi ở workspace đã có |
+| `grant.safety` | `goes from {was} to {value} safety` | Mức an toàn bị hạ; workspace mới tính từ `full` (ADR-0080) |
+| `init.use_profile` | `Use this profile?` | `init` trên terminal, không có `--yes`, với hồ sơ vừa clone hay hồ sơ có sẵn chưa ai duyệt; mặc định là không (ADR-0089) |
+| `init.not_used` | `Nothing uses the profile in {dir}. Look at it there, and run init again to use it.` | Trả lời không ở câu trên; thoát 1, kèm `Next: sqd init` |
+| `hook.approves`, `hook.approves.look` | `This approves your squadrn profile: {what}.`, `Look at it with {command}.` | Lý do `guard-bash` trả kèm `ask` khi Claude chạy lệnh duyệt hồ sơ (ADR-0089) |
+| `hook.approves.commit`, `hook.approves.pull`, `hook.approves.init`, `hook.approves.change`, `hook.approves.unknown`, `hook.approves.more` | `the change it commits`, `the new commits of its repository`, `all of the one at that address`, `a change that lets agents do nothing more`, `whatever has changed in it`, `; and {count} more` | Chỗ `{what}` khi không nêu được từng `grant.*`, và phần cuối khi có hơn ba |
 | `version.line` | `squadrn {version} ({commit}, built {date})` | `sqd version` |
 | `version.tested` | `Tested with Claude Code {claude_min} to {claude_max} and Codex {codex_min} to {codex_max}` | `sqd version`, dòng thứ hai |
 | `version.accepted` | `Accepts Claude Code below {claude_ceiling} and Codex below {codex_ceiling}` | `sqd version`, dòng thứ ba (ADR-0032) |

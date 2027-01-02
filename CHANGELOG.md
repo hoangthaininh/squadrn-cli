@@ -39,6 +39,13 @@ breaking changes.
   `ANTHROPIC_CUSTOM_HEADERS` from the shell. Put a gateway in the `env` of the account's own `settings.json` (ADR 0087).
 - `sqd start` shows how much of each account is used before it asks for one. Enter takes the account in use only while it
   has room; otherwise it takes the least used account without an open session. Before, it offered one at its limit too.
+- `sqd profile pull`, `sqd sync` and `sqd init --profile` say in words what a profile lets agents do that the approved one did not:
+  a gate command, allow rules, domains, another account, fewer safety rules. This takes the place of the warnings about `safety`. With
+  `--json` it is the list `grants` (ADR 0089).
+- `sqd init --profile <url>` asks on a terminal before it uses the profile it cloned. With `--yes`, or in a script, it only says what
+  the profile lets agents do (ADR 0089).
+- When Claude runs a command that approves a change of your profile, such as `sqd sync --yes` after an edit, Claude Code asks you, with
+  the change in the question. In Codex the command is blocked, for you to run (ADR 0089).
 - In the setup `sqd init` guides you through on a new profile, Enter now also applies the plan at the end, as at every
   other question.
 
@@ -47,6 +54,8 @@ breaking changes.
 - `claude --settings mine.json` in a workspace adds your settings to the workspace's. They took its place, and its rules were
   gone without a word. Settings that pick who the session runs as are refused (ADR 0087).
 - A `claude` started inside a session gets the workspace's rules, and the guard and the gate also after upgrades (ADR 0087).
+- `sqd profile pull` shows, and checks the signature of, every commit since your last approval. After a force push and a reset it could
+  skip some and approve them unseen (ADR 0089).
 - A command that `toolchains` allows, such as `npm test`, no longer runs outside the sandbox without a question at `safety = "full"`.
   Claude can edit what it runs. In the sandbox it still runs without asking (ADR 0088).
 - Sessions can no longer read the sign-in files of your other accounts, with the `Read` tool or in the sandbox, unless `safety` is
